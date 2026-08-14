@@ -9,11 +9,15 @@ A procedurally generated isometric world where terrain, water flow, and foraging
 ![Tests](https://img.shields.io/badge/tests-14%20passing-brightgreen)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
+![Three agents foraging across procedurally generated isometric terrain, with a live stats sidebar](docs/demo.gif)
+
+*Unedited capture of consecutive frames, played back faster than the simulation actually runs (see [Limitations](#limitations)). Elevation bands run water → sand → grass → stone → snow; the brown poles are food; the sidebar plots each agent's energy against its age-derived ceiling.*
+
 ---
 
 ## Highlights
 
-- **Every sprite is drawn from polygon math at runtime.** There are zero image files in this repository — the isometric cubes, their variable-height side faces, and the resource poles are all generated procedurally and cached.
+- **Every sprite is drawn from polygon math at runtime.** The renderer loads no image assets whatsoever — the isometric cubes, their variable-height side faces, and the resource poles are all generated procedurally and cached. The only image file in this repository is the demo above.
 - **Water actually flows.** Steepest-descent flow vectors, neighbour diffusion, temporal momentum, a dryness timer that reclaims isolated cells to grass, and a slow erosion term — agents standing on water are advected by the flow.
 - **Terrain is built, not noised.** Stacked cones → gaussian smoothing → iterative relaxation → **smoothstep terracing**, which produces stepped plateaus without hard banding.
 - **Agents age on a Beta curve.** Maximum energy follows a Beta(2,5) distribution over normalised lifespan, drawn live per agent as an embedded matplotlib plot in the sidebar.
