@@ -1,5 +1,4 @@
 import numpy as np
-from noise import snoise2  # For Perlin noise
 import math
 import random
 from scipy.ndimage import gaussian_filter  # Import Gaussian filter

@@ -63,7 +63,7 @@ def main():
     }
 
     # --- Initialize Environment ---
-     # Generate a heightmap with a grass baseline and Perlin noise
+     # Generate a heightmap: stacked cones -> gaussian smoothing -> relaxation -> smoothstep terracing
     _terrain, _terrain_color_map, _terrain_type_map = terrain.generate_heightmap(
         width=width,
         height=height,

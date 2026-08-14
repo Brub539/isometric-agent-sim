@@ -8,9 +8,11 @@ class TestTerrain(unittest.TestCase):
     def test_generate_heightmap(self):
         width = 10
         height = 10
-        heightmap = terrain.generate_heightmap(width, height)
+        # generate_heightmap returns (heightmap, color_map, terrain_type_map)
+        heightmap, color_map, terrain_type_map = terrain.generate_heightmap(width, height)
         self.assertEqual(heightmap.shape, (height, width))
         self.assertIsInstance(heightmap, np.ndarray)
+        self.assertEqual(terrain_type_map.shape, (height, width))
 
     def test_get_height(self):
         width = 10
@@ -25,10 +27,11 @@ class TestTerrain(unittest.TestCase):
         width = 10
         height = 10
         heightmap = np.zeros((height, width))
-        self.assertTrue(terrain.is_walkable(heightmap, 5, 5))  # Flat terrain is walkable
-        # Add a steep slope (example - adjust values as needed)
-        heightmap[6, 5] = 2.0
-        self.assertFalse(terrain.is_walkable(heightmap, 5, 5)) #Should return false, because the terrain is no longer walkable.
+        # is_walkable also consults the terrain-type map (water is never walkable).
+        type_map = np.full((height, width), terrain.TERRAIN_GRASS)
+        self.assertTrue(terrain.is_walkable(heightmap, 5, 5, type_map))  # Flat grass is walkable
+        heightmap[6, 5] = 2.0  # introduce a steep slope
+        self.assertFalse(terrain.is_walkable(heightmap, 5, 5, type_map))
         #print("Slope: ", terrain.calculate_slope(heightmap, 5, 5)) #For debugging purposes.
 
     def test_calculate_slope(self):

@@ -45,7 +45,11 @@ def move(agent, dx, dy, terrain, terrain_type_map, delta):
     int_new_x = int(new_x)
     int_new_y = int(new_y)
 
-    if 0 <= int_new_x < terrain.shape[1] and 0 <= int_new_y < terrain.shape[0]:
+    # Bounds-check the FLOAT position, not the truncated int. int() rounds toward
+    # zero, so a small negative step (e.g. new_x = -0.4) truncates to 0 and slips
+    # through an int-based check — placing the agent off the map at a negative
+    # coordinate that every later int() call silently clamps back to 0.
+    if 0 <= new_x < terrain.shape[1] and 0 <= new_y < terrain.shape[0]:
         # Get current and target heights
         current_height = terrain[int(agent.y), int(agent.x)]
         target_height = terrain[int_new_y, int_new_x]
@@ -64,6 +68,7 @@ def move(agent, dx, dy, terrain, terrain_type_map, delta):
                 return False  # Not enough energy
         else:
             return False  # Invalid move
+    return False  # Out of bounds — previously fell through and returned None
 
 def calculate_energy_cost(terrain, x1, y1, x2, y2, terrain_type_map):
     """Calculates the energy cost of moving between two points, considering terrain type."""

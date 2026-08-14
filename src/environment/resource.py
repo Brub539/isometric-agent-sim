@@ -17,20 +17,25 @@ def distribute_resources(terrain, terrain_type_map, num_resources, resource_type
     resource_map = np.zeros((height, width))
     resource_locations = []
 
-    for _ in range(num_resources):
-        # Find a random location
-        x = random.randint(0, width - 1)
-        y = random.randint(0, height - 1)
+    # Collect every walkable tile once, then sample distinct tiles from it.
+    #
+    # The previous version drew random coordinates per resource with no
+    # duplicate check, so two draws landing on the same tile wrote 1 twice —
+    # leaving resource_locations with N entries while the map summed to N-1.
+    # On a 10x10 map asking for 5 resources that collided about 10% of the time.
+    walkable = [
+        (x, y)
+        for y in range(height)
+        for x in range(width)
+        if is_walkable(terrain, x, y, terrain_type_map)
+    ]
 
-        # Ensure that location is walkable and adjust probability based on terrain type
-        while not is_walkable(terrain, x, y, terrain_type_map):
-            x = random.randint(0, width - 1)
-            y = random.randint(0, height - 1)
+    if not walkable:
+        return resource_map, resource_locations
 
-        # Get terrain type
-        terrain_type = get_terrain_type(terrain_type_map, x, y)
-
-        #Place the resource
+    # random.sample cannot draw more items than exist; fall back to every tile.
+    count = min(num_resources, len(walkable))
+    for x, y in random.sample(walkable, count):
         resource_map[y, x] = 1  # Resource present
         resource_locations.append((x, y))
 

@@ -1,0 +1,17 @@
+# Python bytecode — 23 of these were previously committed, one of which
+# (scroolable_sidebar) had no source file in any commit.
+__pycache__/
+*.py[cod]
+
+# Environments
+.venv/
+venv/
+env/
+
+# Test / tooling caches
+.pytest_cache/
+.idx/
+
+# Simulation output
+*.csv
+!requirements.txt

@@ -2,6 +2,7 @@ import pygame
 import matplotlib.pyplot as plt
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 import numpy as np #Import Numpy, required for visualization
+from src.visualization import event_bus
 from src.environment.terrain import get_terrain_type, TERRAIN_SAND, TERRAIN_GRASS, TERRAIN_STONE, TERRAIN_SNOW, TERRAIN_WATER
 
 from .scrollbar import Scrollbar, SCROLLBAR_WIDTH # All the variables for now are here
@@ -160,7 +161,7 @@ def draw_sidebar(screen, agents, font, config, game_width, screen_height, sideba
 
     aging_text = f"Aging Interval: {config['aging_interval'] / 1000:.2f}s (</> keys)"
     aging_surface = font.render(aging_text, True, TEXT_COLOR)
-    sidebar_surface.blit(respawn_surface, (10, y_offset))
+    sidebar_surface.blit(aging_surface, (10, y_offset))
     y_offset += 50
 
     # Group agents
@@ -209,7 +210,7 @@ def draw_sidebar(screen, agents, font, config, game_width, screen_height, sideba
         _scrollbar = Scrollbar(x=scrollbar_x, y=2, width= SCROLLBAR_WIDTH, height= screen_height)
     _scrollbar.set_viewport_size(calculate_total_height(agents, group_letters), screen_height) #Now with the function
 
-    for event in pygame.event.get():
+    for event in event_bus.get_frame_events():
          _scrollbar.handle_event(event, total_height, screen_height, sidebar_x, sidebar_width, sidebar_y) #Scroll
 
     # Calculate thumb position

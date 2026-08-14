@@ -9,11 +9,16 @@ class TestResource(unittest.TestCase):
         # Create a sample terrain for testing
         self.width = 10
         self.height = 10
-        self.terrain = terrain.generate_heightmap(self.width, self.height) #Have to import the terrain generator.
+        # generate_heightmap returns (heightmap, color_map, terrain_type_map)
+        self.terrain, self.color_map, self.terrain_type_map = terrain.generate_heightmap(
+            self.width, self.height
+        )
 
     def test_distribute_resources(self):
         num_resources = 5
-        resource_map, resource_locations = resource.distribute_resources(self.terrain, num_resources)
+        resource_map, resource_locations = resource.distribute_resources(
+            self.terrain, self.terrain_type_map, num_resources
+        )
         self.assertEqual(len(resource_locations), num_resources)
         self.assertEqual(resource_map.sum(), num_resources) #The number of resources should equal the sum.
 
@@ -26,7 +31,9 @@ class TestResource(unittest.TestCase):
     def test_regenerate_resource(self):
         resource_map = np.zeros((self.height, self.width))
         resource_map[5, 5] = 0.0
-        resource_map = resource.regenerate_resource(resource_map, self.terrain, 5, 5)
+        resource_map = resource.regenerate_resource(
+            resource_map, self.terrain, self.terrain_type_map, 5, 5
+        )
         self.assertGreater(resource_map[5, 5], 0.0)  # Resource should be greater than 0 after regeneration
 
     def test_get_resource_amount(self):

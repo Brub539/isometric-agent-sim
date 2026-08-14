@@ -55,7 +55,7 @@ class Agent:
         # Base metabolism - reduced energy loss for better survival
         current_time = pygame.time.get_ticks()
         time_since_last_update = (current_time - self.last_age_update) / 1000.0  # Convert to seconds
-        energy_loss = time_since_last_update * 0  # Reduced to 0.3 energy per second
+        energy_loss = time_since_last_update * 0.3  # 0.3 energy per second
         self.energy = max(0, self.energy - energy_loss)
         self.last_age_update = current_time
 

@@ -3,6 +3,7 @@ import sys  # Import sys to call sys.exit()
 import pygame
 from typing import Optional
 from src.environment import terrain as t, resource as r
+from src.visualization import event_bus
 from src.visualization.vis_components import terrain_renderer, resource_renderer, agent_renderer, sidebar
 from src.visualization.vis_components.zoom import ZoomManager
 import src.main as main
@@ -70,8 +71,16 @@ def update_display(terrain, terrain_type_map, resource_map, agents, config, grou
     pygame.display.flip()
 
 def handle_events(config, dt):
-    """Handles events (quitting, key presses including Alt+F4, zoom, and continuous camera panning)."""
-    for event in pygame.event.get():
+    """Handles events (quitting, key presses including Alt+F4, zoom, and continuous camera panning).
+
+    This is the ONLY place `pygame.event.get()` may be called. The drained events
+    are published to `event_bus` so other consumers (e.g. the sidebar scrollbar)
+    can read them without draining the queue themselves — two pumps would race
+    and silently swallow each other's events, including QUIT.
+    """
+    frame_events = pygame.event.get()
+    event_bus.set_frame_events(frame_events)
+    for event in frame_events:
         if event.type == pygame.QUIT:
             pygame.quit()
             sys.exit()  # Immediately exit on QUIT event.
