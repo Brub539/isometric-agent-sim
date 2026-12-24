@@ -1,75 +1,61 @@
-// The living island: a camera, everything that moves between two ticks, day, night and weather.
+// The living island on screen: the land, and everything that moves between two ticks.
 
+import { Camera } from "./camera.js";
+import { Families } from "./families.js";
 import { DEEP, Island, RISE } from "./island.js";
+import { ADULT, DAY, FRESH, SEA } from "./names.js";
+import { night, rain } from "./sky.js";
 import * as sprites from "./sprites.js";
-import { chance, clamp, css } from "./theme.js";
-import { ADULT, SEA } from "./names.js";
+import { chance, clamp } from "./theme.js";
 
-const DX = [0, 1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 0, 1, 1, 1, 0, -1, -1, -1];
-const LIVE_TILES = 1300; // up to here every tile is painted afresh each frame, crisp and in the right order
-const FAR = 36; // below this tile width the view is a map: plants are specks, and foragers stand out
-const BASE = 34; // tile width of the picture used when more of the island is in view
+const MAP = 30; // below this tile width there is only the land, its water and its people
+const CLOSE = 60; // from this one on every plant is drawn; before that it makes the ground greener
+const NEARBY = 7; // tiles around whoever is followed: what grows and moves here is always drawn
+const BASE = 34; // tile width of the picture used when much of the island is in view
+const LIVE_TILES = 1300; // up to here every tile is painted afresh each frame
+const REPAINT = 40; // ticks after which the ground is coloured anew
+const DAWN_TO_DUSK = 0.6; // of a day
 
-/** Where on its tile plant f stands. */
-const spot = (now, f) => [now.plantx[f] + 0.32 + 0.36 * chance(f, 1), now.planty[f] + 0.32 + 0.36 * chance(f, 2)];
+/** What is read from the engine after every batch of ticks. */
+const FOLLOWED = [
+  ...["px", "py", "energy", "cap", "age", "uid", "line", "last_action", "heading", "carried", "genes"],
+  ...["ax", "ay", "akind", "afood", "aheading", "plantx", "planty", "look", "biomass", "wet", "moist"],
+  ...["burning", "hearth", "pile_look", "weather"],
+];
+const LAND = ["level", "kind", "warmth", "flowx", "flowy"];
+const MEAT = 8;
+const BODY_GENES = 11;
+const SIZE_GENE = 4;
 
 export class WorldView {
   constructor(engine) {
     this.engine = engine;
-    this.camera = { x: 0, y: 0, size: 20 }; // the world point in the middle, and the width of a tile in pixels
-    this.colourOf = () => "#8b6cff";
-    this.aside = 0; // how far right of the middle that point is shown, where a map covers one side
     this.selected = -1;
-    this.follow = false;
     this.time = 0;
-    this.floats = [];
   }
 
   /** Call after the engine has begun a new island. */
   begin() {
-    const e = this.engine, w = e.set.width, h = e.set.height;
-    const copy = (name, T) => T.from(e.get(name));
-    this.island = new Island({
-      width: w, height: h, level: copy("level", Int8Array), kind: copy("kind", Uint8Array), warmth: copy("warmth", Float64Array), body: copy("body", Int32Array),
-      flowx: copy("flowx", Int8Array), flowy: copy("flowy", Int8Array),
-    });
-    this.selected = -1;
-    this.uid = -1;
-    this.follow = false;
-    this.floats = [];
-    this.picture = null;
+    const e = this.engine;
+    const land = { width: e.width, height: e.height };
+    for (const name of LAND) land[name] = e.get(name).slice();
+    this.island = new Island(land);
+    this.camera = new Camera(this.island);
+    this.families = new Families();
+    this.picture = this.painting = this.tinted = null;
     this.before = this.now = null;
-    this.catchUp();
-    this.before = this.now;
-    this.camera.x = w / 2;
-    this.camera.y = h / 2;
+    this.select(-1);
+    this.look();
   }
 
   /** Takes a new look at the world. Call after every batch of ticks. */
-  catchUp() {
-    const e = this.engine, take = (name) => e.get(name).slice();
-    const tick = e.get("tick")[0];
-    this.before = this.now && tick - this.now.tick <= 3 ? this.now : null;
-    const now = { tick };
-    for (const n of ["px", "py", "energy", "cap", "age", "uid", "line", "last_action", "heading", "carried", "voice", "helped", "harmed", "hurt", "genes", "ax", "ay",
-      "akind", "afood", "amode", "aheading", "plantx", "planty", "look", "biomass", "wet", "burning", "scorched", "moist", "hearth", "shelter", "pile_look", "weather", "acry"])
-      now[n] = take(n);
+  look() {
+    const now = { tick: this.engine.get("tick")[0] };
+    for (const name of FOLLOWED) now[name] = this.engine.get(name).slice();
+    this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
-    this.before ||= now;
-    if (this.selected >= 0 && now.uid[this.selected] !== this.uid) this.lost?.(this.uid), (this.selected = -1), (this.follow = false);
-    if (now.energy[this.selected] <= 0) this.lost?.(this.uid), (this.selected = -1), (this.follow = false);
-    if (now !== this.before)
-      for (let i = 0; i < now.px.length; i++) {
-        if (now.energy[i] <= 0) continue;
-        if (now.harmed[i] >= 0) this.float(i, "hit");
-        else if (now.helped[i] >= 0) this.float(i, "gift");
-        if (now.uid[i] !== this.before.uid[i] && now.age[i] < 3) this.float(i, "birth");
-        if (now.voice[i] > 0 && now.last_action[i] !== this.before.last_action[i]) this.float(i, "call" + (now.voice[i] - 1));
-      }
-  }
-
-  float(i, what) {
-    if (this.floats.length < 60) this.floats.push({ x: this.now.px[i], y: this.now.py[i], what, born: this.time });
+    const s = this.selected;
+    if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
   }
 
   select(i) {
@@ -78,322 +64,271 @@ export class WorldView {
     this.follow = i >= 0;
   }
 
-  ground(x, y) {
+  /** From 0 in the night to 1 at noon. */
+  daylight() {
+    const at = (this.now.tick % DAY) / DAY / DAWN_TO_DUSK;
+    return at > 1 ? 0 : Math.sin(at * Math.PI) ** 0.6;
+  }
+
+  tileAt(x, y) {
     const { width: w, height: h } = this.island;
-    return this.island.ground(clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1));
+    return clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1);
   }
 
-  /** World to screen. */
-  screen(x, y, z) {
-    const c = this.camera, [px, py] = this.island.place(x, y, z, c.size), [cx, cy] = this.island.place(c.x, c.y, 1.5, c.size);
-    return [this.wide / 2 + this.aside + px - cx, this.high / 2 + py - cy];
-  }
-
-  /** The point of the world, on level ground, under a point of the screen. */
-  under(sx, sy) {
-    const c = this.camera, a = ((sx - this.wide / 2 - this.aside) * 2) / c.size, b = ((sy - this.high / 2) * 4) / c.size;
-    return [c.x + (a + b) / 2, c.y + (b - a) / 2];
-  }
-
-  fit(wide, high) {
-    this.wide = wide;
-    this.high = high;
-    const [left, top, right, bottom] = this.island.shores(1), size = Math.min((wide * 0.94) / (right - left), (high * 0.9) / (bottom - top));
-    const a = left + right, b = (top + bottom) * 2 + 1.5 * RISE * 4; // the middle of the land, as a point on level ground
-    this.camera = { x: (a + b) / 2, y: (b - a) / 2, size };
-    this.least = this.camera.size * 0.8;
-  }
-
-  /** Looks at where most foragers are. */
-  crowd(size) {
-    const now = this.now, here = [];
-    for (let i = 0; i < now.px.length; i++) if (now.energy[i] > 0) here.push([now.px[i], now.py[i]]);
-    if (!here.length) return;
-    const near = ([x, y]) => here.reduce((n, [a, b]) => n + ((a - x) ** 2 + (b - y) ** 2 < 36), 0);
-    const best = here.filter((_, k) => k % 3 === 0).reduce((a, b) => (near(b) > near(a) ? b : a));
-    this.camera.size = size;
-    this.aim(...best);
-  }
-
-  zoom(factor, sx = this.wide / 2 + this.aside, sy = this.high / 2) {
-    const [x, y] = this.under(sx, sy), c = this.camera;
-    c.size = clamp(c.size * factor, this.least || 6, 120);
-    const [x2, y2] = this.under(sx, sy);
-    this.aim(c.x + x - x2, c.y + y - y2);
-  }
-
-  pan(dx, dy) {
-    const [x, y] = this.under(this.wide / 2 + this.aside - dx, this.high / 2 - dy);
-    this.follow = false;
-    this.aim(x, y);
-  }
-
-  aim(x, y) {
-    this.camera.x = clamp(x, 0, this.island.width);
-    this.camera.y = clamp(y, 0, this.island.height);
+  /** A point of the ground, on screen. */
+  spot(x, y) {
+    return this.camera.screen(x, y, this.island.ground(this.tileAt(x, y)));
   }
 
   /** The forager drawn closest to a point of the screen, or -1. */
   at(sx, sy, reach = 26) {
-    const now = this.now;
-    let best = -1, near = reach * reach;
-    for (let i = 0; i < now.px.length; i++) {
-      if (now.energy[i] <= 0) continue;
-      const [x, y] = this.where(i, 1), s = this.stature(i);
-      const [px, py] = this.screen(x, y, this.ground(x, y)), d = (px - sx) ** 2 + (py - s / 2 - sy) ** 2;
-      if (d < near) (near = d), (best = i);
+    let best = -1;
+    let near = reach * reach;
+    for (let i = 0; i < this.now.px.length; i++) {
+      if (this.now.energy[i] <= 0) continue;
+      const [x, y] = this.spot(...this.where(i, 1));
+      const d = (x - sx) ** 2 + (y - this.stature(i) / 2 - sy) ** 2;
+      if (d < near) [near, best] = [d, i];
     }
     return best;
   }
 
+  /** Where forager i is between two looks. */
   where(i, blend) {
-    const a = this.before, b = this.now;
-    if (a.uid[i] !== b.uid[i] || Math.abs(a.px[i] - b.px[i]) + Math.abs(a.py[i] - b.py[i]) > 4) return [b.px[i], b.py[i]];
+    const [a, b] = [this.before, this.now];
+    const far = Math.abs(a.px[i] - b.px[i]) + Math.abs(a.py[i] - b.py[i]) > 4;
+    if (a.uid[i] !== b.uid[i] || far) return [b.px[i], b.py[i]];
     return [a.px[i] + (b.px[i] - a.px[i]) * blend, a.py[i] + (b.py[i] - a.py[i]) * blend];
   }
 
   /** Height of a forager on screen. Children are small, and genes make a difference. */
   stature(i) {
-    const grown = clamp(this.now.age[i] / ADULT), size = this.now.genes[i * 11 + 4];
-    return Math.max(9, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
+    const grown = clamp(this.now.age[i] / ADULT);
+    const size = this.now.genes[i * BODY_GENES + SIZE_GENE];
+    return Math.max(8, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
   }
 
-  /** Paints the whole island, with its plants as specks, a few tiles at a time. */
+  /** Colours the ground by what it is, how moist it is and how much grows on it. */
+  tint() {
+    const { now, island } = this;
+    const growth = new Float32Array(island.kind.length);
+    now.plantx.forEach((x, f) => {
+      if (x >= 0) growth[now.planty[f] * island.width + x] = Math.max(0, now.biomass[f] - 0.12);
+    });
+    island.tint({ wet: now.wet, moist: now.moist, growth });
+    this.tinted = now.tick;
+  }
+
+  /** Paints the whole island, a few tiles at a time. */
   repaint(budget) {
-    const b = this.island.box(BASE), p = (this.painting ||= { tiles: [], next: 0, state: this.now, canvas: sprites.maker.canvas(b[2], b[3]) });
-    if (!p.tiles.length) {
-      this.island.backToFront((t) => p.tiles.push(t));
-      p.plants = new Map();
-      p.state.plantx.forEach((x, f) => x >= 0 && p.plants.set(p.state.planty[f] * this.island.width + x, f));
+    const box = this.island.box(BASE);
+    if (!this.painting) {
+      const tiles = [];
+      this.island.backToFront((t) => tiles.push(t));
+      const canvas = sprites.maker.canvas(box[2], box[3]);
+      this.painting = { tiles, next: 0, tick: this.now.tick, canvas };
     }
+    const p = this.painting;
     const g = p.canvas.getContext("2d");
-    g.setTransform(1, 0, 0, 1, -b[0], -b[1]);
+    g.setTransform(1, 0, 0, 1, -box[0], -box[1]);
     const end = Math.min(p.tiles.length, p.next + budget);
-    for (; p.next < end; p.next++) {
-      const t = p.tiles[p.next], f = p.plants.get(t);
-      this.island.tile(g, t, BASE, p.state);
-      const full = f === undefined ? 0 : (p.state.biomass[f] - 0.12) / 0.88;
-      if (full > 0.05) sprites.speck(g, p.state.look[f], ...this.island.place(...spot(p.state, f), this.island.ground(t), BASE), BASE * (0.07 + 0.06 * full));
-    }
-    if (p.next === p.tiles.length) (this.picture = { canvas: p.canvas, tick: p.state.tick }), (this.painting = null);
+    for (; p.next < end; p.next++) this.island.tile(g, p.tiles[p.next], BASE);
+    if (p.next === p.tiles.length) [this.picture, this.painting] = [p, null];
   }
 
-  /** Draws everything. `blend` from 0 to 1 is how far the clock has moved from the last look towards this one. */
-  draw(g, wide, high, blend, dt, light) {
-    this.wide = wide;
-    this.high = high;
+  /** Draws everything. `blend`, 0 to 1, is how far the clock is from the last look towards this one. */
+  draw(g, wide, high, blend, dt) {
+    const { camera, island, now } = this;
+    [camera.wide, camera.high] = [wide, high];
     this.time += dt;
-    const now = this.now, isl = this.island, c = this.camera, size = c.size, w = isl.width;
     if (this.follow && this.selected >= 0) {
-      const [x, y] = this.where(this.selected, blend), k = 1 - Math.exp(-dt * 5);
-      this.aim(c.x + (x - c.x) * k, c.y + (y - c.y) * k);
+      const [x, y] = this.where(this.selected, blend);
+      const k = 1 - Math.exp(-dt * 5);
+      camera.aim(camera.x + (x - camera.x) * k, camera.y + (y - camera.y) * k);
     }
+    if (this.tinted === null || Math.abs(now.tick - this.tinted) > REPAINT) this.tint();
     g.fillStyle = DEEP;
     g.fillRect(0, 0, wide, high);
+    island.sea(g, camera.screen(0, 0, 0), camera.size);
 
-    const far = size < FAR, inView = (wide / size) * ((high + size * 3) / size) * 4, crisp = inView < LIVE_TILES;
-    // Sort what stands on each tile, so that hills hide what is behind them.
-    const on = new Map(), put = (t, thing) => (on.has(t) ? on.get(t).push(thing) : on.set(t, [thing]));
-    const margin = size * 2, seen = (sx, sy) => sx > -margin && sy > -margin && sx < wide + margin && sy < high + margin * 1.5;
-    if (!far)
-      for (let f = 0; f < now.plantx.length; f++) {
-        if (now.plantx[f] < 0) continue;
-        const [x, y] = spot(now, f), t = now.planty[f] * w + now.plantx[f];
-        const [sx, sy] = this.screen(x, y, isl.ground(t));
-        const full = (now.biomass[f] - 0.12) / 0.88;
-        if (!seen(sx, sy)) continue;
-        put(t, { d: x + y, draw: () => sprites.plant(g, now.look[f], sx, sy, size, full) });
-      }
+    const things = new Map(); // what stands on each tile, so that hills hide what is behind them
+    this.put = (x, y, draw) => {
+      const t = this.tileAt(x, y);
+      if (!things.has(t)) things.set(t, []);
+      things.get(t).push({ depth: x + y, draw });
+    };
+    const map = camera.size < MAP;
+    if (!map) this.putNature(g, blend);
+    this.putPeople(g, blend);
+    const inView = (wide / camera.size) * ((high + camera.size * 3) / camera.size) * 4;
+    if (inView < LIVE_TILES) {
+      this.drawTiles(g, things);
+      this.shade(g);
+    } else {
+      this.drawPicture(g);
+      if (map) this.shade(g);
+      const row = (t) => (t % island.width) + ((t / island.width) | 0);
+      for (const t of [...things.keys()].sort((a, b) => row(a) - row(b))) stand(things.get(t));
+      if (!map) this.shade(g);
+    }
+  }
+
+  /** Whether a point is near whoever is followed; with nobody followed, whether it is `otherwise` drawn. */
+  nearby(blend) {
+    if (this.selected < 0) return (x, y, otherwise) => otherwise;
+    const [u, v] = this.where(this.selected, blend);
+    return (x, y) => Math.hypot(x - u, y - v) < NEARBY;
+  }
+
+  /** Plants, meat, fires and animals. */
+  putNature(g, blend) {
+    const { camera, now, before: b } = this;
+    const { size } = camera;
+    const w = this.island.width;
+    const near = this.nearby(blend);
+    for (let f = 0; f < now.plantx.length; f++) {
+      if (now.plantx[f] < 0 || !near(now.plantx[f], now.planty[f], size >= CLOSE)) continue;
+      const x = now.plantx[f] + 0.32 + 0.36 * chance(f, 1);
+      const y = now.planty[f] + 0.32 + 0.36 * chance(f, 2);
+      const at = this.spot(x, y);
+      const full = (now.biomass[f] - 0.12) / 0.88;
+      if (camera.sees(...at)) this.put(x, y, () => sprites.plant(g, now.look[f], ...at, size, full));
+    }
     for (let t = 0; t < now.pile_look.length; t++) {
-      if (now.pile_look[t] < 0 && !now.burning[t] && !now.hearth[t] && !now.shelter[t]) continue;
-      const x = (t % w) + 0.5, y = ((t / w) | 0) + 0.5, [sx, sy] = this.screen(x, y, isl.ground(t));
-      if (!seen(sx, sy)) continue;
-      put(t, { d: x + y - 0.3, draw: () => {
-        if (now.shelter[t] > (far ? 0.4 : 0.02)) sprites.hut(g, sx, sy, size, now.shelter[t]);
-        if (now.pile_look[t] === 8) sprites.meat(g, sx, sy, size);
-        else if (now.pile_look[t] >= 0 && !far) sprites.plant(g, now.pile_look[t], sx, sy, size * 0.6, 0.5);
-        if (now.burning[t] || now.hearth[t]) sprites.flame(g, sx, sy, size * (now.burning[t] ? 1.3 : 0.8), this.time);
-      } });
+      const fire = now.burning[t] || now.hearth[t];
+      if (now.pile_look[t] !== MEAT && !fire) continue;
+      const x = (t % w) + 0.5;
+      const y = ((t / w) | 0) + 0.5;
+      const at = this.spot(x, y);
+      if (!camera.sees(...at)) continue;
+      if (fire) this.put(x, y, () => sprites.flame(g, ...at, size * 0.9, this.time));
+      else this.put(x, y, () => sprites.meat(g, ...at, size));
     }
     for (let a = 0; a < now.ax.length; a++) {
       if (now.afood[a] <= 0) continue;
-      const b = this.before, jump = b.afood[a] <= 0 || Math.abs(b.ax[a] - now.ax[a]) + Math.abs(b.ay[a] - now.ay[a]) > 5;
-      const x = jump ? now.ax[a] : b.ax[a] + (now.ax[a] - b.ax[a]) * blend, y = jump ? now.ay[a] : b.ay[a] + (now.ay[a] - b.ay[a]) * blend;
-      const [sx, sy] = this.screen(x, y, this.ground(x, y));
-      if (!seen(sx, sy)) continue;
-      const h = now.aheading[a], moving = !jump && (b.ax[a] !== now.ax[a] || b.ay[a] !== now.ay[a]);
-      put((y | 0) * w + (x | 0), { d: x + y, draw: () => sprites.animal(g, now.akind[a], sx, sy, size, { left: DX[h] - DY[h] < 0, lying: !moving, stride: (this.time * 3 + a * 0.37) % 1 }) });
+      const step = Math.abs(b.ax[a] - now.ax[a]) + Math.abs(b.ay[a] - now.ay[a]);
+      const k = b.afood[a] <= 0 || step > 5 ? 1 : blend;
+      const x = b.ax[a] + (now.ax[a] - b.ax[a]) * k;
+      const y = b.ay[a] + (now.ay[a] - b.ay[a]) * k;
+      const at = this.spot(x, y);
+      if (!camera.sees(...at) || !near(x, y, true)) continue;
+      const heading = now.aheading[a];
+      const pose = { left: heading > 3 && heading < 8, lying: !step, stride: (this.time * 3 + a * 0.37) % 1 };
+      this.put(x, y, () => sprites.animal(g, now.akind[a], ...at, size, pose));
     }
-    const heads = [];
+  }
+
+  putPeople(g, blend) {
+    const { camera, now, island } = this;
+    const dark = this.daylight() < 0.15;
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] <= 0) continue;
-      const [x, y] = this.where(i, blend), t = (y | 0) * w + (x | 0), z = this.ground(x, y), [sx, sy] = this.screen(x, y, z);
-      if (!seen(sx, sy)) continue;
-      const s = this.stature(i), a = now.last_action[i], walks = a >= 1 && a <= 8, swims = isl.kind[t] === SEA || (isl.kind[t] === 1 && now.wet[t] > 0);
-      const up = now.carried[i] ? size * 0.55 : 0;
-      heads.push([i, sx, sy - up - s, s]);
-      put(t, { d: x + y + (now.carried[i] ? 0.01 : 0), draw: () => {
-        if (i === this.selected) this.ring(g, sx, sy, s);
-        else if (far && !swims) sprites.halo(g, sx, sy - up, s);
-        sprites.forager(g, sx, sy - up, s, this.colourOf(i), { facing: walks ? a : now.heading[i], stride: walks ? (this.time * 2.2 + i * 0.13) % 1 : -1, swims: swims && !up, asleep: a === 0 && light < 0.15 });
-      } });
+      const [x, y] = this.where(i, blend);
+      const [sx, sy] = this.spot(x, y);
+      if (!camera.sees(sx, sy)) continue;
+      const act = now.last_action[i];
+      const walks = act >= 1 && act <= 8;
+      const t = this.tileAt(x, y);
+      const lift = now.carried[i] ? camera.size * 0.55 : 0;
+      const pose = {
+        facing: walks ? act : now.heading[i],
+        stride: walks ? (this.time * 2.2 + i * 0.13) % 1 : -1,
+        swims: !lift && (island.kind[t] === SEA || (island.kind[t] === FRESH && now.wet[t] > 0)),
+        asleep: act === 0 && dark,
+      };
+      const tall = this.stature(i);
+      const colour = this.families.of(now, i, this.selected);
+      this.put(x, y + (lift ? 0.01 : 0), () => {
+        if (i === this.selected) ring(g, sx, sy, tall);
+        sprites.forager(g, sx, sy - lift, tall, colour, pose);
+      });
     }
-    const stand = (t) => {
-      const things = on.get(t);
-      if (things) things.sort((a, b) => a.d - b.d).forEach((o) => o.draw());
-    };
-
-    if (crisp) {
-      const [ox, oy] = this.screen(0, 0, 0);
-      g.save();
-      g.translate(ox, oy);
-      const h = isl.height;
-      // Only the diagonals that can be seen, and room for hills that reach up into view.
-      const first = Math.max(0, Math.floor((-oy * 4) / size) - 3), last = Math.min(w + h - 2, Math.ceil(((high - oy) * 4) / size + isl.top * RISE * 4) + 2);
-      const from = Math.floor((-ox * 2) / size) - 2, to = Math.ceil(((wide - ox) * 2) / size) + 2;
-      for (let d = first; d <= last; d++)
-        for (let x = Math.max(0, d - h + 1, Math.ceil((d + from) / 2)); x < Math.min(w, d + 1, (d + to) / 2); x++) {
-          const t = (d - x) * w + x;
-          isl.tile(g, t, size, now);
-          this.water(g, t, x, d - x, size);
-          if (on.has(t)) {
-            g.translate(-ox, -oy);
-            stand(t);
-            g.translate(ox, oy);
-          }
-        }
-      g.restore();
-    } else {
-      if (!this.picture) this.repaint(Infinity);
-      else if (this.painting || now.tick - this.picture.tick > 40 || now.tick < this.picture.tick) this.repaint(500);
-      const [ox, oy] = this.screen(0, 0, 0), k = size / BASE, b = isl.box(BASE);
-      g.imageSmoothingQuality = "high";
-      g.drawImage(this.picture.canvas, ox + b[0] * k, oy + b[1] * k, b[2] * k, b[3] * k);
-      [...on.keys()].sort((a, b) => (a % w) + ((a / w) | 0) - (b % w) - ((b / w) | 0)).forEach(stand);
-    }
-    this.sky(g, wide, high, light);
-    this.signs(g, heads, size);
   }
 
-  /** Glints on the sea and strokes that run with the rivers. */
-  water(g, t, x, y, size) {
-    const isl = this.island, kind = isl.kind[t];
-    if (kind > 1 || (kind === 1 && !this.now.wet[t])) return;
-    const z = isl.ground(t), seed = chance(t, 7);
+  /** The tiles in view, painted afresh, crisp and in the right order. */
+  drawTiles(g, things) {
+    const { camera, island } = this;
+    const { size, wide, high } = camera;
+    const { width: w, height: h } = island;
+    const [ox, oy] = camera.screen(0, 0, 0);
+    g.save();
+    g.translate(ox, oy);
+    // Only the diagonals that can be seen, with room for hills that reach up into view.
+    const first = Math.max(0, Math.floor((-oy * 4) / size) - 3);
+    const last = Math.min(w + h - 2, Math.ceil(((high - oy) * 4) / size + island.top * RISE * 4) + 2);
+    const from = Math.floor((-ox * 2) / size) - 2;
+    const to = Math.ceil(((wide - ox) * 2) / size) + 2;
+    for (let d = first; d <= last; d++) {
+      const start = Math.max(0, d - h + 1, Math.ceil((d + from) / 2));
+      const end = Math.min(w, d + 1, (d + to) / 2);
+      for (let x = start; x < end; x++) {
+        const t = (d - x) * w + x;
+        island.tile(g, t, size);
+        if (island.kind[t] === FRESH && this.now.wet[t]) this.stream(g, t, x, d - x);
+        if (!things.has(t)) continue;
+        g.translate(-ox, -oy);
+        stand(things.get(t));
+        g.translate(ox, oy);
+      }
+    }
+    g.restore();
+  }
+
+  drawPicture(g) {
+    const { camera, now } = this;
+    if (!this.picture) this.repaint(Infinity);
+    else if (this.painting || Math.abs(now.tick - this.picture.tick) > REPAINT) this.repaint(500);
+    const [ox, oy] = camera.screen(0, 0, 0);
+    const k = camera.size / BASE;
+    const box = this.island.box(BASE);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(this.picture.canvas, ox + box[0] * k, oy + box[1] * k, box[2] * k, box[3] * k);
+  }
+
+  /** Strokes that run with a river. */
+  stream(g, t, x, y) {
+    const { island, camera, time } = this;
+    const fx = island.flowx[t];
+    const fy = island.flowy[t];
+    if (!fx && !fy) return;
     g.strokeStyle = "rgba(230,250,253,0.65)";
-    g.lineWidth = Math.max(1, size / 45);
-    if (kind === 1 && (isl.flowx[t] || isl.flowy[t])) {
-      for (const k of [0, 0.5]) {
-        const p = (this.time * 0.8 + seed + k) % 1, side = 0.3 + 0.4 * ((seed * 7 + k * 1.3) % 1), fx = isl.flowx[t], fy = isl.flowy[t];
-        const a = [x + (fx ? (fx > 0 ? p : 1 - p) : side), y + (fy ? (fy > 0 ? p : 1 - p) : side)];
-        const [ax, ay] = isl.place(a[0], a[1], z, size), [bx, by] = isl.place(a[0] - fx * 0.2, a[1] - fy * 0.2, z, size);
-        g.beginPath();
-        g.moveTo(ax, ay);
-        g.lineTo(bx, by);
-        g.stroke();
-      }
-    } else if (seed < 0.3) {
-      const p = Math.sin(this.time * 0.9 + seed * 60);
-      if (p < 0.2) return;
-      const [cx, cy] = isl.place(x + 0.5, y + 0.5, z, size);
+    g.lineWidth = Math.max(1, camera.size / 45);
+    const seed = chance(t, 7);
+    const along = (flow, p, side) => (flow > 0 ? p : flow < 0 ? 1 - p : side);
+    for (const k of [0, 0.5]) {
+      const p = (time * 0.8 + seed + k) % 1;
+      const side = 0.3 + 0.4 * ((seed * 7 + k * 1.3) % 1);
+      const [u, v] = [x + along(fx, p, side), y + along(fy, p, side)];
       g.beginPath();
-      g.moveTo(cx - size * 0.15 * p, cy);
-      g.lineTo(cx + size * 0.15 * p, cy);
+      g.moveTo(...island.place(u, v, island.ground(t), camera.size));
+      g.lineTo(...island.place(u - fx * 0.2, v - fy * 0.2, island.ground(t), camera.size));
       g.stroke();
     }
   }
 
-  ring(g, x, y, s) {
-    g.strokeStyle = "#fff";
-    g.lineWidth = 2.5;
-    g.beginPath();
-    g.ellipse(x, y - 1, s * 0.46, s * 0.22, 0, 0, 7);
-    g.stroke();
+  /** Night and weather over what has been drawn so far. */
+  shade(g) {
+    const { camera, now, island } = this;
+    const { wide, high, size } = camera;
+    const fires = [];
+    now.hearth.forEach((lit, t) => {
+      if (!lit && !now.burning[t]) return;
+      const at = this.spot((t % island.width) + 0.5, ((t / island.width) | 0) + 0.5);
+      if (camera.sees(...at)) fires.push([...at, size * 2.6]);
+    });
+    night(g, wide, high, this.daylight(), fires);
+    if (now.weather[0] > 0) rain(g, wide, high, this.time);
   }
+}
 
-  /** Night, storm and drought. Fires light up the dark around them. */
-  sky(g, wide, high, light) {
-    const now = this.now, dark = clamp(0.62 * (1 - light / 0.45)), storm = now.weather[0] > 0;
-    if (dark > 0.01) {
-      const shade = (this.night ||= sprites.maker.canvas(1, 1)), k = 0.25;
-      if (shade.width !== Math.ceil(wide * k) || shade.height !== Math.ceil(high * k)) (shade.width = Math.ceil(wide * k)), (shade.height = Math.ceil(high * k));
-      const n = shade.getContext("2d");
-      n.globalCompositeOperation = "copy";
-      n.fillStyle = css([10, 22, 58], dark);
-      n.fillRect(0, 0, shade.width, shade.height);
-      n.globalCompositeOperation = "destination-out";
-      for (let t = 0; t < now.hearth.length; t++) {
-        if (!now.hearth[t] && !now.burning[t]) continue;
-        const [x, y] = this.screen((t % this.island.width) + 0.5, ((t / this.island.width) | 0) + 0.5, this.island.ground(t)), r = this.camera.size * 2.6 * k;
-        const glow = n.createRadialGradient(x * k, y * k, 0, x * k, y * k, r);
-        glow.addColorStop(0, "rgba(0,0,0,0.95)");
-        glow.addColorStop(1, "rgba(0,0,0,0)");
-        n.fillStyle = glow;
-        n.fillRect(x * k - r, y * k - r, 2 * r, 2 * r);
-      }
-      g.drawImage(shade, 0, 0, wide, high);
-    }
-    if (storm) {
-      g.fillStyle = "rgba(38,54,72,0.28)";
-      g.fillRect(0, 0, wide, high);
-      g.strokeStyle = "rgba(214,232,244,0.42)";
-      g.lineWidth = 1;
-      g.beginPath();
-      for (let k = 0; k < (wide * high) / 5200; k++) {
-        const x = (chance(k, 1) * wide * 1.2 - this.time * 160 * (0.8 + chance(k, 3) * 0.4)) % (wide * 1.1), y = (chance(k, 2) * high + this.time * 900 * (0.8 + chance(k, 3) * 0.4)) % high;
-        const px = x < 0 ? x + wide * 1.1 : x;
-        g.moveTo(px, y);
-        g.lineTo(px - 3, y + 15);
-      }
-      g.stroke();
-    } else if (now.weather[1] > 0) {
-      g.fillStyle = "rgba(255,186,84,0.10)";
-      g.fillRect(0, 0, wide, high);
-    }
-  }
+const stand = (list) => list.sort((a, b) => a.depth - b.depth).forEach((thing) => thing.draw());
 
-  /** Small signs over heads: births, blows, gifts, calls. They stay bright at night. */
-  signs(g, heads, size) {
-    this.floats = this.floats.filter((f) => this.time - f.born < 1.4);
-    if (size > 11)
-      for (const f of this.floats) {
-        const p = (this.time - f.born) / 1.4, [x, y0] = this.screen(f.x, f.y, this.ground(f.x, f.y)), y = y0 - size * (1.15 + 0.5 * p), r = Math.max(4, size * 0.14);
-        g.globalAlpha = 1 - p * p;
-        if (f.what === "hit") {
-          g.strokeStyle = "#ff5a4a";
-          g.lineWidth = r * 0.45;
-          g.beginPath();
-          for (const a of [0.4, 1.45, 2.5]) g.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r), g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
-          g.stroke();
-        } else if (f.what === "gift" || f.what === "birth") {
-          g.fillStyle = f.what === "gift" ? "#ffd84a" : "#ff7fa8";
-          g.beginPath();
-          g.moveTo(x, y + r);
-          g.bezierCurveTo(x - r * 2, y - r * 0.4, x - r * 0.8, y - r * 1.5, x, y - r * 0.4);
-          g.bezierCurveTo(x + r * 0.8, y - r * 1.5, x + r * 2, y - r * 0.4, x, y + r);
-          g.fill();
-        } else {
-          g.strokeStyle = ["#8fe3ff", "#ffe07a", "#ffb3d1"][+f.what[4]];
-          g.lineWidth = Math.max(1.2, r * 0.25);
-          for (const k of [0.5, 1]) {
-            g.beginPath();
-            g.arc(x, y + r, r * 1.6 * (k + p), -2.4, -0.74);
-            g.stroke();
-          }
-        }
-        g.globalAlpha = 1;
-      }
-    const chosen = heads.find((h) => h[0] === this.selected);
-    if (chosen) {
-      const [i, x, y, s] = chosen, full = clamp(this.now.energy[i] / this.now.cap[i]), w = Math.max(30, s * 0.8);
-      g.fillStyle = "rgba(10,20,28,0.75)";
-      g.beginPath();
-      g.roundRect(x - w / 2 - 2, y - 13, w + 4, 8, 4);
-      g.fill();
-      g.fillStyle = full > 0.35 ? "#7fdc7a" : "#ff8a5c";
-      g.beginPath();
-      g.roundRect(x - w / 2, y - 11, Math.max(4, w * full), 4, 2);
-      g.fill();
-    }
-  }
+function ring(g, x, y, tall) {
+  g.fillStyle = "rgba(255,255,255,0.35)";
+  g.strokeStyle = "#ffffff";
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.ellipse(x, y - 1, Math.max(13, tall * 0.6), Math.max(6.5, tall * 0.3), 0, 0, 7);
+  g.fill();
+  g.stroke();
 }

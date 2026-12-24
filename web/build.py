@@ -1,6 +1,6 @@
 """Packs the page into one file that needs nothing else: python web/build.py [output]
 
-Inlines the style, the scripts, the compiled engine, the evolved founders and the recorded runs. Modules are joined
+Inlines the style, the scripts, the compiled engine, the evolved founders and the results. Modules are joined
 in the order they depend on each other, so names must be unique across them; the build stops if they are not.
 """
 import base64
@@ -49,12 +49,11 @@ def pack(data):
 
 def main(target):
     subprocess.run(["cargo", "build", "--release", "--target", "wasm32-unknown-unknown", "--no-default-features"], cwd=ENGINE, check=True)
-    data = WEB / "data"
     files = {"engine.wasm": WASM.read_bytes()}
-    for name in ["founders.bin", "experiments.json", "runs.json", *(run["file"] for run in json.loads((data / "runs.json").read_text()))]:
-        files[name] = (data / name).read_bytes()
+    for name in ["data/founders.bin", "data/results.json"]:
+        files[name] = (WEB / name).read_bytes()
     page = (WEB / "index.html").read_text()
-    page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>\n{(WEB / 'style.css').read_text()}</style>")
+    page = page.replace('<link rel="stylesheet" href="style.css" />', f"<style>\n{(WEB / 'style.css').read_text()}</style>")
     packed = "globalThis.PACKED = " + json.dumps({name: pack(data) for name, data in files.items()}) + ";"
     script = bundle().replace("</script", "<\\/script")
     page = page.replace('<script type="module" src="src/main.js"></script>', f"<script>{packed}</script>\n<script type=\"module\">\n{script}\n</script>")

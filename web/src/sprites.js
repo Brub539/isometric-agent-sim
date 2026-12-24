@@ -2,7 +2,11 @@
 
 import { css, mix, rgb } from "./theme.js";
 import { dot } from "./island.js";
-import { PLANT_COLORS } from "./names.js";
+
+/** The colours of the eight looks of plant. */
+const PLANT_COLORS = [
+  "#e5484d", "#3b82f6", "#e9a50c", "#8b5cf6", "#84cc16", "#f97362", "#f1f5f9", "#14b8a6",
+];
 
 const kept = new Map();
 /** How canvases are made; tests outside a browser put their own here. */
@@ -107,22 +111,6 @@ export function forager(g, x, y, s, colour, { facing = 0, stride = -1, swims = f
   });
   if (!swims && s > 6) oval(g, x, y - s * 0.02, s * 0.3, s * 0.12, "rgba(12,28,44,0.25)");
   g.drawImage(pic, x - w / 2 - pad, y - s - pad);
-}
-
-/** Lifts a forager off a busy ground when it is seen from afar. */
-export function halo(g, x, y, s) {
-  g.fillStyle = "rgba(255,255,255,0.85)";
-  g.beginPath();
-  g.roundRect(x - s * 0.37, y - s * 0.92, s * 0.74, s * 0.94, s * 0.36);
-  g.fill();
-}
-
-/** A plant seen from afar. */
-export function speck(g, look, x, y, r) {
-  g.fillStyle = css(mix(rgb(PLANT_COLORS[look]), [70, 120, 80], 0.45), 0.8);
-  g.beginPath();
-  g.ellipse(x, y - r, r, r * 0.9, 0, 0, 7);
-  g.fill();
 }
 
 /** One of the eight looks of plant, rooted at (x, y). `size` is that of a tile, `full` from 0 to 1. */
@@ -331,27 +319,4 @@ export function flame(g, x, y, size, beat) {
     g.quadraticCurveTo(x, y + s * 0.18, x - s * 0.55, y - s * 0.2);
     g.fill();
   }
-}
-
-export function hut(g, x, y, size, done) {
-  const s = size * 0.8;
-  oval(g, x, y, s * 0.55, s * 0.2, "rgba(12,28,44,0.25)");
-  g.fillStyle = "#8a6440";
-  g.beginPath();
-  g.moveTo(x - s * 0.5, y);
-  g.lineTo(x, y - s * (0.25 + 0.6 * done));
-  g.lineTo(x + s * 0.5, y);
-  g.fill();
-  g.fillStyle = "#c49a62";
-  g.beginPath();
-  g.moveTo(x - s * 0.5, y);
-  g.lineTo(x, y - s * (0.25 + 0.6 * done));
-  g.lineTo(x + s * 0.08, y);
-  g.fill();
-  g.fillStyle = "#3a2a22";
-  g.beginPath();
-  g.moveTo(x - s * 0.24, y);
-  g.lineTo(x - s * 0.1, y - s * 0.34);
-  g.lineTo(x - s * 0.01, y);
-  g.fill();
 }

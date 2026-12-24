@@ -1,34 +1,36 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Isosim: foragers that evolve and learn</title>
-<meta name="claude:search" content="Isosim is an island world in a page: hundreds of foragers, each with its own small brain, live, learn, have children and evolve on an isometric island. Watch it live, look inside one brain, and ask questions of a run with heatmaps, 3D graphs and charts. An artificial life and machine learning simulation.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="style.css">
-</head>
-<body data-tab="questions">
-<main id="stage">
-  <canvas id="world" aria-label="The island. Drag to move, scroll or pinch to zoom, tap a forager to follow it."></canvas>
-  <p id="clock" role="status"></p>
-  <div id="map">
-    <canvas id="mini" aria-label="Map of the whole island. Tap to move the large picture there."></canvas>
-    <select id="layer" aria-label="Heatmap on the map"></select>
-  </div>
-  <div id="controls" role="group" aria-label="Time">
-    <button id="play" class="main">Pause</button>
-    <button id="step" aria-label="One tick on">Step</button>
-    <div id="speeds" class="choice" role="group" aria-label="Speed"></div>
-    <button id="fit">Whole island</button>
-  </div>
-  <p id="loading">Opening the last run…</p>
-</main>
-<aside id="panel">
-  <nav id="tabs" role="tablist"></nav>
-  <section id="page"></section>
-</aside>
-<div id="tip" hidden></div>
-<script type="module" src="src/main.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Isosim</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-view="island">
+    <nav id="views">
+      <button value="island">Island</button>
+      <button value="results">Results</button>
+    </nav>
+    <main id="stage">
+      <canvas id="world" aria-label="The island. Tap someone to see their brain."></canvas>
+      <p id="clock"></p>
+      <canvas id="map" aria-label="Map of the island" hidden></canvas>
+      <div id="controls">
+        <button id="play" aria-label="Pause"></button>
+        <div id="speeds" role="group" aria-label="Speed"></div>
+        <button id="new">New island</button>
+      </div>
+    </main>
+    <aside id="brain">
+      <header>
+        <h1 id="who"></h1>
+        <button id="close" aria-label="Close">✕</button>
+      </header>
+      <canvas id="network" aria-label="Its network, running"></canvas>
+      <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
+    </aside>
+    <section id="results"></section>
+    <p id="tip" hidden></p>
+    <script type="module" src="src/main.js"></script>
+  </body>
 </html>
