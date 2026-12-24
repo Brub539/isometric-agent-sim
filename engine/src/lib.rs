@@ -43,6 +43,9 @@ fn trial<'py>(
 #[pymodule]
 fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<python::PyWorld>()?;
+    m.add_class::<python::PyNursery>()?;
+    m.add("GENOME", learning::genome::GENES)?;
+    m.add("WEIGHTS", learning::mind::Mind::WEIGHTS)?;
     m.add_function(wrap_pyfunction!(seed_rng, m)?)?;
     m.add_function(wrap_pyfunction!(trial, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;

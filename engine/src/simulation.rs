@@ -2,7 +2,7 @@
 
 use crate::agent::controllers::Notes;
 use crate::agent::genome::Genes;
-use crate::agent::senses::{Marks, Views};
+use crate::agent::senses::{Grounds, Marks, Thing, Views, NOTHING};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::nature::Facts;
@@ -69,6 +69,7 @@ macro_rules! world {
             pub map: Land,
             pub facts: Facts,
             pub(crate) views: Views,
+            pub(crate) grounds: Grounds,
             pub(crate) marks: Marks,
             pub(crate) crowd: Crowd,
             pub rng: Rng,
@@ -84,6 +85,7 @@ macro_rules! world {
                 let ($tiles, $plants, $animals, $slots) = (set.w * set.h, set.food, set.animals, set.slots);
                 World {
                     views: Views::new(set.w, set.h, &map.level),
+                    grounds: Grounds::new(set.w, set.h, &map),
                     marks: Marks::new(set.w, set.h),
                     crowd: Crowd::new(set.w, set.h),
                     facts: Facts {
@@ -102,6 +104,8 @@ macro_rules! world {
 world! {
     [tiles, plants, animals, slots]
     wet: Vec<bool> = vec![false; tiles];
+    /// What there is to see on each tile, kept up to date by `mark`.
+    things: Vec<Thing> = vec![Thing::default(); tiles];
     moist: Vec<f64> = vec![0.0; tiles];
     rich: Vec<f64> = vec![0.0; tiles];
     burning: Vec<i8> = vec![0; tiles];
@@ -203,8 +207,8 @@ world! {
     weather: [i32; 2] = [0, 0];
     // helpers that hold no facts of their own
     suitors: Vec<usize> = vec![];
-    /// Did anyone call out this tick? If not, minds need not listen beyond what they can see.
-    speaking: bool = false;
+    /// Whoever called out this tick.
+    speakers: Vec<usize> = vec![];
     notes: Vec<Notes> = vec![Notes::default(); slots];
     /// Bites of this tick: slot, look, biomass. For the recorder.
     meals: Vec<(u32, u8, f32)> = vec![];
@@ -233,12 +237,18 @@ impl World {
     /// Notes whether there is anything to see on tile t. Call it after every change to one.
     #[inline]
     pub fn mark(&mut self, t: usize) {
-        let on = self.plant_at[t] >= 0
-            || self.wet[t]
-            || self.pile_look[t] >= 0
-            || self.burning[t] > 0
-            || self.hearth[t] > 0
-            || self.shelter[t] > 0.0;
+        let plant = self.plant_at[t];
+        let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
+        self.things[t] = Thing {
+            leaves: 0.5 + 0.5 * leaves,
+            shelter: self.shelter[t],
+            plant: if leaves > 0.0 { self.look[plant as usize] } else { NOTHING },
+            pile: if self.pile_look[t] >= 0 { self.pile_look[t] as u8 } else { NOTHING },
+            wet: self.wet[t],
+            burning: self.burning[t] > 0,
+            hearth: self.hearth[t] > 0,
+        };
+        let on = plant >= 0 || self.things[t].any();
         self.marks.set(t % self.set.w, t / self.set.w, on);
     }
 
@@ -248,6 +258,7 @@ impl World {
 
     /// Everything about one another that minds are told: who is near, who could be a partner.
     fn look_around(&mut self) {
+        self.speakers = (0..self.voice.len()).filter(|&i| self.voice[i] > 0).collect();
         self.sort_crowd();
         self.mingle();
         self.court();
@@ -273,7 +284,6 @@ impl World {
                 self.act(i, actions[i], lit);
             }
         }
-        self.speaking = self.voice.iter().any(|&v| v > 0);
         self.sort_crowd();
         self.move_animals();
         self.contagion();
@@ -290,6 +300,18 @@ impl World {
         self.drift_facts();
         self.tick += 1;
         self.look_around();
+    }
+
+    /// Does this world have the part that action a belongs to?
+    #[inline]
+    pub fn can(&self, a: u8) -> bool {
+        match a {
+            GIVE => self.set.has(SOCIAL),
+            CRACK..=COOK => self.set.has(TREATMENTS),
+            LIGHT..=BUILD => self.set.has(BUILDINGS),
+            CALL.. => self.set.has(CALLS),
+            _ => true,
+        }
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {

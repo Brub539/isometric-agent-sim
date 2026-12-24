@@ -34,6 +34,7 @@ impl World {
                     let b = self.biomass[f];
                     let more = PLANT_RATE * PLANT_EVERY as f64 * self.limit(t, lit) * self.seasonal(self.look[f] as usize) * b * (1.0 - b);
                     self.biomass[f] = b + more;
+                    self.mark(t);
                     if self.set.has(SOIL) {
                         let left = self.rich[t] - HARVEST_NUTRIENT * more;
                         self.rich[t] = if left > 0.0 { left } else { 0.0 };

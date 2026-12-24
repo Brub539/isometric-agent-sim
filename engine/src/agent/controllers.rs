@@ -345,8 +345,8 @@ impl World {
             s.belief[s.ate as usize] = -1.0;
             news = Some(CALL_BAD);
         }
-        if calls && self.speaking {
-            for j in 0..self.px.len() {
+        if calls {
+            for &j in &self.speakers {
                 if j != i && self.energy[j] > 0.0 && self.voice[j] > CALL_FOOD {
                     let f = self.plant_at[self.tile(j)];
                     if f >= 0 && self.sees_point(i, self.px[j], self.py[j], reach).is_some() {

@@ -1,0 +1,4 @@
+# The engine is always compiled on the machine that runs it, so it may use everything that machine has.
+# World rules stay identical bit for bit all the same: Rust never fuses or reorders arithmetic.
+[build]
+rustflags = ["-C", "target-cpu=native"]

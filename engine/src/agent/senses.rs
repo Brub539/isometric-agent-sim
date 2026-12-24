@@ -6,6 +6,7 @@ use crate::settings::*;
 use crate::simulation::World;
 use crate::world::animals::CHASING;
 use crate::world::sunlight::brightness;
+use crate::world::terrain::Land;
 
 const REACHES: usize = SIGHT as usize;
 const SPAN: usize = 2 * REACHES + 1;
@@ -65,6 +66,100 @@ impl Views {
     #[inline(always)]
     pub fn clear(&self, here: usize, dx: i32, dy: i32) -> bool {
         self.rows[here][(dy + SIGHT) as usize] >> (dx + SIGHT) & 1 == 1
+    }
+}
+
+/// How far and in which direction each of the 21 x 21 tiles around one lies.
+struct Bearing {
+    d2: u32,
+    wedge: u8,
+    near: f32,
+    exact: f64,
+}
+
+fn bearings() -> &'static [Bearing] {
+    static TABLE: std::sync::OnceLock<Vec<Bearing>> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let bearing = |c: usize| {
+            let (dx, dy) = ((c % SPAN) as i32 - SIGHT, (c / SPAN) as i32 - SIGHT);
+            let d2 = (dx * dx + dy * dy) as u32;
+            let exact = near(d2 as f64, SIGHT as f64);
+            Bearing { d2, wedge: wedge(dx as f64, dy as f64) as u8, near: exact as f32, exact }
+        };
+        (0..SPAN * SPAN).map(bearing).collect()
+    })
+}
+
+pub const NOTHING: u8 = u8::MAX;
+
+/// Everything on a tile that can be seen, close together in memory.
+#[derive(Clone, Default)]
+pub struct Thing {
+    pub leaves: f64,
+    pub shelter: f64,
+    pub plant: u8,
+    pub pile: u8,
+    pub wet: bool,
+    pub burning: bool,
+    pub hearth: bool,
+}
+
+impl Thing {
+    pub fn any(&self) -> bool {
+        self.wet || self.burning || self.hearth || self.pile != NOTHING || self.shelter > 0.0
+    }
+}
+
+/// The lie of the land around every tile, for its nine places: slope, blocked, slow, cover, open. Only
+/// a river that dries or fills changes it.
+pub struct Grounds(Vec<[[f32; 5]; PLACES]>);
+
+fn slowness(kind: u8) -> f32 {
+    (1.0 - SPEED[kind as usize] / 1.05) as f32
+}
+
+impl Grounds {
+    pub fn new(w: usize, h: usize, map: &Land) -> Self {
+        let (wi, hi) = (w as i32, h as i32);
+        let level = |x: i32, y: i32| map.level[(y * wi + x) as usize] as i32;
+        let around = |t: usize| {
+            let (x0, y0) = (t as i32 % wi, t as i32 / wi);
+            let mine = level(x0, y0);
+            std::array::from_fn(|a| {
+                let (mut x, mut y) = (x0 + STEP_X[a], y0 + STEP_Y[a]);
+                let on_map = |x: i32, y: i32| x >= 0 && y >= 0 && x < wi && y < hi;
+                if !on_map(x, y) {
+                    return [0.0, 1.0, 0.0, 0.0, 0.0];
+                }
+                let d = level(x, y) - mine;
+                let kind = map.kind[(y * wi + x) as usize];
+                let mut n = 0;
+                while a > 0 && n < SIGHT && on_map(x, y) && level(x, y) <= mine + 1 {
+                    n += 1;
+                    x += STEP_X[a];
+                    y += STEP_Y[a];
+                }
+                [
+                    d.clamp(-2, 2) as f32 * 0.5,
+                    (d.abs() > MAX_STEP) as u8 as f32,
+                    slowness(kind),
+                    (kind == FOREST || kind == MARSH) as u8 as f32,
+                    (n as f64 / SIGHT as f64) as f32,
+                ]
+            })
+        };
+        Grounds((0..w * h).map(around).collect())
+    }
+
+    /// Tile t of a river has filled or run dry.
+    pub fn flood(&mut self, w: usize, h: usize, t: usize, wet: bool) {
+        let slow = slowness(if wet { FRESH } else { SAND });
+        for a in 0..PLACES {
+            let (x, y) = ((t % w) as i32 - STEP_X[a], (t / w) as i32 - STEP_Y[a]);
+            if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
+                self.0[y as usize * w + x as usize][a][2] = slow;
+            }
+        }
     }
 }
 
@@ -180,38 +275,54 @@ impl World {
     }
 
     fn see_surroundings(&self, i: usize, p: &mut [[f32; PLACE]; PLACES], here: usize, reach: f64) {
+        let bearings = bearings();
+        let far = (reach * reach) as u32;
         let (w, h) = (self.set.w, self.set.h);
-        let (x0, y0) = ((here % w) as i32, (here / w) as i32);
-        let (px, py) = (self.px[i], self.py[i]);
-        self.each_in_view(here, |x, y, t| {
-            let (ex, ey) = (x as f64 + 0.5 - px, y as f64 + 0.5 - py);
-            let d2 = ex * ex + ey * ey;
-            if t == here || d2 > reach * reach {
-                return;
+        let (x0, y0) = (here % w, here / w);
+        let view = &self.views.rows[here];
+        let most = reach as usize;
+        for y in y0.saturating_sub(most)..(y0 + most + 1).min(h) {
+            let r = y + REACHES - y0;
+            let mut bits = view[r] & self.marks.window(x0, y);
+            while bits != 0 {
+                let c = bits.trailing_zeros() as usize;
+                bits &= bits - 1;
+                let b = &bearings[r * SPAN + c];
+                if b.d2 > far || b.d2 == 0 {
+                    continue;
+                }
+                let thing = &self.things[y * w + x0 + c - REACHES];
+                let place = &mut p[b.wedge as usize];
+                let v = b.near;
+                let mut put = |k: usize, v: f32| place[k] = if v > place[k] { v } else { place[k] };
+                if thing.plant != NOTHING {
+                    put(P_PLANT + thing.plant as usize, (b.exact * thing.leaves) as f32);
+                }
+                if thing.wet {
+                    put(P_WATER, v);
+                }
+                if thing.pile != NOTHING {
+                    put(P_PLANT + thing.pile as usize, v);
+                }
+                if thing.burning {
+                    put(P_FIRE, v);
+                }
+                if thing.hearth {
+                    put(P_HEARTH, v);
+                }
+                if thing.shelter > 0.0 {
+                    put(P_SHELTER, (b.exact * thing.shelter) as f32);
+                }
             }
-            let v = near(d2, SIGHT as f64);
-            let place = &mut p[wedge(ex, ey)];
-            let f = self.plant_at[t];
-            if f >= 0 && self.leaves(f as usize) > 0.0 {
-                put(place, P_PLANT + self.look[f as usize] as usize, v * (0.5 + 0.5 * self.leaves(f as usize)));
-            }
-            if self.pile_look[t] >= 0 {
-                put(place, P_PLANT + self.pile_look[t] as usize, v);
-            }
-            if self.wet[t] {
-                put(place, P_WATER, v);
-            }
-            if self.burning[t] > 0 {
-                put(place, P_FIRE, v);
-            }
-            if self.hearth[t] > 0 {
-                put(place, P_HEARTH, v);
-            }
-            if self.shelter[t] > 0.0 {
-                put(place, P_SHELTER, v * self.shelter[t]);
-            }
-        });
+        }
 
+        for (o, g) in p.iter_mut().zip(&self.grounds.0[here]) {
+            o[P_SLOPE] = g[0];
+            o[P_BLOCKED] = g[1];
+            o[P_SLOW] = g[2];
+            o[P_COVER] = g[3];
+            o[P_OPEN] = g[4];
+        }
         let spot = &mut p[0];
         if let Some((_, look, b, _)) = self.within_reach(i, here) {
             spot[P_PLANT + look as usize] = (0.5 + 0.5 * if b < 1.0 { b } else { 1.0 }) as f32;
@@ -221,32 +332,14 @@ impl World {
         spot[P_HEARTH] = (self.hearth[here] > 0) as u8 as f32;
         spot[P_SHELTER] = self.shelter[here] as f32;
         spot[P_UNDERFOOT] = 1.0;
-        let level = |x: i32, y: i32| self.map.level[y as usize * w + x as usize] as i32;
-        let mine = self.map.level[here] as i32;
-        for (a, o) in p.iter_mut().enumerate() {
-            let (mut x, mut y) = (x0 + STEP_X[a], y0 + STEP_Y[a]);
-            if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
-                o[P_BLOCKED] = 1.0;
-                continue;
-            }
-            let t = y as usize * w + x as usize;
-            let d = self.map.level[t] as i32 - mine;
-            o[P_SLOPE] = d.clamp(-2, 2) as f32 * 0.5;
-            o[P_BLOCKED] = (d.abs() > MAX_STEP) as u8 as f32;
-            o[P_SLOW] = (1.0 - SPEED[self.ground_at(t) as usize] / 1.05) as f32;
-            o[P_COVER] = self.in_cover(t) as u8 as f32;
-            let old = self.tick - self.track_tick[t];
-            if self.track_look[t] >= 0 && old < TRACKS_LAST {
-                o[P_TRACK + self.track_look[t] as usize] = (1.0 - old as f64 / TRACKS_LAST as f64) as f32;
-            }
-            if a > 0 {
-                let mut n = 0;
-                while n < SIGHT && x >= 0 && y >= 0 && x < w as i32 && y < h as i32 && level(x, y) <= mine + 1 {
-                    n += 1;
-                    x += STEP_X[a];
-                    y += STEP_Y[a];
+        for a in 0..PLACES {
+            let (x, y) = (x0 as i32 + STEP_X[a], y0 as i32 + STEP_Y[a]);
+            if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
+                let t = y as usize * w + x as usize;
+                let old = self.tick - self.track_tick[t];
+                if self.track_look[t] >= 0 && old < TRACKS_LAST {
+                    p[a][P_TRACK + self.track_look[t] as usize] = (1.0 - old as f64 / TRACKS_LAST as f64) as f32;
                 }
-                o[P_OPEN] = (n as f64 / SIGHT as f64) as f32;
             }
         }
     }
@@ -254,22 +347,19 @@ impl World {
     fn see_foragers(&self, i: usize, out: &mut Senses, reach: f64) {
         let mut closest = [1e18; PLACES];
         let (p, who) = (&mut out.places, &mut out.who);
-        self.crowd.each(self.px[i], self.py[i], if self.speaking { VOICE } else { SIGHT as f64 }, |j| {
+        for &j in &self.speakers {
+            let (ex, ey) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
+            let d2 = ex * ex + ey * ey;
+            if j != i && self.energy[j] > 0.0 && d2 <= VOICE * VOICE {
+                put(&mut p[wedge(ex, ey)], P_VOICE + self.voice[j] as usize - 1, near(d2, VOICE));
+            }
+        }
+        self.crowd.each(self.px[i], self.py[i], reach, |j| {
             if j == i || self.energy[j] <= 0.0 {
                 return;
             }
-            let (ex, ey) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
-            let d2 = ex * ex + ey * ey;
-            if d2 > VOICE * VOICE {
-                return;
-            }
-            let w = wedge(ex, ey);
-            if self.voice[j] > 0 {
-                put(&mut p[w], P_VOICE + self.voice[j] as usize - 1, near(d2, VOICE));
-            }
-            if self.sees_point(i, self.px[j], self.py[j], reach).is_none() {
-                return;
-            }
+            let Some(d2) = self.sees_point(i, self.px[j], self.py[j], reach) else { return };
+            let w = wedge(self.px[j] - self.px[i], self.py[j] - self.py[i]);
             let v = near(d2, SIGHT as f64);
             let family = self.mother[i] == self.uid[j] || (self.mother[j] == self.uid[i] && self.age[j] < NURSING);
             let places = [w, 0];

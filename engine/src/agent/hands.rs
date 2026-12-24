@@ -40,7 +40,10 @@ impl World {
 
     fn remove(&mut self, i: usize, t: usize, from: Where, amount: f64) {
         match from {
-            Where::Plant => self.biomass[self.plant_at[t] as usize] -= amount,
+            Where::Plant => {
+                self.biomass[self.plant_at[t] as usize] -= amount;
+                self.mark(t);
+            }
             Where::Pile => {
                 self.pile[t] -= amount;
                 if self.pile[t] < WITHERED {

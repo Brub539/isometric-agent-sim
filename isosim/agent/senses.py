@@ -105,7 +105,7 @@ def sense(s, i):
 
 
 def see_surroundings(s, i, p, here, reach, tick):
-    """Everything that belongs to a tile."""
+    """Everything that belongs to a tile. Distance and direction are taken from the middle of one's own."""
     W, H, x0, y0 = s.W, s.H, here % s.W, here // s.W
     for y in range(max(0, y0 - SIGHT), min(H, y0 + SIGHT + 1)):
         for x in range(max(0, x0 - SIGHT), min(W, x0 + SIGHT + 1)):
@@ -114,11 +114,11 @@ def see_surroundings(s, i, p, here, reach, tick):
             if t == here or not (f >= 0 or wet or s.pile_look[t] >= 0 or s.burning[t] > 0 or s.hearth[t] > 0
                                  or s.shelter[t] > 0.0):
                 continue
-            d2 = sees_point(s, i, x + 0.5, y + 0.5, reach)
-            if d2 < 0.0:
+            d2 = float((x - x0) * (x - x0) + (y - y0) * (y - y0))
+            if d2 > reach * reach or not can_see(W, s.level, x0, y0, x, y):
                 continue
             v = near(d2, SIGHT)
-            place = p[wedge(x + 0.5 - s.px[i], y + 0.5 - s.py[i])]
+            place = p[wedge(x - x0, y - y0)]
             if f >= 0 and leaves(s, f) > 0.0:
                 put(place, P_PLANT + s.look[f], v * (0.5 + 0.5 * leaves(s, f)))
             if s.pile_look[t] >= 0:

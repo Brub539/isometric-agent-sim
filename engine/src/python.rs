@@ -1,10 +1,14 @@
 //! The door to Python: one world at a time, for the app, the experiments and the parity tests.
 
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyAttributeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 use crate::agent::senses::Senses;
+use crate::learning::colony::Customs;
+use crate::learning::genome::{Genome, GENES as GENOME};
+use crate::learning::nursery::Nursery;
 use crate::settings::*;
 use crate::simulation::World;
 
@@ -119,5 +123,58 @@ impl PyWorld {
                 pregnant ready mate sick immune carried held_look helped harmed voice last_action blocked heading died born
                 conceived weather;
             counters: tick next_uid fires hearths planted))
+    }
+}
+
+/// Parts, inherit, mutation rate, mutation size.
+type CustomsTuple = (u32, bool, f64, f32);
+
+fn customs((parts, inherit, mutation_rate, mutation_size): CustomsTuple) -> Customs {
+    Customs { parts, inherit, mutation_rate, mutation_size }
+}
+
+fn genomes(stock: PyReadonlyArray2<f32>) -> PyResult<Vec<Genome>> {
+    if stock.shape()[1] != GENOME {
+        return Err(PyValueError::new_err(format!("a brain genome has {GENOME} genes, not {}", stock.shape()[1])));
+    }
+    Ok(stock.as_slice()?.chunks(GENOME).map(|g| Genome(g.to_vec())).collect())
+}
+
+#[pyclass(name = "Nursery")]
+pub struct PyNursery(Nursery);
+
+#[pymethods]
+impl PyNursery {
+    #[new]
+    fn new(py: Python, set: SettingsTuple, seed: u64, islands: usize, founders: usize, stock: PyReadonlyArray2<f32>, ways: CustomsTuple) -> PyResult<Self> {
+        let (set, stock) = (settings(set)?, genomes(stock)?);
+        if founders > set.slots || islands == 0 {
+            return Err(PyValueError::new_err("a nursery needs islands, and a slot for every founder"));
+        }
+        Ok(PyNursery(py.detach(|| Nursery::new(set, seed, islands, founders, &stock, customs(ways)))))
+    }
+
+    fn run<'py>(&mut self, py: Python<'py>, ticks: usize) -> PyResult<Bound<'py, PyDict>> {
+        let r = py.detach(|| self.0.run(ticks));
+        let d = PyDict::new(py);
+        d.set_item("tick", r.tick)?;
+        d.set_item("seconds", r.seconds)?;
+        d.set_item("lived", r.lived)?;
+        d.set_item("deaths", r.deaths.to_vec())?;
+        d.set_item("meals", r.meals.to_vec())?;
+        d.set_item("actions", r.actions.to_vec())?;
+        d.set_item("units", r.units)?;
+        d.set_item("generation", r.generation)?;
+        Ok(d)
+    }
+
+    fn move_on(&mut self, py: Python) {
+        py.detach(|| self.0.move_on());
+    }
+
+    fn genomes<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f32>> {
+        let all: Vec<f32> = self.0.genomes().into_iter().flat_map(|g| g.0).collect();
+        let n = all.len() / GENOME;
+        all.into_pyarray(py).reshape([n, GENOME]).unwrap()
     }
 }

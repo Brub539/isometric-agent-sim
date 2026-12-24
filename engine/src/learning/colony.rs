@@ -1,0 +1,148 @@
+//! A world whose foragers have brains of their own.
+
+use rayon::prelude::*;
+
+use super::genome::Genome;
+use super::mind::{Mind, COSTS};
+use crate::rng::Rng;
+use crate::settings::*;
+use crate::simulation::World;
+
+/// What one hidden unit costs, as a share of the resting rate. All 32 burn 20%, like a human brain.
+const THOUGHT: f64 = 0.20 / 32.0;
+
+/// How a colony lives: which parts of the brain are on, and how genes reach the next generation.
+#[derive(Clone, Copy)]
+pub struct Customs {
+    pub parts: u32,
+    /// Children inherit from their parents. If not, every newcomer gets a random genome.
+    pub inherit: bool,
+    pub mutation_rate: f64,
+    pub mutation_size: f32,
+}
+
+pub struct Forager {
+    pub genome: Genome,
+    pub mind: Mind,
+    dice: Rng,
+}
+
+pub struct Colony {
+    pub world: World,
+    pub customs: Customs,
+    pub foragers: Vec<Option<Box<Forager>>>,
+    unborn: Vec<Option<Genome>>,
+    pub actions: Vec<u8>,
+    dice: Rng,
+}
+
+impl Forager {
+    fn new(genome: Genome, parts: u32, seed: u64) -> Option<Box<Self>> {
+        Some(Box::new(Forager { mind: Mind::grow(&genome, parts), genome, dice: Rng::from_seed(seed) }))
+    }
+}
+
+impl Colony {
+    /// Founders take their genomes from `stock`, in turn, or get random ones if it is empty.
+    pub fn new(set: Settings, seed: u64, founders: usize, stock: &[Genome], customs: Customs) -> Self {
+        let world = World::new(set, seed, &vec![0; founders]);
+        let mut dice = Rng::from_seed(seed ^ 0xC01_0717);
+        let n = set.slots;
+        let mut c = Colony {
+            foragers: (0..n).map(|_| None).collect(),
+            unborn: vec![None; n],
+            actions: vec![0; n],
+            customs,
+            dice,
+            world,
+        };
+        for i in 0..founders {
+            let genome = if stock.is_empty() { Genome::founder(&mut dice) } else { stock[dice.below(stock.len())].clone() };
+            c.found(i, genome);
+        }
+        c.dice = dice;
+        c
+    }
+
+    fn found(&mut self, i: usize, genome: Genome) {
+        let seed = (self.world.uid[i] as u64) << 32 ^ self.dice.0 as u64;
+        self.foragers[i] = Forager::new(genome, self.customs.parts, seed);
+        self.weigh(i);
+    }
+
+    fn weigh(&mut self, i: usize) {
+        if self.customs.parts & COSTS != 0 {
+            self.world.thinking[i] = THOUGHT * self.foragers[i].as_ref().unwrap().mind.units as f64;
+        }
+    }
+
+    /// Everybody thinks. Minds only read the world, so they can do it side by side; each has its own dice,
+    /// so the outcome is the same on any number of threads.
+    fn think(&mut self, together: bool) {
+        let (world, parts) = (&self.world, self.customs.parts);
+        let one = |(i, (f, a)): (usize, (&mut Option<Box<Forager>>, &mut u8))| {
+            if world.energy[i] > 0.0 {
+                let f = f.as_mut().unwrap();
+                *a = f.mind.live(world, i, parts, &mut f.dice);
+            }
+        };
+        if together {
+            self.foragers.par_iter_mut().zip(self.actions.par_iter_mut()).enumerate().with_min_len(8).for_each(one);
+        } else {
+            self.foragers.iter_mut().zip(self.actions.iter_mut()).enumerate().for_each(one);
+        }
+    }
+
+    pub fn tick(&mut self, together: bool) {
+        self.think(together);
+        let actions = std::mem::take(&mut self.actions);
+        self.world.step(&actions);
+        self.actions = actions;
+        self.pass_on();
+    }
+
+    fn child_of(&mut self, a: usize, b: usize) -> Genome {
+        if !self.customs.inherit {
+            return Genome::founder(&mut self.dice);
+        }
+        let (a, b) = (self.foragers[a].as_ref().unwrap(), self.foragers[b].as_ref().unwrap());
+        Genome::child(&a.genome, &b.genome, self.customs.mutation_rate, self.customs.mutation_size, &mut self.dice)
+    }
+
+    /// Genes follow the births and conceptions of this tick.
+    fn pass_on(&mut self) {
+        let living = self.world.set.has(BIRTHS);
+        // Children first: a slot freed by a death may hold a child already, and its parents' genomes
+        // are still where they were.
+        let mut newcomers = vec![];
+        for c in 0..self.actions.len() {
+            let mother = self.world.born[c];
+            if mother == 0 {
+                continue;
+            }
+            let genome = if mother < 0 {
+                Genome::founder(&mut self.dice)
+            } else if living {
+                self.unborn[mother as usize - 1].take().unwrap()
+            } else {
+                self.child_of(mother as usize - 1, self.world.conceived[c] as usize - 1)
+            };
+            newcomers.push((c, genome));
+        }
+        for (c, genome) in newcomers {
+            self.found(c, genome);
+        }
+        if living {
+            for a in 0..self.actions.len() {
+                if self.world.conceived[a] > 0 {
+                    self.unborn[a] = Some(self.child_of(a, self.world.conceived[a] as usize - 1));
+                }
+            }
+        }
+        for i in 0..self.actions.len() {
+            if self.world.energy[i] <= 0.0 {
+                self.foragers[i] = None;
+            }
+        }
+    }
+}

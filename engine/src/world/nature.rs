@@ -128,6 +128,7 @@ impl World {
             if self.map.kind[t] == FRESH {
                 self.wet[t] = !self.facts.dry[self.map.body[t] as usize];
                 self.mark(t);
+                self.grounds.flood(self.set.w, self.set.h, t, self.wet[t]);
             }
         }
     }
