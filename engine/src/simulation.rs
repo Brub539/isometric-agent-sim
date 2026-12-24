@@ -381,6 +381,10 @@ impl World {
                 if let Some(j) = killed {
                     self.die(j, FOUGHT);
                 }
+                if self.hurt[i] >= 1.0 {
+                    self.die(i, FOUGHT);
+                    return;
+                }
             }
             CRACK..=COOK if self.set.has(TREATMENTS) => cost = self.treat(i, t, a),
             LIGHT if self.set.has(BUILDINGS) => cost = self.light_fire(t),

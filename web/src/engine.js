@@ -72,6 +72,12 @@ export class Engine {
     return this.answer();
   }
 
+  /** Two numbers a slot: how well it tells food from poison, and hunters from grazers. */
+  known() {
+    this.calls.known();
+    return this.answer().slice();
+  }
+
   inspect(i) {
     if (!this.calls.inspect(i)) return null;
     const all = this.answer().slice(), head = {};

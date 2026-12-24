@@ -203,6 +203,7 @@ COVER_SIGHT = 2.5                           # tiles from which a stalker in cove
 MOBBING = 3                                 # hunters leave groups this large alone
 STRIKE = 0.30                               # wound a reference body can deal an animal
 BLOW = 0.08                                 # and another forager, who also drops what it holds
+STRUCK_BACK = 0.75                          # share of a blow that comes back: fights hurt both
 STRIKE_COST = 0.3                           # units
 RETURN_ODDS = 1.0 / 2500                    # per tick, one swims over when a kind has died out
 

@@ -119,6 +119,7 @@ export class Island {
       else if (kind === SNOW) (bright = C.ice), (dark = C.iceDark);
       else if (kind === SAND) (bright = C.sandSide), (dark = C.sandDark);
       else if (kind === SEA) (bright = mix(C.deep, C.shallow, 0.18)), (dark = C.deep);
+      if (paint) (bright = mix(paint, C.black, 0.12)), (dark = mix(paint, C.black, 0.26));
       else if (kind === FRESH && (!state.wet || state.wet[t])) (bright = mix(C.river, C.white, 0.3)), (dark = C.river);
       const face = side ? dark : bright;
       const wall = (from, to, colour) => {

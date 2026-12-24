@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isosim: foragers that evolve and learn</title>
+<meta name="claude:search" content="Isosim is an island world in a page: hundreds of foragers, each with its own small brain, live, learn, have children and evolve on an isometric island. Watch it live, look inside one brain, and ask questions of a run with heatmaps, 3D graphs and charts. An artificial life and machine learning simulation.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-tab="island">
+<main id="stage">
+  <canvas id="world" aria-label="The island. Drag to move, scroll or pinch to zoom, tap a forager to follow it."></canvas>
+  <p id="clock" role="status"></p>
+  <div id="controls" role="group" aria-label="Time">
+    <button id="play" class="main">Pause</button>
+    <div id="speeds" class="choice" role="group" aria-label="Speed"></div>
+    <button id="fit">Whole island</button>
+  </div>
+  <p id="loading">Growing an island…</p>
+</main>
+<aside id="panel">
+  <nav id="tabs" role="tablist"></nav>
+  <section id="page"></section>
+</aside>
+<div id="tip" hidden></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

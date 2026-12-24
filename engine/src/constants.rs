@@ -168,6 +168,7 @@ pub const COVER_SIGHT: f64 = 2.5;
 pub const MOBBING: usize = 3;
 pub const STRIKE: f64 = 0.3;
 pub const BLOW: f64 = 0.08;
+pub const STRUCK_BACK: f64 = 0.75;
 pub const STRIKE_COST: f64 = 0.3;
 pub const RETURN_ODDS: f64 = 0.0004;
 pub const WORK: f64 = 0.12;

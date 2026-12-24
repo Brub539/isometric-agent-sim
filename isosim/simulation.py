@@ -159,6 +159,9 @@ def act(s, i, a, tick, lit):
         j, cost = hit(s, i, tick)
         if j >= 0:
             die(s, j, FOUGHT)
+        if s.hurt[i] >= 1.0:
+            die(s, i, FOUGHT)
+            return
     elif CRACK <= a <= COOK:
         if s.parts & TREATMENTS:
             cost = treat(s, i, t, a)

@@ -210,6 +210,7 @@ impl World {
         self.drop_held(j, self.tile(j));
         self.harmed[j] = self.uid[i];
         self.hurt[j] += BLOW * power;
+        self.hurt[i] += STRUCK_BACK * BLOW * self.mass[j] * (1.0 - 0.5 * self.tired[j]);
         ((self.hurt[j] >= 1.0).then_some(j), STRIKE_COST)
     }
 }

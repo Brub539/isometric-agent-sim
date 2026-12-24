@@ -106,6 +106,19 @@ pub extern "C" fn minds() {
     })
 }
 
+/// Two numbers for every slot: what it knows of plants and of animals. See `judge`.
+#[no_mangle]
+pub extern "C" fn known() {
+    on(|p| {
+        let Some(c) = &p.colony else { return };
+        p.numbers.clear();
+        for f in &c.foragers {
+            p.numbers.extend(f.as_ref().map_or([0.0; 2], |f| judge(&c.world, &f.mind.opinions(&c.world)).map(|v| v as f32)));
+        }
+        tell(&mut p.answer, p.numbers[..].column());
+    })
+}
+
 /// Everything in one head. The order is that of `INSIDE` in web/engine.js.
 #[no_mangle]
 pub extern "C" fn inspect(i: usize) -> bool {

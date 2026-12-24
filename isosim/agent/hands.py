@@ -3,7 +3,7 @@
 Food carries a quality from 0 to 1: how well it has been treated (see craft.py). Growing plants have none.
 """
 from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DIET, DRINK, FOUGHT, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
-                        REACH, ROOTS, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, TOUGH, WATER_FULL, WITHERED)
+                        REACH, ROOTS, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, STRUCK_BACK, TOUGH, WATER_FULL, WITHERED)
 from ..world.food import pile_up
 from ..world.nature import is_wet
 from ..world.terrain import SIDES
@@ -169,7 +169,7 @@ def give(s, i):
 def hit(s, i, tick):
     """Strike the closest animal, or if there is none the closest forager, who drops what it holds.
 
-    Returns (slot of a forager that this killed or -1, energy spent).
+    A forager strikes back in the same moment. Returns (slot of a forager that this killed or -1, energy spent).
     """
     power = s.mass[i] * (1.0 - 0.5 * s.tired[i])
     a = nearest_animal(s, i) if s.parts & ANIMALS else -1
@@ -191,4 +191,5 @@ def hit(s, i, tick):
     drop(s, j, int(s.py[j]) * s.W + int(s.px[j]))
     s.harmed[j] = s.uid[i]
     s.hurt[j] += BLOW * power
+    s.hurt[i] += STRUCK_BACK * BLOW * s.mass[j] * (1.0 - 0.5 * s.tired[j])
     return (j if s.hurt[j] >= 1.0 else -1), STRIKE_COST
