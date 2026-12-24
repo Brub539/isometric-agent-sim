@@ -11,7 +11,7 @@ import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
-const ISLAND = { width: 80, height: 80, slots: 300, food: 1900, regrow: 2, animals: 72, founders: 220 };
+const ISLAND = { width: 80, height: 80, slots: 1200, food: 1900, regrow: 2, animals: 72, founders: 220 };
 const MUTATION = { rate: 0.01, size: 0.1 };
 const FRAME = 13; // milliseconds a frame may spend on the simulation
 

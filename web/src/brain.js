@@ -10,7 +10,8 @@ const ACT = Object.entries(ACTS);
 const INPUTS = [...SENSE.map(([name]) => name), "Body"];
 const ROWS = HIDDEN / 2; // hidden units stand in two columns
 /** How many of the strongest links are drawn, by layer. */
-const LINKS = { sense: 40, act: 26, recall: 22, store: 22 };
+const LINKS = { sense: 14, act: 8, recall: 6, store: 6 };
+const FOCUSED = 3; // times as many for the unit that was tapped
 
 const isStep = (act) => act >= 1 && act <= 8;
 /** The place whose hidden units decided: the tile it steps to, or the one underfoot. */
@@ -98,7 +99,7 @@ export function network(g, w, h, theme, { tick, weights, focus, time }) {
   const q = chosenPlace(tick);
   g.setLineDash([5, 4]);
   for (const [layer, links] of Object.entries(signals(tick, weights))) {
-    drawLinks(g, theme, at, links, LINKS[layer], focus, time);
+    drawLinks(g, theme, at, links, LINKS[layer] * (focus ? FOCUSED : 1), focus, time);
   }
   g.setLineDash([]);
 

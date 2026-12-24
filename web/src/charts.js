@@ -59,12 +59,14 @@ function endNames(g, theme, ends, f) {
   }
 }
 
-/** Lines over a shared x. series: [{ name, tone, y }]; one without a name is one of many and stays faint. */
-export function lines(g, w, h, theme, { x, series, xName, yName, change }) {
+/**
+ * Lines over a shared x. series: [{ name, tone, y }]; one without a name is one of many and stays faint.
+ * `change` is a moment to mark, `top` the end of the scale where it is known. */
+export function lines(g, w, h, theme, { x, series, xName, yName, change, top }) {
   g.font = BOLD;
   const right = Math.max(...series.map((s) => (s.name ? g.measureText(s.name).width + 14 : 8)));
   const [low, high] = extent(series.flatMap((s) => s.y));
-  const f = frame(g, w, h, theme, { x: extent(x), y: [Math.min(0, low), high * 1.05], xName, yName, right });
+  const f = frame(g, w, h, theme, { x: extent(x), y: [Math.min(0, low), top ?? high * 1.05], xName, yName, right });
   if (change !== undefined) {
     g.fillStyle = theme.ink;
     g.fillRect(f.X(change), f.y0, 1, f.y1 - f.y0);
