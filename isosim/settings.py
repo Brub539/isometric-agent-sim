@@ -201,7 +201,7 @@ CRY_ODDS = 1.0 / 25
 COVER_SIGHT = 2.5                           # tiles from which a stalker in cover can be seen
 MOBBING = 3                                 # hunters leave groups this large alone
 STRIKE = 0.30                               # wound a reference body can deal an animal
-BLOW = 0.12                                 # and another forager, who also drops what it holds
+BLOW = 0.20                                 # and another forager, who also drops what it holds
 STRIKE_COST = 0.3                           # units
 RETURN_ODDS = 1.0 / 2500                    # per tick, one swims over when a kind has died out
 
@@ -281,7 +281,7 @@ class Settings:
     slots: int = 48             # most foragers alive at once
     food: int = 300             # most plants at once
     regrow: float = 2.0         # sprouts per tick and thousand tiles of land, averaged over a day
-    animals: int = 6            # most animals at once
+    animals: int = 12           # most animals at once
     without: tuple = field(default=())
     selection: str = "tournament"
     crossover: str = "uniform"

@@ -53,8 +53,8 @@ def swallow(s, i, look, bite, quality):
     poison = poison * (1.0 - SAFER * quality)
     d = s.genes[i][DIET]
     s.gut[i] += bite
-    s.broth[i] += bite * PLANT_ENERGY * energy * (1.1 - 0.2 * d)
-    s.poison[i] += bite * poison * (1.0 - 0.6 * d)
+    s.broth[i] += bite * PLANT_ENERGY * energy * (1.15 - 0.3 * d)
+    s.poison[i] += bite * poison * (1.0 - 0.95 * d)
     s.bitter[i] = bitter
     s.sweet[i] = energy if energy < 1.0 else 1.0
     if water > 0.0:

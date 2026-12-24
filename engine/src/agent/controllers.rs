@@ -178,8 +178,8 @@ impl World {
         }
 
         if told & KNOWS_OTHERS != 0 && self.held[i] > 0.0 {
-            if let Some(j) = self.nearest_person(i, 16.0, World::thief) {
-                let hungry = self.gut[i] < 0.8 * GUT * self.mass[i];
+            if let Some(j) = self.nearest_person(i, 9.0, World::thief) {
+                let hungry = self.gut[i] < 0.8 * GUT * self.mass[i] && full < 1.0;
                 return if hungry { EAT } else { self.away_from(i, self.px[j], self.py[j], x0, y0) };
             }
         }
@@ -203,7 +203,7 @@ impl World {
                 return TAKE;
             }
         }
-        if full < 0.5 && self.thief(i) && self.nearest_person(i, REACH * REACH, World::laden).is_some() {
+        if full < 0.7 && self.thief(i) && self.nearest_person(i, REACH * REACH, World::laden).is_some() {
             return HIT;
         }
         if full > 0.5 && self.held[i] > 0.0 && self.hungry_child(i, told) {
@@ -313,7 +313,8 @@ impl World {
         if n == HEALER {
             return if self.poison[i] > 0.4 || self.sick[i] > 40 || self.hurt[i] > 0.4 { 2.0 } else { 0.0 };
         }
-        NATURES[n as usize][0] - 1.5 * NATURES[n as usize][1]
+        let d = if told & KNOWS_BODY != 0 { self.genes[i][DIET] } else { 0.5 };
+        NATURES[n as usize][0] - 0.8 * NATURES[n as usize][1] * (1.0 - 0.95 * d)
     }
 
     fn take_note(&mut self, i: usize, here: usize) {

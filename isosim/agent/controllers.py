@@ -13,7 +13,7 @@ All of them see less than a god and more than a network: exact positions instead
 import heapq
 
 from ..rng import rand01, randint
-from ..settings import (ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
+from ..settings import (ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
                         GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HEARING, HIT, LOOKS, MEAT, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
                         REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL,
                         WALK_COST, WATER_FULL)
@@ -139,9 +139,9 @@ def planner(s, i, told, learns):
 
     # Keep food away from thieves, if told who they are.
     if told & KNOWS_OTHERS and s.held[i] > 0.0:
-        j = nearest_person(s, i, 16.0, thief)
+        j = nearest_person(s, i, 9.0, thief)
         if j >= 0:
-            return EAT if s.gut[i] < 0.8 * GUT * s.mass[i] else away_from(s, i, s.px[j], s.py[j], x0, y0)
+            return EAT if s.gut[i] < 0.8 * GUT * s.mass[i] and full < 1.0 else away_from(s, i, s.px[j], s.py[j], x0, y0)
 
     # Then water.
     if water < 0.9 and can_drink(s, here):
@@ -161,7 +161,7 @@ def planner(s, i, told, learns):
             return EAT
         if where < 3 and s.held[i] < 0.5 * HANDS * s.mass[i] and (s.held[i] == 0.0 or s.held_look[i] == look):
             return TAKE                         # something for the night
-    if full < 0.5 and thief(s, i):
+    if full < 0.7 and thief(s, i):
         j = nearest_person(s, i, REACH * REACH, laden)
         if j >= 0:
             return HIT
@@ -250,7 +250,9 @@ def promise(s, i, look, told, learns):
     n = s.nature[look]
     if n == HEALER:
         return 2.0 if s.poison[i] > 0.4 or s.sick[i] > 40 or s.hurt[i] > 0.4 else 0.0
-    return NATURES[n][0] - 1.5 * NATURES[n][1]
+    # Someone who knows its own stomach knows how much poison it can take.
+    d = s.genes[i][DIET] if told & KNOWS_BODY else 0.5
+    return NATURES[n][0] - 0.8 * NATURES[n][1] * (1.0 - 0.95 * d)
 
 
 def take_note(s, i, here):

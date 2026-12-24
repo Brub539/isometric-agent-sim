@@ -64,8 +64,8 @@ impl World {
         poison = poison * (1.0 - SAFER * quality);
         let d = self.genes[i][DIET];
         self.gut[i] += bite;
-        self.broth[i] += bite * PLANT_ENERGY * energy * (1.1 - 0.2 * d);
-        self.poison[i] += bite * poison * (1.0 - 0.6 * d);
+        self.broth[i] += bite * PLANT_ENERGY * energy * (1.15 - 0.3 * d);
+        self.poison[i] += bite * poison * (1.0 - 0.95 * d);
         self.bitter[i] = bitter;
         self.sweet[i] = if energy < 1.0 { energy } else { 1.0 };
         if water > 0.0 {
