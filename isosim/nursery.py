@@ -3,12 +3,15 @@
 Every ``stay`` ticks everybody moves to new islands with new hidden facts. What was learned is left behind and
 what was inherited is not, so instinct can only hold what is true everywhere.
 
-Two stages. In the first the population is fixed: whoever dies is replaced by a grown child of two parents chosen for
-long lives and full stomachs. In the second nobody is replaced or chosen. Islands live with births and deaths, and
-when everybody moves on, those who are still alive anywhere are the ones who can. Growing up, courting and raising
-children only count there.
+Three stages. School trains one genome by gradient, through the brain that grows from it: that finds the instincts
+that help on every island, many times faster than selection does. Then a fixed population evolves from it, with brains
+that learn as they live: whoever dies is replaced by a grown child of two parents chosen for long lives and full
+stomachs. In the last stage nobody is replaced or chosen. Islands live with births and deaths, and when everybody moves
+on, those who are still alive anywhere are the ones who can. Growing up, courting and raising children only count there.
 
-    python -m isosim evolve --ticks 200000 --out founders.npy
+    python -m isosim school --out school.npy
+    python -m isosim evolve --stock school.npy --out settled.npy
+    python -m isosim evolve --living --stock settled.npy --out founders.npy
 """
 import json
 import time
@@ -34,6 +37,19 @@ def nursery(seed, islands, stock=None, settings=FIXED, brain=WHOLE, inherit=PARE
         stock = np.zeros((0, rust.GENOME), np.float32)
     founders = settings.slots if "births" in settings.without else round(settings.slots * 0.7)
     return rust.Nursery(rust_settings(settings), seed, islands, founders, np.ascontiguousarray(stock, np.float32), (brain, inherit, rate, size))
+
+
+def school(out, steps, seed=1, islands=64, kin=256):
+    """Trains a genome with PPO, and saves a family of founders: that genome with small differences, in bodies of all kinds."""
+    from .baseline import watch
+    pupils, dice = rust.School(rust_settings(FIXED), islands, seed, int(steps)), np.random.default_rng(seed)
+
+    def family():
+        many = np.repeat(pupils.genome()[None], kin, 0)
+        many[1:, :rust.BODY] += dice.normal(0, 0.02, (kin - 1, rust.BODY))
+        many[:, rust.BODY:] = dice.random((kin, rust.GENOME - rust.BODY))
+        return many.astype(np.float32)
+    watch(pupils, steps, out, family)
 
 
 def evolve(out, ticks, seed=1, islands=64, stock=None, keep=(), settings=FIXED, **ways):

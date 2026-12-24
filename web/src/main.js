@@ -470,6 +470,10 @@ function experiments() {
     all.training && trained(all, t),
     el("p", {}, all.about),
     ...all.list.map((x) => {
+      if (x.lines) {
+        const f = figure({ title: x.unit, high: 260, draw: (g, w, h) => chart.lines(g, w, h, t, { x: x.x, xName: "ticks before and after everything changed", series: x.lines.map((s, k) => ({ ...s, colour: k ? t.soft : t.series[0] })), marks: [{ x: 0, name: "every fact changes" }] }) });
+        return el("section", {}, el("h3", {}, x.question), el("p", { class: "say" }, x.answer), f, el("p", { class: "small" }, x.how));
+      }
       const low = Math.min(0, ...x.arms.flatMap((a) => [a.low])), high = Math.max(...x.arms.flatMap((a) => [a.high, a.mean]));
       const f = figure({ title: x.unit, high: 14 + x.arms.length * 34, draw: (g, w, h) => {
         return chart.bars(g, w, h, t, { rows: x.arms.map((a) => ({ name: a.name, value: a.mean, low: a.low, high: a.high, colour: a.plain ? t.rest : t.series[0], note: `${a.runs.length} islands` })), range: [low, high * 1.02], words: number });

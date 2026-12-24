@@ -152,6 +152,10 @@ impl PyNursery {
         Ok(d)
     }
 
+    fn upheaval(&mut self) {
+        self.0.upheaval();
+    }
+
     fn move_on(&mut self, py: Python) {
         py.detach(|| self.0.move_on());
     }
@@ -237,10 +241,10 @@ pub struct PySchool(ppo::Trainer<Schooled>);
 #[pymethods]
 impl PySchool {
     #[new]
-    fn new(py: Python, set: SettingsTuple, genome: PyReadonlyArray2<f32>, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
-        let (set, genome) = (settings(set)?, genomes(genome)?);
-        let first = genome.first().ok_or_else(|| PyValueError::new_err("needs a genome to start from"))?;
-        Ok(PySchool(py.detach(|| ppo::Trainer::new(Schooled::new(first), set, islands.max(1), seed, until, true))))
+    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
+        let set = settings(set)?;
+        let first = Genome::pupil(&mut Rng::from_seed(seed), ppo::GAMMA);
+        Ok(PySchool(py.detach(|| ppo::Trainer::new(Schooled::new(&first), set, islands.max(1), seed, until, true))))
     }
 
     /// Lives and learns for some rounds; returns steps so far and ticks lived per death in the last round.
@@ -333,6 +337,7 @@ fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("BUILT_FOR", built_for)?;
     m.add_function(wrap_pyfunction!(ppo_test, m)?)?;
     m.add("GENOME", GENOME)?;
+    m.add("BODY", GENOME - N_GENES)?;
     m.add("WEIGHTS", crate::learning::mind::Mind::WEIGHTS)?;
     m.add_function(wrap_pyfunction!(seed_rng, m)?)?;
     m.add_function(wrap_pyfunction!(trial, m)?)?;

@@ -15,8 +15,8 @@ import numpy as np
 from . import baseline
 from .agent import controllers
 from .biology import report
-from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, WANTS, WATCHES,
-                      WHOLE, trial)
+from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, STOCK, WANTS, WATCHES,
+                      WHOLE, nursery, trial)
 from .recording import Record
 from .settings import Settings
 from .simulation import rust, rust_settings
@@ -190,18 +190,50 @@ def training(curves):
     return out
 
 
-def run(stock, out, stages=(), networks=(), pair=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
+def drift(b, three):
+    """P4: the same history with parents drawn by lot. A change that shows up there too is not selection."""
+    if not three:
+        return None
+    runs = dict(zip(("Where both began", "Parents chosen by success", "Parents chosen by lot"), (b.life(f)[0] for f in three)))
+    _, bred, lot = runs.values()
+    return {
+        "question": "Was it selection, or only drift?", "unit": "Ticks lived per death", "arms": [arm(name, v, k != 1) for k, (name, v) in enumerate(runs.items())],
+        "answer": f"After equally long breeding from the same start, choosing parents by success beats choosing by lot by {said(change(bred, lot))}.",
+        "how": "Both lines had the same islands, births and mutations. In one, long and well-fed lives had more children. In the other, a lottery decided.",
+    }
+
+
+def upheaval(b, step=250, before=8, after=16):
+    """P5: every hidden fact changes under their feet. Who finds out within a life?"""
+    lines = []
+    for name, brain in (("Learning", WHOLE), ("Learning off", WHOLE & ~LEARNING)):
+        pens = nursery(SEED + 1, b.islands, b.stock, FIXED, brain, inherit=STOCK)
+        pens.run(SETTLED)
+        seen = [pens.run(step)["known"][0] for _ in range(before)]
+        pens.upheaval()
+        lines.append((name, seen + [pens.run(step)["known"][0] for _ in range(after)]))
+    on = lines[0][1]
+    calm, hit, end = float(np.mean(on[before - 4:before])), min(on[before:before + 4]), float(np.mean(on[-4:]))
+    back = f"and {after * step} ticks later it is back at {end:.2f}" if end > hit + 0.5 * (calm - hit) else f"and {after * step} ticks later it has only come back to {end:.2f}"
+    return {
+        "question": "What if everything they know turns out wrong?", "unit": "How much likelier they are to eat what feeds than what poisons",
+        "answer": f"Before the change that is {calm:.2f}. When every plant trades places it drops to {hit:.2f}, {back}. Without learning it stays near {float(np.mean(lines[1][1])):.2f} throughout.",
+        "how": "A value of 0 means they cannot tell good from bad. Newcomers keep arriving with blank memories, so nobody can know everything for long.",
+        "x": [(k + 1 - before) * step for k in range(before + after)], "lines": [{"name": n, "y": [round(float(v), 4) for v in y]} for n, y in lines],
+    }
+
+
+def run(stock, out, stages=(), networks=(), pair=None, three=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
     b, found = Bench(np.load(stock), islands, ticks, networks), []
-    for test in (against_hand, both, lambda bench: twins(bench, pair), brain_parts, world_parts, lambda bench: ages(bench, stages)):
-        name = getattr(test, "__name__", "").strip("<>")
-        if only and name not in only:
+    for test in (against_hand, both, lambda bench: twins(bench, pair), upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
+        if only and test.__name__ not in only:
             continue
         result = test(b)
         if result:
             found.append(result)
             print(f"\n{result['question']}\n  {result['answer']}")
-            for a in result["arms"]:
+            for a in result.get("arms", ()):
                 print(f"  {a['name']:<40}{a['mean']:9.1f}   {a['low']:9.1f} to {a['high']:.1f}")
     about = (f"Each answer compares the same brains on the same {islands} islands, none of which they were evolved on, with one thing changed. "
              "The measure is ticks lived per death, fixed before the first run. Lines show the 95% range over islands.")

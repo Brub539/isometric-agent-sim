@@ -135,6 +135,11 @@ impl Nursery {
         self.islands = seeds.into_par_iter().map(|s| Colony::new(set, s, founders, &stock, customs)).collect();
     }
 
+    /// Deals every island new hidden facts under the feet of those who live there. What they knew is now wrong.
+    pub fn upheaval(&mut self) {
+        self.islands.iter_mut().for_each(|c| c.world.draw_facts());
+    }
+
     /// The genomes of everyone alive.
     pub fn genomes(&self) -> Vec<Genome> {
         self.islands.iter().flat_map(|c| c.foragers.iter().flatten().map(|f| f.genome.clone())).collect()

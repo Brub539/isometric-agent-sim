@@ -19,15 +19,25 @@ from .simulation import rust, rust_settings
 
 def train(out, steps, seed=1, islands=64, notes=False):
     """Trains for this many forager-steps. Saves the weights, and the learning curve beside them."""
+    trainer = rust.Ppo(rust_settings(FIXED), islands, seed, int(steps), notes)
+    watch(trainer, steps, out, trainer.weights)
+
+
+def watch(trainer, steps, out, result, stretch=2_000_000):
+    """Runs a trainer to its end, saving what it has and how it is doing about every ``stretch`` steps."""
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    trainer, history, began, done = rust.Ppo(rust_settings(FIXED), islands, seed, int(steps), notes), [], time.time(), 0
+    history, began, done, lived, dead = [], time.time(), 0, 0, 0.0
     while done < steps:
-        done, life = trainer.run(20)
-        history.append({"steps": done, "life": life, "seconds": round(time.time() - began, 1)})
-        print(f"steps {done / 1e6:7.1f}M  life {life:6.0f}  {done / (time.time() - began):8.0f} steps/s", flush=True)
-        np.save(out, trainer.weights())
-        out.with_suffix(".json").write_text(json.dumps(history))
+        before = done
+        done, life = trainer.run(1)
+        lived, dead = lived + done - before, dead + (done - before) / life
+        if lived >= stretch or done >= steps:
+            history.append({"steps": done, "life": lived / dead, "seconds": round(time.time() - began, 1)})
+            print(f"steps {done / 1e6:7.1f}M  life {lived / dead:6.0f}  {done / (time.time() - began):8.0f} steps/s", flush=True)
+            lived, dead = 0, 0.0
+            np.save(out, result())
+            out.with_suffix(".json").write_text(json.dumps(history))
 
 
 def test(weights, seeds, settle, ticks, notes=False, settings=FIXED):

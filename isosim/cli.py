@@ -21,12 +21,18 @@ def main(argv=None):
     ev.add_argument("--ticks", type=float, default=300_000)
     ev.add_argument("--living", action="store_true", help="the second stage: islands with births and deaths, where nobody is chosen")
     ev.add_argument("--islands", type=int, default=64)
+    ev.add_argument("--chance", action="store_true", help="choose parents by chance alone: what still changes is drift")
     ev.add_argument("--stock", help="go on from the brains in this file")
     ev.add_argument("--seed", type=int, default=1)
     ev.add_argument("--keep", type=float, nargs="*", default=(), help="ticks at which to save a copy on the way")
     ev.add_argument("--off", type=int, default=0, help="parts of the brain to switch off, as bits (see nursery.py)")
     ev.add_argument("--rate", type=float, default=0.05, help="share of genes that change in a child")
     ev.add_argument("--size", type=float, default=0.2, help="how much they change")
+
+    sch = sub.add_parser("school", help="train the first genome by gradient, through the brain that grows from it")
+    sch.add_argument("--out", default="school.npy")
+    sch.add_argument("--steps", type=float, default=6e7, help="forager-steps of experience")
+    sch.add_argument("--seed", type=int, default=1)
 
     base = sub.add_parser("baseline", help="train one shared network with PPO, to compare with")
     base.add_argument("--out", default="ppo.npy")
@@ -45,6 +51,9 @@ def main(argv=None):
     ex = sub.add_parser("experiments", help="switch each part off and on, and measure")
     ex.add_argument("--stock", required=True)
     ex.add_argument("--out", default=str(ROOT / "web/data/experiments.json"))
+    ex.add_argument("--drift", help="brains bred for as long as --bred, from the same start, with parents chosen by chance")
+    ex.add_argument("--bred", help="brains bred for as long as --drift, with parents chosen by success")
+    ex.add_argument("--start", help="the brains that both of those began with")
     ex.add_argument("--baseline", help="weights written by baseline, to compare with")
     ex.add_argument("--baseline-notes", help="the same, trained with --notes")
     ex.add_argument("--twin", help="brains that evolved without learning, for as long as --twin-of")
@@ -68,7 +77,10 @@ def main(argv=None):
         sys.exit("This needs the Rust engine. With Rust installed (https://rustup.rs): pip install ./engine")
     if a.command == "evolve":
         from .nursery import FIXED, WHOLE, evolve, island, read_stock
-        evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], island(48) if a.living else FIXED, brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
+        evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], (island(48) if a.living else FIXED).but(**({"selection": "chance"} if a.chance else {})), brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
+    elif a.command == "school":
+        from .nursery import school
+        school(a.out, a.steps, a.seed)
     elif a.command == "baseline":
         from .baseline import train
         train(a.out, a.steps, a.seed, notes=a.notes)
@@ -78,6 +90,7 @@ def main(argv=None):
     elif a.command == "experiments":
         from .experiments import run
         run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,
+            (a.start, a.bred, a.drift) if a.start and a.bred and a.drift else None,
             [(name, files.split(",")) for name, files in (c.split("=", 1) for c in a.curve)], a.living)
     elif a.command == "biology":
         from .biology import show

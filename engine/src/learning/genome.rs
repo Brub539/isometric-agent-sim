@@ -85,6 +85,17 @@ impl Genome {
         Genome((0..GENES).map(|_| 0.7 * rng.normal() as f32).collect())
     }
 
+    /// One to send to school: random connections, a plain character, all hidden units, and the foresight school grades by.
+    pub fn pupil(rng: &mut Rng, gamma: f32) -> Self {
+        let mut g = Genome::founder(rng);
+        g.0[NEURONS * ID + RULES..].fill(0.0);
+        let temper = &mut g.0[NEURONS * ID + RULES..];
+        temper[12] = 2.0 * ((1.0 - gamma) / 0.01).ln();
+        temper[15] = 2.0;
+        g.0[BRAIN..].fill(0.5);
+        g
+    }
+
     /// A child's genome. A neuron's identity comes whole from one parent, so working parts stay together.
     pub fn child(a: &Genome, b: &Genome, rate: f64, size: f32, rng: &mut Rng) -> Self {
         let mut from_b = false;
