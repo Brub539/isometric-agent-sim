@@ -1,3 +1,2 @@
-pub mod evaluation;
-pub mod network;
-pub mod training;
+pub mod brain;
+pub mod probe;

@@ -71,6 +71,7 @@ impl World {
         self.father[c] = -1;
         self.line[c] = self.uid[c];
         self.generation[c] = 0;
+        self.births.push((c, -1, -1));
     }
 
     fn somewhere(&mut self) -> (f64, f64) {
@@ -91,6 +92,7 @@ impl World {
         self.generation[c] = 1 + self.generation[a].max(self.generation[b]);
         self.children[a] += 1;
         self.children[b] += 1;
+        self.births.push((c, a as i32, b as i32));
     }
 
     pub fn breed(&mut self) {

@@ -62,6 +62,8 @@ pub struct World {
     pub mind: Rng,
     pub tick: i64,
     pub next_uid: i32,
+    /// Children of this tick, in order: slot, mother's slot, father's slot (-1 for founders).
+    pub births: Vec<(usize, i32, i32)>,
 }
 
 impl World {
@@ -123,6 +125,7 @@ impl World {
             mind: Rng::from_seed(seed ^ 0x5E_ED0F_A117),
             tick: 0,
             next_uid: 0,
+            births: vec![],
             set,
             map,
             pad_level,
@@ -151,6 +154,7 @@ impl World {
         self.gained.fill(0.0);
         self.died.fill(LIVING);
         self.born.fill(0);
+        self.births.clear();
         let start = (self.tick % n as i64) as usize;
         for k in 0..n {
             let i = (k + start) % n;
