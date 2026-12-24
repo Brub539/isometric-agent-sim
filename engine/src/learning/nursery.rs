@@ -76,10 +76,10 @@ impl Nursery {
                 for _ in 0..ticks {
                     r.lived += c.alive() as u64;
                     c.tick(false);
-                    r.children += c.world.born.iter().filter(|&&b| b > 0).count() as u32;
+                    r.children += c.world.agents.born.iter().filter(|&&b| b > 0).count() as u32;
                     for (i, &a) in c.actions.iter().enumerate() {
-                        r.actions[a as usize] += (c.world.energy[i] > 0.0) as u64;
-                        r.deaths[c.world.died[i] as usize] += 1;
+                        r.actions[a as usize] += (c.world.agents.energy[i] > 0.0) as u64;
+                        r.deaths[c.world.agents.died[i] as usize] += 1;
                     }
                     for &(_, look, bite) in &c.world.meals {
                         r.meals[c.world.nature_of(look)] += bite as f64;
@@ -105,7 +105,7 @@ impl Nursery {
                 if let Some(f) = f {
                     n += 1.0;
                     all.units += f.mind.units as f64;
-                    all.generation += c.world.generation[i] as f64;
+                    all.generation += c.world.agents.generation[i] as f64;
                     let birth = Mind::grow(&f.genome, c.customs.parts).opinions(&c.world);
                     let (then, now) = (judge(&c.world, &birth), judge(&c.world, &f.mind.opinions(&c.world)));
                     learned += now[0] - then[0];

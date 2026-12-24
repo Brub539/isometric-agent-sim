@@ -1,4 +1,4 @@
-//! Port of isosim/agent/movement.py.
+//! TODO
 
 use crate::settings::*;
 use crate::simulation::World;
@@ -7,7 +7,7 @@ use crate::world::terrain::passable;
 impl World {
     #[inline]
     pub fn ground_at(&self, t: usize) -> u8 {
-        if self.map.kind[t] == FRESH && !self.wet[t] { SAND } else { self.map.kind[t] }
+        if self.map.kind[t] == FRESH && !self.tiles.wet[t] { SAND } else { self.map.kind[t] }
     }
 
     #[inline]
@@ -16,16 +16,16 @@ impl World {
         if nx < 0.0 || ny < 0.0 || nx >= w as f64 || ny >= h as f64 {
             return false;
         }
-        if !passable(w, h, &self.map.level, self.px[i] as i32, self.py[i] as i32, nx as i32, ny as i32) {
+        if !passable(w, h, &self.map.level, self.agents.x[i] as i32, self.agents.y[i] as i32, nx as i32, ny as i32) {
             return false;
         }
-        (self.px[i], self.py[i]) = (nx, ny);
+        (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         true
     }
 
     fn stride(&self, i: usize, kind: u8) -> f64 {
-        let fit = (1.0 - 0.4 * self.tired[i]) * (1.0 - 0.4 * self.hurt[i]) * (1.0 - 0.2 * self.held[i] / HANDS);
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * (0.7 + 0.3 * self.mass[i]) * fit
+        let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * (1.0 - 0.2 * self.agents.held[i] / HANDS);
+        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * (0.7 + 0.3 * self.agents.mass[i]) * fit
     }
 
     fn slope_factor(&self, i: usize, t: usize, a: usize) -> f64 {
@@ -52,26 +52,26 @@ impl World {
         let kind = self.ground_at(t);
         let v = self.stride(i, kind);
         let hill = self.slope_factor(i, t, a);
-        let (nx, ny) = (self.px[i] + DX[a] * v, self.py[i] + DY[a] * v);
+        let (nx, ny) = (self.agents.x[i] + DX[a] * v, self.agents.y[i] + DY[a] * v);
         let mut far = v;
         if !self.try_move(i, nx, ny) {
             let slide = STEP_X[a] != 0 && STEP_Y[a] != 0;
             far = v * D;
-            if !(slide && (self.try_move(i, nx, self.py[i]) || self.try_move(i, self.px[i], ny))) {
-                self.blocked[i] = true;
+            if !(slide && (self.try_move(i, nx, self.agents.y[i]) || self.try_move(i, self.agents.x[i], ny))) {
+                self.agents.blocked[i] = true;
                 return 0.0;
             }
         }
-        self.moved[i] = far;
-        let more = self.tired[i] + TIRING;
-        self.tired[i] = if more < 1.0 { more } else { 1.0 };
-        WALK_COST * far * (self.mass[i] + 0.2 * self.held[i]) * EFFORT[kind as usize] * hill
+        self.agents.moved[i] = far;
+        let more = self.agents.tired[i] + TIRING;
+        self.agents.tired[i] = if more < 1.0 { more } else { 1.0 };
+        WALK_COST * far * (self.agents.mass[i] + 0.2 * self.agents.held[i]) * EFFORT[kind as usize] * hill
     }
 
     pub fn drift(&mut self, i: usize, t: usize) {
         let (fx, fy) = (self.map.flowx[t], self.map.flowy[t]);
-        if (fx != 0.0 || fy != 0.0) && self.wet[t] {
-            self.try_move(i, self.px[i] + fx * CURRENT, self.py[i] + fy * CURRENT);
+        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] {
+            self.try_move(i, self.agents.x[i] + fx * CURRENT, self.agents.y[i] + fy * CURRENT);
         }
     }
 }

@@ -272,14 +272,14 @@ impl Mind {
     /// The things only a memory can add to the senses: who is a friend, and where things were.
     pub fn remember(&mut self, w: &World, i: usize, s: &mut Senses, parts: u32) {
         if parts & KNOWS_PEOPLE != 0 {
-            for (uid, change) in [(w.helped[i], 0.5), (w.harmed[i], -0.7)] {
+            for (uid, change) in [(w.agents.helped[i], 0.5), (w.agents.harmed[i], -0.7)] {
                 if uid >= 0 {
                     self.judge(uid, change);
                 }
             }
             for q in 0..PLACES {
                 if s.who[q] >= 0 {
-                    let uid = w.uid[s.who[q] as usize];
+                    let uid = w.agents.uid[s.who[q] as usize];
                     if let Some(p) = self.people.iter().find(|p| p.0 == uid) {
                         s.places[q][P_TRUST] = p.1;
                     }
@@ -287,12 +287,12 @@ impl Mind {
             }
         }
         if parts & KNOWS_TASTES != 0 {
-            if w.ate[i] >= 0 && (w.ate[i] as usize) < LOOKS {
-                let sick = (w.poison[i] - self.poison).clamp(0.0, 0.1) as f32;
-                self.taste(w.ate[i] as usize, w.sweet[i] as f32 - w.bitter[i] as f32 - 20.0 * sick, 0.5);
+            if w.agents.ate[i] >= 0 && (w.agents.ate[i] as usize) < LOOKS {
+                let sick = (w.agents.poison[i] - self.poison).clamp(0.0, 0.1) as f32;
+                self.taste(w.agents.ate[i] as usize, w.agents.sweet[i] as f32 - w.agents.bitter[i] as f32 - 20.0 * sick, 0.5);
             }
-            self.poison = w.poison[i];
-            if w.hurt[i] - w.felt[i] > 0.05 {
+            self.poison = w.agents.poison[i];
+            if w.agents.hurt[i] - w.agents.felt[i] > 0.05 {
                 self.fear(&s.places);
             }
             self.recognise(&mut s.places);
@@ -300,18 +300,18 @@ impl Mind {
         if parts & KNOWS_PLACES == 0 {
             return;
         }
-        let (px, py) = (w.px[i], w.py[i]);
+        let (px, py) = (w.agents.x[i], w.agents.y[i]);
         let fade = 1.0 - self.temper.forget;
         for spot in &mut self.spots {
             spot.value *= fade;
         }
-        if w.last_action[i] == EAT && w.sweet[i] > 0.0 && w.bitter[i] == 0.0 {
-            self.note(px, py, 0, w.sweet[i] as f32);
+        if w.agents.last_action[i] == EAT && w.agents.sweet[i] > 0.0 && w.agents.bitter[i] == 0.0 {
+            self.note(px, py, 0, w.agents.sweet[i] as f32);
         }
-        if w.last_action[i] == DRINK_UP && s.places[0][P_WATER] > 0.0 {
+        if w.agents.last_action[i] == DRINK_UP && s.places[0][P_WATER] > 0.0 {
             self.note(px, py, 1, 1.0);
         }
-        if w.hurt[i] - w.felt[i] > 0.05 {
+        if w.agents.hurt[i] - w.agents.felt[i] > 0.05 {
             self.note(px, py, 2, 1.0);
         }
         for spot in &mut self.spots {
@@ -386,10 +386,10 @@ impl Mind {
 
     /// How far the body is from where it wants to be.
     fn weigh_needs(&mut self, w: &World, i: usize) -> f32 {
-        let hunger = (1.0 - w.energy[i] / w.cap[i]).max(0.0) as f32;
-        let thirst = (1.0 - w.water[i] / WATER_FULL) as f32;
-        let cold = ((BODY_TEMPERATURE - w.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
-        self.needs = [hunger * hunger, thirst * thirst, cold, w.hurt[i] as f32, w.tired[i] as f32, 1.0 - w.company[i] as f32, w.poison[i].min(1.0) as f32];
+        let hunger = (1.0 - w.agents.energy[i] / w.agents.cap[i]).max(0.0) as f32;
+        let thirst = (1.0 - w.agents.water[i] / WATER_FULL) as f32;
+        let cold = ((BODY_TEMPERATURE - w.agents.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
+        self.needs = [hunger * hunger, thirst * thirst, cold, w.agents.hurt[i] as f32, w.agents.tired[i] as f32, 1.0 - w.agents.company[i] as f32, w.agents.poison[i].min(1.0) as f32];
         self.needs.iter().zip(&self.temper.wants).map(|(n, w)| n * w).sum()
     }
 
@@ -405,15 +405,15 @@ impl Mind {
 
         // What did the last action lead to?
         let need = self.weigh_needs(w, i);
-        let (energy, water) = ((w.energy[i] / w.cap[i]) as f32, (w.water[i] / WATER_FULL) as f32);
+        let (energy, water) = ((w.agents.energy[i] / w.agents.cap[i]) as f32, (w.agents.water[i] / WATER_FULL) as f32);
         let pain = s.me[S_PAIN];
-        let mut reward = self.need - need + self.temper.sweet * w.sweet[i] as f32 - self.temper.bitter * w.bitter[i] as f32;
+        let mut reward = self.need - need + self.temper.sweet * w.agents.sweet[i] as f32 - self.temper.bitter * w.agents.bitter[i] as f32;
         if w.mated(i) {
             reward += self.temper.love;
         }
         if parts & CURIOUS != 0 && self.started {
             let truth = [
-                w.sweet[i] as f32, w.bitter[i] as f32, 20.0 * (energy - self.energy), 5.0 * (water - self.water), pain, s.me[S_MOVED],
+                w.agents.sweet[i] as f32, w.agents.bitter[i] as f32, 20.0 * (energy - self.energy), 5.0 * (water - self.water), pain, s.me[S_MOVED],
                 s.me[S_HELPED] - s.me[S_STRUCK], s.me[S_COMPANY],
             ];
             self.compare(&truth);
@@ -708,28 +708,28 @@ impl Mind {
 
     /// A child, or anyone near a trusted elder, nudges itself towards doing what the elder just did.
     fn watch(&mut self, w: &World, i: usize, parts: u32) {
-        let eager = self.temper.imitate * if w.age[i] < ADULT { 1.0 } else { 0.3 };
+        let eager = self.temper.imitate * if w.agents.age[i] < ADULT { 1.0 } else { 0.3 };
         let j = match w.mother_near(i) {
             Some(m) if w.apart2(i, m) < REACH * REACH => m,
             _ => {
                 let j = self.input.who[0];
-                let elder = j >= 0 && w.energy[j as usize] > 0.0 && w.age[j as usize] > w.age[i] + ADULT / 2;
-                if !elder || self.people.iter().any(|p| p.0 == w.uid[j as usize] && p.1 < 0.0) {
+                let elder = j >= 0 && w.agents.energy[j as usize] > 0.0 && w.agents.age[j as usize] > w.agents.age[i] + ADULT / 2;
+                if !elder || self.people.iter().any(|p| p.0 == w.agents.uid[j as usize] && p.1 < 0.0) {
                     return;
                 }
                 j as usize
             }
         };
-        let shown = w.last_action[j] as usize;
+        let shown = w.agents.last_action[j] as usize;
         if self.probs[shown] == 0.0 || eager < 1e-4 {
             return;
         }
         (self.teacher, self.lessons) = (j as i32, self.lessons + 1);
         if parts & KNOWS_TASTES != 0 {
-            if w.ate[j] >= 0 && (w.ate[j] as usize) < LOOKS {
-                self.taste(w.ate[j] as usize, w.sweet[j] as f32 - w.bitter[j] as f32, 0.2);
+            if w.agents.ate[j] >= 0 && (w.agents.ate[j] as usize) < LOOKS {
+                self.taste(w.agents.ate[j] as usize, w.agents.sweet[j] as f32 - w.agents.bitter[j] as f32, 0.2);
             }
-            if w.hurt[j] - w.felt[j] > 0.05 {
+            if w.agents.hurt[j] - w.agents.felt[j] > 0.05 {
                 let seen = self.input.places;
                 self.fear(&seen);
             }

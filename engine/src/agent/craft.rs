@@ -1,4 +1,4 @@
-//! Port of isosim/agent/craft.py.
+//! TODO
 
 use crate::settings::*;
 use crate::simulation::World;
@@ -8,7 +8,7 @@ impl World {
         match how {
             SOAK => self.can_drink(t),
             CRACK => true,
-            _ => self.hearths > 0 && self.fire_near(self.px[i], self.py[i]),
+            _ => self.hearths > 0 && self.fire_near(self.agents.x[i], self.agents.y[i]),
         }
     }
 
@@ -23,29 +23,29 @@ impl World {
     }
 
     pub fn treat(&mut self, i: usize, t: usize, how: u8) -> f64 {
-        if self.held[i] <= 0.0 || !self.can_treat(i, t, how) {
+        if self.agents.held[i] <= 0.0 || !self.can_treat(i, t, how) {
             return 0.0;
         }
-        if self.answers_to(self.held_look[i] as u8) == how {
-            let q = self.held_quality[i] + WORK;
-            self.held_quality[i] = if q < 1.0 { q } else { 1.0 };
+        if self.answers_to(self.agents.held_look[i] as u8) == how {
+            let q = self.agents.held_quality[i] + WORK;
+            self.agents.held_quality[i] = if q < 1.0 { q } else { 1.0 };
         } else {
-            let left = self.held[i] - SPOIL;
-            self.held[i] = if left >= WITHERED { left } else { 0.0 };
+            let left = self.agents.held[i] - SPOIL;
+            self.agents.held[i] = if left >= WITHERED { left } else { 0.0 };
         }
         WORK_COST
     }
 
     pub fn light_fire(&mut self, t: usize) -> f64 {
-        if self.map.kind[t] == SEA || self.wet[t] {
+        if self.map.kind[t] == SEA || self.tiles.wet[t] {
             return 0.0;
         }
-        if self.hearth[t] > 0 {
-            self.hearth[t] = (self.hearth[t] + FUEL).min(FUEL_FULL);
+        if self.tiles.hearth[t] > 0 {
+            self.tiles.hearth[t] = (self.tiles.hearth[t] + FUEL).min(FUEL_FULL);
         } else if self.weather[0] == 0 {
             let odds = if self.map.kind[t] == self.facts.tinder { CATCH } else { CATCH_RARELY };
             if self.rng.unit() < odds {
-                self.hearth[t] = FUEL;
+                self.tiles.hearth[t] = FUEL;
                 self.hearths += 1;
                 self.mark(t);
             }
@@ -54,13 +54,13 @@ impl World {
     }
 
     pub fn plant(&mut self, i: usize, t: usize) -> f64 {
-        let look = self.held_look[i];
-        if self.held[i] < SEEDLING || look == MEAT as i8 || !self.map.fertile[t] || self.plant_at[t] >= 0 || self.burning[t] > 0 {
+        let look = self.agents.held_look[i];
+        if self.agents.held[i] < SEEDLING || look == MEAT as i8 || !self.map.fertile[t] || self.tiles.plant_at[t] >= 0 || self.tiles.burning[t] > 0 {
             return 0.0;
         }
-        let left = self.held[i] - SEEDLING;
-        self.held[i] = if left >= WITHERED { left } else { 0.0 };
-        if self.rng.unit() < GROWTH[self.map.kind[t] as usize] * (self.moist[t] + 0.3) {
+        let left = self.agents.held[i] - SEEDLING;
+        self.agents.held[i] = if left >= WITHERED { left } else { 0.0 };
+        if self.rng.unit() < GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3) {
             if let Some(f) = self.free_plant() {
                 self.put_plant(f, t, look as u8, SPROUT);
                 self.planted += 1;
@@ -70,11 +70,11 @@ impl World {
     }
 
     pub fn build(&mut self, i: usize, t: usize) -> f64 {
-        if self.map.kind[t] == SEA || self.wet[t] {
+        if self.map.kind[t] == SEA || self.tiles.wet[t] {
             return 0.0;
         }
-        let v = self.shelter[t] + BUILDING * self.mass[i];
-        self.shelter[t] = if v < 1.0 { v } else { 1.0 };
+        let v = self.tiles.shelter[t] + BUILDING * self.agents.mass[i];
+        self.tiles.shelter[t] = if v < 1.0 { v } else { 1.0 };
         self.mark(t);
         WORK_COST
     }
@@ -82,10 +82,10 @@ impl World {
     pub fn wear(&mut self) {
         if self.hearths > 0 {
             let mut burning = 0;
-            for t in 0..self.hearth.len() {
-                if self.hearth[t] > 0 {
-                    self.hearth[t] -= 1;
-                    if self.hearth[t] > 0 {
+            for t in 0..self.tiles.hearth.len() {
+                if self.tiles.hearth[t] > 0 {
+                    self.tiles.hearth[t] -= 1;
+                    if self.tiles.hearth[t] > 0 {
                         burning += 1;
                     } else {
                         self.mark(t);
@@ -95,10 +95,10 @@ impl World {
             self.hearths = burning;
         }
         let mut t = (self.tick % 10) as usize;
-        while t < self.shelter.len() {
-            if self.shelter[t] > 0.0 {
-                let left = self.shelter[t] - 10.0 * CRUMBLE;
-                self.shelter[t] = if left > 0.0 { left } else { 0.0 };
+        while t < self.tiles.shelter.len() {
+            if self.tiles.shelter[t] > 0.0 {
+                let left = self.tiles.shelter[t] - 10.0 * CRUMBLE;
+                self.tiles.shelter[t] = if left > 0.0 { left } else { 0.0 };
                 self.mark(t);
             }
             t += 10;

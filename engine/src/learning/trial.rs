@@ -34,28 +34,28 @@ pub fn run(set: Settings, seeds: &[u64], minds: &[Mind], founders: &[u8], ticks:
             let (mut children, mut generation) = (0, 0);
             for t in 0..ticks {
                 for i in 0..n {
-                    if w.energy[i] > 0.0 {
-                        let (kind, told) = minds[w.team[i] as usize];
+                    if w.agents.energy[i] > 0.0 {
+                        let (kind, told) = minds[w.agents.team[i] as usize];
                         actions[i] = w.decide(i, kind, told);
                         since[i] += 1;
-                        lived[w.team[i] as usize] += 1;
+                        lived[w.agents.team[i] as usize] += 1;
                     }
                 }
                 w.step(&actions);
                 for i in 0..n {
-                    if w.died[i] != LIVING {
-                        lives.push((k as u32, w.team[i], since[i], w.died[i]));
+                    if w.agents.died[i] != LIVING {
+                        lives.push((k as u32, w.agents.team[i], since[i], w.agents.died[i]));
                         since[i] = 0;
                     }
-                    if w.born[i] != 0 {
+                    if w.agents.born[i] != 0 {
                         since[i] = 0;
                         children += 1;
-                        generation = generation.max(w.generation[i]);
+                        generation = generation.max(w.agents.generation[i]);
                     }
                 }
                 if (t + 1) % every == 0 {
                     let mut count = vec![0u32; minds.len()];
-                    (0..n).filter(|&i| w.energy[i] > 0.0).for_each(|i| count[w.team[i] as usize] += 1);
+                    (0..n).filter(|&i| w.agents.energy[i] > 0.0).for_each(|i| count[w.agents.team[i] as usize] += 1);
                     alive.push(count);
                 }
             }

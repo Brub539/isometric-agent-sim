@@ -7,12 +7,15 @@
 mod agent;
 mod columns;
 mod constants;
+mod controllers;
 mod evolution;
 mod learning;
 mod recording;
 mod rng;
 mod settings;
 mod simulation;
+#[cfg(test)]
+mod tests;
 mod world;
 
 #[cfg(feature = "python")]

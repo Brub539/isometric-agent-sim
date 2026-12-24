@@ -236,9 +236,9 @@ struct Pen {
 
 /// How far a body is from where it should be, with the weights an average newborn brain has.
 fn need(w: &World, i: usize) -> f32 {
-    let (hunger, thirst) = ((1.0 - w.energy[i] / w.cap[i]).max(0.0), 1.0 - w.water[i] / WATER_FULL);
-    let cold = (BODY_TEMPERATURE - w.core[i]) / (BODY_TEMPERATURE - COLD_CORE);
-    (hunger * hunger + thirst * thirst + 0.5 * cold + 1.5 * w.hurt[i] + 0.5 * w.poison[i].min(1.0)) as f32
+    let (hunger, thirst) = ((1.0 - w.agents.energy[i] / w.agents.cap[i]).max(0.0), 1.0 - w.agents.water[i] / WATER_FULL);
+    let cold = (BODY_TEMPERATURE - w.agents.core[i]) / (BODY_TEMPERATURE - COLD_CORE);
+    (hunger * hunger + thirst * thirst + 0.5 * cold + 1.5 * w.agents.hurt[i] + 0.5 * w.agents.poison[i].min(1.0)) as f32
 }
 
 fn blank() -> Mind {
@@ -262,7 +262,7 @@ impl Pen {
     fn new<P: Pupil>(set: Settings, seed: u64, notes: bool) -> Self {
         let founders = if set.parts & BIRTHS != 0 { set.slots * 7 / 10 } else { set.slots };
         let mut world = World::new(set, seed, &vec![0; founders]);
-        world.thinking.fill(P::THINKING);
+        world.agents.thinking.fill(P::THINKING);
         let n = set.slots;
         Pen {
             need: (0..n).map(|i| need(&world, i)).collect(), notes: if notes { (0..n).map(|_| blank()).collect() } else { vec![] },
@@ -274,8 +274,8 @@ impl Pen {
     fn look(&mut self) {
         let mut s = Senses::default();
         for i in 0..self.need.len() {
-            self.there.push(self.world.energy[i] > 0.0);
-            if self.world.energy[i] <= 0.0 {
+            self.there.push(self.world.agents.energy[i] > 0.0);
+            if self.world.agents.energy[i] <= 0.0 {
                 self.looks.resize(self.looks.len() + LOOK, 0.0);
                 self.masks.push(1);
                 continue;
@@ -307,7 +307,7 @@ impl Pen {
         self.world.step(&self.action[from..]);
         for i in 0..n {
             let was = self.there[from + i];
-            let dead = was && self.world.died[i] != LIVING;
+            let dead = was && self.world.agents.died[i] != LIVING;
             let now = need(&self.world, i);
             let love = if self.world.mated(i) { LOVE } else { 0.0 };
             let reward = if !was { 0.0 } else if dead { -1.0 } else { self.need[i] - now + love };
@@ -318,7 +318,7 @@ impl Pen {
             self.lived += was as u64;
             self.dead += dead as u64;
             if dead || !was {
-                (self.memory[i], self.returns[i], self.world.thinking[i]) = ([0.0; MEMORY], 0.0, P::THINKING);
+                (self.memory[i], self.returns[i], self.world.agents.thinking[i]) = ([0.0; MEMORY], 0.0, P::THINKING);
                 if let Some(m) = self.notes.get_mut(i) {
                     *m = blank();
                 }
@@ -410,7 +410,7 @@ impl<P: Pupil> Trainer<P> {
         self.steps += lived;
         let seeds: Vec<u64> = self.pens.iter().map(|_| seed_of(&mut self.dice)).collect();
         let (set, notes) = (self.set, self.notes);
-        self.pens.par_iter_mut().zip(seeds).filter(|(p, _)| p.world.tick >= STAY || p.world.energy.iter().filter(|&&e| e > 0.0).count() < set.slots / 10).for_each(|(p, s)| *p = Pen::new::<P>(set, s, notes));
+        self.pens.par_iter_mut().zip(seeds).filter(|(p, _)| p.world.tick >= STAY || p.world.agents.energy.iter().filter(|&&e| e > 0.0).count() < set.slots / 10).for_each(|(p, s)| *p = Pen::new::<P>(set, s, notes));
         lived as f64 / dead.max(1) as f64
     }
 

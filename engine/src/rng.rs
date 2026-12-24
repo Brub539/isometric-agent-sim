@@ -1,4 +1,4 @@
-//! Port of isosim/rng.py.
+//! TODO
 
 #[derive(Clone, Copy)]
 pub struct Rng(pub i64, pub i64);

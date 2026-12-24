@@ -1,4 +1,4 @@
-//! Port of isosim/world/climate.py.
+//! TODO
 
 use super::terrain::{blur, SIDES as WINDS};
 use crate::settings::*;
@@ -82,8 +82,8 @@ impl World {
         }
         if self.weather[0] > 0 && self.rng.unit() < LIGHTNING_ODDS {
             let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
-            if (self.map.kind[t] == GRASS || self.map.kind[t] == FOREST) && self.rng.unit() > 0.4 + self.moist[t] {
-                self.burning[t] = 1;
+            if (self.map.kind[t] == GRASS || self.map.kind[t] == FOREST) && self.rng.unit() > 0.4 + self.tiles.moist[t] {
+                self.tiles.burning[t] = 1;
                 self.mark(t);
                 self.fires = 1;
             }

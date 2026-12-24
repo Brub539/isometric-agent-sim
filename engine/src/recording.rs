@@ -196,10 +196,10 @@ impl Recorder {
     pub fn new(c: &Colony, seed: u64, rhythm: Rhythm) -> Self {
         let mut r = Recorder {
             rhythm,
-            eating: vec![None; c.world.px.len()],
+            eating: vec![None; c.world.agents.x.len()],
             seed,
             began: c.world.tick,
-            open: (0..c.world.px.len()).map(|_| None).collect(),
+            open: (0..c.world.agents.x.len()).map(|_| None).collect(),
             lives: Lives::default(),
             moments: Moments::default(),
             beliefs: Beliefs::default(),
@@ -227,10 +227,10 @@ impl Recorder {
         let opinion = f.mind.opinions(w);
         let born = w.tick;
         self.open[i] = Some(Box::new(Life {
-            uid: w.uid[i], mother: w.mother[i], father: w.father[i], line: w.line[i], generation: w.generation[i],
-            female: w.female[i] as u8, born, died: -1, cause: 0, age_at_start: w.age[i],
-            x: fine(w.px[i]), y: fine(w.py[i]), last_x: fine(w.px[i]), last_y: fine(w.py[i]),
-            children: 0, eaten: 0.0, genes: w.genes[i].map(|g| g as f32), temper: temper_row(&f.mind.temper),
+            uid: w.agents.uid[i], mother: w.agents.mother[i], father: w.agents.father[i], line: w.agents.line[i], generation: w.agents.generation[i],
+            female: w.agents.female[i] as u8, born, died: -1, cause: 0, age_at_start: w.agents.age[i],
+            x: fine(w.agents.x[i]), y: fine(w.agents.y[i]), last_x: fine(w.agents.x[i]), last_y: fine(w.agents.y[i]),
+            children: 0, eaten: 0.0, genes: w.agents.genes[i].map(|g| g as f32), temper: temper_row(&f.mind.temper),
             instinct: opinion, opinion, lessons: 0, bites: [0.0; LOOKS], rewired: 0.0,
         }));
         let life = self.open[i].as_ref().unwrap();
@@ -286,22 +286,22 @@ impl Recorder {
             }
         }
         for i in 0..self.open.len() {
-            if w.died[i] != LIVING {
-                self.close(c, i, w.died[i]);
+            if w.agents.died[i] != LIVING {
+                self.close(c, i, w.agents.died[i]);
                 continue;
             }
             let Some(life) = &mut self.open[i] else { continue };
-            (life.last_x, life.last_y, life.children) = (fine(w.px[i]), fine(w.py[i]), w.children[i]);
+            (life.last_x, life.last_y, life.children) = (fine(w.agents.x[i]), fine(w.agents.y[i]), w.agents.children[i]);
             self.actions[c.actions[i] as usize] += 1;
             self.lessons += (c.foragers[i].as_ref().unwrap().mind.teacher >= 0) as i32;
             let mut note = |kind: u8, b: i32, detail: i32| {
                 self.events.push(Event { tick: w.tick, kind, a: life.uid, b, x: life.last_x, y: life.last_y, detail, amount: 0.0 })
             };
-            if w.harmed[i] >= 0 {
-                note(3, w.harmed[i], 0);
+            if w.agents.harmed[i] >= 0 {
+                note(3, w.agents.harmed[i], 0);
             }
-            if w.helped[i] >= 0 {
-                note(4, w.helped[i], 0);
+            if w.agents.helped[i] >= 0 {
+                note(4, w.agents.helped[i], 0);
             }
         }
     }
@@ -309,7 +309,7 @@ impl Recorder {
     /// Called once the newborn have their brains.
     pub fn after_births(&mut self, c: &Colony) {
         for i in 0..self.open.len() {
-            if self.open[i].is_none() && c.world.energy[i] > 0.0 {
+            if self.open[i].is_none() && c.world.agents.energy[i] > 0.0 {
                 self.welcome(c, i);
             }
         }
@@ -346,10 +346,10 @@ impl Recorder {
                 let m = &f.mind;
                 if moments {
                     self.moments.push(Moment {
-                        tick: w.tick, uid: life.uid, x: fine(w.px[i]), y: fine(w.py[i]),
-                        energy: share(w.energy[i] / w.cap[i]), water: share(w.water[i] / WATER_FULL), hurt: share(w.hurt[i]),
-                        action: w.last_action[i], value: m.value, error: m.error, surprise: m.surprise, reward: m.reward,
-                        teacher: if m.teacher >= 0 { w.uid[m.teacher as usize] } else { -1 },
+                        tick: w.tick, uid: life.uid, x: fine(w.agents.x[i]), y: fine(w.agents.y[i]),
+                        energy: share(w.agents.energy[i] / w.agents.cap[i]), water: share(w.agents.water[i] / WATER_FULL), hurt: share(w.agents.hurt[i]),
+                        action: w.agents.last_action[i], value: m.value, error: m.error, surprise: m.surprise, reward: m.reward,
+                        teacher: if m.teacher >= 0 { w.agents.uid[m.teacher as usize] } else { -1 },
                     });
                 }
                 if beliefs {
@@ -365,7 +365,7 @@ impl Recorder {
     /// Writes down everything in the head of the one who is followed.
     fn follow(&mut self, c: &Colony) {
         let (w, r) = (&c.world, self.rhythm);
-        let Some(i) = (0..self.open.len()).find(|&i| w.uid[i] == r.follow && self.open[i].is_some()) else { return };
+        let Some(i) = (0..self.open.len()).find(|&i| w.agents.uid[i] == r.follow && self.open[i].is_some()) else { return };
         let (f, life) = (c.foragers[i].as_ref().unwrap(), self.open[i].as_ref().unwrap());
         let uid = life.uid;
         if self.brains.rows == 0 {
@@ -383,14 +383,14 @@ impl Recorder {
         let w = &c.world;
         let mut day = Day {
             tick: w.tick, population: 0, births: std::mem::take(&mut self.births), deaths: std::mem::take(&mut self.deaths), generation: 0.0,
-            plants: w.biomass.iter().sum::<f64>() as f32, animals: [0; 4], light: w.light() as f32, season: w.season() as f32,
+            plants: w.plants.biomass.iter().sum::<f64>() as f32, animals: [0; 4], light: w.light() as f32, season: w.season() as f32,
             storm: (w.weather[0] > 0) as u8, drought: (w.weather[1] > 0) as u8,
-            moisture: (w.map.land.iter().map(|&t| w.moist[t as usize]).sum::<f64>() / w.map.land.len() as f64) as f32, fires: w.fires,
+            moisture: (w.map.land.iter().map(|&t| w.tiles.moist[t as usize]).sum::<f64>() / w.map.land.len() as f64) as f32, fires: w.fires,
             actions: std::mem::take(&mut self.actions), meals: std::mem::take(&mut self.meals), genes: [0.0; N_GENES], temper: [0.0; TEMPERS],
             value: 0.0, error: 0.0, surprise: 0.0, reward: 0.0, lessons: std::mem::take(&mut self.lessons),
         };
-        for a in 0..w.akind.len() {
-            day.animals[w.akind[a] as usize] += (w.afood[a] > 0.0) as i32;
+        for a in 0..w.animals.kind.len() {
+            day.animals[w.animals.kind[a] as usize] += (w.animals.food[a] > 0.0) as i32;
         }
         for i in 0..self.open.len() {
             let (Some(life), Some(f)) = (&self.open[i], &c.foragers[i]) else { continue };

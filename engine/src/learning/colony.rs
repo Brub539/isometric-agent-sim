@@ -98,15 +98,15 @@ impl Colony {
 
     /// Puts a brain into the body in slot i.
     fn found(&mut self, i: usize, mut genome: Genome) {
-        genome.set_body(&self.world.genes[i]);
-        let seed = (self.world.uid[i] as u64) << 32 ^ self.dice.0 as u64;
+        genome.set_body(&self.world.agents.genes[i]);
+        let seed = (self.world.agents.uid[i] as u64) << 32 ^ self.dice.0 as u64;
         self.foragers[i] = Forager::new(genome, self.customs.parts, seed);
         self.weigh(i);
     }
 
     fn weigh(&mut self, i: usize) {
         if self.customs.parts & COSTS != 0 {
-            self.world.thinking[i] = THOUGHT * self.foragers[i].as_ref().unwrap().mind.units as f64;
+            self.world.agents.thinking[i] = THOUGHT * self.foragers[i].as_ref().unwrap().mind.units as f64;
         }
     }
 
@@ -115,7 +115,7 @@ impl Colony {
     fn think(&mut self, together: bool) {
         let (world, parts) = (&self.world, self.customs.parts);
         let one = |(i, (f, a)): (usize, (&mut Option<Box<Forager>>, &mut u8))| {
-            if world.energy[i] > 0.0 {
+            if world.agents.energy[i] > 0.0 {
                 let f = f.as_mut().unwrap();
                 *a = f.mind.live(world, i, parts, &mut f.dice);
             }
@@ -128,7 +128,7 @@ impl Colony {
     }
 
     pub fn alive(&self) -> usize {
-        self.world.energy.iter().filter(|&&e| e > 0.0).count()
+        self.world.agents.energy.iter().filter(|&&e| e > 0.0).count()
     }
 
     pub fn tick(&mut self, together: bool) {
@@ -167,7 +167,7 @@ impl Colony {
         // are still where they were.
         let mut newcomers = vec![];
         for c in 0..self.actions.len() {
-            let mother = self.world.born[c];
+            let mother = self.world.agents.born[c];
             if mother == 0 {
                 continue;
             }
@@ -176,7 +176,7 @@ impl Colony {
             } else if living {
                 self.unborn[mother as usize - 1].take().unwrap()
             } else {
-                self.child_of(mother as usize - 1, self.world.conceived[c] as usize - 1)
+                self.child_of(mother as usize - 1, self.world.agents.conceived[c] as usize - 1)
             };
             newcomers.push((c, genome));
         }
@@ -189,13 +189,13 @@ impl Colony {
         }
         if living {
             for a in 0..self.actions.len() {
-                if self.world.conceived[a] > 0 {
-                    self.unborn[a] = Some(self.child_of(a, self.world.conceived[a] as usize - 1));
+                if self.world.agents.conceived[a] > 0 {
+                    self.unborn[a] = Some(self.child_of(a, self.world.agents.conceived[a] as usize - 1));
                 }
             }
         }
         for i in 0..self.actions.len() {
-            if self.world.energy[i] <= 0.0 {
+            if self.world.agents.energy[i] <= 0.0 {
                 self.foragers[i] = None;
             }
         }

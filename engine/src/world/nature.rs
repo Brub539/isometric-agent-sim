@@ -1,10 +1,11 @@
-//! Port of isosim/world/nature.py: the hidden facts of an island.
+//! the hidden facts of an island.
 
 use super::terrain::sides;
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
 
+#[derive(Default)]
 pub struct Facts {
     pub nature: Vec<u8>,
     pub rhythm: Vec<u8>,
@@ -124,11 +125,11 @@ impl World {
 
     /// Notes for every fresh-water tile whether it holds water now.
     fn settle_water(&mut self) {
-        for t in 0..self.wet.len() {
+        for t in 0..self.tiles.wet.len() {
             if self.map.kind[t] == FRESH {
-                self.wet[t] = !self.facts.dry[self.map.body[t] as usize];
+                self.tiles.wet[t] = !self.facts.dry[self.map.body[t] as usize];
                 self.mark(t);
-                self.grounds.flood(self.set.w, self.set.h, t, self.wet[t]);
+                self.grounds.flood(self.set.w, self.set.h, t, self.tiles.wet[t]);
             }
         }
     }
@@ -142,7 +143,7 @@ impl World {
         let (w, h) = (self.set.w as i32, self.set.h as i32);
         for y in (y0 - r).max(0)..(y0 + r + 1).min(h) {
             for x in (x0 - r).max(0)..(x0 + r + 1).min(w) {
-                if self.hearth[(y * w + x) as usize] > 0 {
+                if self.tiles.hearth[(y * w + x) as usize] > 0 {
                     let (ex, ey) = (x as f64 + 0.5 - px, y as f64 + 0.5 - py);
                     if ex * ex + ey * ey <= FIRE_REACH * FIRE_REACH {
                         return true;

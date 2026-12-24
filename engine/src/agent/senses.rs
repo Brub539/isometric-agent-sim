@@ -1,4 +1,4 @@
-//! Port of isosim/agent/senses.py. What differs is only how the answers are found: which tiles can be
+//! What differs is only how the answers are found: which tiles can be
 //! seen from which is worked out once per island, because hills never move, and tiles with anything on
 //! them are marked in a bitmap, so a glance is a few ANDs of 21-bit rows.
 
@@ -230,20 +230,20 @@ impl World {
     /// Squared distance to the point if i can see the tile it is on.
     #[inline(always)]
     pub fn sees_point(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
-        let (ex, ey) = (x - self.px[i], y - self.py[i]);
+        let (ex, ey) = (x - self.agents.x[i], y - self.agents.y[i]);
         let d2 = ex * ex + ey * ey;
         if d2 > reach * reach {
             return None;
         }
-        let (dx, dy) = (x as i32 - self.px[i] as i32, y as i32 - self.py[i] as i32);
+        let (dx, dy) = (x as i32 - self.agents.x[i] as i32, y as i32 - self.agents.y[i] as i32);
         self.views.clear(self.tile(i), dx, dy).then_some(d2)
     }
 
     pub fn sees_animal(&self, i: usize, a: usize, reach: f64) -> Option<f64> {
-        let d2 = self.sees_point(i, self.ax[a], self.ay[a], reach)?;
+        let d2 = self.sees_point(i, self.animals.x[a], self.animals.y[a], reach)?;
         let hidden = d2 > COVER_SIGHT * COVER_SIGHT
-            && self.akind[a] == STALKER
-            && self.amode[a] != CHASING
+            && self.animals.kind[a] == STALKER
+            && self.animals.mode[a] != CHASING
             && self.in_cover(self.animal_tile(a));
         (!hidden).then_some(d2)
     }
@@ -328,17 +328,17 @@ impl World {
             spot[P_PLANT + look as usize] = (0.5 + 0.5 * if b < 1.0 { b } else { 1.0 }) as f32;
         }
         spot[P_WATER] = self.can_drink(here) as u8 as f32;
-        spot[P_FIRE] = (self.burning[here] > 0) as u8 as f32;
-        spot[P_HEARTH] = (self.hearth[here] > 0) as u8 as f32;
-        spot[P_SHELTER] = self.shelter[here] as f32;
+        spot[P_FIRE] = (self.tiles.burning[here] > 0) as u8 as f32;
+        spot[P_HEARTH] = (self.tiles.hearth[here] > 0) as u8 as f32;
+        spot[P_SHELTER] = self.tiles.shelter[here] as f32;
         spot[P_UNDERFOOT] = 1.0;
         for a in 0..PLACES {
             let (x, y) = (x0 as i32 + STEP_X[a], y0 as i32 + STEP_Y[a]);
             if x >= 0 && y >= 0 && x < w as i32 && y < h as i32 {
                 let t = y as usize * w + x as usize;
-                let old = self.tick - self.track_tick[t];
-                if self.track_look[t] >= 0 && old < TRACKS_LAST {
-                    p[a][P_TRACK + self.track_look[t] as usize] = (1.0 - old as f64 / TRACKS_LAST as f64) as f32;
+                let old = self.tick - self.tiles.track_tick[t];
+                if self.tiles.track_look[t] >= 0 && old < TRACKS_LAST {
+                    p[a][P_TRACK + self.tiles.track_look[t] as usize] = (1.0 - old as f64 / TRACKS_LAST as f64) as f32;
                 }
             }
         }
@@ -348,20 +348,20 @@ impl World {
         let mut closest = [1e18; PLACES];
         let (p, who) = (&mut out.places, &mut out.who);
         for &j in &self.speakers {
-            let (ex, ey) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
+            let (ex, ey) = (self.agents.x[j] - self.agents.x[i], self.agents.y[j] - self.agents.y[i]);
             let d2 = ex * ex + ey * ey;
-            if j != i && self.energy[j] > 0.0 && d2 <= VOICE * VOICE {
-                put(&mut p[wedge(ex, ey)], P_VOICE + self.voice[j] as usize - 1, near(d2, VOICE));
+            if j != i && self.agents.energy[j] > 0.0 && d2 <= VOICE * VOICE {
+                put(&mut p[wedge(ex, ey)], P_VOICE + self.agents.voice[j] as usize - 1, near(d2, VOICE));
             }
         }
-        self.crowd.each(self.px[i], self.py[i], reach, |j| {
-            if j == i || self.energy[j] <= 0.0 {
+        self.crowd.each(self.agents.x[i], self.agents.y[i], reach, |j| {
+            if j == i || self.agents.energy[j] <= 0.0 {
                 return;
             }
-            let Some(d2) = self.sees_point(i, self.px[j], self.py[j], reach) else { return };
-            let w = wedge(self.px[j] - self.px[i], self.py[j] - self.py[i]);
+            let Some(d2) = self.sees_point(i, self.agents.x[j], self.agents.y[j], reach) else { return };
+            let w = wedge(self.agents.x[j] - self.agents.x[i], self.agents.y[j] - self.agents.y[i]);
             let v = near(d2, SIGHT as f64);
-            let family = self.mother[i] == self.uid[j] || (self.mother[j] == self.uid[i] && self.age[j] < NURSING);
+            let family = self.agents.mother[i] == self.agents.uid[j] || (self.agents.mother[j] == self.agents.uid[i] && self.agents.age[j] < NURSING);
             let places = [w, 0];
             for &q in &places[..if d2 <= REACH * REACH { 2 } else { 1 }] {
                 put(&mut p[q], P_FORAGER, v);
@@ -369,7 +369,7 @@ impl World {
                     closest[q] = d2;
                     who[q] = j as i32;
                 }
-                if self.mate[i] == j as i32 {
+                if self.agents.mate[i] == j as i32 {
                     put(&mut p[q], P_MATE, v);
                 }
                 if family {
@@ -387,14 +387,14 @@ impl World {
     }
 
     fn see_animals(&self, i: usize, p: &mut [[f32; PLACE]; PLACES], reach: f64) {
-        for a in 0..self.ax.len() {
-            let (ex, ey) = (self.ax[a] - self.px[i], self.ay[a] - self.py[i]);
+        for a in 0..self.animals.x.len() {
+            let (ex, ey) = (self.animals.x[a] - self.agents.x[i], self.animals.y[a] - self.agents.y[i]);
             let d2 = ex * ex + ey * ey;
-            if self.afood[a] <= 0.0 || d2 > HEARING * HEARING {
+            if self.animals.food[a] <= 0.0 || d2 > HEARING * HEARING {
                 continue;
             }
-            let (w, kind) = (wedge(ex, ey), self.akind[a] as usize);
-            if self.acry[a] {
+            let (w, kind) = (wedge(ex, ey), self.animals.kind[a] as usize);
+            if self.animals.cry[a] {
                 put(&mut p[w], P_CRY + self.facts.animal_cry[kind] as usize, near(d2, HEARING));
             }
             if self.sees_animal(i, a, reach).is_some() {
@@ -410,44 +410,44 @@ impl World {
     fn feel(&self, i: usize, o: &mut [f32; SELF], here: usize) {
         let lit = self.light();
         let flag = |b: bool| b as u8 as f32;
-        o[S_ENERGY] = (self.energy[i] / self.cap[i]) as f32;
-        o[S_GUT] = (self.gut[i] / (GUT * self.mass[i])) as f32;
-        o[S_WATER] = (self.water[i] / WATER_FULL) as f32;
-        o[S_COLD] = ((BODY_TEMPERATURE - self.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
+        o[S_ENERGY] = (self.agents.energy[i] / self.agents.cap[i]) as f32;
+        o[S_GUT] = (self.agents.gut[i] / (GUT * self.agents.mass[i])) as f32;
+        o[S_WATER] = (self.agents.water[i] / WATER_FULL) as f32;
+        o[S_COLD] = ((BODY_TEMPERATURE - self.agents.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
         let v = (self.feels(i, here, lit) - self.critical(i)) / 20.0;
         o[S_AIR] = v.clamp(-1.0, 1.0) as f32;
         o[S_HOT] = if v > 0.4 { (v - 0.4) as f32 } else { 0.0 };
-        o[S_HURT] = self.hurt[i] as f32;
-        o[S_TIRED] = self.tired[i] as f32;
-        o[S_SICK] = flag(self.sick[i] > 0);
-        o[S_POISON] = if self.poison[i] < 1.0 { self.poison[i] as f32 } else { 1.0 };
-        o[S_AGE] = (self.age[i] as f64 / MAX_AGE as f64) as f32;
+        o[S_HURT] = self.agents.hurt[i] as f32;
+        o[S_TIRED] = self.agents.tired[i] as f32;
+        o[S_SICK] = flag(self.agents.sick[i] > 0);
+        o[S_POISON] = if self.agents.poison[i] < 1.0 { self.agents.poison[i] as f32 } else { 1.0 };
+        o[S_AGE] = (self.agents.age[i] as f64 / MAX_AGE as f64) as f32;
         o[S_LIGHT] = lit as f32;
         o[S_WARM_YEAR] = self.season() as f32;
         o[S_STORM] = flag(self.weather[0] > 0);
-        o[S_BLOCKED] = flag(self.blocked[i]);
-        o[S_EFFORT] = (10.0 * self.effort[i]) as f32;
-        o[S_MOVED] = (self.moved[i] / BASE_SPEED) as f32;
-        o[S_BITTER] = self.bitter[i] as f32;
-        o[S_SWEET] = self.sweet[i] as f32;
-        o[S_HOLDS] = (self.held[i] / (HANDS * self.mass[i])) as f32;
-        o[S_WORKED] = if self.held[i] > 0.0 { self.held_quality[i] as f32 } else { 0.0 };
-        o[S_PREGNANT] = (self.pregnant[i] as f64 / PREGNANCY as f64) as f32;
-        o[S_READY] = flag(self.ready[i]);
-        o[S_FEMALE] = flag(self.female[i]);
-        o[S_INFANT] = flag(self.age[i] < NURSING);
-        o[S_SWIMS] = flag(self.map.kind[here] == SEA || self.wet[here]);
-        let pain = self.hurt[i] - self.felt[i];
+        o[S_BLOCKED] = flag(self.agents.blocked[i]);
+        o[S_EFFORT] = (10.0 * self.agents.effort[i]) as f32;
+        o[S_MOVED] = (self.agents.moved[i] / BASE_SPEED) as f32;
+        o[S_BITTER] = self.agents.bitter[i] as f32;
+        o[S_SWEET] = self.agents.sweet[i] as f32;
+        o[S_HOLDS] = (self.agents.held[i] / (HANDS * self.agents.mass[i])) as f32;
+        o[S_WORKED] = if self.agents.held[i] > 0.0 { self.agents.held_quality[i] as f32 } else { 0.0 };
+        o[S_PREGNANT] = (self.agents.pregnant[i] as f64 / PREGNANCY as f64) as f32;
+        o[S_READY] = flag(self.agents.ready[i]);
+        o[S_FEMALE] = flag(self.agents.female[i]);
+        o[S_INFANT] = flag(self.agents.age[i] < NURSING);
+        o[S_SWIMS] = flag(self.map.kind[here] == SEA || self.tiles.wet[here]);
+        let pain = self.agents.hurt[i] - self.agents.felt[i];
         o[S_PAIN] = if pain > 0.0 { (5.0 * pain) as f32 } else { 0.0 };
-        o[S_HELPED] = flag(self.helped[i] >= 0);
-        o[S_STRUCK] = flag(self.harmed[i] >= 0);
-        o[S_COMPANY] = self.company[i] as f32;
+        o[S_HELPED] = flag(self.agents.helped[i] >= 0);
+        o[S_STRUCK] = flag(self.agents.harmed[i] >= 0);
+        o[S_COMPANY] = self.agents.company[i] as f32;
         if !self.set.has(HIDDEN_BODY) {
             for g in 0..BODY_GENES {
-                o[S_BODY + g] = self.genes[i][g] as f32;
+                o[S_BODY + g] = self.agents.genes[i][g] as f32;
             }
         }
-        o[S_DID + DID[self.last_action[i] as usize]] = 1.0;
+        o[S_DID + DID[self.agents.last_action[i] as usize]] = 1.0;
         o[SELF - 1] = 1.0;
     }
 }

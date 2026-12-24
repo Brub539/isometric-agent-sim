@@ -1,11 +1,11 @@
-//! Port of isosim/evolution/selection.py.
+//! TODO
 
 use crate::settings::TOURNAMENT;
 use crate::simulation::World;
 
 impl World {
     fn fitness(&self, i: usize) -> f64 {
-        0.2 * self.age[i] as f64 + self.eaten[i]
+        0.2 * self.agents.age[i] as f64 + self.agents.eaten[i]
     }
 
     fn tournament(&mut self, pool: &[usize]) -> usize {

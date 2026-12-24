@@ -1,0 +1,138 @@
+//! Bodies: energy, water, warmth, genes and illness.
+
+// --- bodies ---
+
+/// Ticks of body time [scaled].
+pub const LIFE_YEAR: i32 = 60;
+
+/// Ticks, 85 years: the end of the Beta curve and of life.
+pub const MAX_AGE: i32 = 5100;
+
+/// 14 years.
+pub const ADULT: i32 = 840;
+
+/// 45 years, for females [real: menopause a little later].
+pub const FERTILE_END: i32 = 2700;
+
+/// Units a tick: Kleiber, 3.4 W x 60 kg^0.75 = 73 W [real].
+pub const BASAL_COST: f64 = 0.158;
+
+/// Units a tile: 2.5 J per kg and metre on the level [real: Minetti 2002].
+pub const WALK_COST: f64 = 0.15;
+
+// Cost of walking up and down one level, a 20% slope, relative to the flat: the polynomial of
+// Minetti et al. (2002) at +0.2 and -0.2 [real].
+pub const UPHILL: f64 = 3.151;
+pub const DOWNHILL: f64 = 0.435;
+
+/// Tiles a tick: 0.12 m/s, a forager's day range of about 7 km [real].
+pub const BASE_SPEED: f64 = 0.25;
+
+/// Tiles a tick that a river pushes a swimmer [chosen].
+pub const CURRENT: f64 = 0.04;
+
+/// Gompertz ageing, hunter-gatherer average [real: Gurven & Kaplan 2007]: 0.000147 a year at the
+/// start, growing 8.6% a year, which doubles it every 8.1 years.
+pub const GOMPERTZ_START: f64 = 1.47e-4 / LIFE_YEAR as f64;
+
+/// Exp(0.086 / LIFE_YEAR).
+pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
+
+// Tiredness gained walking and lost resting, per tick [chosen].
+pub const TIRING: f64 = 0.0025;
+pub const RESTING: f64 = 0.006666666666666667;
+
+/// Of a fatal wound, per tick [chosen].
+pub const HEALING: f64 = 1.0 / 500.0;
+
+/// Cleared a tick.
+pub const POISON_OUT: f64 = 0.01;
+
+/// Of a fatal wound, per tick and unit of poison.
+pub const POISON_HARM: f64 = 0.004;
+
+/// Units a tick and unit of poison.
+pub const POISON_COST: f64 = 0.20;
+
+// --- heat and water ---
+
+/// C [real].
+pub const BODY_TEMPERATURE: f64 = 37.0;
+
+/// C, below which a body takes harm [real: moderate hypothermia near 32].
+pub const COLD_CORE: f64 = 33.0;
+
+// Scholander and Irving's model [real]: below a critical air temperature, heat production rises in
+// proportion to the gap. A naked human's lies near 27 C; a good coat moves it down.
+pub const BARE_CRITICAL: f64 = 27.0;
+pub const COAT_GAIN: f64 = 18.0;
+
+/// C above the critical temperature before sweating starts.
+pub const COMFORT: f64 = 8.0;
+
+/// Most extra heat, in multiples of the basal rate.
+pub const SHIVER: f64 = 2.0;
+
+/// C, how much colder it feels in water.
+pub const WET_CHILL: f64 = 6.0;
+
+/// 9 litres, 15% of the body: losing it all is fatal [real].
+pub const WATER_FULL: f64 = 100.0;
+
+/// What a grown newcomer has left, so that thirst matters early in every life [chosen].
+pub const ARRIVE_THIRSTY: f64 = 40.0;
+
+/// A tick: 3 litres a day [real].
+pub const WATER_LOSS: f64 = 0.083;
+
+/// A tick for each degree too hot.
+pub const SWEAT: f64 = 0.02;
+
+/// A tick, in or beside fresh water.
+pub const DRINK: f64 = 8.0;
+
+/// Of a fatal wound, per tick with no water left.
+pub const PARCHED: f64 = 0.01;
+pub const HUDDLE_REACH: f64 = 2.5;
+
+/// Share of the extra heat that company saves [real: 15-53% in animals].
+pub const HUDDLE_WARMTH: f64 = 0.4;
+
+// --- genes ---
+
+pub const HACNS1: usize = 0;
+pub const BIPEDALISM: usize = 1;
+pub const DIET: usize = 2;
+pub const BOND: usize = 3;
+pub const SIZE: usize = 4;
+pub const COAT: usize = 5;
+pub const RESISTANCE: usize = 6;
+
+/// The first of four that only show in the face.
+pub const FACE: usize = 7;
+pub const BODY_GENES: usize = 7;
+pub const N_GENES: usize = 11;
+
+/// What a high hacns1 adds to the basal rate.
+pub const LIMB_UPKEEP: f64 = 0.12;
+
+/// And a high resistance.
+pub const IMMUNE_UPKEEP: f64 = 0.10;
+
+// --- disease: susceptible, infected, immune, susceptible again ---
+
+pub const CONTACT_REACH: f64 = 1.5;
+
+/// Per tick of contact, for no resistance.
+pub const INFECTION: f64 = 0.03;
+
+/// Per forager and tick, from the wild.
+pub const SPILLOVER: f64 = 1.0 / 200000.0;
+pub const SICK_FOR: i32 = 250;
+pub const IMMUNE_FOR: i32 = 2000;
+
+/// Added to the basal rate [real: about 0.1 to 0.13 per C].
+pub const FEVER: f64 = 0.25;
+
+/// Of a fatal wound per tick, for no resistance.
+pub const SICK_HARM: f64 = 0.002;
