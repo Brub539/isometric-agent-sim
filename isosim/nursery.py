@@ -3,6 +3,11 @@
 Every ``stay`` ticks everybody moves to new islands with new hidden facts. What was learned is left behind and
 what was inherited is not, so instinct can only hold what is true everywhere.
 
+Two stages. In the first the population is fixed: whoever dies is replaced by a grown child of two parents chosen for
+long lives and full stomachs. In the second nobody is replaced or chosen. Islands live with births and deaths, and
+when everybody moves on, those who are still alive anywhere are the ones who can. Growing up, courting and raising
+children only count there.
+
     python -m isosim evolve --ticks 200000 --out founders.npy
 """
 import json
@@ -21,13 +26,17 @@ NOTHING, PARENTS, STOCK = range(3)          # where a newcomer's genes come from
 STAY = 3000
 
 
-def nursery(seed, islands, stock=None, settings=Settings(slots=32, without=("births",)), brain=WHOLE, inherit=PARENTS, rate=0.01, size=0.3):
+FIXED = Settings(slots=32, without=("births",))
+
+
+def nursery(seed, islands, stock=None, settings=FIXED, brain=WHOLE, inherit=PARENTS, rate=0.01, size=0.3):
     if stock is None:
         stock = np.zeros((0, rust.GENOME), np.float32)
-    return rust.Nursery(rust_settings(settings), seed, islands, settings.slots, np.ascontiguousarray(stock, np.float32), (brain, inherit, rate, size))
+    founders = settings.slots if "births" in settings.without else round(settings.slots * 0.7)
+    return rust.Nursery(rust_settings(settings), seed, islands, founders, np.ascontiguousarray(stock, np.float32), (brain, inherit, rate, size))
 
 
-def evolve(out, ticks, seed=1, islands=64, stock=None, keep=(), settings=Settings(slots=32, without=("births",)), **ways):
+def evolve(out, ticks, seed=1, islands=64, stock=None, keep=(), settings=FIXED, **ways):
     """Evolves brains and saves everyone alive at the end. ``keep`` lists ticks at which to save a copy on the way."""
     out, keep = Path(out), sorted(keep)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -35,9 +44,9 @@ def evolve(out, ticks, seed=1, islands=64, stock=None, keep=(), settings=Setting
     for turn in range(ticks // STAY):
         report = pens.run(STAY)
         dead = sum(report["deaths"])
-        history.append({"tick": report["tick"], "life": report["lived"] / max(1, dead), "born_knowing": report["inborn"], "knows": report["known"],
+        history.append({"tick": report["tick"], "life": report["lived"] / max(1, dead), "alive": report["alive"], "children": report["children"], "born_knowing": report["inborn"], "knows": report["known"],
                         "units": report["units"], "deaths": report["deaths"], "steps": report["lived"], "seconds": round(time.time() - began, 1)})
-        print(f"tick {report['tick']:>7}  life {history[-1]['life']:6.0f}  knows {report['known'][0]:.3f}  (born knowing {report['inborn'][0]:+.3f})", flush=True)
+        print(f"tick {report['tick']:>7}  life {history[-1]['life']:6.0f}  alive {report['alive']:5}  children {report['children']:5}  knows {report['known'][0]:.3f}  (born knowing {report['inborn'][0]:+.3f})", flush=True)
         if keep and report["tick"] >= keep[0]:
             np.save(out.with_name(f"{out.stem}_{keep.pop(0)}.npy"), pens.genomes())
         if (turn + 1) % 10 == 0:
@@ -60,3 +69,40 @@ def trial(stock, seed, islands=24, ticks=6000, settle=0, **ways):
         pens.run(settle)
     lived, dead, learned = np.array(pens.run(ticks)["each"]).T
     return lived / np.maximum(dead, 1), learned
+
+
+def read_stock(path):
+    """Genomes from a file written by ``evolve``, or from the packed founders of the page. None gives None."""
+    if path is None:
+        return None
+    if Path(path).suffix == ".npy":
+        return np.load(path)
+    return (np.fromfile(path, "<i2") / 8192).astype(np.float32).reshape(-1, rust.GENOME)
+
+
+def write_founders(stock, path, most=96, seed=0):
+    """Packs a sample of genomes for the page: 8192 to one, in 16 bits, which is finer than one mutation by far."""
+    rows = np.random.default_rng(seed).permutation(len(stock))[:most]
+    np.clip(np.round(stock[rows] * 8192), -32768, 32767).astype("<i2").tofile(path)
+
+
+def island(size=96, shape="island"):
+    """Settings for a living island of about this many tiles across: room, food and animals grow with its area."""
+    area = size * size / 96**2
+    return Settings(width=size, height=size, shape=shape, slots=max(48, round(420 * area)), food=round(2700 * area), animals=round(108 * area))
+
+
+def live(out, stock, ticks, seed=1, size=96, shape="island", rhythm=(25, 125, 25, 0, 0), brain=WHOLE, **changes):
+    """A living island: nobody is replaced, so there are only as many foragers as are born. Returns how many are left."""
+    settings = island(size, shape).but(**changes)
+    c = rust.Colony(rust_settings(settings), seed, round(settings.slots * 0.7), np.ascontiguousarray(stock, np.float32), (brain, PARENTS, 0.05, 0.2))
+    c.record(rhythm)
+    alive = 0
+    for _ in range(0, ticks, 1000):
+        alive = c.run(1000)
+        print(alive, end=" ", flush=True)
+        if not alive:
+            break
+    print()
+    Path(out).write_bytes(c.recorded())
+    return alive

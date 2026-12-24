@@ -22,6 +22,8 @@ pub struct Report {
     pub actions: [u64; N_ACTIONS],
     pub units: f64,
     pub generation: f64,
+    pub alive: usize,
+    pub children: u32,
     /// What the living were born knowing about plants and animals, and what they know now. See `judge`.
     pub inborn: [f64; 2],
     pub known: [f64; 2],
@@ -48,6 +50,7 @@ pub fn judge(w: &World, opinion: &[f32; OPINIONS]) -> [f64; 2] {
 
 pub struct Nursery {
     pub islands: Vec<Colony>,
+    founders: usize,
     dice: Rng,
     pub tick: u64,
 }
@@ -58,7 +61,7 @@ impl Nursery {
             .into_par_iter()
             .map(|k| Colony::new(set, seed.wrapping_mul(1_000_003).wrapping_add(k), founders, stock, customs))
             .collect();
-        Nursery { islands, dice: Rng::from_seed(seed ^ 0xE1D0), tick: 0 }
+        Nursery { islands, founders, dice: Rng::from_seed(seed ^ 0xE1D0), tick: 0 }
     }
 
     /// Runs every island for a while. Each stays on one core, where its brains are already in the cache.
@@ -73,6 +76,7 @@ impl Nursery {
                 for _ in 0..ticks {
                     r.lived += c.alive() as u64;
                     c.tick(false);
+                    r.children += c.world.born.iter().filter(|&&b| b > 0).count() as u32;
                     for (i, &a) in c.actions.iter().enumerate() {
                         r.actions[a as usize] += (c.world.energy[i] > 0.0) as u64;
                         r.deaths[c.world.died[i] as usize] += 1;
@@ -88,6 +92,7 @@ impl Nursery {
         let mut all = Report { tick: self.tick, seconds: start.elapsed().as_secs_f64(), ..Report::default() };
         for r in &parts {
             all.lived += r.lived;
+            all.children += r.children;
             all.deaths.iter_mut().zip(&r.deaths).for_each(|(a, b)| *a += b);
             all.meals.iter_mut().zip(&r.meals).for_each(|(a, b)| *a += b);
             all.actions.iter_mut().zip(&r.actions).for_each(|(a, b)| *a += b);
@@ -112,6 +117,7 @@ impl Nursery {
             }
             all.each.push([r.lived as f64, r.deaths[1..].iter().sum::<u32>() as f64, learned / (n - before).max(1.0)]);
         }
+        all.alive = n as usize;
         all.units /= n.max(1.0);
         all.generation /= n.max(1.0);
         all.inborn.iter_mut().chain(&mut all.known).for_each(|v| *v /= n.max(1.0));
@@ -124,7 +130,7 @@ impl Nursery {
         let stock = self.genomes();
         let set = self.islands[0].world.set;
         let customs = self.islands[0].customs;
-        let founders = set.slots;
+        let founders = self.founders;
         let seeds: Vec<u64> = self.islands.iter().map(|_| (self.dice.unit() * 4e18) as u64).collect();
         self.islands = seeds.into_par_iter().map(|s| Colony::new(set, s, founders, &stock, customs)).collect();
     }

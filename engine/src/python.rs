@@ -139,6 +139,8 @@ impl PyNursery {
         d.set_item("actions", r.actions.to_vec())?;
         d.set_item("units", r.units)?;
         d.set_item("generation", r.generation)?;
+        d.set_item("alive", r.alive)?;
+        d.set_item("children", r.children)?;
         d.set_item("inborn", r.inborn.to_vec())?;
         d.set_item("known", r.known.to_vec())?;
         d.set_item("each", r.each.iter().map(|e| e.to_vec()).collect::<Vec<_>>())?;

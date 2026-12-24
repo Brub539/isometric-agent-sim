@@ -1,66 +1,67 @@
-"""Command line. Plain ``python -m isosim`` opens the window."""
+"""Command line. Plain ``python -m isosim`` opens the page."""
 import argparse
 import json
 import sys
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
+FOUNDERS = ROOT / "web/data/founders.bin"
+
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="isosim", description="Foragers that learn to live on procedurally built islands.")
+    p = argparse.ArgumentParser(prog="isosim", description="Foragers whose brains evolve and learn on islands that differ in what is true.")
     sub = p.add_subparsers(dest="command")
 
-    play = sub.add_parser("play", help="open the window (the default)")
-    play.add_argument("--island", type=int, default=1, help="which island to start on")
-    play.add_argument("--match", type=int, default=0, choices=range(4),
-                      help="0 learned vs greedy, 1 learned vs planner, 2 everyone, 3 learned alone")
-    play.add_argument("--model", help="weights file, as written by train")
-    play.add_argument("--size", help="window size, such as 1280x800")
+    show = sub.add_parser("open", help="open the page in your browser (the default)")
+    show.add_argument("--port", type=int, default=8000)
+    show.add_argument("--no-browser", action="store_true", help="serve the page without opening it")
 
-    train = sub.add_parser("train", help="train a network from scratch (needs the Rust engine)")
-    train.add_argument("--out", default="forager.npz")
-    train.add_argument("--steps", type=float, default=60e6, help="agent decisions to learn from")
-    train.add_argument("--seed", type=int, default=0)
-    train.add_argument("--threads", type=int, default=0, help="0 uses every core")
+    ev = sub.add_parser("evolve", help="evolve brains on many islands at once")
+    ev.add_argument("--out", default="founders.npy")
+    ev.add_argument("--ticks", type=float, default=300_000)
+    ev.add_argument("--living", action="store_true", help="the second stage: islands with births and deaths, where nobody is chosen")
+    ev.add_argument("--islands", type=int, default=64)
+    ev.add_argument("--stock", help="go on from the brains in this file")
+    ev.add_argument("--seed", type=int, default=1)
+    ev.add_argument("--keep", type=float, nargs="*", default=(), help="ticks at which to save a copy on the way")
+    ev.add_argument("--off", type=int, default=0, help="parts of the brain to switch off, as bits (see nursery.py)")
+    ev.add_argument("--rate", type=float, default=0.05, help="share of genes that change in a child")
+    ev.add_argument("--size", type=float, default=0.2, help="how much they change")
 
-    ev = sub.add_parser("evaluate", help="score the policies on islands nobody trained on")
-    ev.add_argument("--model")
-    ev.add_argument("--worlds", type=int, default=512)
-    ev.add_argument("--out", help="also write the numbers to this JSON file")
+    rec = sub.add_parser("record", help="let one island live with births and deaths, and write down everything")
+    rec.add_argument("--out", default="island.iso")
+    rec.add_argument("--stock", help="founders, as written by evolve")
+    rec.add_argument("--ticks", type=float, default=12_000)
+    rec.add_argument("--size", type=int, default=96)
+    rec.add_argument("--shape", default="island")
+    rec.add_argument("--seed", type=int, default=1)
+
+    ex = sub.add_parser("experiments", help="switch each part off and on, and measure")
+    ex.add_argument("--stock", required=True)
+    ex.add_argument("--out", default=str(ROOT / "web/data/experiments.json"))
+    ex.add_argument("--stages", nargs="*", default=(), metavar="TICKS=FILE", help="brains from earlier in the same evolution")
 
     bench = sub.add_parser("bench", help="measure the engines on this machine")
     bench.add_argument("--out", help="also write the numbers to this JSON file")
 
     a = p.parse_args(argv)
-    result = None
-    if a.command in (None, "play"):
-        from .app.main import main as open_window
-        options = {}
-        if a.command:
-            size = None
-            if a.size:
-                try:
-                    size = tuple(int(v) for v in a.size.lower().split("x"))
-                    assert len(size) == 2
-                except (ValueError, AssertionError):
-                    p.error("--size looks like 1280x800")
-            options = dict(seed=a.island, matchup=a.match, model=a.model, size=size)
-        try:
-            open_window(**options)
-        except (ValueError, OSError) as e:
-            sys.exit(f"isosim: {e}")
-        return
-    if a.command in ("train", "evaluate"):
-        from . import engine
-        if engine.rust is None:
-            sys.exit("This needs the Rust engine. With Rust installed (https://rustup.rs): pip install ./engine")
-    if a.command == "train":
-        from .train import train as run
-        run(a.out, int(a.steps), a.seed, a.threads)
-    elif a.command == "evaluate":
-        from .evaluate import report
-        result = report(a.model, a.worlds)
+    if a.command in (None, "open"):
+        from .page import serve
+        return serve(getattr(a, "port", 8000), not getattr(a, "no_browser", False))
+    from .simulation import rust
+    if rust is None:
+        sys.exit("This needs the Rust engine. With Rust installed (https://rustup.rs): pip install ./engine")
+    if a.command == "evolve":
+        from .nursery import FIXED, WHOLE, evolve, island, read_stock
+        evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], island(48) if a.living else FIXED, brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
+    elif a.command == "record":
+        from .nursery import live, read_stock
+        live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape)
+    elif a.command == "experiments":
+        from .experiments import run
+        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)])
     elif a.command == "bench":
         from .bench import main as run
-        result = run()
-    if result and a.out:
-        Path(a.out).write_text(json.dumps(result, indent=2) + "\n")
+        found = run()
+        if a.out:
+            Path(a.out).write_text(json.dumps(found, indent=2) + "\n")

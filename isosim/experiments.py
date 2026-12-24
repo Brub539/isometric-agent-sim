@@ -1,0 +1,168 @@
+"""Does each part matter? The same brains, on the same islands, with one thing changed.
+
+The measure was fixed before any of these ran: ticks lived per death over MEASURED ticks, after SETTLED ticks to let
+the first shock pass, in a fixed population of 32 on each of ISLANDS islands that no brain was evolved on. Newcomers
+are unchanged copies from the stock, so evolution stands still. Ranges are 95% bootstrap ranges over islands. Every
+comparison is made island by island, since islands differ more than brains do.
+
+    python -m isosim experiments --stock founders.npy
+"""
+import json
+from pathlib import Path
+
+import numpy as np
+
+from .agent import controllers
+from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, WANTS, WATCHES,
+                      WHOLE, trial)
+from .settings import Settings
+from .simulation import rust, rust_settings
+
+ISLANDS, SETTLED, MEASURED, SEED = 40, 1500, 6000, 900_001
+FIXED = Settings(slots=32, without=("births",))
+LEARNING = LEARNS | WATCHES | KNOWS_TASTES | KNOWS_PLACES | KNOWS_PEOPLE | REMEMBERS
+
+
+def bootstrap(values, statistic=np.mean, times=4000):
+    """The range that holds the statistic 95 times in 100 when islands are drawn again and again."""
+    dice, n = np.random.default_rng(0), len(values)
+    drawn = np.array([statistic(values[dice.integers(0, n, n)]) for _ in range(times)])
+    return float(np.quantile(drawn, 0.025)), float(np.quantile(drawn, 0.975))
+
+
+def change(a, b):
+    """How much longer lives are in a than in b, as a share, with its range. Both are lists over the same islands."""
+    pairs = np.stack([a, b], 1)
+
+    def ratio(p):
+        return p[:, 0].mean() / p[:, 1].mean() - 1.0
+    return (float(ratio(pairs)), *bootstrap(pairs, ratio))
+
+
+def arm(name, values, plain=False):
+    low, high = bootstrap(values)
+    return {"name": name, "mean": float(values.mean()), "low": low, "high": high, "runs": [round(float(v), 4) for v in values], "plain": plain}
+
+
+def said(share):
+    value, low, high = share
+    clear = low > 0 or high < 0
+    return f"{value:+.0%} ({low:+.0%} to {high:+.0%})" + ("" if clear else ", which could be chance")
+
+
+class Bench:
+    def __init__(self, stock, islands=ISLANDS, ticks=MEASURED):
+        self.stock, self.islands, self.ticks, self.done = stock, islands, ticks, {}
+
+    def life(self, stock="evolved", brain=WHOLE, settings=FIXED, **ways):
+        """Ticks lived per death, one number per island. Remembers what it has already worked out."""
+        key = (stock, brain, settings, tuple(sorted(ways.items())))
+        if key not in self.done:
+            genes = self.stock if stock == "evolved" else None if stock == "random" else np.load(stock)
+            ways = {**ways, **({"inherit": NOTHING} if stock == "random" else {})}
+            self.done[key] = trial(genes, SEED, self.islands, self.ticks, SETTLED, brain=brain, settings=settings, **ways)
+        return self.done[key]
+
+    def by_hand(self, kind, told):
+        """The same islands with hand-written agents. They cannot start with a settled population, so they get one here too."""
+        seeds = [(SEED * 1_000_003 + k) % 2**64 for k in range(self.islands)]
+        total = [rust.trial(rust_settings(FIXED), seeds, [(kind, told)], [0] * 32, t, t) for t in (SETTLED, SETTLED + self.ticks)]
+        lived = [np.array(o["lived"])[:, 0] for o in total]
+        dead = [np.bincount(np.array(o["lives"]).reshape(-1, 4)[:, 0], minlength=self.islands) for o in total]
+        return (lived[1] - lived[0]) / np.maximum(1, dead[1] - dead[0])
+
+
+def both(b):
+    """P1: evolution, learning, both, neither."""
+    runs = {(e, l): b.life("evolved" if e else "random", WHOLE if l else WHOLE & ~LEARNING)[0] for e in (True, False) for l in (True, False)}
+    more = change(runs[True, True], runs[True, False])
+    alone = change(runs[False, True], runs[False, False])
+    return {
+        "question": "Do evolution and learning add up?", "unit": "Ticks lived per death",
+        "arms": [arm("Both", runs[True, True]), arm("Evolution only", runs[True, False]), arm("Learning only", runs[False, True]), arm("Neither", runs[False, False], True)],
+        "answer": f"For evolved brains, learning changes length of life by {said(more)}. For random brains, by {said(alone)}.",
+        "how": "Learning off means nothing is changed or remembered in life: no learning from reward, no copying, no memory of tastes, places, others, or the last moments.",
+    }
+
+
+def against_hand(b):
+    """The bar: agents written by hand, told nothing, or told every hidden fact."""
+    ours = b.life()[0]
+    hand = {"Reflexes, by hand": (controllers.REFLEX, 0), "Planner told nothing": (controllers.PLANNER, 0), "Naturalist, learns by a fixed rule": (controllers.NATURALIST, 0),
+            "Planner told every fact": (controllers.PLANNER, controllers.EVERYTHING)}
+    runs = {name: b.by_hand(*mind) for name, mind in hand.items()}
+    beats = [name for name, v in runs.items() if change(ours, v)[1] > 0]
+    loses = [name for name, v in runs.items() if change(ours, v)[2] < 0]
+    return {
+        "question": "How good are they, next to agents written by hand?", "unit": "Ticks lived per death",
+        "arms": [arm("Evolved, and learning", ours), *(arm(name, v, True) for name, v in runs.items())],
+        "answer": " ".join(([f"They outlive: {', '.join(beats).lower()}."] if beats else []) + ([f"They fall short of: {', '.join(loses).lower()}."] if loses else [])),
+        "how": "The last one is told what no forager can know at birth: which plants kill, which waters last, which animals hunt. It shows what knowing would be worth, not what a brain could find out.",
+    }
+
+
+BRAIN = {"Learning from reward": LEARNS, "Memory for tastes and fears": KNOWS_TASTES, "Copying elders": WATCHES, "Curiosity": CURIOUS, "Working memory": REMEMBERS,
+         "Memory for places": KNOWS_PLACES, "Memory for others": KNOWS_PEOPLE, "Choosing when to learn": CHEMISTRY, "Wants that evolved": WANTS, "Thinking costs energy": COSTS}
+
+
+def without(b, title, question, how, runs, whole):
+    """What is lost when each part is switched off, one at a time."""
+    rows = []
+    for name, values in runs.items():
+        share = change(whole, values)
+        rows.append({"name": name, "mean": share[0] * 100, "low": share[1] * 100, "high": share[2] * 100, "runs": [round(float(x / y - 1) * 100, 2) for x, y in zip(whole, values)], "plain": share[1] <= 0 <= share[2]})
+    rows.sort(key=lambda r: -r["mean"])
+    helps, harms = [r["name"].lower() for r in rows if r["low"] > 0], [r["name"].lower() for r in rows if r["high"] < 0]
+    return {"question": question, "unit": title, "arms": rows, "how": how,
+            "answer": (f"These lengthen life: {', '.join(helps)}." if helps else "None of them clearly lengthens life.") + (f" These shorten it: {', '.join(harms)}." if harms else "")}
+
+
+def brain_parts(b):
+    """P7: each part of the brain, switched off in brains that evolved with it."""
+    return without(b, "Life gained by having it, in percent", "Which parts of the brain earn their keep?",
+                   "Each part is switched off alone, in brains that evolved with it. Grey bars could be chance.",
+                   {name: b.life(brain=WHOLE & ~bit)[0] for name, bit in BRAIN.items()}, b.life()[0])
+
+
+WORLD = {"sexes": "Two sexes", "ageing": "Ageing", "genes": "Body genes", "social": "Giving and company", "sun": "Day and night", "temperature": "Heat and cold", "thirst": "Thirst", "seasons": "Seasons",
+         "weather": "Storms and droughts", "soil": "Soil that tires", "slopes": "Steep slopes", "disease": "Disease", "animals": "Animals", "shuffled_plants": "Plants that differ by island",
+         "shuffled_places": "Waters that differ by island", "shuffled_animals": "Animals that differ by island", "faces": "Faces", "hidden_body": "Own body unknown", "calls": "Calls",
+         "treatments": "Treating food", "building": "Fire and building"}
+
+
+def world_parts(b):
+    """Every rule of the world, switched off alone. A rule nobody notices is only decoration."""
+    return without(b, "Life gained by having it, in percent", "Which rules of the world matter to them?",
+                   "Each rule is switched off alone. A negative number is a rule that makes life harder. Grey bars could be chance.",
+                   {title: b.life(settings=FIXED.but(without=("births", part)))[0] for part, title in WORLD.items()}, b.life()[0])
+
+
+def ages(b, stages):
+    """P2 and P3: brains from different moments of evolution, side by side in the same fresh world, learning on and off."""
+    if not stages:
+        return None
+    on, off = [b.life(str(p))[0] for _, p in stages], [b.life(str(p), WHOLE & ~LEARNING)[0] for _, p in stages]
+    arms = [a for (tick, _), x, y in zip(stages, on, off) for a in (arm(f"After {tick / 1000:.0f}K ticks", x), arm(f"{tick / 1000:.0f}K, learning off", y, True))]
+    return {
+        "question": "Did evolution improve them, and do instincts take over?", "unit": "Ticks lived per death", "arms": arms,
+        "answer": f"Side by side in the same new world, the last live {said(change(on[-1], on[0]))} longer than the first. Without learning, the gain is {said(change(off[-1], off[0]))}.",
+        "how": "All generations are raised in the same fresh islands, so an easier world can't explain the difference. If instinct took over what was once learned, the gain without learning would be the larger.",
+    }
+
+
+def run(stock, out, stages=(), only=None, islands=ISLANDS, ticks=MEASURED):
+    """Runs them all and writes what web/ shows."""
+    b, found = Bench(np.load(stock), islands, ticks), []
+    for test in (against_hand, both, brain_parts, world_parts, lambda bench: ages(bench, stages)):
+        name = getattr(test, "__name__", "").strip("<>")
+        if only and name not in only:
+            continue
+        result = test(b)
+        if result:
+            found.append(result)
+            print(f"\n{result['question']}\n  {result['answer']}")
+            for a in result["arms"]:
+                print(f"  {a['name']:<40}{a['mean']:9.1f}   {a['low']:9.1f} to {a['high']:.1f}")
+    about = (f"Each answer compares the same brains on the same {islands} islands, none of which they were evolved on, with one thing changed. "
+             "The measure is ticks lived per death, fixed before the first run. Lines show the 95% range over islands.")
+    Path(out).write_text(json.dumps({"about": about, "list": found}))

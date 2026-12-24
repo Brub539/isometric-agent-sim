@@ -9,12 +9,13 @@ import * as chart from "./charts.js";
 import * as life from "./life.js";
 import * as sums from "./sums.js";
 import { ABOUT } from "./about.js";
-import { along, css, diverge, number } from "./theme.js";
+import { along, css, diverge, mix, number, rgb } from "./theme.js";
 import { DAY, DOING, LIFE_YEAR, YEAR, bits } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const FAMILY = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243"];
 const OTHERS = "#b9c4ca";
+const PALE = FAMILY.map((c) => "#" + mix(rgb(c), [236, 240, 240], 0.55).map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""));
 const SPEEDS = { Slow: 6, Normal: 20, Fast: 80, Most: Infinity };
 const TABS = { island: "Island", life: "One life", questions: "Questions", experiments: "Experiments", about: "How it works" };
 const COLOURS = { family: "Family", doing: "What they do", knows: "What they know of plants", energy: "How full they are", age: "Age", generation: "Generation" };
@@ -128,7 +129,7 @@ function painter() {
       big.forEach((line) => of.has(line) || of.set(line, free.shift()));
       app.families = { of, tick: now.tick, count };
     }
-    return (i) => app.families.of.get(now.line[i]) || OTHERS;
+    return (i) => app.families.of.get(now.line[i]) || PALE[now.line[i] % PALE.length];
   }
   if (app.colour === "doing") return (i) => ({ 0: "#4d9bff", 9: "#f4c430", 10: "#15b8b0", 14: "#e5484d", 13: "#f2588a" })[now.last_action[i]] || (now.last_action[i] <= 8 ? OTHERS : "#8b6cff");
   const ramp = (v) => css(along(t.ramp, v));
@@ -173,7 +174,7 @@ const put = (id, text) => $(id) && $(id).textContent !== text && ($(id).textCont
 
 function island() {
   const legend = el("div");
-  const families = () => key([...app.families.of].map(([line, colour]) => [colour, `Family ${line} (${app.families.count.get(line) || 0})`]).concat([[OTHERS, "others"]]));
+  const families = () => key([...app.families.of].map(([line, colour]) => [colour, `Family ${line} (${app.families.count.get(line) || 0})`]).concat([[PALE[0], "pale: all others"]]));
   const curve = figure({ title: "Foragers alive", high: 120, draw: (g, w, h) => {
     const { x, y } = app.past || { x: [0], y: [0] };
     return chart.lines(g, w, h, theme(), { x, xWords: (t) => `Day ${Math.floor(t / DAY) + 1}`, series: [{ name: "alive", colour: theme().series[0], y }] });
@@ -318,7 +319,7 @@ function questions() {
   const reply = () => {
     const [from, to] = app.span || [a.began, a.ended], out = q.answer(r, { from, to, choice, theme: t });
     const charts = out.charts.map((c) => figure(c, { name: q.id + c.title, pick: app.run === "live" ? (uid) => follow(view.now.uid.findIndex((u, i) => u === uid && view.now.energy[i] > 0)) : undefined }));
-    place.replaceChildren(el("p", { class: "say" }, out.say), out.small && el("p", { class: "small" }, out.small), out.legend && key(out.legend), ...charts);
+    place.replaceChildren(...[el("p", { class: "say" }, out.say), out.small && el("p", { class: "small" }, out.small), out.legend && key(out.legend), ...charts].filter(Boolean));
     charts.forEach((c) => c.paint());
   };
   const file = el("input", { type: "file", id: "file", hidden: true, onchange: async () => {
