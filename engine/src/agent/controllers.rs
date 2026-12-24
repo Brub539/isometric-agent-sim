@@ -170,14 +170,19 @@ impl World {
             if close < REACH * REACH && self.company[i] > 0.5 {
                 return HIT;
             }
-            if calls && close > 9.0 && count % 4 == 0 {
-                return CALL + CALL_DANGER;
+            if calls {
+                if self.friends_around(i) >= MOBBING {
+                    return REST;
+                }
+                if count % 4 == 0 {
+                    return CALL + CALL_DANGER;
+                }
             }
             return self.away_from(i, self.ax[a], self.ay[a], x0, y0);
         }
         if calls && full > 0.4 {
             if let Some(j) = self.nearest_voice(i, CALL_DANGER + 1) {
-                return self.away_from(i, self.px[j], self.py[j], x0, y0);
+                return self.aim(i, self.px[j], self.py[j]);
             }
         }
 
@@ -423,7 +428,7 @@ impl World {
         for j in 0..self.px.len() {
             if j != i && self.voice[j] == sound && self.energy[j] > 0.0 {
                 let d2 = self.apart2(i, j);
-                if 4.0 < d2 && d2 < best {
+                if 1.0 < d2 && d2 < best {
                     (best, found) = (d2, Some(j));
                 }
             }

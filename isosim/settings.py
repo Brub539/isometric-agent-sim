@@ -202,7 +202,7 @@ CRY_ODDS = 1.0 / 25
 COVER_SIGHT = 2.5                           # tiles from which a stalker in cover can be seen
 MOBBING = 3                                 # hunters leave groups this large alone
 STRIKE = 0.30                               # wound a reference body can deal an animal
-BLOW = 0.20                                 # and another forager, who also drops what it holds
+BLOW = 0.08                                 # and another forager, who also drops what it holds
 STRIKE_COST = 0.3                           # units
 RETURN_ODDS = 1.0 / 2500                    # per tick, one swims over when a kind has died out
 

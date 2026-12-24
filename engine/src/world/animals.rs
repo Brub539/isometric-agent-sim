@@ -76,7 +76,7 @@ impl World {
         }
     }
 
-    fn friends_around(&self, i: usize) -> usize {
+    pub fn friends_around(&self, i: usize) -> usize {
         let mut n = 0;
         self.crowd.each(self.px[i], self.py[i], HUDDLE_REACH, |j| {
             if self.energy[j] > 0.0 && self.apart2(i, j) <= HUDDLE_REACH * HUDDLE_REACH {

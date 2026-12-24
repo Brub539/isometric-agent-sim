@@ -15,9 +15,10 @@ import heapq
 
 from ..rng import rand01, randint
 from ..settings import (ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
-                        GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HIT, LOOKS, MEAT, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
+                        GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HIT, LOOKS, MEAT, MOBBING, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
                         REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL, VOICE,
                         WALK_COST, WATER_FULL)
+from ..world.animals import friends_around
 from ..world.nature import is_wet
 from ..world.sunlight import brightness
 from ..world.terrain import passable
@@ -133,13 +134,16 @@ def planner(s, i, told, learns):
     if threat >= 0 and close < (4.0 if full < 0.3 else 36.0 if told & KNOWS_DANGER else 12.0):
         if close < REACH * REACH and s.company[i] > 0.5:
             return HIT
-        if calls and close > 9.0 and (tick + i) % 4 == 0:
-            return CALL + CALL_DANGER
+        if calls:                               # hunters leave groups alone, so call one together
+            if friends_around(s, i) >= MOBBING:
+                return REST
+            if (tick + i) % 4 == 0:
+                return CALL + CALL_DANGER
         return away_from(s, i, s.ax[threat], s.ay[threat], x0, y0)
     if calls and full > 0.4:
         heard = nearest_voice(s, i, CALL_DANGER + 1)
         if heard >= 0:
-            return away_from(s, i, s.px[heard], s.py[heard], x0, y0)
+            return aim(s, i, s.px[heard], s.py[heard])
 
     # Keep food away from thieves, if told who they are.
     if told & KNOWS_OTHERS and s.held[i] > 0.0:
@@ -343,7 +347,7 @@ def nearest_voice(s, i, sound):
         if j != i and s.voice[j] == sound and s.energy[j] > 0.0:
             ex, ey = s.px[j] - s.px[i], s.py[j] - s.py[i]
             d2 = ex * ex + ey * ey
-            if 4.0 < d2 < best:
+            if 1.0 < d2 < best:
                 best, found = d2, j
     return found
 
