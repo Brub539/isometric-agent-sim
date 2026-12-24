@@ -2,7 +2,9 @@ pub mod colony;
 pub mod genome;
 pub mod mind;
 pub mod nursery;
-#[cfg(feature = "baseline")]
+#[cfg(feature = "gradients")]
 pub mod ppo;
+#[cfg(feature = "gradients")]
+pub mod school;
 pub mod simd;
 pub mod trial;

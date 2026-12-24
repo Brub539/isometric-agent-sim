@@ -11,8 +11,8 @@ crate-type = ["cdylib"]
 
 [features]
 default = ["python"]
-python = ["dep:pyo3", "dep:numpy", "baseline"]
-baseline = ["dep:matrixmultiply"]
+python = ["dep:pyo3", "dep:numpy", "gradients"]
+gradients = ["dep:matrixmultiply"]
 
 [dependencies]
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"], optional = true }

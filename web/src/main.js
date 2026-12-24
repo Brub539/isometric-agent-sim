@@ -10,7 +10,7 @@ import * as life from "./life.js";
 import * as sums from "./sums.js";
 import { ABOUT } from "./about.js";
 import { along, css, diverge, mix, number, rgb } from "./theme.js";
-import { DAY, DOING, LIFE_YEAR, YEAR, bits } from "./names.js";
+import { DAY, DEATHS, DOING, GENES, LIFE_YEAR, YEAR, bits } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const FAMILY = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243"];
@@ -424,20 +424,60 @@ function timeline(r, changed) {
 
 // --- experiments and explanations --------------------------------------------------------------------------------------
 
+/** How long they lived as training went on, for each way of training, against agents written by hand. */
+function trained(all, t) {
+  const { curves, deaths } = all.training, least = Math.log10(Math.min(...curves.map((c) => c.steps[0]))), most = Math.log10(Math.max(...curves.map((c) => c.steps[c.steps.length - 1])));
+  const x = Array.from({ length: 121 }, (_, k) => least + ((most - least) * k) / 120), words = (v) => number(10 ** v);
+  const at = (c, v) => {
+    const s = 10 ** v, k = c.steps.findIndex((n) => n >= s * 0.999);
+    if (k < 0 || s < c.steps[0] * 0.999) return NaN;
+    if (!k) return c.life[0];
+    return c.life[k - 1] + ((c.life[k] - c.life[k - 1]) * (s - c.steps[k - 1])) / (c.steps[k] - c.steps[k - 1]);
+  };
+  const decades = curves.map((c) => `${c.name.toLowerCase()} ended at ${Math.round(c.life.slice(-5).reduce((a, b) => a + b) / Math.min(5, c.life.length))}`);
+  const causes = deaths.causes[0].map((_, k) => k).filter((k) => k && deaths.causes.reduce((s, d) => s + d[k], 0) > 0.01 * deaths.causes.flat().reduce((a, b) => a + b, 0));
+  const colours = [t.series[0], t.series[1], t.series[2], t.series[3], t.series[4], t.series[5], t.rest, t.soft, t.line];
+  return el("section", {},
+    el("h3", {}, "How did they get this good?"),
+    el("p", { class: "say" }, `Everybody starts out random and lives about ${Math.round(curves[0].life[0])} ticks. In ticks lived per death, ${decades.join("; ")}.`),
+    figure({ title: "Length of life while training", high: 300, draw: (g, w, h) => chart.lines(g, w, h, t, { x, xWords: words, xName: "ticks lived by all foragers together (logarithmic)", yName: "ticks lived per death", series: curves.map((c, k) => ({ name: c.name, colour: t.series[k], y: x.map((v) => at(c, v)) })) }) }),
+    el("p", { class: "small" }, "These are the numbers written down during training, on the islands trained on. The comparisons below are on islands nobody was trained on."),
+    figure({ title: "What they died of, as they evolved", high: 260, draw: (g, w, h) => {
+      const sum = deaths.causes.map((d) => d.reduce((a, b) => a + b, 0) || 1);
+      return chart.layers(g, w, h, t, { x: deaths.steps, xWords: number, xName: "ticks lived by all foragers together", yName: "share of deaths, %", layers: causes.map((c, k) => ({ name: DEATHS[c], colour: colours[k], y: deaths.causes.map((d, n) => (d[c] / sum[n]) * 100) })) });
+    } }));
+}
+
+/** One long recorded run next to published biology. */
+function alive(all, t) {
+  const { survival: s, heredity, helping, patches, population: p } = all.biology, pc = (v) => Math.round(v * 100) + "%";
+  const genes = Object.entries(heredity || {}).filter(([, v]) => v), help = Object.entries(helping).filter(([, v]) => v.compared);
+  return el("section", {},
+    el("h3", {}, "Do they behave like living things?"),
+    el("p", { class: "say" }, `Of ${number(s.born)} children born on one island in ${p.days} days, ${pc(s.to_15)} reached the age of 15 and ${pc(s.to_45)} reached 45. Among real hunter-gatherers it is ${pc(s.real[15])} and ${pc(s.real[45])}.`),
+    figure({ title: "Still alive at each age", high: 240, draw: (g, w, h) => chart.lines(g, w, h, t, { x: s.ages, xName: "age in years", yName: "share alive, %", y: [0, 100], series: [{ name: "Here", colour: t.series[0], y: s.alive.map((v) => v * 100) }, { name: "Hunter-gatherers", colour: t.soft, dash: [6, 4], y: s.real.map((v) => v * 100) }] }) }),
+    genes.length > 0 && figure({ title: "How much children take after their parents (1 is entirely)", high: 14 + genes.length * 30, draw: (g, w, h) => chart.bars(g, w, h, t, { rows: genes.map(([name, [value, low, high]]) => ({ name: name === "length of life" ? "Length of life" : GENES[["hacns1", "bipedalism", "dietary_flexibility", "social_bonding", "body_size", "coat", "resistance"].indexOf(name)], value, low, high, colour: name === "length of life" ? t.series[1] : t.series[0] })), range: [Math.min(0, ...genes.map(([, v]) => v[1])), 1.2], words: (v) => v.toFixed(2) }) }),
+    help.length > 0 && figure({ title: "Who gets the gifts and the blows (relatedness; a parent or child is 0.5)", high: 14 + help.length * 68, draw: (g, w, h) => chart.bars(g, w, h, t, { rows: help.flatMap(([kind, v]) => [{ name: kind === "gift" ? "Given food" : "Hit", value: v.to, colour: t.series[0], note: `${v.compared} times` }, { name: "Others nearby", value: v.around, colour: t.rest }]), words: (v) => v.toFixed(2) }) }),
+    patches && figure({ title: "Food taken from a plant, by how long the way to it was", high: 220, draw: (g, w, h) => chart.lines(g, w, h, t, { x: patches.way, xName: "ticks since leaving the last plant", yName: "biomass taken", y: [0, Math.max(...patches.took) * 1.25], series: [{ name: "", colour: t.series[0], y: patches.took }] }) }),
+    el("p", { class: "small" }, "Human curve: Gurven and Kaplan 2007. Hamilton's rule says help should go to kin more than chance would send it there. The marginal value theorem says a longer way should be followed by a bigger meal. One run, so these describe it and prove nothing."));
+}
+
 function experiments() {
   app.live = null;
   const all = app.experiments, t = theme();
   return [
     el("h2", {}, "Did it matter?"),
+    all.training && trained(all, t),
     el("p", {}, all.about),
     ...all.list.map((x) => {
-      const low = Math.min(0, ...x.arms.flatMap((a) => [a.low])), high = Math.max(...x.arms.flatMap((a) => [a.high, ...a.runs]));
+      const low = Math.min(0, ...x.arms.flatMap((a) => [a.low])), high = Math.max(...x.arms.flatMap((a) => [a.high, a.mean]));
       const f = figure({ title: x.unit, high: 14 + x.arms.length * 34, draw: (g, w, h) => {
-        return chart.bars(g, w, h, t, { rows: x.arms.map((a, k) => ({ name: a.name, value: a.mean, low: a.low, high: a.high, colour: a.plain ? t.rest : t.series[0], note: `${a.runs.length} runs` })), range: [low, high * 1.02], words: number });
+        return chart.bars(g, w, h, t, { rows: x.arms.map((a) => ({ name: a.name, value: a.mean, low: a.low, high: a.high, colour: a.plain ? t.rest : t.series[0], note: `${a.runs.length} islands` })), range: [low, high * 1.02], words: number });
       } });
       return el("section", {}, el("h3", {}, x.question), el("p", { class: "say" }, x.answer), f, el("p", { class: "small" }, x.how));
     }),
-  ];
+    all.biology && alive(all, t),
+  ].filter(Boolean);
 }
 
 function about() {

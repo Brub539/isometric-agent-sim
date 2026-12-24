@@ -56,6 +56,7 @@ const PEOPLE: usize = 8;
 const FAR: f64 = 40.0;
 
 /// A layer of weights with an eligibility trace for each. Rows are inputs.
+#[derive(Clone)]
 pub struct Layer<const C: usize> {
     pub w: Vec<[f32; C]>,
     z: Vec<[f32; C]>,
@@ -104,6 +105,7 @@ pub struct Spot {
 }
 
 /// What a forager carries in its head from one tick to the next.
+#[derive(Clone)]
 pub struct Mind {
     pub temper: Temper,
     pub units: usize,
@@ -252,7 +254,7 @@ impl Mind {
     }
 
     /// The things only a memory can add to the senses: who is a friend, and where things were.
-    fn remember(&mut self, w: &World, i: usize, s: &mut Senses, parts: u32) {
+    pub fn remember(&mut self, w: &World, i: usize, s: &mut Senses, parts: u32) {
         if parts & KNOWS_PEOPLE != 0 {
             for (uid, change) in [(w.helped[i], 0.5), (w.harmed[i], -0.7)] {
                 if uid >= 0 {
@@ -428,12 +430,11 @@ impl Mind {
 
         // Memory takes in what was just seen.
         if parts & REMEMBERS != 0 {
-            let mut raw = [0.0f32; MEMORY];
-            times(&places[0].act, &self.recall.w, &mut raw);
-            for m in 0..MEMORY {
-                let keep = self.temper.keep[m];
-                self.memory[m] = keep * self.memory[m] + (1.0 - keep) * squash(raw[m]);
-                if parts & LEARNS != 0 {
+            let raw;
+            (self.memory, raw) = self.keep(&places[0].act, &memory);
+            if parts & LEARNS != 0 {
+                for m in 0..MEMORY {
+                    let keep = self.temper.keep[m];
                     let slope = (1.0 - keep) / ((1.0 + raw[m].abs()) * (1.0 + raw[m].abs()));
                     for k in 0..HIDDEN {
                         self.trail[k][m] = keep * self.trail[k][m] + slope * places[0].act[k];
@@ -822,6 +823,66 @@ impl Mind {
             rest = after;
         }
         out
+    }
+
+    /// The same row for a brain that has yet to be born.
+    #[cfg(feature = "gradients")]
+    pub fn born_with(b: &super::genome::Blueprint) -> Vec<f32> {
+        [
+            b.actor.as_flattened(), b.act.as_flattened(), &b.act_bias, &b.stride, &[b.stride_bias], b.habit.as_flattened(), b.lure.as_flattened(),
+            b.critic.as_flattened(), &b.worth, &[b.worth_bias], b.recall.as_flattened(),
+        ]
+        .concat()
+    }
+
+    /// How likely each act is, how good life seems, and what the working memory will hold next.
+    #[cfg(feature = "gradients")]
+    pub fn answer(&self, s: &Senses, memory: &[f32; MEMORY], possible: &[bool; N_ACTIONS]) -> ([f32; N_ACTIONS], f32, [f32; MEMORY]) {
+        let (places, probs) = self.choose(s, memory, possible);
+        (probs, self.judge_life(s, memory).2, self.keep(&places[0].act, memory).0)
+    }
+
+    /// Adds to `grad`, laid out like `weights`, the slope of a loss that wants `d` of the acts and `dv` of the value.
+    #[cfg(feature = "gradients")]
+    pub fn slopes(
+        &self, s: &Senses, memory: &[f32; MEMORY], possible: &[bool; N_ACTIONS], grad: &mut [f32], wants: impl Fn(&[f32; N_ACTIONS], f32) -> ([f32; N_ACTIONS], f32),
+    ) {
+        let (places, probs) = self.choose(s, memory, possible);
+        let (value_x, judge, value) = self.judge_life(s, memory);
+        let (d, dv) = wants(&probs, value);
+        let drives = drives(&s.me);
+        let mut rest = grad;
+        fn add<const C: usize>(rest: &mut &mut [f32], x: f32, row: &[f32; C]) {
+            let (here, after) = std::mem::take(rest).split_at_mut(C);
+            if x != 0.0 {
+                here.iter_mut().zip(row).for_each(|(g, r)| *g += x * r);
+            }
+            *rest = after;
+        }
+        GRADIENT.with_borrow_mut(|g| {
+            self.trace_back(&places, &d, s, g);
+            (0..PLACE).for_each(|f| add(&mut rest, g.touched[f] as u8 as f32, &g.rows[f]));
+            s.me.iter().chain(memory).for_each(|&x| add(&mut rest, x, &g.common));
+            places[0].act.iter().for_each(|&x| add(&mut rest, x, &g.here));
+            add(&mut rest, 1.0, &g.here);
+            add(&mut rest, 1.0, &g.stride);
+            add(&mut rest, 1.0, &[g.stride_bias]);
+            s.places[0].iter().chain(&drives).for_each(|&x| add(&mut rest, x, &g.here));
+            drives.iter().for_each(|&x| add(&mut rest, x, &g.lure));
+        });
+        let back = judge.back(&self.worth.w[0], &[1.0; VALUE_HIDDEN], VALUE_HIDDEN as f32);
+        value_x.iter().for_each(|&x| add(&mut rest, x * dv, &back));
+        add(&mut rest, dv, &judge.act);
+        add(&mut rest, dv, &[1.0]);
+    }
+
+    /// Working memory takes in what was just seen here. Also returns what each unit of it was told.
+    #[inline(always)]
+    fn keep(&self, act: &[f32; HIDDEN], memory: &[f32; MEMORY]) -> ([f32; MEMORY], [f32; MEMORY]) {
+        let mut raw = [0.0f32; MEMORY];
+        times(act, &self.recall.w, &mut raw);
+        let keep = &self.temper.keep;
+        (std::array::from_fn(|m| keep[m] * memory[m] + (1.0 - keep[m]) * squash(raw[m])), raw)
     }
 
     /// How far all connections have moved since birth, relative to their size at birth.

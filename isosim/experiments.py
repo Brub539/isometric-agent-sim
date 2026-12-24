@@ -14,8 +14,10 @@ import numpy as np
 
 from . import baseline
 from .agent import controllers
+from .biology import report
 from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, WANTS, WATCHES,
                       WHOLE, trial)
+from .recording import Record
 from .settings import Settings
 from .simulation import rust, rust_settings
 
@@ -52,8 +54,8 @@ def said(share):
 
 
 class Bench:
-    def __init__(self, stock, islands=ISLANDS, ticks=MEASURED, network=None):
-        self.stock, self.islands, self.ticks, self.network, self.done = stock, islands, ticks, network, {}
+    def __init__(self, stock, islands=ISLANDS, ticks=MEASURED, networks=()):
+        self.stock, self.islands, self.ticks, self.networks, self.done = stock, islands, ticks, networks, {}
         self.seeds = [(SEED * 1_000_003 + k) % 2**64 for k in range(islands)]
 
     def life(self, stock="evolved", brain=WHOLE, settings=FIXED, **ways):
@@ -92,8 +94,9 @@ def against_hand(b):
     hand = {"Reflexes, by hand": (controllers.REFLEX, 0), "Planner told nothing": (controllers.PLANNER, 0), "Naturalist, learns by a fixed rule": (controllers.NATURALIST, 0),
             "Planner told every fact": (controllers.PLANNER, controllers.EVERYTHING)}
     runs = {name: b.by_hand(*mind) for name, mind in hand.items()}
-    if b.network:
-        runs["Shared network, trained with PPO"] = baseline.test(b.network, b.seeds, SETTLED, b.ticks)
+    for file, name, notes in zip(b.networks, ("Shared network, trained with PPO", "The same, with a notebook"), (False, True)):
+        if file:
+            runs[name] = baseline.test(file, b.seeds, SETTLED, b.ticks, notes)
     beats = [name for name, v in runs.items() if change(ours, v)[1] > 0]
     loses = [name for name, v in runs.items() if change(ours, v)[2] < 0]
     return {
@@ -167,9 +170,29 @@ def twins(b, pair):
     }
 
 
-def run(stock, out, stages=(), network=None, pair=None, only=None, islands=ISLANDS, ticks=MEASURED):
+def training(curves):
+    """What the training runs wrote down as they went. curves: [(name, [history files, one after the other])]."""
+    out = {"curves": []}
+    for name, files in curves:
+        steps, life, deaths, done = [], [], [], 0
+        for file in files:
+            rows = json.loads(Path(file).read_text())
+            for row in rows:
+                # The baseline counts all steps so far; evolution counts those of each turn.
+                done = row["steps"] if "deaths" not in row else done + row["steps"]
+                steps.append(done)
+                life.append(round(row["life"], 1))
+                if "deaths" in row:
+                    deaths.append(row["deaths"])
+        out["curves"].append({"name": name, "steps": steps, "life": life})
+        if deaths and "deaths" not in out:
+            out["deaths"] = {"steps": steps, "causes": deaths}
+    return out
+
+
+def run(stock, out, stages=(), networks=(), pair=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
-    b, found = Bench(np.load(stock), islands, ticks, network), []
+    b, found = Bench(np.load(stock), islands, ticks, networks), []
     for test in (against_hand, both, lambda bench: twins(bench, pair), brain_parts, world_parts, lambda bench: ages(bench, stages)):
         name = getattr(test, "__name__", "").strip("<>")
         if only and name not in only:
@@ -182,4 +205,7 @@ def run(stock, out, stages=(), network=None, pair=None, only=None, islands=ISLAN
                 print(f"  {a['name']:<40}{a['mean']:9.1f}   {a['low']:9.1f} to {a['high']:.1f}")
     about = (f"Each answer compares the same brains on the same {islands} islands, none of which they were evolved on, with one thing changed. "
              "The measure is ticks lived per death, fixed before the first run. Lines show the 95% range over islands.")
-    Path(out).write_text(json.dumps({"about": about, "list": found}))
+    more = {"training": training(curves)} if curves else {}
+    if living:
+        more["biology"] = report(Record.load(living))
+    Path(out).write_text(json.dumps({"about": about, "list": found, **more}))

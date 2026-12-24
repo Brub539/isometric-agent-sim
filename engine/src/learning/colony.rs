@@ -10,7 +10,7 @@ use crate::settings::*;
 use crate::simulation::World;
 
 /// What one hidden unit costs, as a share of the resting rate. All 32 burn 20%, like a human brain.
-const THOUGHT: f64 = 0.20 / 32.0;
+pub const THOUGHT: f64 = 0.20 / 32.0;
 
 /// How a colony lives: which parts of the brain are on, and how genes reach the next generation.
 #[derive(Clone, Copy)]

@@ -32,6 +32,7 @@ def main(argv=None):
     base.add_argument("--out", default="ppo.npy")
     base.add_argument("--steps", type=float, default=3e8, help="forager-steps of experience")
     base.add_argument("--seed", type=int, default=1)
+    base.add_argument("--notes", action="store_true", help="let it remember tastes, fears, places and others during a life")
 
     rec = sub.add_parser("record", help="let one island live with births and deaths, and write down everything")
     rec.add_argument("--out", default="island.iso")
@@ -45,9 +46,15 @@ def main(argv=None):
     ex.add_argument("--stock", required=True)
     ex.add_argument("--out", default=str(ROOT / "web/data/experiments.json"))
     ex.add_argument("--baseline", help="weights written by baseline, to compare with")
+    ex.add_argument("--baseline-notes", help="the same, trained with --notes")
     ex.add_argument("--twin", help="brains that evolved without learning, for as long as --twin-of")
     ex.add_argument("--twin-of", help="brains that evolved with learning, for as long as --twin")
+    ex.add_argument("--curve", nargs="*", default=(), metavar="NAME=FILE[,FILE]", help="learning curves to show, as JSON files written while training")
+    ex.add_argument("--living", help="a recorded run to compare with published biology")
     ex.add_argument("--stages", nargs="*", default=(), metavar="TICKS=FILE", help="brains from earlier in the same evolution")
+
+    bio = sub.add_parser("biology", help="compare a recorded run with published biology")
+    bio.add_argument("file")
 
     bench = sub.add_parser("bench", help="measure the engines on this machine")
     bench.add_argument("--out", help="also write the numbers to this JSON file")
@@ -64,13 +71,17 @@ def main(argv=None):
         evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], island(48) if a.living else FIXED, brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
     elif a.command == "baseline":
         from .baseline import train
-        train(a.out, a.steps, a.seed)
+        train(a.out, a.steps, a.seed, notes=a.notes)
     elif a.command == "record":
         from .nursery import live, read_stock
         live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape)
     elif a.command == "experiments":
         from .experiments import run
-        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], a.baseline, (a.twin_of, a.twin) if a.twin and a.twin_of else None)
+        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,
+            [(name, files.split(",")) for name, files in (c.split("=", 1) for c in a.curve)], a.living)
+    elif a.command == "biology":
+        from .biology import show
+        show(a.file)
     elif a.command == "bench":
         from .bench import main as run
         found = run()

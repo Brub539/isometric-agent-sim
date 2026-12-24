@@ -11,8 +11,11 @@ use crate::columns::{AsColumn, Column};
 use crate::learning::colony::{Colony, Customs, Inherit};
 use crate::learning::genome::{Genome, GENES as GENOME, HIDDEN};
 use crate::learning::nursery::Nursery;
-use crate::learning::{ppo, simd};
+use crate::learning::ppo::{self, Pupil};
+use crate::learning::school::Schooled;
+use crate::learning::simd;
 use crate::recording::Rhythm;
+use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
 
@@ -203,16 +206,17 @@ impl PyColony {
     }
 }
 
-/// One network for everybody, trained the usual way.
+/// A network of its own shape for everybody, trained the usual way.
 #[pyclass(name = "Ppo")]
-pub struct PyPpo(ppo::Trainer);
+pub struct PyPpo(ppo::Trainer<ppo::Net>);
 
 #[pymethods]
 impl PyPpo {
     #[new]
-    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
+    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64, notes: bool) -> PyResult<Self> {
         let set = settings(set)?;
-        Ok(PyPpo(py.detach(|| ppo::Trainer::new(set, islands.max(1), seed, until))))
+        let net = ppo::Net::founder(&mut Rng::from_seed(seed));
+        Ok(PyPpo(py.detach(|| ppo::Trainer::new(net, set, islands.max(1), seed, until, notes))))
     }
 
     /// Lives and learns for some rounds; returns steps so far and ticks lived per death in the last round.
@@ -222,18 +226,41 @@ impl PyPpo {
     }
 
     fn weights<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>> {
-        PyArray1::from_slice(py, &self.0.weights)
+        PyArray1::from_slice(py, self.0.pupil.genes())
+    }
+}
+
+/// A genome trained through the brain that grows from it. See learning/school.rs.
+#[pyclass(name = "School")]
+pub struct PySchool(ppo::Trainer<Schooled>);
+
+#[pymethods]
+impl PySchool {
+    #[new]
+    fn new(py: Python, set: SettingsTuple, genome: PyReadonlyArray2<f32>, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
+        let (set, genome) = (settings(set)?, genomes(genome)?);
+        let first = genome.first().ok_or_else(|| PyValueError::new_err("needs a genome to start from"))?;
+        Ok(PySchool(py.detach(|| ppo::Trainer::new(Schooled::new(first), set, islands.max(1), seed, until, true))))
+    }
+
+    /// Lives and learns for some rounds; returns steps so far and ticks lived per death in the last round.
+    fn run(&mut self, py: Python, rounds: usize) -> (u64, f64) {
+        let life = py.detach(|| (0..rounds).fold(0.0, |_, _| self.0.round()));
+        (self.0.steps, life)
+    }
+
+    fn genome<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>> {
+        PyArray1::from_slice(py, self.0.pupil.genes())
     }
 }
 
 /// Ticks lived and lives ended on each island, for a network trained by Ppo.
 #[pyfunction]
-fn ppo_test(py: Python, set: SettingsTuple, weights: PyReadonlyArray1<f32>, seeds: Vec<u64>, settle: usize, ticks: usize) -> PyResult<Vec<(u64, u64)>> {
+fn ppo_test(py: Python, set: SettingsTuple, weights: PyReadonlyArray1<f32>, notes: bool, seeds: Vec<u64>, settle: usize, ticks: usize) -> PyResult<Vec<(u64, u64)>> {
     let (set, weights) = (settings(set)?, weights.as_slice()?);
-    if weights.len() != ppo::WEIGHTS {
-        return Err(PyValueError::new_err(format!("this network has {} weights, not {}", ppo::WEIGHTS, weights.len())));
-    }
-    Ok(py.detach(|| ppo::test(set, weights, &seeds, settle, ticks)))
+    let net = ppo::Net::from(weights)
+        .ok_or_else(|| PyValueError::new_err(format!("this network has {} weights, not {}", ppo::WEIGHTS, weights.len())))?;
+    Ok(py.detach(|| ppo::test(set, &net, notes, &seeds, settle, ticks)))
 }
 
 /// One piece of thinking, for isosim/bench.py: what each brain's own first layer makes of its nine places, squared and summed.
@@ -300,6 +327,7 @@ fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyNursery>()?;
     m.add_class::<PyColony>()?;
     m.add_class::<PyPpo>()?;
+    m.add_class::<PySchool>()?;
     m.add_function(wrap_pyfunction!(look_through, m)?)?;
     let built_for = if cfg!(target_feature = "avx512f") { "AVX-512" } else if cfg!(target_feature = "avx2") { "AVX2" } else { "the plain instructions of its processor" };
     m.add("BUILT_FOR", built_for)?;

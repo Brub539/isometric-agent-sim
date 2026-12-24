@@ -31,7 +31,7 @@ const TEMPERS: usize = 20 + MEMORY;
 /// Genes that stand for one connection each: every drive to every sight, every drive to every act, and what
 /// the critic makes of its hidden units at birth.
 const DIRECT: usize = DRIVES * (PLACE + OUT) + VALUE_HIDDEN + 1;
-const BRAIN: usize = NEURONS * ID + RULES + TEMPERS + DIRECT;
+pub const BRAIN: usize = NEURONS * ID + RULES + TEMPERS + DIRECT;
 /// The brain's genes, then a copy of the body's, so that a stock of genomes holds whole creatures.
 pub const GENES: usize = BRAIN + N_GENES;
 

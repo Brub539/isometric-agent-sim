@@ -104,7 +104,7 @@ def brains(ticks=300):
         pens = nursery(1, 64, brain=parts)
         pens.run(100)
         found[name] = 64 * FIXED.slots * ticks / best(lambda: pens.run(ticks))
-    trainer = rust.Ppo(rust_settings(FIXED), 64, 1, 10**9)
+    trainer = rust.Ppo(rust_settings(FIXED), 64, 1, 10**9, False)
     found["shared network, training with PPO"] = 64 * FIXED.slots * 64 * 4 / best(lambda: trainer.run(4), 2)
     return found
 

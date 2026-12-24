@@ -47,7 +47,7 @@ s = Settings(width=24, height=24, slots=12, food=150, animals=12, without=("birt
 pens = nursery.nursery(5, 6, None, s)
 for _ in range(2):
     pens.run(300); pens.move_on()
-ppo = rust.Ppo(rust_settings(s), 6, 1, 100000)
+ppo = rust.Ppo(rust_settings(s), 6, 1, 100000, True)
 print(ppo.run(3))
 print(hashlib.sha256(pens.genomes().tobytes() + ppo.weights().tobytes()).hexdigest())
 """
@@ -95,7 +95,7 @@ def test_wrong_brains_are_refused():
     with pytest.raises(ValueError, match="genes"):
         nursery.nursery(1, 1, np.zeros((3, 7), np.float32), SMALL)
     with pytest.raises(ValueError, match="weights"):
-        rust.ppo_test(simulation.rust_settings(SMALL), np.zeros(9, np.float32), [1], 1, 1)
+        rust.ppo_test(simulation.rust_settings(SMALL), np.zeros(9, np.float32), False, [1], 1, 1)
 
 
 def test_a_record_agrees_with_itself(record):
