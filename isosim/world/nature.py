@@ -10,7 +10,7 @@ from ..rng import rand01, randint
 from ..settings import (DRY_BELOW, FACTS_HOLD, FIRE_REACH, FOREST, FRESH, GRASS, LOOKS, MARSH, SAND, SHUFFLED_ANIMALS, SHUFFLED_PLACES,
                         SHUFFLED_PLANTS)
 from .climate import wetness
-from .terrain import SIDES
+from .terrain import SIDES, passable
 
 
 def deal(rng, n):
@@ -45,26 +45,26 @@ def draw(s):
     s.nature, s.rhythm, s.animal_look, s.animal_cry = nature, rhythm, looks, cries
     s.lasting, s.treat, s.tinder = lasting, treat, tinder
     s.dry = [0] * s.bodies
-    s.oasis = nearest_lasting(s)
+    s.oasis = way_to_water(s)
 
 
-def nearest_lasting(s):
-    """For each tile, the closest fresh water that never dries, counted in steps over the map; or -1."""
-    near = [-1] * (s.W * s.H)
+def way_to_water(s):
+    """For each tile, the next one on the shortest way to fresh water that never dries; or -1."""
+    way = [-1] * (s.W * s.H)
     ring = [t for t in range(s.W * s.H) if s.kind[t] == FRESH and s.lasting[s.body[t]]]
     for t in ring:
-        near[t] = t
+        way[t] = t
     while ring:
         out = []
         for t in ring:
             x, y = t % s.W, t // s.W
             for sx, sy in SIDES:
                 nx, ny = x + sx, y + sy
-                if 0 <= nx < s.W and 0 <= ny < s.H and near[ny * s.W + nx] < 0:
-                    near[ny * s.W + nx] = near[t]
+                if passable(s.W, s.H, s.level, x, y, nx, ny) and way[ny * s.W + nx] < 0:
+                    way[ny * s.W + nx] = t
                     out.append(ny * s.W + nx)
         ring = out
-    return near
+    return way
 
 
 def swap(rng, facts):
@@ -84,7 +84,7 @@ def drift(s, tick):
                 swap(s.rng, s.rhythm)
                 if s.bodies:
                     swap(s.rng, s.lasting)
-                    s.oasis = nearest_lasting(s)
+                    s.oasis = way_to_water(s)
         elif s.parts & SHUFFLED_ANIMALS:
             swap(s.rng, s.animal_look)
             swap(s.rng, s.animal_cry)

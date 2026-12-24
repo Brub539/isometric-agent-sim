@@ -33,9 +33,10 @@ pub const SUN_SLOPE: f64 = 3.0;
 pub const GROWTH: [f64; 8] = [0.0, 0.0, 0.35, 1.0, 0.85, 0.6, 0.2, 0.08];
 pub const PLANT_ENERGY: f64 = 40.0;
 pub const SPROUT: f64 = 0.35;
+pub const ROOTS: f64 = 0.12;
 pub const WITHERED: f64 = 0.04;
 pub const PLANT_EVERY: i32 = 10;
-pub const PLANT_RATE: f64 = 0.012;
+pub const PLANT_RATE: f64 = 0.03;
 pub const PLANT_LIFE: i32 = 4000;
 pub const HARVEST_NUTRIENT: f64 = 0.1;
 pub const SEED_SPREAD: f64 = 0.7;
@@ -57,8 +58,8 @@ pub const NATURES: [[f64; 5]; 9] = [
     [0.8, 0.0, 0.0, 0.0, 0.0],
     [0.5, 0.0, 0.0, 0.0, 40.0],
     [0.12, 0.0, 0.0, 0.0, 0.0],
-    [0.6, 1.6, 1.0, 0.0, 0.0],
-    [0.9, 1.0, 0.0, 0.0, 0.0],
+    [0.6, 3.0, 1.0, 0.0, 0.0],
+    [0.9, 1.8, 0.0, 0.0, 0.0],
     [0.15, 0.0, 0.7, 1.0, 0.0],
     [1.6, 0.0, 0.0, 0.0, 0.0],
 ];
@@ -80,7 +81,7 @@ pub const WALK_COST: f64 = 0.15;
 pub const UPHILL: f64 = 3.151;
 pub const DOWNHILL: f64 = 0.435;
 pub const BASE_SPEED: f64 = 0.25;
-pub const CURRENT: f64 = 0.1;
+pub const CURRENT: f64 = 0.04;
 pub const GOMPERTZ_START: f64 = 2.45e-06;
 pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
 pub const TIRING: f64 = 0.0025;
@@ -122,14 +123,14 @@ pub const REACH: f64 = 1.5;
 pub const MOTHER_REACH: f64 = 3.0;
 pub const CARRIED: i32 = 90;
 pub const NURSING: i32 = 180;
-pub const MILK: f64 = 0.25;
+pub const MILK: f64 = 0.1;
 pub const N_CALLS: usize = 3;
 pub const MATE_REACH: f64 = 2.5;
 pub const SPECIES_GAP: f64 = 0.3;
 pub const BIRTH_FULL: f64 = 0.55;
 pub const PREGNANCY: i32 = 45;
-pub const MOTHER_COST: f64 = 25.0;
-pub const FATHER_COST: f64 = 5.0;
+pub const MOTHER_COST: f64 = 10.0;
+pub const FATHER_COST: f64 = 2.0;
 pub const BIRTH_REST: i32 = 210;
 pub const FATHER_REST: i32 = 30;
 pub const MUTATION_RATE: f64 = 0.3;

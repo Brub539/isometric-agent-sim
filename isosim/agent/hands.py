@@ -3,8 +3,8 @@
 Food carries a quality from 0 to 1: how well it has been treated (see craft.py). Growing plants have none.
 """
 from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DIET, DRINK, FOUGHT, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
-                        REACH, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, TOUGH, WATER_FULL, WITHERED)
-from ..world.food import pile_up, uproot
+                        REACH, ROOTS, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, TOUGH, WATER_FULL, WITHERED)
+from ..world.food import pile_up
 from ..world.nature import is_wet
 from ..world.terrain import SIDES
 
@@ -13,11 +13,17 @@ def nature_of(s, look):
     return MEAT if look == MEAT else s.nature[look]
 
 
+def leaves(s, f):
+    """The part of plant f that can be eaten. The roots stay, so a grazed plant comes back."""
+    v = s.biomass[f] - ROOTS
+    return v if v > WITHERED else 0.0
+
+
 def within_reach(s, i, t):
     """What EAT would eat on tile t: (where, look, biomass, quality), with where 1 for a plant, 2 a pile, 3 the hands, 0 nothing."""
     f = s.plant_at[t]
-    if f >= 0:
-        return 1, s.look[f], s.biomass[f], 0.0
+    if f >= 0 and leaves(s, f) > 0.0:
+        return 1, s.look[f], leaves(s, f), 0.0
     if s.pile_look[t] >= 0:
         return 2, s.pile_look[t], s.pile[t], s.pile_quality[t]
     if s.held[i] > 0.0:
@@ -28,10 +34,7 @@ def within_reach(s, i, t):
 def remove(s, i, t, where, amount):
     """Take biomass away from where ``within_reach`` found it."""
     if where == 1:
-        f = s.plant_at[t]
-        s.biomass[f] -= amount
-        if s.biomass[f] < WITHERED:
-            uproot(s, f, t)
+        s.biomass[s.plant_at[t]] -= amount
     elif where == 2:
         s.pile[t] -= amount
         if s.pile[t] < WITHERED:

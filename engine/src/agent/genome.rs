@@ -18,12 +18,12 @@ impl World {
     #[inline]
     pub fn pace(&self, i: usize, kind: u8) -> f64 {
         let b = self.genes[i][BIPEDALISM];
-        if kind == GRASS || kind == SAND { 0.75 + 0.5 * b } else { 1.25 - 0.5 * b }
+        if kind == GRASS || kind == SAND { 0.65 + 0.7 * b } else { 1.35 - 0.7 * b }
     }
 
     #[inline]
     pub fn climbing(&self, i: usize) -> f64 {
-        1.3 - 0.6 * self.genes[i][HACNS1]
+        1.9 - 1.6 * self.genes[i][HACNS1]
     }
 
     pub fn likeness(&self, i: usize, j: usize) -> f64 {

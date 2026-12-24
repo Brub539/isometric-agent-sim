@@ -19,7 +19,7 @@ from ..world.nature import is_wet
 from ..world.sunlight import brightness, light
 from .body import critical, feels
 from .genome import likeness
-from .hands import can_drink, within_reach
+from .hands import can_drink, leaves, within_reach
 from .movement import ground_at
 
 EDGE = 0.41421356237309503                  # tangent of 22.5 degrees: where one wedge ends and the next begins
@@ -119,8 +119,8 @@ def see_surroundings(s, i, p, here, reach, tick):
                 continue
             v = near(d2, SIGHT)
             place = p[wedge(x + 0.5 - s.px[i], y + 0.5 - s.py[i])]
-            if f >= 0:
-                put(place, P_PLANT + s.look[f], v * (0.5 + 0.5 * s.biomass[f]))
+            if f >= 0 and leaves(s, f) > 0.0:
+                put(place, P_PLANT + s.look[f], v * (0.5 + 0.5 * leaves(s, f)))
             if s.pile_look[t] >= 0:
                 put(place, P_PLANT + s.pile_look[t], v)
             if wet:

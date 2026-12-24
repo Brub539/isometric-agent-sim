@@ -25,12 +25,12 @@ def founder_genes(s):
 def pace(s, i, kind):
     """Speed multiplier from build and ground."""
     b = s.genes[i][BIPEDALISM]
-    return 0.75 + 0.5 * b if kind == GRASS or kind == SAND else 1.25 - 0.5 * b
+    return 0.65 + 0.7 * b if kind == GRASS or kind == SAND else 1.35 - 0.7 * b
 
 
 def climbing(s, i):
     """Multiplier on what going uphill adds to the cost of a step."""
-    return 1.3 - 0.6 * s.genes[i][HACNS1]
+    return 1.9 - 1.6 * s.genes[i][HACNS1]
 
 
 def likeness(s, i, j):

@@ -192,8 +192,8 @@ impl World {
             let v = near(d2, SIGHT as f64);
             let place = &mut p[wedge(ex, ey)];
             let f = self.plant_at[t];
-            if f >= 0 {
-                put(place, P_PLANT + self.look[f as usize] as usize, v * (0.5 + 0.5 * self.biomass[f as usize]));
+            if f >= 0 && self.leaves(f as usize) > 0.0 {
+                put(place, P_PLANT + self.look[f as usize] as usize, v * (0.5 + 0.5 * self.leaves(f as usize)));
             }
             if self.pile_look[t] >= 0 {
                 put(place, P_PLANT + self.pile_look[t] as usize, v);

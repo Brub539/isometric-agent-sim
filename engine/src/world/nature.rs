@@ -14,7 +14,7 @@ pub struct Facts {
     pub animal_cry: Vec<u8>,
     pub lasting: Vec<bool>,
     pub dry: Vec<bool>,
-    /// For each tile, the closest fresh water that never dries, or -1.
+    /// For each tile, the next one on the shortest way to fresh water that never dries, or -1.
     pub oasis: Vec<i32>,
 }
 
@@ -76,8 +76,9 @@ impl World {
             let mut out = vec![];
             for t in ring {
                 sides(w, h, t, |n| {
-                    if near[n] < 0 {
-                        near[n] = near[t];
+                    let climb = self.map.level[n] as i32 - self.map.level[t] as i32;
+                    if near[n] < 0 && climb.abs() <= MAX_STEP {
+                        near[n] = t as i32;
                         out.push(n);
                     }
                 });

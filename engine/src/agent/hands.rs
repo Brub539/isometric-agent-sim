@@ -19,11 +19,18 @@ impl World {
         if look == MEAT { MEAT as usize } else { self.facts.nature[look as usize] as usize }
     }
 
+    /// The part of plant f that can be eaten.
+    #[inline]
+    pub fn leaves(&self, f: usize) -> f64 {
+        let v = self.biomass[f] - ROOTS;
+        if v > WITHERED { v } else { 0.0 }
+    }
+
     #[inline]
     pub fn within_reach(&self, i: usize, t: usize) -> Option<(Where, u8, f64, f64)> {
         let f = self.plant_at[t];
-        if f >= 0 {
-            return Some((Where::Plant, self.look[f as usize], self.biomass[f as usize], 0.0));
+        if f >= 0 && self.leaves(f as usize) > 0.0 {
+            return Some((Where::Plant, self.look[f as usize], self.leaves(f as usize), 0.0));
         }
         if self.pile_look[t] >= 0 {
             return Some((Where::Pile, self.pile_look[t] as u8, self.pile[t], self.pile_quality[t]));
@@ -33,13 +40,7 @@ impl World {
 
     fn remove(&mut self, i: usize, t: usize, from: Where, amount: f64) {
         match from {
-            Where::Plant => {
-                let f = self.plant_at[t] as usize;
-                self.biomass[f] -= amount;
-                if self.biomass[f] < WITHERED {
-                    self.uproot(f, t);
-                }
-            }
+            Where::Plant => self.biomass[self.plant_at[t] as usize] -= amount,
             Where::Pile => {
                 self.pile[t] -= amount;
                 if self.pile[t] < WITHERED {

@@ -1,2 +1,1 @@
-pub mod brain;
-pub mod probe;
+pub mod trial;

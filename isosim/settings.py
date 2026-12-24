@@ -52,9 +52,10 @@ SUN_SLOPE = 3.0                             # at noon a shadow is a third as lon
 GROWTH = (0.0, 0.0, 0.35, 1.0, 0.85, 0.60, 0.20, 0.08)     # how readily each ground is colonised
 PLANT_ENERGY = 40.0                         # units in a full-grown plant, 4 MJ [chosen]
 SPROUT = 0.35                               # biomass of a seedling, of 1
-WITHERED = 0.04                             # less than this and the plant is gone
+ROOTS = 0.12                                # biomass nobody can get at, from which it grows again
+WITHERED = 0.04                             # leftovers smaller than this are nothing
 PLANT_EVERY = 10                            # ticks between updates of one plant
-PLANT_RATE = 0.012                          # logistic growth per tick with everything it needs
+PLANT_RATE = 0.03                          # logistic growth per tick with everything it needs
 PLANT_LIFE = 4000                           # ticks, on average
 HARVEST_NUTRIENT = 0.10                     # soil nutrient bound in one unit of new biomass
 SEED_SPREAD = 0.7                           # share of sprouts that come up near a living plant, as its kind
@@ -73,8 +74,8 @@ NATURES = (
     (0.80, 0.0, 0.0, 0.0, 0.0),
     (0.50, 0.0, 0.0, 0.0, 40.0),
     (0.12, 0.0, 0.0, 0.0, 0.0),
-    (0.60, 1.6, 1.0, 0.0, 0.0),             # tastes as bad as it is
-    (0.90, 1.0, 0.0, 0.0, 0.0),             # tastes fine; the harm comes later
+    (0.60, 3.0, 1.0, 0.0, 0.0),             # tastes as bad as it is
+    (0.90, 1.8, 0.0, 0.0, 0.0),             # tastes fine; the harm comes later
     (0.15, 0.0, 0.7, 1.0, 0.0),             # bitter, and worth it when ill
     (1.60, 0.0, 0.0, 0.0, 0.0),
 )
@@ -102,7 +103,7 @@ WALK_COST = 0.15                            # units a tile: 2.5 J per kg and met
 # Minetti et al. (2002) at +0.2 and -0.2 [real].
 UPHILL, DOWNHILL = 3.151, 0.435
 BASE_SPEED = 0.25                           # tiles a tick: 0.12 m/s, a forager's day range of about 7 km [real]
-CURRENT = 0.10                              # tiles a tick that a river pushes a swimmer [chosen]
+CURRENT = 0.04                              # tiles a tick that a river pushes a swimmer [chosen]
 # Gompertz ageing, hunter-gatherer average [real: Gurven & Kaplan 2007]: 0.000147 a year at the
 # start, growing 8.6% a year, which doubles it every 8.1 years.
 GOMPERTZ_START = 1.47e-4 / LIFE_YEAR
@@ -150,7 +151,7 @@ REACH = 1.5                                 # tiles, for giving and hitting
 MOTHER_REACH = 3.0
 CARRIED = 90                                # ticks an infant rides on its mother: 18 months
 NURSING = 180                               # ticks a child can live on its mother: 3 years [real]
-MILK = 0.25                                 # units a tick
+MILK = 0.10                                 # units a tick
 N_CALLS = 3                                 # sounds without a given meaning
 
 # --- reproduction ---------------------------------------------------------------------------------------
@@ -158,8 +159,8 @@ MATE_REACH = 2.5
 SPECIES_GAP = 0.30                          # mean difference in body genes beyond which two cannot have children
 BIRTH_FULL = 0.55                           # a parent must be at least this full
 PREGNANCY = 45                              # ticks, 9 months [real]
-MOTHER_COST = 25.0                          # paid over the pregnancy
-FATHER_COST = 5.0
+MOTHER_COST = 10.0                          # paid over the pregnancy
+FATHER_COST = 2.0
 BIRTH_REST = 210                            # ticks before the same mother can conceive again: 3.5 years [real]
 FATHER_REST = 30
 MUTATION_RATE = 0.3                         # per gene
@@ -278,8 +279,8 @@ class Settings:
     height: int = 32
     shape: str = "island"
     slots: int = 48             # most foragers alive at once
-    food: int = 150             # most plants at once
-    regrow: float = 0.6         # sprouts per tick and thousand tiles of land, averaged over a day
+    food: int = 300             # most plants at once
+    regrow: float = 2.0         # sprouts per tick and thousand tiles of land, averaged over a day
     animals: int = 6            # most animals at once
     without: tuple = field(default=())
     selection: str = "tournament"
