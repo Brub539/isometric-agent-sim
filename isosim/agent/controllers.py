@@ -16,7 +16,7 @@ import heapq
 from ..rng import rand01, randint
 from ..settings import (DETOX, ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
                         GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HIT, LOOKS, MEAT, MOBBING, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
-                        REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL, VOICE,
+                        REST, SAND, SEA, SIGHT, SPEED, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL, VOICE,
                         WALK_COST, WATER_FULL)
 from ..world.animals import friends_around
 from ..world.nature import is_wet
@@ -130,7 +130,7 @@ def planner(s, i, told, learns):
 
     # Danger first.
     threat, close = nearest_threat(s, i, told, learns, reach)
-    if threat >= 0 and close < (4.0 if full < 0.3 else 36.0 if told & KNOWS_DANGER else 12.0):
+    if threat >= 0 and close < (4.0 if full < 0.3 else 12.0):
         if close < REACH * REACH and s.company[i] > 0.5:
             return HIT
         if calls:                               # hunters leave groups alone, so call one together
@@ -317,12 +317,10 @@ def nearest_threat(s, i, told, learns, reach):
         if learns:
             bad = s.fear[i][s.animal_look[kind]] > 0.0
         else:
-            # Told of habits: a hunter that sleeps is harmless, and a boar is until it is angry.
-            bad = (kind <= CHASER and s.amode[a] != 2) or (kind == BOAR and s.amode[a] == 1) if told & KNOWS_DANGER else True
+            # Told of habits: hunters are bad news, asleep too, since they wake. A boar is only when angry.
+            bad = kind <= CHASER or (kind == BOAR and s.amode[a] == 1) if told & KNOWS_DANGER else True
         if bad:
             d2 = sees_animal(s, i, a, reach)
-            if d2 < 0.0 and kind == STALKER and told & KNOWS_DANGER:        # knows its cry and its tracks
-                d2 = sees_point(s, i, s.ax[a], s.ay[a], 5.0)
             if 0.0 <= d2 < best:
                 best, found = d2, a
     return (found, best) if found >= 0 else (-1, 0.0)

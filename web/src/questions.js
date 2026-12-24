@@ -303,7 +303,7 @@ export const QUESTIONS = [
       const swing = (v) => (Math.max(...v) - Math.min(...v)) / (sums.mean(v) || 1), hunters = rows.map((_, j) => animals(0)[j] + animals(1)[j]), grazers = animals(2);
       const last = people[people.length - 1], first = people[0];
       return {
-        say: last === 0 ? "They died out." : `${number(first)} foragers became ${number(last)}. ${swing(people) < 0.3 ? "Their number held steady" : "Their number swung widely"}${plants.length > 3 && sums.correlation(people.slice(1), plants.slice(0, -1)) < -0.3 ? ", and plants thinned out as they grew" : ""}.`,
+        say: last === 0 ? "They died out." : `${number(first)} foragers became ${number(last)}. ${swing(people.slice(people.length >> 2)) < 0.3 ? "Their number held steady" : "Their number swung widely"}${plants.length > 3 && sums.correlation(people.slice(1), plants.slice(0, -1)) < -0.3 ? ", and plants thinned out as they grew" : ""}.`,
         small: "Blue shading marks storms, yellow marks droughts.",
         charts: [
           { title: "Foragers", high: 170, draw: (g, w, h) => chart.lines(g, w, h, theme, { x, xWords: day, spans, series: [{ name: "foragers", colour: theme.series[0], y: people }] }) },

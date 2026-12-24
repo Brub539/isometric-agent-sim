@@ -165,7 +165,7 @@ impl World {
         let water = self.water[i] / WATER_FULL;
         let count = self.tick + i as i32;
 
-        let wary = if full < 0.3 { 4.0 } else if told & KNOWS_DANGER != 0 { 36.0 } else { 12.0 };
+        let wary = if full < 0.3 { 4.0 } else { 12.0 };
         if let Some((a, close)) = self.nearest_threat(i, told, learns, reach).filter(|t| t.1 < wary) {
             if close < REACH * REACH && self.company[i] > 0.5 {
                 return HIT;
@@ -391,16 +391,12 @@ impl World {
             let bad = if learns {
                 self.notes[i].fear[self.facts.animal_look[kind as usize] as usize] > 0.0
             } else if told & KNOWS_DANGER != 0 {
-                (kind <= CHASER && self.amode[a] != RESTING_) || (kind == BOAR && self.amode[a] == CHASING)
+                kind <= CHASER || (kind == BOAR && self.amode[a] == CHASING)
             } else {
                 true
             };
             if bad {
-                let mut d2 = self.sees_animal(i, a, reach);
-                if d2.is_none() && kind == STALKER && told & KNOWS_DANGER != 0 {
-                    d2 = self.sees_point(i, self.ax[a], self.ay[a], 5.0);
-                }
-                if let Some(d2) = d2.filter(|&d| found.is_none_or(|f| d < f.1)) {
+                if let Some(d2) = self.sees_animal(i, a, reach).filter(|&d| found.is_none_or(|f| d < f.1)) {
                     found = Some((a, d2));
                 }
             }
