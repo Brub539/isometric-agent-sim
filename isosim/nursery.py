@@ -39,10 +39,14 @@ def nursery(seed, islands, stock=None, settings=FIXED, brain=WHOLE, inherit=PARE
     return rust.Nursery(rust_settings(settings), seed, islands, founders, np.ascontiguousarray(stock, np.float32), (brain, inherit, rate, size))
 
 
-def school(out, steps, seed=1, islands=64, kin=256):
-    """Trains a genome with PPO, and saves a family of founders: that genome with small differences, in bodies of all kinds."""
+def school(out, steps, seed=1, islands=64, kin=256, stock=None, settings=FIXED):
+    """Trains a genome with PPO, and saves a family of founders: that genome with small differences, in bodies of all kinds.
+
+    Goes on from the first genome of ``stock`` if there is one. On ``island(48)`` it also teaches growing up, courting and
+    raising children, since those only count where children are born.
+    """
     from .baseline import watch
-    pupils, dice = rust.School(rust_settings(FIXED), islands, seed, int(steps)), np.random.default_rng(seed)
+    pupils, dice = rust.School(rust_settings(settings), islands, seed, int(steps), None if stock is None else stock[:1]), np.random.default_rng(seed)
 
     def family():
         many = np.repeat(pupils.genome()[None], kin, 0)

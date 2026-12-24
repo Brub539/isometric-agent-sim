@@ -23,11 +23,13 @@ const NEURONS: usize = PLACE + SELF + MEMORY + HIDDEN + OUT + 1 + VALUE_HIDDEN;
 const RULES: usize = 5 * ID * ID + ID * CHEM;
 /// Share of a mistake that one step of learning takes back, for a brain with average genes.
 const RATE: f32 = 0.03;
+/// Worth of conceiving a child, next to 1 for going from starved to full, before genes change it.
+pub const LOVE: f32 = 0.5;
 /// Share of mutations that are four times as large as the rest.
 const LEAPS: f64 = 0.15;
 /// Strength of an inborn drive with a gene of one.
 const INBORN: f32 = 0.4;
-const TEMPERS: usize = 20 + MEMORY;
+const TEMPERS: usize = 21 + MEMORY;
 /// Genes that stand for one connection each: every drive to every sight, every drive to every act, and what
 /// the critic makes of its hidden units at birth.
 const DIRECT: usize = DRIVES * (PLACE + OUT) + VALUE_HIDDEN + 1;
@@ -48,6 +50,8 @@ pub struct Temper {
     pub sweet: f32,
     pub bitter: f32,
     pub curiosity: f32,
+    /// What conceiving a child is worth.
+    pub love: f32,
     pub explore: f32,
     pub imitate: f32,
     pub rate: f32,
@@ -219,6 +223,7 @@ impl Genome {
             sweet: around(0.03, own * t[6], 1.0),
             bitter: around(0.10, own * t[7], 1.0),
             curiosity: around(0.02, own * t[8], 1.0),
+            love: around(LOVE, t[20 + MEMORY], 1.0),
             explore: around(0.002, t[9], 1.0),
             imitate: around(0.10, t[10], 1.0).min(1.0),
             rate: around(RATE, t[11], 1.0).min(1.0),

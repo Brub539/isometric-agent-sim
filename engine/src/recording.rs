@@ -116,15 +116,15 @@ table! {
     Brains, Brain { tick: i32, uid: i32, weights: [f32; Mind::WEIGHTS], }
 }
 
-pub const TEMPERS: usize = 19;
+pub const TEMPERS: usize = 20;
 pub const TEMPER_NAMES: [&str; TEMPERS] = [
     "hunger", "thirst", "cold", "hurt", "tiredness", "loneliness", "nausea", "sweet", "bitter", "curiosity", "explore", "imitate", "rate",
-    "gamma", "lambda", "units", "fast", "critic", "sharp",
+    "gamma", "lambda", "units", "fast", "critic", "sharp", "love",
 ];
 
 pub fn temper_row(t: &Temper) -> [f32; TEMPERS] {
     let [a, b, c, d, e, f, g] = t.wants;
-    [a, b, c, d, e, f, g, t.sweet, t.bitter, t.curiosity, t.explore, t.imitate, t.rate, t.gamma, t.lambda, t.units as f32, t.fast, t.critic, t.sharp]
+    [a, b, c, d, e, f, g, t.sweet, t.bitter, t.curiosity, t.explore, t.imitate, t.rate, t.gamma, t.lambda, t.units as f32, t.fast, t.critic, t.sharp, t.love]
 }
 
 /// How often to write things down, in ticks. Zero means never.

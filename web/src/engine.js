@@ -1,7 +1,7 @@
 // The compiled world, for the page. engine/src/web.rs is the other side of this door.
 
 export const HIDDEN = 32, VALUE_HIDDEN = 16, MEMORY = 16, OUT = 16, NEEDS = 7, FORECAST = 8, SPOTS = 16, PEOPLE = 8,
-  OPINIONS = 12, TEMPERS = 19, ACTIONS = 24, LOOKS = 8, PLACES = 9, PLACE = 44, SELF = 48, PULL = 48, DRIVES = 8;
+  OPINIONS = 12, TEMPERS = 20, ACTIONS = 24, LOOKS = 8, PLACES = 9, PLACE = 44, SELF = 48, PULL = 48, DRIVES = 8;
 
 /** What `inspect` returns, in order: name and how many numbers. */
 const INSIDE = [

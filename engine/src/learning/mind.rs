@@ -392,6 +392,9 @@ impl Mind {
         let (energy, water) = ((w.energy[i] / w.cap[i]) as f32, (w.water[i] / WATER_FULL) as f32);
         let pain = s.me[S_PAIN];
         let mut reward = self.need - need + self.temper.sweet * w.sweet[i] as f32 - self.temper.bitter * w.bitter[i] as f32;
+        if w.mated(i) {
+            reward += self.temper.love;
+        }
         if parts & CURIOUS != 0 && self.started {
             let truth = [
                 w.sweet[i] as f32, w.bitter[i] as f32, 20.0 * (energy - self.energy), 5.0 * (water - self.water), pain, s.me[S_MOVED],

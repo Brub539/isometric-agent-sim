@@ -14,7 +14,7 @@ export const DOING = ["resting", ...Array(8).fill("walking"), "eating", "drinkin
   "soaking food", "cooking", "lighting a fire", "planting", "building", "calling", "calling", "calling"];
 export const GENES = ["Speech", "Upright gait", "Flexible diet", "Sociability", "Body size", "Coat", "Immunity", "Face 1", "Face 2", "Face 3", "Face 4"];
 export const TEMPER = ["Hunger", "Thirst", "Cold", "Pain", "Tiredness", "Loneliness", "Nausea", "Sweet taste", "Bitter taste", "Curiosity", "Boldness to explore",
-  "Eagerness to copy", "Learning rate", "Patience", "Length of credit", "Hidden units", "Speed of habits", "Speed of judgement", "Decisiveness"];
+  "Eagerness to copy", "Learning rate", "Patience", "Length of credit", "Hidden units", "Speed of habits", "Speed of judgement", "Decisiveness", "Love"];
 export const NEEDS = TEMPER.slice(0, 7);
 export const EXPECTS = ["sweet", "bitter", "energy", "water", "pain", "moving", "kindness", "company"];
 export const DAY = 400, YEAR = 1200, LIFE_YEAR = 60, ADULT = 840, SIGHT = 10;

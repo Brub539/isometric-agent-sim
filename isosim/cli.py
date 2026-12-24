@@ -33,6 +33,9 @@ def main(argv=None):
     sch.add_argument("--out", default="school.npy")
     sch.add_argument("--steps", type=float, default=6e7, help="forager-steps of experience")
     sch.add_argument("--seed", type=int, default=1)
+    sch.add_argument("--stock", help="go on from the first genome in this file")
+    sch.add_argument("--living", action="store_true", help="on islands with births, to learn growing up and raising children too")
+    sch.add_argument("--islands", type=int, default=64)
 
     base = sub.add_parser("baseline", help="train one shared network with PPO, to compare with")
     base.add_argument("--out", default="ppo.npy")
@@ -79,8 +82,8 @@ def main(argv=None):
         from .nursery import FIXED, WHOLE, evolve, island, read_stock
         evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], (island(48) if a.living else FIXED).but(**({"selection": "chance"} if a.chance else {})), brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
     elif a.command == "school":
-        from .nursery import school
-        school(a.out, a.steps, a.seed)
+        from .nursery import FIXED, island, read_stock, school
+        school(a.out, a.steps, a.seed, a.islands, stock=read_stock(a.stock), settings=island(48) if a.living else FIXED)
     elif a.command == "baseline":
         from .baseline import train
         train(a.out, a.steps, a.seed, notes=a.notes)

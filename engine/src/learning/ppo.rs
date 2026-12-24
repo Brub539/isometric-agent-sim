@@ -12,7 +12,7 @@ use matrixmultiply::sgemm;
 use rayon::prelude::*;
 
 use crate::agent::senses::Senses;
-use crate::learning::genome::{Genome, GENES, MEMORY};
+use crate::learning::genome::{Genome, GENES, LOVE, MEMORY};
 use crate::learning::mind::{Mind, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES};
 use crate::rng::Rng;
 use crate::settings::*;
@@ -219,6 +219,8 @@ struct Pen {
     memory: Vec<[f32; MEMORY]>,
     looks: Vec<f32>,
     masks: Vec<u32>,
+    /// Whether there was anybody in the slot at that moment.
+    there: Vec<bool>,
     action: Vec<u8>,
     logp: Vec<f32>,
     value: Vec<f32>,
@@ -258,12 +260,13 @@ fn pick(logp: &[f32], dice: &mut Rng) -> usize {
 
 impl Pen {
     fn new<P: Pupil>(set: Settings, seed: u64, notes: bool) -> Self {
-        let mut world = World::new(set, seed, &vec![0; set.slots]);
+        let founders = if set.parts & BIRTHS != 0 { set.slots * 7 / 10 } else { set.slots };
+        let mut world = World::new(set, seed, &vec![0; founders]);
         world.thinking.fill(P::THINKING);
         let n = set.slots;
         Pen {
             need: (0..n).map(|i| need(&world, i)).collect(), notes: if notes { (0..n).map(|_| blank()).collect() } else { vec![] },
-            memory: vec![[0.0; MEMORY]; n], returns: vec![0.0; n], world, dice: Rng::from_seed(seed ^ 0xD1CE), looks: vec![], masks: vec![],
+            memory: vec![[0.0; MEMORY]; n], returns: vec![0.0; n], world, dice: Rng::from_seed(seed ^ 0xD1CE), looks: vec![], masks: vec![], there: vec![],
             action: vec![], logp: vec![], value: vec![], reward: vec![], done: vec![], advantage: vec![], target: vec![], lived: 0, dead: 0,
         }
     }
@@ -271,6 +274,12 @@ impl Pen {
     fn look(&mut self) {
         let mut s = Senses::default();
         for i in 0..self.need.len() {
+            self.there.push(self.world.energy[i] > 0.0);
+            if self.world.energy[i] <= 0.0 {
+                self.looks.resize(self.looks.len() + LOOK, 0.0);
+                self.masks.push(1);
+                continue;
+            }
             self.world.sense(i, &mut s);
             if let Some(m) = self.notes.get_mut(i) {
                 m.remember(&self.world, i, &mut s, KNOWS_TASTES | KNOWS_PLACES | KNOWS_PEOPLE);
@@ -297,16 +306,18 @@ impl Pen {
         self.memory.copy_from_slice(&s.next);
         self.world.step(&self.action[from..]);
         for i in 0..n {
-            let dead = self.world.died[i] != LIVING;
+            let was = self.there[from + i];
+            let dead = was && self.world.died[i] != LIVING;
             let now = need(&self.world, i);
-            let reward = if dead { -1.0 } else { self.need[i] - now };
+            let love = if self.world.mated(i) { LOVE } else { 0.0 };
+            let reward = if !was { 0.0 } else if dead { -1.0 } else { self.need[i] - now + love };
             self.reward.push(reward);
             self.returns[i] = GAMMA * self.returns[i] + reward;
             self.need[i] = now;
             self.done.push(dead);
-            self.lived += 1;
+            self.lived += was as u64;
             self.dead += dead as u64;
-            if dead {
+            if dead || !was {
                 (self.memory[i], self.returns[i], self.world.thinking[i]) = ([0.0; MEMORY], 0.0, P::THINKING);
                 if let Some(m) = self.notes.get_mut(i) {
                     *m = blank();
@@ -325,6 +336,7 @@ impl Pen {
         let last = self.masks.len() - n;
         self.looks.drain(..last * LOOK);
         self.masks.drain(..last);
+        self.there.drain(..last);
         for v in [&mut self.logp, &mut self.value, &mut self.reward] {
             v.clear();
         }
@@ -390,28 +402,32 @@ impl<P: Pupil> Trainer<P> {
     pub fn round(&mut self) -> f64 {
         let (pupil, unit) = (&self.pupil, self.unit);
         self.pens.par_iter_mut().for_each_init(Scratch::default, |s, pen| pen.rollout(pupil, unit, s));
-        let (sum, n) = self.pens.iter().flat_map(|p| &p.returns).fold((0.0, 0.0), |(s, n), r| (s + r * r, n + 1.0));
+        let (sum, n) = self.pens.iter().flat_map(|p| &p.returns).filter(|&&r| r != 0.0).fold((0.0, 0.0), |(s, n), r| (s + r * r, n + 1.0));
         self.learn();
-        self.unit = 0.98 * self.unit + 0.02 * (sum / n + 1e-4f32).sqrt();
+        self.unit = 0.98 * self.unit + 0.02 * (sum / f32::max(n, 1.0) + 1e-4f32).sqrt();
         let (lived, dead) = self.pens.iter().fold((0, 0), |(l, d), p| (l + p.lived, d + p.dead));
         self.pens.iter_mut().for_each(|p| (p.lived, p.dead) = (0, 0));
         self.steps += lived;
         let seeds: Vec<u64> = self.pens.iter().map(|_| seed_of(&mut self.dice)).collect();
         let (set, notes) = (self.set, self.notes);
-        self.pens.par_iter_mut().zip(seeds).filter(|(p, _)| p.world.tick >= STAY).for_each(|(p, s)| *p = Pen::new::<P>(set, s, notes));
+        self.pens.par_iter_mut().zip(seeds).filter(|(p, _)| p.world.tick >= STAY || p.world.energy.iter().filter(|&&e| e > 0.0).count() < set.slots / 10).for_each(|(p, s)| *p = Pen::new::<P>(set, s, notes));
         lived as f64 / dead.max(1) as f64
     }
 
     fn learn(&mut self) {
         let each = self.set.slots * HORIZON;
-        let n = each * self.pens.len();
+        // Every moment in which somebody was there to live it.
+        let mut order: Vec<u32> = (0..(each * self.pens.len()) as u32).filter(|&i| self.pens[i as usize / each].there[i as usize % each]).collect();
+        let n = order.len();
+        if n == 0 {
+            return;
+        }
         let (mean, sd) = {
-            let all = || self.pens.iter().flat_map(|p| &p.advantage);
+            let all = || order.iter().map(|&i| &self.pens[i as usize / each].advantage[i as usize % each]);
             let mean = all().map(|&a| a as f64).sum::<f64>() / n as f64;
             (mean as f32, (all().map(|&a| (a as f64 - mean).powi(2)).sum::<f64>() / n as f64).sqrt() as f32 + 1e-8)
         };
         let left = 1.0 - (self.steps as f32 / self.until.max(1) as f32).min(1.0);
-        let mut order: Vec<u32> = (0..n as u32).collect();
         for _ in 0..EPOCHS {
             for i in (1..n).rev() {
                 order.swap(i, self.dice.below(i + 1));

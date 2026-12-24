@@ -51,6 +51,11 @@ impl World {
         }
     }
 
+    /// Did forager i conceive or father a child in the last tick?
+    pub fn mated(&self, i: usize) -> bool {
+        self.set.parts & BIRTHS != 0 && (self.conceived[i] > 0 || (self.rest[i] == FATHER_REST && self.conceived.contains(&(i as i32 + 1))))
+    }
+
     fn newborn(&mut self, c: usize, team: u8, x: f64, y: f64, age: i32) {
         (self.px[c], self.py[c]) = (x, y);
         self.team[c] = team;

@@ -241,9 +241,11 @@ pub struct PySchool(ppo::Trainer<Schooled>);
 #[pymethods]
 impl PySchool {
     #[new]
-    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
+    #[pyo3(signature = (set, islands, seed, until, start=None))]
+    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64, start: Option<PyReadonlyArray2<f32>>) -> PyResult<Self> {
         let set = settings(set)?;
-        let first = Genome::pupil(&mut Rng::from_seed(seed), ppo::GAMMA);
+        let start = start.map(genomes).transpose()?.and_then(|s| s.into_iter().next());
+        let first = start.unwrap_or_else(|| Genome::pupil(&mut Rng::from_seed(seed), ppo::GAMMA));
         Ok(PySchool(py.detach(|| ppo::Trainer::new(Schooled::new(&first), set, islands.max(1), seed, until, true))))
     }
 
