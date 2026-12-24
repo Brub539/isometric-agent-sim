@@ -10,6 +10,7 @@ use crate::columns::{AsColumn, Column};
 use crate::learning::colony::{Colony, Customs, Inherit};
 use crate::learning::genome::{Genome, GENES as GENOME};
 use crate::learning::nursery::Nursery;
+use crate::learning::ppo;
 use crate::recording::Rhythm;
 use crate::settings::*;
 use crate::simulation::World;
@@ -201,6 +202,39 @@ impl PyColony {
     }
 }
 
+/// One network for everybody, trained the usual way.
+#[pyclass(name = "Ppo")]
+pub struct PyPpo(ppo::Trainer);
+
+#[pymethods]
+impl PyPpo {
+    #[new]
+    fn new(py: Python, set: SettingsTuple, islands: usize, seed: u64, until: u64) -> PyResult<Self> {
+        let set = settings(set)?;
+        Ok(PyPpo(py.detach(|| ppo::Trainer::new(set, islands.max(1), seed, until))))
+    }
+
+    /// Lives and learns for some rounds; returns steps so far and ticks lived per death in the last round.
+    fn run(&mut self, py: Python, rounds: usize) -> (u64, f64) {
+        let life = py.detach(|| (0..rounds).fold(0.0, |_, _| self.0.round()));
+        (self.0.steps, life)
+    }
+
+    fn weights<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>> {
+        PyArray1::from_slice(py, &self.0.weights)
+    }
+}
+
+/// Ticks lived and lives ended on each island, for a network trained by Ppo.
+#[pyfunction]
+fn ppo_test(py: Python, set: SettingsTuple, weights: PyReadonlyArray1<f32>, seeds: Vec<u64>, settle: usize, ticks: usize) -> PyResult<Vec<(u64, u64)>> {
+    let (set, weights) = (settings(set)?, weights.as_slice()?);
+    if weights.len() != ppo::WEIGHTS {
+        return Err(PyValueError::new_err(format!("this network has {} weights, not {}", ppo::WEIGHTS, weights.len())));
+    }
+    Ok(py.detach(|| ppo::test(set, weights, &seeds, settle, ticks)))
+}
+
 /// Genomes as a table with one row each.
 fn rows(py: Python, all: Vec<f32>) -> Bound<PyArray2<f32>> {
     let n = all.len() / GENOME;
@@ -238,6 +272,8 @@ fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyWorld>()?;
     m.add_class::<PyNursery>()?;
     m.add_class::<PyColony>()?;
+    m.add_class::<PyPpo>()?;
+    m.add_function(wrap_pyfunction!(ppo_test, m)?)?;
     m.add("GENOME", GENOME)?;
     m.add("WEIGHTS", crate::learning::mind::Mind::WEIGHTS)?;
     m.add_function(wrap_pyfunction!(seed_rng, m)?)?;

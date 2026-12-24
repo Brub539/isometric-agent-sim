@@ -14,7 +14,7 @@ All of them see less than a god and more than a network: exact positions instead
 import heapq
 
 from ..rng import rand01, randint
-from ..settings import (ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
+from ..settings import (DETOX, ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
                         GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HIT, LOOKS, MEAT, MOBBING, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
                         REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL, VOICE,
                         WALK_COST, WATER_FULL)
@@ -260,7 +260,7 @@ def promise(s, i, look, told, learns):
         return 2.0 if s.poison[i] > 0.4 or s.sick[i] > 40 or s.hurt[i] > 0.4 else 0.0
     # Someone who knows its own stomach knows how much poison it can take.
     d = s.genes[i][DIET] if told & KNOWS_BODY else 0.5
-    return NATURES[n][0] * digests(d, n) - 0.8 * NATURES[n][1] * (1.0 - 0.95 * d)
+    return NATURES[n][0] * digests(d, n) - 0.8 * NATURES[n][1] * (1.0 - DETOX * d)
 
 
 def take_note(s, i, here, reach, calls):

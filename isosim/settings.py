@@ -87,6 +87,7 @@ FACTS_HOLD = 8000                           # ticks, on average, until one hidde
 # food takes time. The form is [real], the constants [chosen].
 SEARCH_RATE = 0.4                           # a, biomass a tick
 HANDLING = 10.0                             # h, ticks for one unit of biomass
+DETOX = 0.6                                 # share of a poison that the most flexible diet can stomach [chosen]
 GUT = 0.9                                   # biomass a reference body can hold undigested
 DIGEST = 0.03                               # biomass a tick that reaches the blood
 HANDS = 0.6                                 # biomass that can be carried

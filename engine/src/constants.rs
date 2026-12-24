@@ -68,6 +68,7 @@ pub const OUT_OF_SEASON: f64 = 0.6;
 pub const FACTS_HOLD: i32 = 8000;
 pub const SEARCH_RATE: f64 = 0.4;
 pub const HANDLING: f64 = 10.0;
+pub const DETOX: f64 = 0.6;
 pub const GUT: f64 = 0.9;
 pub const DIGEST: f64 = 0.03;
 pub const HANDS: f64 = 0.6;

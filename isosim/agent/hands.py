@@ -2,7 +2,7 @@
 
 Food carries a quality from 0 to 1: how well it has been treated (see craft.py). Growing plants have none.
 """
-from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DIET, DRINK, FOUGHT, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
+from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DETOX, DIET, DRINK, FOUGHT, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
                         REACH, ROOTS, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, STRUCK_BACK, TOUGH, WATER_FULL, WITHERED)
 from ..world.food import pile_up
 from ..world.nature import is_wet
@@ -55,7 +55,7 @@ def swallow(s, i, look, bite, quality):
     poison = poison * (1.0 - SAFER * quality)
     s.gut[i] += bite
     s.broth[i] += bite * PLANT_ENERGY * energy
-    s.poison[i] += bite * poison * (1.0 - 0.95 * d)
+    s.poison[i] += bite * poison * (1.0 - DETOX * d)
     s.bitter[i] = bitter
     s.sweet[i] = energy if energy < 1.0 else 1.0
     if water > 0.0:

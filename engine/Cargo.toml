@@ -11,12 +11,14 @@ crate-type = ["cdylib"]
 
 [features]
 default = ["python"]
-python = ["dep:pyo3", "dep:numpy"]
+python = ["dep:pyo3", "dep:numpy", "baseline"]
+baseline = ["dep:matrixmultiply"]
 
 [dependencies]
 pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"], optional = true }
 numpy = { version = "0.30", optional = true }
 rayon = "1.10"
+matrixmultiply = { version = "0.3", optional = true }
 
 [profile.release]
 opt-level = 3

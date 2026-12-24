@@ -68,7 +68,7 @@ impl World {
         poison = poison * (1.0 - SAFER * quality);
         self.gut[i] += bite;
         self.broth[i] += bite * PLANT_ENERGY * energy;
-        self.poison[i] += bite * poison * (1.0 - 0.95 * d);
+        self.poison[i] += bite * poison * (1.0 - DETOX * d);
         self.bitter[i] = bitter;
         self.sweet[i] = if energy < 1.0 { energy } else { 1.0 };
         if water > 0.0 {

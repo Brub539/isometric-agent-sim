@@ -323,7 +323,7 @@ impl World {
             return if self.poison[i] > 0.4 || self.sick[i] > 40 || self.hurt[i] > 0.4 { 2.0 } else { 0.0 };
         }
         let d = if told & KNOWS_BODY != 0 { self.genes[i][DIET] } else { 0.5 };
-        NATURES[n as usize][0] * World::digests(d, n) - 0.8 * NATURES[n as usize][1] * (1.0 - 0.95 * d)
+        NATURES[n as usize][0] * World::digests(d, n) - 0.8 * NATURES[n as usize][1] * (1.0 - DETOX * d)
     }
 
     fn take_note(&mut self, i: usize, here: usize, reach: f64, calls: bool) -> Option<u8> {

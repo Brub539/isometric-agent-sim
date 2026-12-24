@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import baseline
 from .agent import controllers
 from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, WANTS, WATCHES,
                       WHOLE, trial)
@@ -51,8 +52,9 @@ def said(share):
 
 
 class Bench:
-    def __init__(self, stock, islands=ISLANDS, ticks=MEASURED):
-        self.stock, self.islands, self.ticks, self.done = stock, islands, ticks, {}
+    def __init__(self, stock, islands=ISLANDS, ticks=MEASURED, network=None):
+        self.stock, self.islands, self.ticks, self.network, self.done = stock, islands, ticks, network, {}
+        self.seeds = [(SEED * 1_000_003 + k) % 2**64 for k in range(islands)]
 
     def life(self, stock="evolved", brain=WHOLE, settings=FIXED, **ways):
         """Ticks lived per death, one number per island. Remembers what it has already worked out."""
@@ -65,8 +67,7 @@ class Bench:
 
     def by_hand(self, kind, told):
         """The same islands with hand-written agents. They cannot start with a settled population, so they get one here too."""
-        seeds = [(SEED * 1_000_003 + k) % 2**64 for k in range(self.islands)]
-        total = [rust.trial(rust_settings(FIXED), seeds, [(kind, told)], [0] * 32, t, t) for t in (SETTLED, SETTLED + self.ticks)]
+        total = [rust.trial(rust_settings(FIXED), self.seeds, [(kind, told)], [0] * 32, t, t) for t in (SETTLED, SETTLED + self.ticks)]
         lived = [np.array(o["lived"])[:, 0] for o in total]
         dead = [np.bincount(np.array(o["lives"]).reshape(-1, 4)[:, 0], minlength=self.islands) for o in total]
         return (lived[1] - lived[0]) / np.maximum(1, dead[1] - dead[0])
@@ -91,13 +92,15 @@ def against_hand(b):
     hand = {"Reflexes, by hand": (controllers.REFLEX, 0), "Planner told nothing": (controllers.PLANNER, 0), "Naturalist, learns by a fixed rule": (controllers.NATURALIST, 0),
             "Planner told every fact": (controllers.PLANNER, controllers.EVERYTHING)}
     runs = {name: b.by_hand(*mind) for name, mind in hand.items()}
+    if b.network:
+        runs["Shared network, trained with PPO"] = baseline.test(b.network, b.seeds, SETTLED, b.ticks)
     beats = [name for name, v in runs.items() if change(ours, v)[1] > 0]
     loses = [name for name, v in runs.items() if change(ours, v)[2] < 0]
     return {
-        "question": "How good are they, next to agents written by hand?", "unit": "Ticks lived per death",
+        "question": "How good are they, next to other ways of making an agent?", "unit": "Ticks lived per death",
         "arms": [arm("Evolved, and learning", ours), *(arm(name, v, True) for name, v in runs.items())],
         "answer": " ".join(([f"They outlive: {', '.join(beats).lower()}."] if beats else []) + ([f"They fall short of: {', '.join(loses).lower()}."] if loses else [])),
-        "how": "The last one is told what no forager can know at birth: which plants kill, which waters last, which animals hunt. It shows what knowing would be worth, not what a brain could find out.",
+        "how": "The planner told every fact knows what no forager can know at birth: which plants kill, which waters last, which animals hunt. It shows what knowing would be worth, not what a brain could find out.",
     }
 
 
@@ -150,10 +153,24 @@ def ages(b, stages):
     }
 
 
-def run(stock, out, stages=(), only=None, islands=ISLANDS, ticks=MEASURED):
+def twins(b, pair):
+    """P1, strictly: brains that evolved with learning against brains that evolved without it, for equally long."""
+    if not pair:
+        return None
+    having, never = pair
+    runs = {"Evolved with learning": b.life(having)[0], "The same, learning switched off": b.life(having, WHOLE & ~LEARNING)[0], "Evolved without learning": b.life(never, WHOLE & ~LEARNING)[0]}
+    first, _, last = runs.values()
+    return {
+        "question": "Is it worth learning at all, or would instinct alone do?", "unit": "Ticks lived per death", "arms": [arm(name, v, k == 1) for k, (name, v) in enumerate(runs.items())],
+        "answer": f"After equally long evolution, brains that could learn live {said(change(first, last))} longer than brains that never could.",
+        "how": "Switching learning off in a brain that evolved with it is unfair to it, since it was never selected for doing without. So a twin evolved for just as long with learning off from the start.",
+    }
+
+
+def run(stock, out, stages=(), network=None, pair=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
-    b, found = Bench(np.load(stock), islands, ticks), []
-    for test in (against_hand, both, brain_parts, world_parts, lambda bench: ages(bench, stages)):
+    b, found = Bench(np.load(stock), islands, ticks, network), []
+    for test in (against_hand, both, lambda bench: twins(bench, pair), brain_parts, world_parts, lambda bench: ages(bench, stages)):
         name = getattr(test, "__name__", "").strip("<>")
         if only and name not in only:
             continue

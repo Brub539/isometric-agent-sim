@@ -23,6 +23,8 @@ const NEURONS: usize = PLACE + SELF + MEMORY + HIDDEN + OUT + 1 + VALUE_HIDDEN;
 const RULES: usize = 5 * ID * ID + ID * CHEM;
 /// Share of a mistake that one step of learning takes back, for a brain with average genes.
 const RATE: f32 = 0.03;
+/// Share of mutations that are four times as large as the rest.
+const LEAPS: f64 = 0.15;
 /// Strength of an inborn drive with a gene of one.
 const INBORN: f32 = 0.4;
 const TEMPERS: usize = 20 + MEMORY;
@@ -91,7 +93,12 @@ impl Genome {
                 from_b = rng.unit() < 0.5;
             }
             let v = if from_b { y } else { x };
-            if rng.unit() < rate { (v + size * rng.normal() as f32).clamp(-4.0, 4.0) } else { v }
+            if rng.unit() >= rate {
+                return v;
+            }
+            // Mostly small changes, and now and then a leap that can cross a valley.
+            let size = if rng.unit() < LEAPS { 4.0 * size } else { size };
+            (v + size * rng.normal() as f32).clamp(-4.0, 4.0)
         });
         Genome(mix.collect())
     }

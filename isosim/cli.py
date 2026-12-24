@@ -28,6 +28,11 @@ def main(argv=None):
     ev.add_argument("--rate", type=float, default=0.05, help="share of genes that change in a child")
     ev.add_argument("--size", type=float, default=0.2, help="how much they change")
 
+    base = sub.add_parser("baseline", help="train one shared network with PPO, to compare with")
+    base.add_argument("--out", default="ppo.npy")
+    base.add_argument("--steps", type=float, default=3e8, help="forager-steps of experience")
+    base.add_argument("--seed", type=int, default=1)
+
     rec = sub.add_parser("record", help="let one island live with births and deaths, and write down everything")
     rec.add_argument("--out", default="island.iso")
     rec.add_argument("--stock", help="founders, as written by evolve")
@@ -39,6 +44,9 @@ def main(argv=None):
     ex = sub.add_parser("experiments", help="switch each part off and on, and measure")
     ex.add_argument("--stock", required=True)
     ex.add_argument("--out", default=str(ROOT / "web/data/experiments.json"))
+    ex.add_argument("--baseline", help="weights written by baseline, to compare with")
+    ex.add_argument("--twin", help="brains that evolved without learning, for as long as --twin-of")
+    ex.add_argument("--twin-of", help="brains that evolved with learning, for as long as --twin")
     ex.add_argument("--stages", nargs="*", default=(), metavar="TICKS=FILE", help="brains from earlier in the same evolution")
 
     bench = sub.add_parser("bench", help="measure the engines on this machine")
@@ -54,12 +62,15 @@ def main(argv=None):
     if a.command == "evolve":
         from .nursery import FIXED, WHOLE, evolve, island, read_stock
         evolve(a.out, int(a.ticks), a.seed, a.islands, read_stock(a.stock), [int(k) for k in a.keep], island(48) if a.living else FIXED, brain=WHOLE & ~a.off, rate=a.rate, size=a.size)
+    elif a.command == "baseline":
+        from .baseline import train
+        train(a.out, a.steps, a.seed)
     elif a.command == "record":
         from .nursery import live, read_stock
         live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape)
     elif a.command == "experiments":
         from .experiments import run
-        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)])
+        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], a.baseline, (a.twin_of, a.twin) if a.twin and a.twin_of else None)
     elif a.command == "bench":
         from .bench import main as run
         found = run()
