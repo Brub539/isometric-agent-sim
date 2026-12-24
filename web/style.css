@@ -27,6 +27,11 @@ button.main { background: var(--ink); color: var(--surface); border-color: var(-
 #world:active { cursor: grabbing; }
 #clock { position: absolute; left: 18px; top: 14px; margin: 0; color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; text-shadow: 0 1px 6px rgba(8, 30, 42, 0.7); white-space: pre-line; pointer-events: none; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 20px; font-weight: 600; margin: 0; max-width: none; pointer-events: none; }
+#map { position: absolute; right: 14px; top: 14px; width: 260px; padding: 6px; border-radius: 14px; background: rgba(10, 34, 46, 0.78); }
+#mini { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+#layer { width: 100%; min-height: 34px; margin-top: 4px; padding: 0 8px; font-size: 13px; color: #fff; background: rgba(255, 255, 255, 0.12); border: 0; border-radius: 9px; }
+#layer option { color: #14242b; background: #fff; }
+button.link { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--blue); text-decoration: underline; }
 #controls { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; background: var(--surface); padding: 8px; border-radius: 16px; box-shadow: 0 6px 24px rgba(6, 26, 38, 0.3); }
 #play { min-width: 84px; }
 .choice { display: flex; background: var(--wash); border-radius: 10px; }
@@ -68,16 +73,21 @@ th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var
 #tip b { display: block; }
 #tip i { display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 6px; }
 
+/* On a phone the island and its map stay on top, and only what is below them scrolls. */
 @media (max-width: 860px) {
-  body, body[data-tab] { display: block; overflow: auto; background: var(--surface); height: auto; }
-  #stage { height: 56vh; height: 56svh; position: sticky; top: 0; z-index: 1; }
-  body[data-tab="questions"] #stage, body[data-tab="experiments"] #stage, body[data-tab="about"] #stage { height: 30vh; height: 30svh; }
-  body[data-tab="questions"] #controls, body[data-tab="experiments"] #controls, body[data-tab="about"] #controls { transform: translateX(-50%) scale(0.86); bottom: 6px; }
-  #panel { overflow: visible; position: relative; z-index: 2; }
-  #page { overflow: visible; padding: 18px 16px 60px; }
-  #tabs { padding: 0 8px; position: sticky; top: 0; background: var(--surface); z-index: 3; }
-  #controls { bottom: 12px; gap: 6px; }
-  #controls button { padding: 0 10px; }
+  body, body[data-tab] { display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--surface); }
+  #stage { flex: 0 0 34%; }
+  body[data-tab="island"] #stage { flex-basis: 54%; }
+  #panel { flex: 1; min-height: 0; }
+  #page { padding: 16px 16px 48px; }
+  body[data-tab="questions"] #page > h2:first-child { display: none; }
+  #tabs { padding: 0 8px; }
+  #clock { left: 12px; top: 10px; font-size: 13px; line-height: 1.4; }
+  #map { right: 8px; top: 8px; width: 192px; padding: 5px; }
+  #controls { bottom: 8px; left: 8px; right: 8px; transform: none; gap: 6px; padding: 5px; border-radius: 13px; justify-content: space-between; }
+  #controls button { padding: 0 10px; min-height: 36px; font-size: 14px; }
   #fit { display: none; }
+  .asks.many { display: flex; overflow-x: auto; margin: 0 -16px 16px; padding: 0 16px 4px; scrollbar-width: none; }
+  .asks.many button { flex: none; min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }

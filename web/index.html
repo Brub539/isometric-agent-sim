@@ -8,16 +8,20 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-tab="island">
+<body data-tab="questions">
 <main id="stage">
   <canvas id="world" aria-label="The island. Drag to move, scroll or pinch to zoom, tap a forager to follow it."></canvas>
   <p id="clock" role="status"></p>
+  <div id="map">
+    <canvas id="mini" aria-label="Map of the whole island. Tap to move the large picture there."></canvas>
+    <select id="layer" aria-label="Heatmap on the map"></select>
+  </div>
   <div id="controls" role="group" aria-label="Time">
     <button id="play" class="main">Pause</button>
     <div id="speeds" class="choice" role="group" aria-label="Speed"></div>
     <button id="fit">Whole island</button>
   </div>
-  <p id="loading">Growing an island…</p>
+  <p id="loading">Opening the last run…</p>
 </main>
 <aside id="panel">
   <nav id="tabs" role="tablist"></nav>

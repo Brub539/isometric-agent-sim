@@ -4,20 +4,22 @@ import { BRAIN, Engine, SHAPES } from "./engine.js";
 import { Record } from "./record.js";
 import { WorldView } from "./world.js";
 import { choose, el, figure, key, ready, theme, tip } from "./dom.js";
-import { QUESTIONS } from "./questions.js";
+import { Replay } from "./replay.js";
+import { MiniMap } from "./minimap.js";
+import { LAYERS, QUESTIONS } from "./questions.js";
 import * as chart from "./charts.js";
 import * as life from "./life.js";
 import * as sums from "./sums.js";
 import { ABOUT } from "./about.js";
 import { along, css, diverge, mix, number, rgb } from "./theme.js";
-import { DAY, DEATHS, DOING, GENES, LIFE_YEAR, YEAR, bits } from "./names.js";
+import { DAY, DEATHS, DOING, GENES, LIFE_YEAR, NATURES, PLANTS, YEAR, bits } from "./names.js";
 
 const $ = (id) => document.getElementById(id);
 const FAMILY = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243"];
 const OTHERS = "#b9c4ca";
 const PALE = FAMILY.map((c) => "#" + mix(rgb(c), [236, 240, 240], 0.55).map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""));
 const SPEEDS = { Slow: 6, Normal: 20, Fast: 80, Most: Infinity };
-const TABS = { island: "Island", life: "One life", questions: "Questions", experiments: "Experiments", about: "How it works" };
+const TABS = { questions: "Questions", island: "Live island", life: "One life", experiments: "Experiments", about: "How it works" };
 const COLOURS = { family: "Family", doing: "What they do", knows: "What they know of plants", energy: "How full they are", age: "Age", generation: "Generation" };
 const WORLD_PARTS = { births: "Births", sexes: "Two sexes", ageing: "Ageing", genes: "Body genes", social: "Giving and company", sun: "Day and night", temperature: "Heat and cold", thirst: "Thirst",
   seasons: "Seasons", weather: "Storms and droughts", soil: "Soil that tires", slopes: "Steep slopes", disease: "Disease", animals: "Animals", shuffled_plants: "Plants differ by island",
@@ -25,8 +27,8 @@ const WORLD_PARTS = { births: "Births", sexes: "Two sexes", ageing: "Ageing", ge
 const BRAIN_PARTS = { LEARNS: "Learns from what happens", TASTES: "Remembers tastes and fears", WATCHES: "Copies elders", CURIOUS: "Curiosity", REMEMBERS: "Working memory", PLACES: "Remembers places", PEOPLE: "Remembers others",
   CHEMISTRY: "Decides when to learn", WANTS: "Wants that evolve", COSTS: "Thinking costs energy" };
 
-const app = { tab: "island", playing: true, speed: "Normal", colour: "family", owed: 0, question: "know", choices: {}, record: null, run: "live", span: null, trail: null };
-let engine, view;
+const app = { tab: "questions", playing: true, layer: "value", speed: "Normal", colour: "family", owed: 0, question: "know", choices: {}, record: null, run: "live", span: null, trail: null };
+let engine, live, view; // `view` is what the large picture shows: the live island, or the replay of a record
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
@@ -40,23 +42,41 @@ const DEFAULT = { width: 80, height: 80, shape: "island", slots: 300, food: 1900
 let plan = { ...DEFAULT };
 
 function begin() {
+  $("loading").textContent = "Growing an island…";
   $("loading").hidden = false;
+  app.run = "live";
   // One breath, so that the page can say what it is doing.
   setTimeout(() => {
     engine.begin(plan, plan.brains === "evolved" ? app.stock : null);
     engine.record({ moments: 20, beliefs: 100, days: 20 });
-    view.begin();
+    live.begin();
+    onto(live);
     app.owed = 0;
     app.record = null;
-    app.span = null;
-    app.families = null;
-    app.fitted = false;
     app.playing = true;
     app.over = false;
     $("play").textContent = "Pause";
     $("loading").hidden = true;
     show(app.tab);
   }, 30);
+}
+
+/** Puts another island into the large picture and onto the map. */
+function onto(next) {
+  view = next;
+  app.span = app.families = app.trail = app.map = null;
+  app.gone = null;
+  app.fitted = false;
+}
+
+/** From a record back to the live island, which starts the first time it is asked for. */
+function goLive() {
+  if (!engine.set) return begin();
+  app.run = "live";
+  onto(live);
+  app.playing = !app.over;
+  $("play").textContent = app.playing ? "Pause" : "Play";
+  show(app.tab);
 }
 
 // --- time --------------------------------------------------------------------------------------------------------
@@ -66,9 +86,14 @@ function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (ms - last) / 1000 || 0.016);
   last = ms;
-  if (!engine.set) return;
+  if (!view) return;
   let blend = 1;
-  if (app.playing && !app.over) {
+  if (view !== live) {
+    if (app.playing) {
+      view.go(view.tick + dt * Math.min(400, SPEEDS[app.speed]));
+      if (view.tick >= view.length) (app.playing = false), ($("play").textContent = "Play again");
+    }
+  } else if (app.playing && !app.over) {
     app.owed += dt * SPEEDS[app.speed];
     const start = performance.now();
     let ran = 0, alive = 1;
@@ -89,12 +114,44 @@ function frame(ms) {
   const canvas = $("world"), wide = canvas.clientWidth, high = canvas.clientHeight, scale = Math.min(2, devicePixelRatio || 1);
   if (!wide || !high) return;
   if (canvas.width !== Math.round(wide * scale) || canvas.height !== Math.round(high * scale)) (canvas.width = Math.round(wide * scale)), (canvas.height = Math.round(high * scale));
-  if (!app.fitted) view.fit(wide, high), (app.fitted = true);
+  if (!app.fitted) {
+    view.fit(wide, high);
+    // On a small screen the map already shows the whole island, so the large picture starts among the people, clear of the map.
+    view.aside = wide < 620 ? -wide * 0.24 : 0;
+    if (view.aside) view.crowd(28);
+    app.fitted = true;
+  }
   const g = canvas.getContext("2d");
   g.setTransform(scale, 0, 0, scale, 0, 0);
   view.colourOf = painter();
-  view.draw(g, wide, high, blend, dt, daylight());
+  view.draw(g, wide, high, blend, dt, view === live ? daylight() : 1);
+  chartIt(ms, blend);
   if (ms - shown > (app.tab === "life" ? 140 : 500)) (shown = ms), tell();
+}
+
+/** The small map: its land and heat now and then, its people often. */
+function chartIt(ms, blend) {
+  const canvas = $("mini"), wide = canvas.clientWidth, scale = Math.min(3, devicePixelRatio || 1);
+  if (!wide || (app.mapped && ms - app.mapped < 90)) return;
+  app.mapped = ms;
+  const t = theme(), heated = app.layer !== "none";
+  if (!app.map || app.map.wide !== wide || app.map.island !== view.island) app.map = new MiniMap(view.island, wide, scale);
+  // The live island is read afresh for its heatmap only every so often, since that takes a while.
+  const stale = view === live && heated && ms - (app.map.painted ?? -1e9) > 20000, sign = [app.layer, app.span, t.dark].join();
+  if (app.map.sign !== sign || stale) {
+    const r = heated && record();
+    app.map.paint(heated ? { record: r, layer: app.layer, from: app.span?.[0] ?? r.about.began, to: app.span?.[1] ?? r.about.ended } : null, t);
+    app.map.sign = sign;
+    app.map.painted = ms;
+  }
+  if (canvas.height !== Math.round(app.map.high * scale) || canvas.width !== Math.round(wide * scale)) {
+    canvas.width = Math.round(wide * scale);
+    canvas.height = Math.round(app.map.high * scale);
+    canvas.style.height = app.map.high + "px";
+  }
+  const g = canvas.getContext("2d");
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  app.map.draw(g, view, view === live ? blend : view.blend, view !== live && view.selected >= 0 ? pathOf(view.selected) : null);
 }
 
 function stop() {
@@ -109,9 +166,9 @@ function daylight() {
 }
 
 function clock() {
-  const t = view.now.tick, hour = (((t % DAY) / DAY) * 24 + 6) % 24, season = ["Spring", "Summer", "Autumn", "Winter"][Math.floor(((t % YEAR) / YEAR) * 4)];
+  const t = view === live ? view.now.tick : Math.min(view.tick, view.length - 1), hour = (((t % DAY) / DAY) * 24 + 6) % 24, season = ["Spring", "Summer", "Autumn", "Winter"][Math.floor(((t % YEAR) / YEAR) * 4)];
   const sky = view.now.weather[0] > 0 ? ", storm" : view.now.weather[1] > 0 ? ", drought" : "";
-  return `Day ${Math.floor(t / DAY) + 1}, ${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 6) * 10).padStart(2, "0")}\n${season}${sky}`;
+  return `Day ${Math.floor(t / DAY) + 1}, ${String(Math.floor(hour)).padStart(2, "0")}:${String(Math.floor((hour % 1) * 6) * 10).padStart(2, "0")}\n${season}${sky}${view === live ? "" : "\nRecorded run"}`;
 }
 
 // --- colours ------------------------------------------------------------------------------------------------------
@@ -153,6 +210,7 @@ Object.assign(COLOUR_KEYS, { energy: ramped("starving", "full"), age: ramped("ne
 // --- tabs ----------------------------------------------------------------------------------------------------------
 
 function show(tab) {
+  if (tab === "island" && app.run !== "live") return (app.tab = tab), goLive();
   app.tab = tab;
   document.body.dataset.tab = tab;
   tip();
@@ -164,8 +222,8 @@ function show(tab) {
 
 /** Refreshes whatever on the page follows the clock. */
 function tell() {
-  if (!view.now) return;
-  if (!app.over) $("clock").textContent = clock();
+  if (!view?.now) return;
+  if (!app.over || view !== live) $("clock").textContent = clock();
   app.live?.();
 }
 
@@ -198,6 +256,7 @@ function island() {
     figures([["alive", "n-alive"], ["children", "n-kids"], ["mean age, years", "n-age"], ["generation", "n-gen"]]),
     el("div", { class: "row" }, choose("Colour them by", COLOURS, app.colour, (v) => ((app.colour = v), tell()))),
     legend, curve,
+    app.runs[0] && el("button", { onclick: () => replay(app.runs[0]) }, "Back to the recorded run"),
     el("h3", {}, "Start another island"), ...planner(),
     el("p", { class: "small" }, "Tap a forager to follow it. Drag to move, scroll or pinch to zoom."),
   ];
@@ -241,6 +300,7 @@ function truth() {
 
 function oneLife() {
   app.live = null;
+  if (view !== live) return pastLife();
   if (view.selected < 0) {
     const pick = (score) => () => {
       const now = view.now;
@@ -296,12 +356,66 @@ function oneLife() {
 
 function follow(i) {
   if (i < 0) return;
+  if (view !== live && view.now.energy[i] <= 0) app.playing = false, $("play").textContent = "Play", view.go(lastSeen(i));
   view.select(i);
   if (view.camera.size < 34) view.camera.size = 46;
   app.gone = null;
   app.trail = null;
   show("life");
 }
+
+/** Rows of the table of moments that belong to one life of the record. */
+function momentsOf(i) {
+  const m = view.record.moments, uid = view.record.lives.uid[i];
+  if (app.trail?.uid === uid) return app.trail.rows;
+  const rows = [];
+  for (let k = 0; k < m.rows; k++) if (m.uid[k] === uid) rows.push(k);
+  app.trail = { uid, rows };
+  return rows;
+}
+
+const pathOf = (i) => momentsOf(i).filter((k) => view.record.moments.tick[k] <= view.tick).map((k) => [sums.tile(view.record.moments.x[k]), sums.tile(view.record.moments.y[k])]);
+const lastSeen = (i) => view.record.moments.tick[momentsOf(i).at(-1)] ?? view.record.lives.born[i];
+
+/** A life of a finished run, told from the record. */
+function pastLife() {
+  const r = view.record, l = r.lives, i = view.selected, t = theme(), all = Array.from({ length: l.rows }, (_, k) => k), long = (k) => (l.died[k] < 0 ? r.about.ended : l.died[k]) - l.born[k];
+  if (i < 0) {
+    const known = () => new Map(sums.knowledge(r).map((k) => [k.row, k.plants - k.born])), top = (score) => () => follow(all.filter((k) => long(k) > 300).sort((a, b) => score(b) - score(a))[0] ?? -1);
+    return [
+      el("h2", {}, "Look into one life"), el("p", {}, "Tap a forager in the large picture, or pick one here."),
+      el("div", { class: "asks" }, el("button", { onclick: () => { const k = known(); top((j) => k.get(j) ?? -1)(); } }, "The best learner"), el("button", { onclick: top((k) => l.children[k]) }, "The one with most children"),
+        el("button", { onclick: top(long) }, "The longest life"), el("button", { onclick: top(() => Math.random()) }, "Anyone")),
+    ];
+  }
+  const m = r.moments, rows = momentsOf(i), age = (tick) => (tick - l.born[i] + l.age_at_start[i]) / LIFE_YEAR, x = rows.map((k) => age(m.tick[k])), beliefs = sums.knowledge(r).filter((k) => k.row === i);
+  const truth = sums.truthAt(r, l.died[i] < 0 ? r.about.ended : l.died[i]), step = Math.max(1, Math.ceil(beliefs.length / 6)), shown = beliefs.filter((_, k) => k % step === 0 || k === beliefs.length - 1);
+  const learned = beliefs.length ? beliefs.at(-1).plants - beliefs.at(-1).born : 0, tasted = [...l.bites.subarray(i * 8, i * 8 + 8)].filter((v) => v > 0).length;
+  const count = new Map();
+  rows.forEach((k) => ((name) => count.set(name, (count.get(name) || 0) + 1))(DOING[m.action[k]]));
+  const doing = [...count].sort((a, b) => b[1] - a[1]).slice(0, 7), order = [...Array(8).keys()].sort((a, b) => truth.nature[a] - truth.nature[b]), end = Math.floor(age(l.died[i] < 0 ? r.about.ended : l.died[i]));
+  const uid = (u) => { const k = sums.lifeOf(r).get(u); return k === undefined ? `forager ${u}` : el("button", { class: "link", onclick: () => follow(k) }, `forager ${u}`); };
+  const charts = [
+    beliefs.length > 0 && figure({ title: "Would it eat this plant? From birth to its last days", high: 262, draw: (g, w, h) => chart.grid(g, w, h, t, {
+      rows: order.map((k) => `${PLANTS[k]} (${NATURES[truth.nature[k]]})`), columns: ["Birth", ...shown.map((k) => `${Math.floor(age(k.tick))} y`)],
+      cells: order.map((k) => [l.instinct[i * 12 + k], ...shown.map((b) => r.beliefs.opinion[b.at * 12 + k])]), words: (v) => Math.round(v * 100) + "%", paint: (v) => along(t.ramp, v) }) }),
+    x.length > 1 && figure({ title: "How good life seemed to it, and how surprised it was", high: 210, draw: (g, w, h) => chart.lines(g, w, h, t, { x, xName: "Age in years", series: [{ name: "expects", colour: t.series[0], y: rows.map((k) => m.value[k]) }, { name: "surprise", colour: t.series[1], y: rows.map((k) => m.surprise[k]) }] }) }),
+    x.length > 1 && figure({ title: "Food and water in its body, %", high: 190, draw: (g, w, h) => chart.lines(g, w, h, t, { x, xName: "Age in years", y: [0, 100], series: [{ name: "food", colour: t.series[3], y: rows.map((k) => m.energy[k] / 2.55) }, { name: "water", colour: t.series[0], y: rows.map((k) => m.water[k] / 2.55) }] }) }),
+    doing.length > 0 && figure({ title: "What it was doing whenever we looked", high: 14 + doing.length * 28, draw: (g, w, h) => chart.bars(g, w, h, t, { rows: doing.map(([name, n]) => ({ name, value: (n / rows.length) * 100, colour: t.series[0] })), range: [0, 100], words: (v) => Math.round(v) + "%" }) }),
+    figure({ title: "Its character, against the others", high: 380, draw: (g, w, h) => life.character(g, w, h, t, { temper: l.temper.subarray(i * 20, i * 20 + 20) }, all.filter((k) => k % 12 === 0).map((k) => l.temper.subarray(k * 20, k * 20 + 20))) }),
+  ].filter(Boolean);
+  setTimeout(() => charts.forEach((c) => c.paint()), 0);
+  return [
+    el("h2", {}, `Forager ${l.uid[i]}`),
+    el("p", {}, l.mother[i] < 0 ? "One of the first" : "Child of ", l.mother[i] < 0 ? "" : uid(l.mother[i]), `, of family ${l.line[i]}. `, l.died[i] < 0 ? `Still alive when the run ended, at ${end}.` : l.cause[i] === 2 ? `Died of old age at ${end}.` : `Killed by ${DEATHS[l.cause[i]].replace(/^(a|an) /, "$1 ")} at ${end}.`),
+    figures([["years old", "p-age"], ["children", "p-kids"], ["kinds of plant tasted", "p-tasted"], ["learned of plants", "p-learned"]]),
+    ...charts,
+    el("p", { class: "small" }, "The white line on the map is where it went. Everything here was written down during the run."),
+    el("button", { onclick: () => (view.select(-1), show("life")) }, "Let it go"),
+  ].map((e) => (e.className === "figures" ? fill(e, [end, l.children[i], tasted, (learned >= 0 ? "+" : "") + learned.toFixed(2)]) : e));
+}
+
+const fill = (box, values) => (box.querySelectorAll("dd").forEach((d, k) => (d.textContent = values[k])), box);
 
 // --- questions -------------------------------------------------------------------------------------------------------
 
@@ -314,11 +428,12 @@ function record() {
 function questions() {
   app.live = null;
   const r = record(), q = QUESTIONS.find((v) => v.id === app.question), a = r.about, span = app.span || [a.began, a.ended];
+  if (app.layer !== "none") app.choices.where = { layer: app.layer };
   const choice = (app.choices[q.id] ||= Object.fromEntries(Object.entries(q.choices || {}).map(([k, v]) => [k, q.start?.[k] ?? Object.keys(v)[0]])));
   const place = el("div"), t = theme();
   const reply = () => {
     const [from, to] = app.span || [a.began, a.ended], out = q.answer(r, { from, to, choice, theme: t });
-    const charts = out.charts.map((c) => figure(c, { name: q.id + c.title, pick: app.run === "live" ? (uid) => follow(view.now.uid.findIndex((u, i) => u === uid && view.now.energy[i] > 0)) : undefined }));
+    const charts = out.charts.map((c) => figure(c, { name: q.id + c.title, pick: (uid) => follow(view === live ? view.now.uid.findIndex((u, i) => u === uid && view.now.energy[i] > 0) : view.record.lives.uid.indexOf(uid)) }));
     place.replaceChildren(...[el("p", { class: "say" }, out.say), out.small && el("p", { class: "small" }, out.small), out.legend && key(out.legend), ...charts].filter(Boolean));
     charts.forEach((c) => c.paint());
   };
@@ -332,17 +447,17 @@ function questions() {
   const runs = { live: "This island, live", ...Object.fromEntries(app.runs.map((n) => [n.file, n.name])), ...(app.run === "file" ? { file: app.fileName } : {}), open: "Open a recording…" };
   const pick = async (v) => {
     if (v === "open") return file.click();
-    if (v === "live") (app.run = "live"), (app.span = null), show("questions");
-    else open(new Record(await load(v)), v, v);
+    if (v === "live") goLive();
+    else replay({ file: v });
   };
   setTimeout(reply, 0);
   return [
     el("h2", {}, "Ask the run a question"),
     el("div", { class: "row" }, choose("Run", runs, app.run, pick), app.run === "live" && el("button", { onclick: () => ((app.record = null), (app.span = null), show("questions")) }, "Read it again"), app.run === "live" && el("button", { onclick: save }, "Save")),
     timeline(r, reply), el("p", { class: "small", id: "span" }, spanWords(r)),
-    el("div", { class: "asks" }, QUESTIONS.map((v) => el("button", { "aria-pressed": String(v.id === q.id), onclick: () => ((app.question = v.id), show("questions")) }, v.title))),
+    el("div", { class: "asks many" }, QUESTIONS.map((v) => el("button", { "aria-pressed": String(v.id === q.id), onclick: () => ((app.question = v.id), show("questions")) }, v.title))),
     el("h2", {}, q.title),
-    q.choices && el("div", { class: "row" }, Object.entries(q.choices).map(([k, v]) => choose(k[0].toUpperCase() + k.slice(1), v, choice[k], (x) => ((choice[k] = x), reply())))),
+    q.choices && el("div", { class: "row" }, Object.entries(q.choices).map(([k, v]) => choose(k[0].toUpperCase() + k.slice(1), v, choice[k], (x) => ((choice[k] = x), k === "layer" && layered(x), reply())))),
     place, file,
   ].filter(Boolean);
 }
@@ -351,8 +466,20 @@ function open(r, name, id = "file") {
   app.saved = r;
   app.run = id;
   app.fileName = name;
-  app.span = null;
+  onto(new Replay(r));
+  app.playing = false;
+  $("play").textContent = "Play again";
+  $("loading").hidden = true;
   show("questions");
+}
+
+const replay = async (run) => open(new Record(await load(run.file)), run.file, run.file);
+
+/** Another heatmap, on the map and in the question that shows it large. */
+function layered(layer) {
+  app.layer = layer;
+  $("layer").value = layer;
+  if (app.tab === "questions" && app.question === "where" && layer !== "none") app.choices.where = { layer }, show("questions");
 }
 
 function alertly(text) {
@@ -399,6 +526,7 @@ function timeline(r, changed) {
       g.fillStyle = t.ink;
       app.span.forEach((s) => g.fillRect(X(s) - 1.5, 0, 3, h));
     }
+    if (view !== live) (g.fillStyle = t.ink), g.fillRect(Math.min(w - 2, X(view.tick) - 1), 0, 2, h);
   };
   let from = null;
   const at = (e) => {
@@ -415,10 +543,12 @@ function timeline(r, changed) {
   canvas.onpointerup = canvas.onpointercancel = () => {
     if (from === null) return;
     from = null;
+    if (view !== live) view.go(app.span ? app.span[1] : view.length);
     $("span").textContent = spanWords(r);
     changed();
   };
   new ResizeObserver(paint).observe(canvas);
+  app.live = () => view !== live && app.playing && paint();
   return canvas;
 }
 
@@ -532,6 +662,16 @@ function hands() {
     e.preventDefault();
     view.zoom(Math.exp(-e.deltaY * 0.0015), ...spot(e));
   };
+  const mini = $("mini");
+  const jump = (e) => {
+    const r = mini.getBoundingClientRect(), to = app.map?.under(e.clientX - r.left, e.clientY - r.top);
+    if (!to) return;
+    view.follow = false;
+    if (view.camera.size < 24) view.camera.size = 34;
+    view.aim(...to);
+  };
+  mini.onpointerdown = (e) => (mini.setPointerCapture(e.pointerId), jump(e));
+  mini.onpointermove = (e) => e.buttons && jump(e);
   addEventListener("keydown", (e) => {
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const step = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
@@ -546,8 +686,8 @@ function hands() {
 
 async function start() {
   engine = await Engine.load(await load("engine.wasm"));
-  view = new WorldView(engine);
-  view.lost = (uid) => {
+  live = new WorldView(engine);
+  live.lost = (uid) => {
     app.gone = `Forager ${uid} has died. Pick another.`;
     if (app.tab === "life") setTimeout(() => show("life"), 0);
   };
@@ -562,12 +702,19 @@ async function start() {
     app.speed = name;
     [...$("speeds").children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
   } }, name)));
-  $("play").onclick = () => ((app.playing = !app.playing), ($("play").textContent = app.playing ? "Pause" : "Play"));
+  $("play").onclick = () => {
+    if (view !== live && !app.playing && view.tick >= view.length) view.go(0);
+    app.playing = !app.playing;
+    $("play").textContent = app.playing ? "Pause" : "Play";
+  };
+  $("layer").append(...Object.entries({ ...LAYERS, none: "No heatmap" }).map(([k, name]) => el("option", { value: k, selected: k === app.layer }, name)));
+  $("layer").onchange = () => layered($("layer").value);
   $("fit").onclick = () => ((app.fitted = false), (view.follow = false));
   hands();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => show(app.tab));
-  begin();
   requestAnimationFrame(frame);
+  if (app.runs[0]) await replay(app.runs[0]);
+  else (app.tab = "island"), begin();
 }
 
 start().catch((e) => {

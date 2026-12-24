@@ -143,16 +143,16 @@ def world_parts(b):
                    {title: b.life(settings=FIXED.but(without=("births", part)))[0] for part, title in WORLD.items()}, b.life()[0])
 
 
-def ages(b, stages):
-    """P2 and P3: brains from different moments of evolution, side by side in the same fresh world, learning on and off."""
-    if not stages:
+def stages(b, brains):
+    """P2 and P3: the brains each stage of training left behind, side by side in the same fresh world, learning on and off."""
+    if not brains:
         return None
-    on, off = [b.life(str(p))[0] for _, p in stages], [b.life(str(p), WHOLE & ~LEARNING)[0] for _, p in stages]
-    arms = [a for (tick, _), x, y in zip(stages, on, off) for a in (arm(f"After {tick / 1000:.0f}K ticks", x), arm(f"{tick / 1000:.0f}K, learning off", y, True))]
+    on, off = [{name: b.life(str(p), part)[0] for name, p in brains} for part in (WHOLE, WHOLE & ~LEARNING)]
+    names = list(on)
     return {
-        "question": "Did evolution improve them, and do instincts take over?", "unit": "Ticks lived per death", "arms": arms,
-        "answer": f"Side by side in the same new world, the last live {said(change(on[-1], on[0]))} longer than the first. Without learning, the gain is {said(change(off[-1], off[0]))}.",
-        "how": "All generations are raised in the same fresh islands, so an easier world can't explain the difference. If instinct took over what was once learned, the gain without learning would be the larger.",
+        "question": "What did each stage of training add?", "unit": "Ticks lived per death", "arms": [a for n in names for a in (arm(n, on[n]), arm(f"{n}, learning off", off[n], True))],
+        "answer": " ".join(f"{b_} against {a_[0].lower() + a_[1:]}: {said(change(on[b_], on[a_]))}." for a_, b_ in zip(names, names[1:])),
+        "how": "All are raised on the same fresh islands, so an easier world can't explain the difference. The grey bars are the same brains with learning switched off.",
     }
 
 
@@ -251,10 +251,10 @@ def upheaval(b, step=250, before=8, after=16):
     }
 
 
-def run(stock, out, stages=(), networks=(), pair=None, three=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
+def run(stock, out, trained=(), networks=(), pair=None, three=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
     b, found = Bench(np.load(stock), islands, ticks, networks), []
-    for test in (against_hand, knowing, both, lambda bench: twins(bench, pair), lasting, upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
+    for test in (against_hand, knowing, both, lambda bench: twins(bench, pair), lasting, upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: stages(bench, trained)):
         if only and test.__name__ not in only:
             continue
         result = test(b)

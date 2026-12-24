@@ -18,6 +18,7 @@ export class WorldView {
     this.engine = engine;
     this.camera = { x: 0, y: 0, size: 20 }; // the world point in the middle, and the width of a tile in pixels
     this.colourOf = () => "#8b6cff";
+    this.aside = 0; // how far right of the middle that point is shown, where a map covers one side
     this.selected = -1;
     this.follow = false;
     this.time = 0;
@@ -85,23 +86,36 @@ export class WorldView {
   /** World to screen. */
   screen(x, y, z) {
     const c = this.camera, [px, py] = this.island.place(x, y, z, c.size), [cx, cy] = this.island.place(c.x, c.y, 1.5, c.size);
-    return [this.wide / 2 + px - cx, this.high / 2 + py - cy];
+    return [this.wide / 2 + this.aside + px - cx, this.high / 2 + py - cy];
   }
 
   /** The point of the world, on level ground, under a point of the screen. */
   under(sx, sy) {
-    const c = this.camera, a = ((sx - this.wide / 2) * 2) / c.size, b = ((sy - this.high / 2) * 4) / c.size;
+    const c = this.camera, a = ((sx - this.wide / 2 - this.aside) * 2) / c.size, b = ((sy - this.high / 2) * 4) / c.size;
     return [c.x + (a + b) / 2, c.y + (b - a) / 2];
   }
 
   fit(wide, high) {
+    this.wide = wide;
+    this.high = high;
     const [left, top, right, bottom] = this.island.shores(1), size = Math.min((wide * 0.94) / (right - left), (high * 0.9) / (bottom - top));
     const a = left + right, b = (top + bottom) * 2 + 1.5 * RISE * 4; // the middle of the land, as a point on level ground
     this.camera = { x: (a + b) / 2, y: (b - a) / 2, size };
     this.least = this.camera.size * 0.8;
   }
 
-  zoom(factor, sx = this.wide / 2, sy = this.high / 2) {
+  /** Looks at where most foragers are. */
+  crowd(size) {
+    const now = this.now, here = [];
+    for (let i = 0; i < now.px.length; i++) if (now.energy[i] > 0) here.push([now.px[i], now.py[i]]);
+    if (!here.length) return;
+    const near = ([x, y]) => here.reduce((n, [a, b]) => n + ((a - x) ** 2 + (b - y) ** 2 < 36), 0);
+    const best = here.filter((_, k) => k % 3 === 0).reduce((a, b) => (near(b) > near(a) ? b : a));
+    this.camera.size = size;
+    this.aim(...best);
+  }
+
+  zoom(factor, sx = this.wide / 2 + this.aside, sy = this.high / 2) {
     const [x, y] = this.under(sx, sy), c = this.camera;
     c.size = clamp(c.size * factor, this.least || 6, 120);
     const [x2, y2] = this.under(sx, sy);
@@ -109,7 +123,7 @@ export class WorldView {
   }
 
   pan(dx, dy) {
-    const [x, y] = this.under(this.wide / 2 - dx, this.high / 2 - dy);
+    const [x, y] = this.under(this.wide / 2 + this.aside - dx, this.high / 2 - dy);
     this.follow = false;
     this.aim(x, y);
   }
@@ -144,7 +158,6 @@ export class WorldView {
     return Math.max(9, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
   }
 
-  /** Paints the picture of the whole island, plants as specks, that serves while it is seen from afar. A slice at a time, so that nothing stutters. */
   /** Paints the whole island, with its plants as specks, a few tiles at a time. */
   repaint(budget) {
     const b = this.island.box(BASE), p = (this.painting ||= { tiles: [], next: 0, state: this.now, canvas: sprites.maker.canvas(b[2], b[3]) });

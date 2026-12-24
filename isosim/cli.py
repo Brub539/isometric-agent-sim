@@ -67,7 +67,7 @@ def main(argv=None):
     ex.add_argument("--twin-of", help="brains that evolved with learning, for as long as --twin")
     ex.add_argument("--curve", nargs="*", default=(), metavar="NAME=FILE[,FILE]", help="learning curves to show, as JSON files written while training")
     ex.add_argument("--living", help="a recorded run to compare with published biology")
-    ex.add_argument("--stages", nargs="*", default=(), metavar="TICKS=FILE", help="brains from earlier in the same evolution")
+    ex.add_argument("--stages", nargs="*", default=(), metavar="NAME=FILE", help="the brains each stage of training left behind, in order")
 
     bio = sub.add_parser("biology", help="compare a recorded run with published biology")
     bio.add_argument("file")
@@ -99,7 +99,7 @@ def main(argv=None):
         live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape, (a.every, 5 * a.every, 25, 0, 0))
     elif a.command == "experiments":
         from .experiments import run
-        run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,
+        run(a.stock, a.out, [s.split("=", 1) for s in a.stages], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,
             (a.start, a.bred, a.drift) if a.start and a.bred and a.drift else None,
             [(name, files.split(",")) for name, files in (c.split("=", 1) for c in a.curve)], a.living)
     elif a.command == "biology":

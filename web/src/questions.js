@@ -6,7 +6,7 @@ import * as chart from "./charts.js";
 import { TEMPERS } from "./engine.js";
 import { Island } from "./island.js";
 import { along, clamp, css, diverge, mix, number, rgb } from "./theme.js";
-import { ACTIONS, ANIMALS, DAY, DEATHS, GENES, LIFE_YEAR, NATURES, PLANTS, SEA, TEMPER } from "./names.js";
+import { ACTIONS, ANIMALS, DAY, DEATHS, GENES, LIFE_YEAR, NATURES, PLANTS, FRESH, SEA, TEMPER } from "./names.js";
 import * as sums from "./sums.js";
 
 const day = (t) => "Day " + (Math.floor(t / DAY) + 1);
@@ -44,7 +44,7 @@ function islandOf(record) {
   return (record.island ||= new Island({ width: record.about.width, height: record.about.height, level: record.land.level, kind: record.land.kind, warmth: record.land.warmth }));
 }
 
-const LAYERS = {
+export const LAYERS = {
   live: "Where they spend their time", die: "Where they die", eat: "Where they eat", born: "Where children are born", learn: "Where they copy others",
   surprise: "Where they are surprised", value: "Where they think life is good",
 };
@@ -83,25 +83,43 @@ function heat(record, what, from, to) {
   return { out, count: n.reduce((s, v) => s + v, 0), total: sum.reduce((s, v) => s + v, 0) };
 }
 
+/** How strongly each tile shows a layer, from 0 to 1, or NaN where nothing is known. */
+function strength(out, average) {
+  const values = [...out].filter(Number.isFinite).sort((a, b) => a - b), high = values[Math.min(values.length - 1, (values.length * 0.985) | 0)] || 1;
+  if (!average) return (t) => clamp(out[t] / high);
+  // An average can sit far from zero with little between the best place and the worst, so places are ranked.
+  const rank = new Map(values.map((v, k) => [v, k / Math.max(1, values.length - 1)]));
+  return (t) => rank.get(out[t]) ?? NaN;
+}
+
+const isAverage = (what) => what === "surprise" || what === "value";
+
+/** The colour of each tile under a heatmap. */
+export function heatOn(record, what, from, to, theme) {
+  const isl = islandOf(record), k = strength(heat(record, what, from, to).out, isAverage(what)), ramp = chart.shade(theme), grey = theme.dark ? [44, 62, 70] : [222, 228, 226];
+  return (t) => {
+    const base = mix(grey, isl.kind[t] === FRESH ? rgb("#7fc4d6") : grey, 0.8), up = mix(base, [255, 255, 255], (isl.level[t] / isl.top) * 0.25), v = k(t) || 0;
+    return v > 0.02 ? mix(up, ramp(0.18 + 0.82 * v), Math.min(1, 0.35 + v * 1.2)) : up;
+  };
+}
+
 const TERRAINS = ["sea", "fresh water", "sand", "grass", "forest", "marsh", "rock", "snow"];
 
 export const QUESTIONS = [
   {
     id: "where", title: "Where does life happen?", choices: { layer: LAYERS },
     answer(record, { from, to, choice, theme }) {
-      const what = choice.layer, isl = islandOf(record), { out, count, total } = heat(record, what, from, to), values = [...out].filter(Number.isFinite).sort((a, b) => a - b);
-      const low = what === "value" || what === "surprise" ? values[(values.length * 0.03) | 0] : 0, high = values[Math.min(values.length - 1, (values.length * 0.985) | 0)] || 1;
+      const what = choice.layer, isl = islandOf(record), { out, count, total } = heat(record, what, from, to), paint = heatOn(record, what, from, to, theme);
       const share = new Float32Array(8), land = new Float32Array(8);
       for (let t = 0; t < out.length; t++) if (Number.isFinite(out[t])) (share[isl.kind[t]] += out[t]), land[isl.kind[t]]++;
-      const all = share.reduce((s, v) => s + v, 0) || 1, average = what === "value" || what === "surprise";
+      const all = share.reduce((s, v) => s + v, 0) || 1, average = isAverage(what);
       const rank = [...share].map((v, k) => [average ? v / (land[k] || 1) : v / all, k]).filter(([, k]) => land[k] > 20).sort((a, b) => b[0] - a[0]);
       const top = rank[0] || [0, 3], verb = { live: "of their time is spent", die: "of deaths happen", eat: "of meals are eaten", born: "of births happen", learn: "of the copying happens" }[what];
       const say = !count ? "Nothing of this kind was recorded in this stretch of time." : average
         ? `${what === "value" ? "Life looks best to them" : "Most surprises come"} on ${TERRAINS[top[1]]}, and ${what === "value" ? "worst" : "fewest"} on ${TERRAINS[rank[rank.length - 1][1]]}.`
         : `${percent(top[0])} ${verb} on ${TERRAINS[top[1]]}${rank[1] ? `, and ${percent(rank[1][0])} on ${TERRAINS[rank[1][1]]}` : ""}.`;
-      const grey = theme.dark ? [44, 62, 70] : [222, 228, 226];
       return {
-        say, small: `${number(average ? count : total)} ${{ live: "moments", die: "deaths", eat: "meals", born: "births", learn: "moments of copying", surprise: "moments", value: "moments" }[what]} counted, softened over two tiles.`,
+        say, small: `${number(average ? count : total)} ${{ live: "moments", die: "deaths", eat: "meals", born: "births", learn: "moments of copying", surprise: "moments", value: "moments" }[what]} counted, softened over two tiles.${average ? " The colour ranks the places from least to most." : ""}`,
         charts: [{
           title: LAYERS[what], high: 420, wide: true,
           draw(g, w, h) {
@@ -109,12 +127,7 @@ export const QUESTIONS = [
             g.save();
             g.translate(ox, oy);
             const ramp = chart.shade(theme);
-            isl.backToFront((t) => {
-              if (isl.kind[t] === SEA) return;
-              const v = out[t], base = mix(grey, isl.kind[t] === 1 ? rgb("#7fc4d6") : grey, 0.8), up = mix(base, theme.dark ? [255, 255, 255] : [255, 255, 255], (isl.level[t] / isl.top) * 0.25);
-              const k = Number.isFinite(v) ? clamp((v - low) / (high - low || 1)) : 0;
-              isl.tile(g, t, size, {}, k > 0.02 ? mix(up, ramp(0.18 + 0.82 * k), Math.min(1, 0.35 + k * 1.2)) : up);
-            });
+            isl.backToFront((t) => isl.kind[t] !== SEA && isl.tile(g, t, size, {}, paint(t)));
             g.restore();
             chart.key(g, w / 2 - 80, h - 26, 160, (t) => ramp(0.18 + 0.82 * t), average ? "less" : "none", average ? "more" : "most", theme);
             return (px, py) => {
