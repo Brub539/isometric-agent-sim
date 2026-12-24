@@ -1,10 +1,8 @@
-//! Island generation. A line-by-line port of isosim/worldgen.py; keep the two in step.
+//! Port of isosim/world/terrain.py.
 
 use crate::rng::Rng;
-use crate::world::{passable, DX, DY, WATER};
+use crate::settings::{DX, DY, LEVELS, MAX_STEP, WATER};
 
-pub const LEVELS: i32 = 9;
-pub const MIN_SIZE: usize = 12;
 const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
 
 pub struct Land {
@@ -13,6 +11,17 @@ pub struct Land {
     pub flowx: Vec<f64>,
     pub flowy: Vec<f64>,
     pub land: Vec<u32>,
+    pub fertile: Vec<bool>,
+    pub horizon: Vec<f64>,
+}
+
+#[inline]
+pub fn passable(w: usize, h: usize, level: &[i8], x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    if x1 < 0 || y1 < 0 || x1 >= w as i32 || y1 >= h as i32 {
+        return false;
+    }
+    let d = level[y1 as usize * w + x1 as usize] as i32 - level[y0 as usize * w + x0 as usize] as i32;
+    (-MAX_STEP..=MAX_STEP).contains(&d)
 }
 
 fn smooth(t: f64) -> f64 {
@@ -229,5 +238,8 @@ pub fn generate(w: usize, h: usize, rng: &mut Rng) -> Land {
         })
         .collect();
     let land = mainland(w, h, &level, &ttype);
-    Land { level, ttype, flowx, flowy, land }
+    let mut fertile = vec![false; w * h];
+    land.iter().for_each(|&t| fertile[t as usize] = true);
+    let horizon = super::sunlight::horizon(w, h, &level);
+    Land { level, ttype, flowx, flowy, land, fertile, horizon }
 }

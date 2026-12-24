@@ -1,29 +1,19 @@
-"""Island generation. Same habits as ``rules.py``: exact arithmetic, one seed, ported to Rust.
+"""Islands: height, water, soil. Built once from a seed, then never changed.
 
 cones + value noise -> island mask -> blur -> mesas -> sea level -> real terraces -> rivers -> types
 """
 import numpy as np
 
-from .rules import DX, DY, GRASS, SAND, SNOW, STONE, WATER, passable, rand01, randint
-
-LEVELS = 9            # land terraces above the sea
-MIN_SIZE = 12
-
-MASK64 = (1 << 64) - 1
+from ..rng import rand01, randint, seed_rng
+from ..settings import DX, DY, GRASS, LEVELS, MAX_STEP, SAND, SNOW, STONE, WATER
 
 
-def seed_rng(seed):
-    """Two LCG states from any 64-bit seed. SplitMix64 keeps neighbouring seeds unrelated."""
-    out = []
-    z = seed & MASK64
-    for m in (2147483563, 2147483399):
-        z = (z + 0x9E3779B97F4A7C15) & MASK64
-        t = z
-        t = ((t ^ (t >> 30)) * 0xBF58476D1CE4E5B9) & MASK64
-        t = ((t ^ (t >> 27)) * 0x94D049BB133111EB) & MASK64
-        t ^= t >> 31
-        out.append(1 + t % (m - 1))
-    return np.array(out, dtype=np.int64)
+def passable(W, H, level, x0, y0, x1, y1):
+    """Can one walk from a tile to its neighbour? Not off the map, and not up or down a cliff."""
+    if x1 < 0 or y1 < 0 or x1 >= W or y1 >= H:
+        return False
+    d = int(level[y1 * W + x1]) - int(level[y0 * W + x0])
+    return -MAX_STEP <= d <= MAX_STEP
 
 
 def smooth(t):
@@ -188,8 +178,6 @@ def mainland(W, H, level, ttype):
 
 def generate(W, H, seed):
     """Returns (level, ttype, flowx, flowy, land, rng). ``rng`` carries on into the simulation."""
-    if W < MIN_SIZE or H < MIN_SIZE:
-        raise ValueError(f"a world needs at least {MIN_SIZE}x{MIN_SIZE} tiles, got {W}x{H}")
     rng = seed_rng(seed)
     h = heightfield(W, H, rng)
     level = terrace(h)

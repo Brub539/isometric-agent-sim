@@ -1,4 +1,4 @@
-//! Port of `rand01` and `seed_rng`. See isosim/rules.py for why these generators.
+//! Port of isosim/rng.py.
 
 #[derive(Clone, Copy)]
 pub struct Rng(pub i64, pub i64);
@@ -33,5 +33,10 @@ impl Rng {
     #[inline]
     pub fn below(&mut self, n: usize) -> usize {
         (self.unit() * n as f64) as usize
+    }
+
+    /// Close to a standard normal: twelve uniforms, using only exact arithmetic.
+    pub fn normal(&mut self) -> f64 {
+        (0..12).fold(0.0, |t, _| t + self.unit()) - 6.0
     }
 }
