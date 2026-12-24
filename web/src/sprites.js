@@ -109,6 +109,22 @@ export function forager(g, x, y, s, colour, { facing = 0, stride = -1, swims = f
   g.drawImage(pic, x - w / 2 - pad, y - s - pad);
 }
 
+/** Lifts a forager off a busy ground when it is seen from afar. */
+export function halo(g, x, y, s) {
+  g.fillStyle = "rgba(255,255,255,0.85)";
+  g.beginPath();
+  g.roundRect(x - s * 0.37, y - s * 0.92, s * 0.74, s * 0.94, s * 0.36);
+  g.fill();
+}
+
+/** A plant seen from afar. */
+export function speck(g, look, x, y, r) {
+  g.fillStyle = css(mix(rgb(PLANT_COLORS[look]), [70, 120, 80], 0.45), 0.8);
+  g.beginPath();
+  g.ellipse(x, y - r, r, r * 0.9, 0, 0, 7);
+  g.fill();
+}
+
 /** One of the eight looks of plant, rooted at (x, y). `size` is that of a tile, `full` from 0 to 1. */
 export function plant(g, look, x, y, size, full) {
   const s = Math.max(3, Math.round(size * (0.34 + 0.4 * steps(full, 5)))), colour = PLANT_COLORS[look];

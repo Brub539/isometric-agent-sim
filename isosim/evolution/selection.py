@@ -1,4 +1,4 @@
-"""Three ways to pick one of a pool of candidates by fitness."""
+"""Three ways to pick one of a pool of candidates by fitness, and one that ignores it."""
 from ..rng import rand01, randint
 from ..settings import TOURNAMENT
 
@@ -47,5 +47,10 @@ def rank(s, pool):
     return pool[-1]
 
 
+def chance(s, pool):
+    """Anyone. What still changes under this is drift."""
+    return pool[randint(s.rng, len(pool))]
+
+
 def select(s, pool):
-    return (tournament, roulette, rank)[s.selection](s, pool)
+    return (tournament, roulette, rank, chance)[s.selection](s, pool)

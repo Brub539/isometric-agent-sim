@@ -42,11 +42,10 @@ button.main { background: var(--ink); color: var(--surface); border-color: var(-
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
 .row > label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--soft); flex: 1 1 130px; }
 .row > label > * { color: var(--ink); font-size: 15px; width: 100%; }
-.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 14px 18px; margin: 4px 0 18px; }
+.figures { display: grid; padding: 0; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 14px 18px; margin: 4px 0 18px; }
 .figures div { display: flex; flex-direction: column-reverse; }
 .figures dt { color: var(--soft); font-size: 13px; }
 .figures dd { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.figures { padding: 0; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 0 14px; }
 .checks label { display: flex; gap: 9px; align-items: center; min-height: 34px; font-size: 14px; }
 .checks input { width: 18px; height: 18px; accent-color: var(--blue); flex: none; }

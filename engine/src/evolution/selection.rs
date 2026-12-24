@@ -52,7 +52,8 @@ impl World {
         match self.set.selection {
             0 => self.tournament(pool),
             1 => self.roulette(pool),
-            _ => self.rank(pool),
+            2 => self.rank(pool),
+            _ => pool[self.rng.below(pool.len())],
         }
     }
 }

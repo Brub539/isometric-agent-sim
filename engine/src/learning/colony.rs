@@ -16,10 +16,19 @@ const THOUGHT: f64 = 0.20 / 32.0;
 #[derive(Clone, Copy)]
 pub struct Customs {
     pub parts: u32,
-    /// Children inherit from their parents. If not, every newcomer gets a random genome.
-    pub inherit: bool,
+    pub inherit: Inherit,
     pub mutation_rate: f64,
     pub mutation_size: f32,
+}
+
+/// Where a newcomer's brain genes come from.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Inherit {
+    /// A random genome each time: learning without evolution.
+    Nothing,
+    Parents,
+    /// One of the founders' genomes, unchanged: evolution stands still, so that brains can be compared.
+    Stock,
 }
 
 pub struct Forager {
@@ -33,6 +42,7 @@ pub struct Colony {
     pub customs: Customs,
     pub foragers: Vec<Option<Box<Forager>>>,
     unborn: Vec<Option<Genome>>,
+    stock: Vec<Genome>,
     pub actions: Vec<u8>,
     /// What everyone did the tick before.
     pub before: Vec<u8>,
@@ -55,6 +65,7 @@ impl Colony {
         let mut c = Colony {
             foragers: (0..n).map(|_| None).collect(),
             unborn: vec![None; n],
+            stock: if customs.inherit == Inherit::Stock { stock.to_vec() } else { vec![] },
             actions: vec![0; n],
             before: vec![0; n],
             recorder: None,
@@ -63,8 +74,11 @@ impl Colony {
             world,
         };
         for i in 0..founders {
-            let genome = if stock.is_empty() { Genome::founder(&mut dice) } else { stock[dice.below(stock.len())].clone() };
-            c.found(i, genome);
+            if stock.is_empty() {
+                c.found(i, Genome::founder(&mut dice));
+            } else {
+                c.settle(i, stock[dice.below(stock.len())].clone());
+            }
         }
         c.dice = dice;
         c
@@ -79,7 +93,15 @@ impl Colony {
         self.recorder.as_ref().map(|r| r.file(self))
     }
 
-    fn found(&mut self, i: usize, genome: Genome) {
+    /// Someone from elsewhere, who brings a body too.
+    fn settle(&mut self, i: usize, genome: Genome) {
+        self.world.embody(i, genome.body());
+        self.found(i, genome);
+    }
+
+    /// Puts a brain into the body in slot i.
+    fn found(&mut self, i: usize, mut genome: Genome) {
+        genome.set_body(&self.world.genes[i]);
         let seed = (self.world.uid[i] as u64) << 32 ^ self.dice.0 as u64;
         self.foragers[i] = Forager::new(genome, self.customs.parts, seed);
         self.weigh(i);
@@ -129,9 +151,14 @@ impl Colony {
         self.recorder = recorder;
     }
 
+    /// A genome from outside the island's families.
+    fn stranger(&mut self) -> Genome {
+        if self.stock.is_empty() { Genome::founder(&mut self.dice) } else { self.stock[self.dice.below(self.stock.len())].clone() }
+    }
+
     fn child_of(&mut self, a: usize, b: usize) -> Genome {
-        if !self.customs.inherit {
-            return Genome::founder(&mut self.dice);
+        if self.customs.inherit != Inherit::Parents {
+            return self.stranger();
         }
         let (a, b) = (self.foragers[a].as_ref().unwrap(), self.foragers[b].as_ref().unwrap());
         Genome::child(&a.genome, &b.genome, self.customs.mutation_rate, self.customs.mutation_size, &mut self.dice)
@@ -149,7 +176,7 @@ impl Colony {
                 continue;
             }
             let genome = if mother < 0 {
-                Genome::founder(&mut self.dice)
+                self.stranger()
             } else if living {
                 self.unborn[mother as usize - 1].take().unwrap()
             } else {
@@ -158,7 +185,11 @@ impl Colony {
             newcomers.push((c, genome));
         }
         for (c, genome) in newcomers {
-            self.found(c, genome);
+            if self.stock.is_empty() {
+                self.found(c, genome);
+            } else {
+                self.settle(c, genome);
+            }
         }
         if living {
             for a in 0..self.actions.len() {

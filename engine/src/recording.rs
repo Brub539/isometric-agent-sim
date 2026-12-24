@@ -5,7 +5,7 @@
 //! at a multiple of eight bytes. isosim/recording.py and web/recording.js read it.
 
 use crate::columns::{AsColumn, Column};
-use crate::learning::colony::Colony;
+use crate::learning::colony::{Colony, Inherit};
 use crate::learning::genome::Temper;
 use crate::learning::mind::{Mind, OPINIONS};
 use crate::settings::*;
@@ -116,15 +116,15 @@ table! {
     Brains, Brain { tick: i32, uid: i32, weights: [f32; Mind::WEIGHTS], }
 }
 
-pub const TEMPERS: usize = 16;
+pub const TEMPERS: usize = 19;
 pub const TEMPER_NAMES: [&str; TEMPERS] = [
     "hunger", "thirst", "cold", "hurt", "tiredness", "loneliness", "nausea", "sweet", "bitter", "curiosity", "explore", "imitate", "rate",
-    "gamma", "lambda", "units",
+    "gamma", "lambda", "units", "fast", "critic", "sharp",
 ];
 
 pub fn temper_row(t: &Temper) -> [f32; TEMPERS] {
     let [a, b, c, d, e, f, g] = t.wants;
-    [a, b, c, d, e, f, g, t.sweet, t.bitter, t.curiosity, t.explore, t.imitate, t.rate, t.gamma, t.lambda, t.units as f32]
+    [a, b, c, d, e, f, g, t.sweet, t.bitter, t.curiosity, t.explore, t.imitate, t.rate, t.gamma, t.lambda, t.units as f32, t.fast, t.critic, t.sharp]
 }
 
 /// How often to write things down, in ticks. Zero means never.
@@ -394,7 +394,7 @@ impl Recorder {
         let mut head = format!(
             "{{\"seed\":{},\"began\":{},\"ended\":{},\"width\":{},\"height\":{},\"shape\":{},\"slots\":{},\"food\":{},\"animals\":{},\"parts\":{},\"brain\":{},\
              \"inherit\":{},\"rhythm\":{{\"moments\":{},\"beliefs\":{},\"days\":{},\"follow\":{},\"brains\":{}}},\"events\":[{}],\"temper\":[{}],\"tables\":{{{}}}}}",
-            self.seed, self.began, w.tick, s.w, s.h, s.shape, s.slots, s.food, s.animals, s.parts, c.customs.parts, c.customs.inherit,
+            self.seed, self.began, w.tick, s.w, s.h, s.shape, s.slots, s.food, s.animals, s.parts, c.customs.parts, c.customs.inherit == Inherit::Parents,
             r.moments, r.beliefs, r.days, r.follow, r.brains, names(&EVENTS), names(&TEMPER_NAMES), &text[1..],
         );
         while (12 + head.len()) % 8 != 0 {

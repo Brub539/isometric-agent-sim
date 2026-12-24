@@ -96,6 +96,13 @@ impl World {
         self.generation[c] = 0;
     }
 
+    /// Gives a newcomer the body that goes with these genes.
+    pub fn embody(&mut self, c: usize, genes: Genes) {
+        self.genes[c] = genes;
+        self.resize(c);
+        self.energy[c] = 0.8 * self.cap[c];
+    }
+
     fn mix(&mut self, a: usize, b: usize) -> Genes {
         if !self.set.has(GENES) {
             return [0.5; N_GENES];

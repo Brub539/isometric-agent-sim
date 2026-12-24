@@ -7,6 +7,7 @@ import { ADULT, SEA } from "./names.js";
 
 const DX = [0, 1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 0, 1, 1, 1, 0, -1, -1, -1];
 const LIVE_TILES = 1300; // up to here every tile is painted afresh each frame, crisp and in the right order
+const FAR = 27; // below this tile width the view is a map: plants are specks, and foragers stand out
 const BASE = 34; // tile width of the picture used when more of the island is in view
 
 export class WorldView {
@@ -138,7 +139,7 @@ export class WorldView {
   /** Height of a forager on screen. Children are small, and genes make a difference. */
   stature(i) {
     const grown = clamp(this.now.age[i] / ADULT), size = this.now.genes[i * 11 + 4];
-    return Math.max(7, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
+    return Math.max(9, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
   }
 
   /** Paints the picture of the whole island that serves while it is seen from afar. A slice at a time, so that nothing stutters. */
@@ -165,7 +166,7 @@ export class WorldView {
     g.fillStyle = DEEP;
     g.fillRect(0, 0, wide, high);
 
-    const inView = (wide / size) * ((high + size * 3) / size) * 4, crisp = inView < LIVE_TILES;
+    const far = size < FAR, inView = (wide / size) * ((high + size * 3) / size) * 4, crisp = inView < LIVE_TILES;
     // Sort what stands on each tile, so that hills hide what is behind them.
     const on = new Map(), put = (t, thing) => (on.has(t) ? on.get(t).push(thing) : on.set(t, [thing]));
     const margin = size * 2, seen = (sx, sy) => sx > -margin && sy > -margin && sx < wide + margin && sy < high + margin * 1.5;
@@ -174,16 +175,18 @@ export class WorldView {
         if (now.plantx[f] < 0) continue;
         const x = now.plantx[f] + 0.32 + 0.36 * chance(f, 1), y = now.planty[f] + 0.32 + 0.36 * chance(f, 2), t = now.planty[f] * w + now.plantx[f];
         const [sx, sy] = this.screen(x, y, isl.ground(t));
-        if (seen(sx, sy)) put(t, { d: x + y, draw: () => sprites.plant(g, now.look[f], sx, sy, size, (now.biomass[f] - 0.12) / 0.88) });
+        const full = (now.biomass[f] - 0.12) / 0.88;
+        if (!seen(sx, sy) || (far && full <= 0.05)) continue;
+        put(t, { d: x + y, draw: far ? () => sprites.speck(g, now.look[f], sx, sy, size * (0.07 + 0.06 * full)) : () => sprites.plant(g, now.look[f], sx, sy, size, full) });
       }
     for (let t = 0; t < now.pile_look.length; t++) {
       if (now.pile_look[t] < 0 && !now.burning[t] && !now.hearth[t] && !now.shelter[t]) continue;
       const x = (t % w) + 0.5, y = ((t / w) | 0) + 0.5, [sx, sy] = this.screen(x, y, isl.ground(t));
       if (!seen(sx, sy)) continue;
       put(t, { d: x + y - 0.3, draw: () => {
-        if (now.shelter[t] > 0.02) sprites.hut(g, sx, sy, size, now.shelter[t]);
+        if (now.shelter[t] > (far ? 0.4 : 0.02)) sprites.hut(g, sx, sy, size, now.shelter[t]);
         if (now.pile_look[t] === 8) sprites.meat(g, sx, sy, size);
-        else if (now.pile_look[t] >= 0) sprites.plant(g, now.pile_look[t], sx, sy, size * 0.6, 0.5);
+        else if (now.pile_look[t] >= 0 && !far) sprites.plant(g, now.pile_look[t], sx, sy, size * 0.6, 0.5);
         if (now.burning[t] || now.hearth[t]) sprites.flame(g, sx, sy, size * (now.burning[t] ? 1.3 : 0.8), this.time);
       } });
     }
@@ -207,6 +210,7 @@ export class WorldView {
       heads.push([i, sx, sy - up - s, s]);
       put(t, { d: x + y + (now.carried[i] ? 0.01 : 0), draw: () => {
         if (i === this.selected) this.ring(g, sx, sy, s);
+        else if (far && !swims) sprites.halo(g, sx, sy - up, s);
         sprites.forager(g, sx, sy - up, s, this.colourOf(i), { facing: walks ? a : now.heading[i], stride: walks ? (this.time * 2.2 + i * 0.13) % 1 : -1, swims: swims && !up, asleep: a === 0 && light < 0.15 });
       } });
     }

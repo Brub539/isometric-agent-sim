@@ -25,6 +25,8 @@ pub struct Report {
     /// What the living were born knowing about plants and animals, and what they know now. See `judge`.
     pub inborn: [f64; 2],
     pub known: [f64; 2],
+    /// For every island: ticks lived, lives ended, and what they know of plants beyond what they were born with.
+    pub each: Vec<[f64; 3]>,
 }
 
 /// How well opinions fit the facts of an island. Plants: how much likelier it is to eat one that feeds than
@@ -92,7 +94,8 @@ impl Nursery {
         }
         all.deaths[0] = 0;
         let mut n = 0.0f64;
-        for c in &self.islands {
+        for (c, r) in self.islands.iter().zip(&parts) {
+            let (mut learned, before) = (0.0, n);
             for (i, f) in c.foragers.iter().enumerate() {
                 if let Some(f) = f {
                     n += 1.0;
@@ -100,12 +103,14 @@ impl Nursery {
                     all.generation += c.world.generation[i] as f64;
                     let birth = Mind::grow(&f.genome, c.customs.parts).opinions(&c.world);
                     let (then, now) = (judge(&c.world, &birth), judge(&c.world, &f.mind.opinions(&c.world)));
+                    learned += now[0] - then[0];
                     for k in 0..2 {
                         all.inborn[k] += then[k];
                         all.known[k] += now[k];
                     }
                 }
             }
+            all.each.push([r.lived as f64, r.deaths[1..].iter().sum::<u32>() as f64, learned / (n - before).max(1.0)]);
         }
         all.units /= n.max(1.0);
         all.generation /= n.max(1.0);

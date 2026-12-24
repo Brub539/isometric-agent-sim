@@ -263,6 +263,7 @@ function oneLife() {
     figure({ title: "How good life seems to it", high: 150, draw: (g, w, h) => app.trail?.tick.length > 1 && life.mood(g, w, h, theme(), app.trail) }),
     figure({ title: "Its brain at work", high: 330, draw: (g, w, h) => life.network(g, w, h, theme(), head), legend: [[theme().series[0], "excites"], [theme().series[1], "holds back"]] }),
     figure({ title: "Would it eat it? Would it step away?", high: 330, draw: (g, w, h) => life.likes(g, w, h, theme(), head, facts) }),
+    figure({ title: "What draws it, and what repels it", high: 290, draw: (g, w, h) => life.draws(g, w, h, theme(), head), legend: [[theme().cold, "draws"], [theme().hot, "repels"]] }),
     figure({ title: "Places it remembers", high: 200, draw: (g, w, h) => life.remembers(g, w, h, theme(), head, view.now.px[i], view.now.py[i]) }),
     figure({ title: "What it expects to come of what it is doing", high: 200, draw: (g, w, h) => life.expects(g, w, h, theme(), head) }),
     figure({ title: "Which senses it has learned to read differently", high: 180, draw: (g, w, h) => life.rewired(g, w, h, theme(), head) }),

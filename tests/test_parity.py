@@ -78,7 +78,7 @@ def play(set_, kinds, seed, ticks, founders):
 
 @pytest.mark.parametrize("seed", range(4))
 def test_same_histories_with_births(seed):
-    set_ = Settings(width=24 + 8 * seed, shape=SHAPES[seed], selection=SELECTIONS[seed % 3], crossover=CROSSOVERS[seed % 3],
+    set_ = Settings(width=24 + 8 * seed, shape=SHAPES[seed], selection=SELECTIONS[seed], crossover=CROSSOVERS[seed % 3],
                     mutation=MUTATIONS[seed % 3], slots=28)
     seen = play(set_, [(PLANNER, EVERYTHING), (NATURALIST, 0)], seed, 500, (0,) * 10 + (1,) * 8)
     assert seen["born"] and seen["carried"] and seen["tracks"] and seen["cries"], seen

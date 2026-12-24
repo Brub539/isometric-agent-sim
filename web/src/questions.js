@@ -3,6 +3,7 @@
 // answer(record, { from, to, choice, theme, turn }) returns { say, charts: [{ title, high, draw }], small }.
 
 import * as chart from "./charts.js";
+import { TEMPERS } from "./engine.js";
 import { Island } from "./island.js";
 import { along, clamp, css, diverge, mix, number, rgb } from "./theme.js";
 import { ACTIONS, ANIMALS, DAY, DEATHS, GENES, LIFE_YEAR, NATURES, PLANTS, SEA, TEMPER } from "./names.js";
@@ -195,7 +196,7 @@ export const QUESTIONS = [
     answer(record, { from, to, choice, theme, turn }) {
       const l = record.lives, rows = thin(livesIn(l, from, to), 900), use = choice.of;
       const names = [...(use !== "character" ? GENES.slice(0, 7) : []), ...(use !== "body" ? TEMPER : [])];
-      const table = rows.map((k) => [...(use !== "character" ? l.genes.subarray(k * 11, k * 11 + 7) : []), ...(use !== "body" ? [...l.temper.subarray(k * 16, k * 16 + 16)].map((v) => Math.log(Math.max(1e-6, v))) : [])]);
+      const table = rows.map((k) => [...(use !== "character" ? l.genes.subarray(k * 11, k * 11 + 7) : []), ...(use !== "body" ? [...l.temper.subarray(k * TEMPERS, (k + 1) * TEMPERS)].map((v) => Math.log(Math.max(1e-6, v))) : [])]);
       const space = sums.directions(table, names), big = sums.families(record, from, to, 3), colour = (line) => (big.includes(line) ? theme.series[big.indexOf(line)] : theme.rest);
       const spread = (line) => {
         const own = rows.map((k, j) => [k, j]).filter(([k]) => l.line[k] === line).map(([, j]) => space.at[j]);
@@ -217,7 +218,7 @@ export const QUESTIONS = [
     start: { across: 4, along: 2, measure: "children" },
     answer(record, { from, to, choice, theme, turn }) {
       const l = record.lives, names = [...GENES.slice(0, 7), ...TEMPER], rows = livesIn(l, from, to).filter((k) => l.died[k] >= 0);
-      const gene = (k, n) => (n < 7 ? l.genes[k * 11 + n] : Math.log(Math.max(1e-6, l.temper[k * 16 + n - 7]))), reward = (k) => (choice.measure === "children" ? l.children[k] : l.died[k] - l.born[k]);
+      const gene = (k, n) => (n < 7 ? l.genes[k * 11 + n] : Math.log(Math.max(1e-6, l.temper[k * TEMPERS + n - 7]))), reward = (k) => (choice.measure === "children" ? l.children[k] : l.died[k] - l.born[k]);
       const out = rows.map(reward), all = names.map((name, n) => ({ name, n, ...sums.linked(rows.map((k) => gene(k, n)), out) })).filter((v) => Number.isFinite(v.value)).sort((a, b) => Math.abs(b.value) - Math.abs(a.value));
       const clear = all.filter((v) => v.low > 0 || v.high < 0), a = +choice.across, b = +choice.along, size = 9;
       const span = (n) => {
@@ -316,14 +317,14 @@ export const QUESTIONS = [
   {
     id: "wants", title: "What does evolution make them want?",
     answer(record, { from, to, theme }) {
-      const d = record.days, rows = within(d, from, to), x = rows.map((k) => d.tick[k]), at = (k, n) => d.temper[k * 16 + n], n = rows.length;
+      const d = record.days, rows = within(d, from, to), x = rows.map((k) => d.tick[k]), at = (k, n) => d.temper[k * TEMPERS + n], n = rows.length;
       const change = TEMPER.map((name, t) => ({ name, t, value: n ? Math.log2(Math.max(1e-6, at(rows[n - 1], t)) / Math.max(1e-6, at(rows[0], t))) : 0 })).sort((a, b) => Math.abs(b.value) - Math.abs(a.value)), most = change[0];
       const times = (v) => (v > 1 ? `${(2 ** v).toFixed(1)}x` : `${v >= 0 ? "+" : ""}${Math.round((2 ** v - 1) * 100)}%`);
       return {
         say: !n || Math.abs(most.value) < 0.15 ? "Their character has hardly changed in this stretch of time." : `${most.name} changed most: ${most.value > 1 ? `it is now ${times(most.value)} what it was` : times(most.value)}.`,
         small: "Averages over everyone alive. Genes set these at birth; nothing in life changes them. Drift alone also moves averages, more so in small populations.",
         charts: [
-          { title: "Change since the start", high: 30 + 16 * 22, draw: (g, w, h) => chart.bars(g, w, h, theme, { rows: change.map((c) => ({ ...c, colour: c.value >= 0 ? theme.series[0] : theme.series[1] })), words: times, xName: "On a scale of doublings" }) },
+          { title: "Change since the start", high: 30 + TEMPERS * 22, draw: (g, w, h) => chart.bars(g, w, h, theme, { rows: change.map((c) => ({ ...c, colour: c.value >= 0 ? theme.series[0] : theme.series[1] })), words: times, xName: "On a scale of doublings" }) },
           { title: "What weighs on them", high: 230, draw: (g, w, h) => chart.lines(g, w, h, theme, { x, xWords: day, series: [0, 1, 3, 6].map((t, k) => ({ name: TEMPER[t], colour: theme.series[k], y: rows.map((r) => at(r, t)) })) }) },
         ],
       };

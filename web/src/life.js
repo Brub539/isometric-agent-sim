@@ -3,7 +3,7 @@
 import * as chart from "./charts.js";
 import { FONT, along, clamp, css, diverge, mix, number, rgb } from "./theme.js";
 import { ACTIONS, ANIMALS, EXPECTS, NATURES, NEEDS, PLANTS, PLANT_COLORS, TEMPER } from "./names.js";
-import { HIDDEN, MEMORY, OUT, PLACE, PLACES, SELF, VALUE_HIDDEN } from "./engine.js";
+import { DRIVES, HIDDEN, MEMORY, OUT, PLACE, PLACES, PULL, SELF, VALUE_HIDDEN } from "./engine.js";
 import { forager } from "./sprites.js";
 
 const INPUTS = [
@@ -94,6 +94,16 @@ export function likes(g, w, h, theme, head, truth) {
 /** What it expected of its last act, against what it usually gets wrong. */
 export function expects(g, w, h, theme, head) {
   return chart.bars(g, w, h, theme, { rows: EXPECTS.map((name, k) => ({ name: cap(name), value: head.expected[k], colour: head.expected[k] >= 0 ? theme.series[2] : theme.series[1] })), range: [Math.min(-0.3, ...head.expected), Math.max(0.6, ...head.expected)], words: (v) => (v > 0 ? "+" : "") + v.toFixed(2) });
+}
+
+const DRIVE_NAMES = ["Always", "When hungry", "When thirsty", "When cold", "When hurt", "When tired", "When lonely", "When sick"];
+const SIGHTS = [["Liked food", 42], ["Water", 29], ["Others", 9], ["Family", 13], ["Feared animal", 43], ["Fire", 30], ["Shelter", 40], ["Food was", 36], ["Water was", 37], ["Harm was", 38], ["Uphill", 31]];
+
+/** What draws it and what repels it, in every state it can be in: its inborn drives, as life has changed them. */
+export function draws(g, w, h, theme, head) {
+  const start = (PLACE + SELF + MEMORY) * HIDDEN + HIDDEN * OUT + OUT + HIDDEN + 1 + (PLACE + DRIVES) * OUT, at = (n, f) => head.weights[start + n * PULL + f];
+  const cells = SIGHTS.map(([, f]) => DRIVE_NAMES.map((_, n) => at(n, f))), top = Math.max(0.3, ...cells.flat().map(Math.abs));
+  return chart.grid(g, w, h, theme, { rows: SIGHTS.map((s) => s[0]), columns: DRIVE_NAMES.map((n) => n.replace("When ", "")), cells, paint: (v) => diverge(theme, v / top), words: (v) => (v > 0 ? "+" : "") + v.toFixed(1) });
 }
 
 /** The brain at work: what comes in, the hidden units, what goes out, and the strongest connections in use. */

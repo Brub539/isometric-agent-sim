@@ -1,12 +1,12 @@
-//! The genes of a brain. They do not list its connections; they give every neuron an identity of six
+//! The genes of a brain. Most do not list its connections; they give every neuron an identity of eight
 //! numbers, and a few small tables of rules turn the identities of two neurons into the strength of the
-//! connection between them (after Barabasi & Barabasi 2020, "A Genetic Model of the Connectome"). About
-//! 1,300 genes write about 6,900 connections, and a mutation in one identity changes everything that
-//! neuron is connected to, in step.
+//! connection between them (after Barabasi & Barabasi 2020, "A Genetic Model of the Connectome"). A
+//! mutation in one identity changes everything that neuron is connected to, in step. Only the inborn drives,
+//! such as walking towards water when thirsty, have genes of their own for each connection.
 //!
 //! What a brain learns in life never comes back here.
 
-use super::mind::{NEEDS, PULL, ROWS, VALUE_ROWS, WANTS};
+use super::mind::{DRIVES, NEEDS, PULL, ROWS, VALUE_ROWS, WANTS};
 use crate::rng::Rng;
 use crate::settings::*;
 
@@ -18,13 +18,20 @@ pub const OUT: usize = N_ACTIONS - 8;
 /// Signals that can open or close learning.
 pub const CHEM: usize = 8;
 
-const ID: usize = 6;
+const ID: usize = 8;
 const NEURONS: usize = PLACE + SELF + MEMORY + HIDDEN + OUT + 1 + VALUE_HIDDEN;
 const RULES: usize = 5 * ID * ID + ID * CHEM;
 /// Share of a mistake that one step of learning takes back, for a brain with average genes.
-const RATE: f32 = 0.05;
-const TEMPERS: usize = 17 + MEMORY;
-pub const GENES: usize = NEURONS * ID + RULES + TEMPERS;
+const RATE: f32 = 0.03;
+/// Strength of an inborn drive with a gene of one.
+const INBORN: f32 = 0.4;
+const TEMPERS: usize = 20 + MEMORY;
+/// Genes that stand for one connection each: every drive to every sight, every drive to every act, and what
+/// the critic makes of its hidden units at birth.
+const DIRECT: usize = DRIVES * (PLACE + OUT) + VALUE_HIDDEN + 1;
+const BRAIN: usize = NEURONS * ID + RULES + TEMPERS + DIRECT;
+/// The brain's genes, then a copy of the body's, so that a stock of genomes holds whole creatures.
+pub const GENES: usize = BRAIN + N_GENES;
 
 type Id = [f32; ID];
 
@@ -42,6 +49,11 @@ pub struct Temper {
     pub explore: f32,
     pub imitate: f32,
     pub rate: f32,
+    /// How much faster than that the direct paths and the critic learn.
+    pub fast: f32,
+    pub critic: f32,
+    /// How strongly it holds to what it prefers.
+    pub sharp: f32,
     pub gamma: f32,
     pub lambda: f32,
     pub forget: f32,
@@ -55,7 +67,9 @@ pub struct Blueprint {
     pub act: Vec<[f32; OUT]>,
     pub act_bias: [f32; OUT],
     pub habit: Vec<[f32; OUT]>,
-    pub lure: [f32; PULL],
+    pub lure: Vec<[f32; PULL]>,
+    pub worth: [f32; VALUE_HIDDEN],
+    pub worth_bias: f32,
     pub stride: [f32; HIDDEN],
     pub stride_bias: f32,
     pub critic: Vec<[f32; VALUE_HIDDEN]>,
@@ -80,6 +94,14 @@ impl Genome {
             if rng.unit() < rate { (v + size * rng.normal() as f32).clamp(-4.0, 4.0) } else { v }
         });
         Genome(mix.collect())
+    }
+
+    pub fn body(&self) -> [f64; N_GENES] {
+        std::array::from_fn(|g| self.0[BRAIN + g] as f64)
+    }
+
+    pub fn set_body(&mut self, genes: &[f64; N_GENES]) {
+        self.0[BRAIN..].iter_mut().zip(genes).for_each(|(a, &g)| *a = g as f32);
     }
 
     fn ids(&self) -> &[Id] {
@@ -119,7 +141,11 @@ impl Genome {
         let to_step = self.toward::<1>(1, step, 0.10);
         let to_value = self.toward(2, value, 0.10);
         let straight = self.toward(4, out, 0.10);
-        let straight_on = self.toward::<1>(4, step, 0.10);
+        let direct = &self.0[NEURONS * ID + RULES + TEMPERS..];
+        let (sights, rest) = direct.split_at(DRIVES * PLACE);
+        let (acts, worth) = rest.split_at(DRIVES * OUT);
+        let temper = self.temper(parts);
+        let sharp = temper.sharp;
         let to_memory = self.toward(3, &inputs[PLACE + SELF..], 0.10);
         let actor: Vec<[f32; HIDDEN]> = inputs.iter().map(|i| join(i, &to_hidden)).collect();
         let critic: Vec<[f32; VALUE_HIDDEN]> = (0..VALUE_ROWS)
@@ -134,16 +160,25 @@ impl Genome {
         }
         Blueprint {
             actor,
-            act: hidden.iter().map(|h| join(h, &to_out)).collect(),
-            act_bias: join(&inputs[PLACE + SELF - 1], &to_out),
-            habit: inputs[..PLACE].iter().map(|i| join(i, &straight)).collect(),
-            lure: std::array::from_fn(|k| if k < PLACE { join(&inputs[k], &straight_on)[0] } else { 0.0 }),
-            stride: std::array::from_fn(|h| join(&hidden[h], &to_step)[0]),
-            stride_bias: join(&inputs[PLACE + SELF - 1], &to_step)[0],
+            act: hidden.iter().map(|h| join(h, &to_out).map(|w| sharp * w)).collect(),
+            act_bias: join(&inputs[PLACE + SELF - 1], &to_out).map(|w| sharp * w),
+            habit: inputs[..PLACE]
+                .iter()
+                .map(|i| join(i, &straight).map(|w| sharp * w))
+                .chain(acts.as_chunks::<OUT>().0.iter().map(|a| a.map(|w| sharp * INBORN * w)))
+                .collect(),
+            lure: sights
+                .chunks(PLACE)
+                .map(|row| std::array::from_fn(|k| if k < PLACE { sharp * INBORN * row[k] } else { 0.0 }))
+                .collect(),
+            worth: std::array::from_fn(|k| 0.1 * worth[k]),
+            worth_bias: 0.1 * worth[VALUE_HIDDEN],
+            stride: std::array::from_fn(|h| sharp * join(&hidden[h], &to_step)[0]),
+            stride_bias: sharp * join(&inputs[PLACE + SELF - 1], &to_step)[0],
             critic,
             recall: hidden.iter().map(|h| join(h, &to_memory)).collect(),
             gates,
-            temper: self.temper(parts),
+            temper,
         }
     }
 
@@ -153,7 +188,7 @@ impl Genome {
         let own = if parts & WANTS != 0 { 1.0 } else { 0.0 };
         let around = |base: f32, gene: f32, spread: f32| base * (spread * gene).exp();
         let mut wants = [1.0, 1.0, 0.5, 1.5, 0.05, 0.02, 0.5];
-        let genes = t[..NEEDS - 1].iter().chain(&t[16 + MEMORY..]);
+        let genes = t[..NEEDS - 1].iter().chain(&t[16 + MEMORY..17 + MEMORY]);
         for (w, g) in wants.iter_mut().zip(genes) {
             *w = around(*w, own * g, 1.0);
         }
@@ -169,6 +204,9 @@ impl Genome {
             explore: around(0.002, t[9], 1.0),
             imitate: around(0.10, t[10], 1.0).min(1.0),
             rate: around(RATE, t[11], 1.0).min(1.0),
+            fast: around(1.0, t[17 + MEMORY], 1.0),
+            critic: around(2.0, t[18 + MEMORY], 1.0),
+            sharp: around(1.0, t[19 + MEMORY], 1.0),
             gamma: 1.0 - around(0.01, t[12], 0.5).clamp(0.001, 0.1),
             lambda: 1.0 - around(0.15, t[13], 0.5).clamp(0.01, 0.9),
             forget: around(0.0007, t[14], 1.0),

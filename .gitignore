@@ -15,3 +15,7 @@ env/
 # Simulation output
 *.csv
 !requirements.txt
+
+# Compiled engine
+engine/target/
+*.so

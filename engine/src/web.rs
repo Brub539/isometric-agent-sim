@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 
 use crate::columns::{AsColumn, Column};
-use crate::learning::colony::{Colony, Customs};
+use crate::learning::colony::{Colony, Customs, Inherit};
 use crate::learning::genome::{Genome, GENES};
 use crate::learning::mind::{Mind, OPINIONS};
 use crate::learning::nursery::judge;
@@ -64,7 +64,7 @@ pub unsafe extern "C" fn begin(n: *const f64, stock: *const f32, genomes: usize)
         w: n[0] as usize, h: n[1] as usize, shape: n[2] as u8, slots: n[3] as usize, food: n[4] as usize, regrow: n[5], animals: n[6] as usize,
         parts: n[7] as u32, selection: n[8] as u8, crossover: n[9] as u8, mutation: n[10] as u8,
     };
-    let customs = Customs { parts: n[13] as u32, inherit: n[14] > 0.0, mutation_rate: n[15], mutation_size: n[16] as f32 };
+    let customs = Customs { parts: n[13] as u32, inherit: if n[14] > 0.0 { Inherit::Parents } else { Inherit::Stock }, mutation_rate: n[15], mutation_size: n[16] as f32 };
     on(|p| p.colony = Some(Colony::new(set, n[11] as u64, n[12] as usize, &stock, customs)))
 }
 

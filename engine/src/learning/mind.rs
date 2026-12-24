@@ -49,6 +49,8 @@ pub const FORECAST: usize = 8;
 const SPOTS: usize = 16;
 /// What is seen at a place, padded to a whole number of registers.
 pub const PULL: usize = 48;
+/// The drives: always on, hunger, thirst, cold, hurt, tiredness, loneliness, nausea.
+pub const DRIVES: usize = 8;
 const PEOPLE: usize = 8;
 /// Tiles over which a remembered place fades from full to faint.
 const FAR: f64 = 40.0;
@@ -111,13 +113,14 @@ pub struct Mind {
     /// Hidden unit to what can be done right here: rest, then the fifteen things after the steps.
     pub act: Layer<OUT>,
     act_bias: Layer<OUT>,
-    /// Straight from what is seen here to what to do here, with no hidden units between.
+    /// Straight from what is seen here, and from the drives, to what to do here, with no hidden units between.
     habit: Layer<OUT>,
     /// Hidden units to a step towards the place, one row for all directions.
     pub stride: Layer<HIDDEN>,
     /// A single weight and its trace.
     stride_bias: [f32; 2],
-    /// Straight from what is seen there to a step towards it.
+    /// Straight from what is seen there to a step towards it, once for every drive: how much water draws
+    /// a forager depends on how thirsty it is (after Berridge's incentive salience).
     lure: Layer<PULL>,
     pub critic: Layer<VALUE_HIDDEN>,
     /// Its hidden units, and a constant, to how good life is.
@@ -186,6 +189,12 @@ fn wide(place: &[f32; PLACE]) -> [f32; PULL] {
     out
 }
 
+/// How strong each drive is, from what the body tells.
+#[inline(always)]
+fn drives(me: &[f32; SELF]) -> [f32; DRIVES] {
+    [1.0, 1.0 - me[S_ENERGY], 1.0 - me[S_WATER], me[S_COLD], me[S_HURT], me[S_TIRED], 1.0 - me[S_COMPANY], me[S_POISON]]
+}
+
 fn squash(x: f32) -> f32 {
     x / (1.0 + x.abs())
 }
@@ -203,10 +212,10 @@ impl Mind {
             habit: Layer::new(b.habit),
             stride: Layer::new(vec![b.stride]),
             stride_bias: [b.stride_bias, 0.0],
-            lure: Layer::new(vec![b.lure]),
+            lure: Layer::new(b.lure),
             critic: Layer::new(b.critic),
-            worth: Layer::new(vec![[0.0; VALUE_HIDDEN]]),
-            worth_bias: [0.0; 2],
+            worth: Layer::new(vec![b.worth]),
+            worth_bias: [b.worth_bias, 0.0],
             recall: Layer::new(b.recall),
             trail: vec![[0.0; MEMORY]; HIDDEN],
             memory: [0.0; MEMORY],
@@ -489,11 +498,15 @@ impl Mind {
         }
         let mut here = self.act_bias.w[0];
         times(&places[0].act, &self.act.w, &mut here);
+        let drives = drives(&s.me);
         times(&s.places[0], &self.habit.w, &mut here);
+        times(&drives, &self.habit.w[PLACE..], &mut here);
+        let mut lure = [0.0f32; PULL];
+        times(&drives, &self.lure.w, &mut lure);
         let mut z = [f32::NEG_INFINITY; N_ACTIONS];
         z[0] = here[0];
         for a in (1..=8).filter(|&a| possible[a]) {
-            z[a] = self.stride_bias[0] + dot(&places[a].act, &self.stride.w[0]) + dot(&wide(&s.places[a]), &self.lure.w[0]);
+            z[a] = self.stride_bias[0] + dot(&places[a].act, &self.stride.w[0]) + dot(&wide(&s.places[a]), &lure);
         }
         for a in 9..N_ACTIONS {
             if possible[a] {
@@ -521,7 +534,7 @@ impl Mind {
             place[P_OPEN] = 1.0;
         }
         s.places[0][P_UNDERFOOT] = 1.0;
-        for (k, v) in [(S_ENERGY, 0.5), (S_WATER, 0.8), (S_AGE, 0.3), (S_LIGHT, 1.0), (S_AIR, 0.2), (S_DID + 1, 1.0), (SELF - 1, 1.0)] {
+        for (k, v) in [(S_ENERGY, 0.5), (S_WATER, 0.8), (S_COMPANY, 1.0), (S_AGE, 0.3), (S_LIGHT, 1.0), (S_AIR, 0.2), (S_DID + 1, 1.0), (SELF - 1, 1.0)] {
             s.me[k] = v;
         }
         let mut possible: [bool; N_ACTIONS] = std::array::from_fn(|a| a <= 8 || (a >= CALL as usize && w.can(a as u8)));
@@ -555,7 +568,7 @@ impl Mind {
         // Dividing by the squared length of the trace makes a step change the answer to what was just seen
         // by about `rate` times the error, whatever the inputs were; so no step can overshoot.
         let step = error.clamp(-3.0, 3.0) * self.temper.rate;
-        let (a, c) = (step / (1.0 + self.sizes[0]), step.clamp(-1.0, 1.0) / (1.0 + self.sizes[1]));
+        let (a, c) = (step / (1.0 + self.sizes[0]), (step * self.temper.critic).clamp(-1.0, 1.0) / (1.0 + self.sizes[1]));
         let mut actor = self.gates;
         actor.iter_mut().for_each(|g| *g *= a);
         (actor, [c; VALUE_HIDDEN])
@@ -583,7 +596,8 @@ impl Mind {
     ) {
         let fade = self.temper.gamma * self.temper.lambda;
         self.trace_back(places, d, s, g);
-        let mean_step = actor.iter().sum::<f32>() / HIDDEN as f32;
+        let mean_step = self.temper.fast * actor.iter().sum::<f32>() / HIDDEN as f32;
+        let drives = drives(&s.me);
         let mut size = 0.0;
         for k in 0..PLACE {
             size += self.actor.sweep_sum(k, actor, fade, g.touched[k].then_some(&g.rows[k]));
@@ -600,7 +614,10 @@ impl Mind {
         for (k, &x) in s.places[0].iter().enumerate() {
             size += self.habit.sweep(k, &[mean_step; OUT], fade, x, &g.here);
         }
-        size += self.lure.sweep(0, &[mean_step; PULL], fade, 1.0, &g.lure);
+        for (n, &x) in drives.iter().enumerate() {
+            size += self.habit.sweep(PLACE + n, &[mean_step; OUT], fade, x, &g.here);
+            size += self.lure.sweep(n, &[mean_step; PULL], fade, x, &g.lure);
+        }
         size += self.act_bias.sweep(0, &[mean_step; OUT], fade, 1.0, &g.here);
         size += self.stride.sweep(0, actor, fade, 1.0, &g.stride);
         size += sweep_one(&mut self.stride_bias, mean_step, fade, g.stride_bias);
@@ -719,7 +736,7 @@ impl Mind {
             }
         }
         for k in 0..PLACE {
-            self.lure.w[0][k] += seen * g.lure[k];
+            self.lure.w[0][k] += seen * g.lure[k]; // whatever draws the elder, draws it always
         }
         let size = 1.0 / (4.0 + self.input.me.iter().map(|x| x * x).sum::<f32>());
         for f in (0..PLACE).filter(|&f| g.touched[f]) {
@@ -770,7 +787,7 @@ impl Mind {
 
     /// Size of the whole brain in numbers it can change.
     pub const WEIGHTS: usize =
-        ROWS * HIDDEN + (HIDDEN + 1 + PLACE) * OUT + HIDDEN + 1 + PULL + VALUE_ROWS * VALUE_HIDDEN + VALUE_HIDDEN + 1 + HIDDEN * MEMORY;
+        ROWS * HIDDEN + (HIDDEN + 1 + PLACE + DRIVES) * OUT + HIDDEN + 1 + DRIVES * PULL + VALUE_ROWS * VALUE_HIDDEN + VALUE_HIDDEN + 1 + HIDDEN * MEMORY;
 
     /// What goes on in this head right now, in the order of `INSIDE` in web/engine.js.
     #[cfg(target_arch = "wasm32")]
@@ -891,13 +908,17 @@ mod tests {
                 ($what:ident, $layer:ident) => {
                     for row in 0..m.$layer.w.len() {
                         for col in (row % 5..m.$layer.w[row].len()).step_by(5) {
-                            let (old, h) = (m.$layer.w[row][col], 0.001);
-                            m.$layer.w[row][col] = old + h;
-                            let up = $what(&m);
-                            m.$layer.w[row][col] = old - h;
-                            let slope = (up - $what(&m)) / (2.0 * h);
-                            m.$layer.w[row][col] = old;
-                            let found = m.$layer.z[row][col];
+                            let (old, found) = (m.$layer.w[row][col], m.$layer.z[row][col]);
+                            // A nudge can carry a unit across its kink; the slope from the best of three sizes counts.
+                            let slopes = [0.002, 0.0004, 0.00005].map(|h: f32| {
+                                m.$layer.w[row][col] = old + h;
+                                let up = $what(&m);
+                                m.$layer.w[row][col] = old - h;
+                                let down = $what(&m);
+                                m.$layer.w[row][col] = old;
+                                (up - down) / (2.0 * h)
+                            });
+                            let slope = slopes.into_iter().min_by(|a, b| (a - found).abs().total_cmp(&(b - found).abs())).unwrap();
                             assert!((slope - found).abs() < 0.02 + 0.05 * slope.abs(), "{} {row} {col}: {found}, not {slope}", stringify!($layer));
                             checked += (slope.abs() > 0.02) as u32;
                         }

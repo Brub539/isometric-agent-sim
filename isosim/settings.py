@@ -167,7 +167,7 @@ FATHER_REST = 30
 MUTATION_RATE = 0.3                         # per gene
 MUTATION_SIZE = 0.08
 TOURNAMENT = 3
-SELECTIONS = ("tournament", "roulette", "rank")
+SELECTIONS = ("tournament", "roulette", "rank", "chance")    # chance is no selection at all: the control for drift
 CROSSOVERS = ("uniform", "single_point", "two_point")
 MUTATIONS = ("gaussian", "uniform", "bit_flip")
 

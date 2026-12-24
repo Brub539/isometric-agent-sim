@@ -7,7 +7,7 @@ use pyo3::types::{PyBytes, PyDict};
 
 use crate::agent::senses::Senses;
 use crate::columns::{AsColumn, Column};
-use crate::learning::colony::{Colony, Customs};
+use crate::learning::colony::{Colony, Customs, Inherit};
 use crate::learning::genome::{Genome, GENES as GENOME};
 use crate::learning::nursery::Nursery;
 use crate::recording::Rhythm;
@@ -99,10 +99,11 @@ impl PyWorld {
     }
 }
 
-/// Parts, inherit, mutation rate, mutation size.
-type CustomsTuple = (u32, bool, f64, f32);
+/// Parts, inherit (0 nothing, 1 from parents, 2 from the founders' stock), mutation rate, mutation size.
+type CustomsTuple = (u32, u8, f64, f32);
 
 fn customs((parts, inherit, mutation_rate, mutation_size): CustomsTuple) -> Customs {
+    let inherit = [Inherit::Nothing, Inherit::Parents, Inherit::Stock][inherit.min(2) as usize];
     Customs { parts, inherit, mutation_rate, mutation_size }
 }
 
@@ -140,6 +141,7 @@ impl PyNursery {
         d.set_item("generation", r.generation)?;
         d.set_item("inborn", r.inborn.to_vec())?;
         d.set_item("known", r.known.to_vec())?;
+        d.set_item("each", r.each.iter().map(|e| e.to_vec()).collect::<Vec<_>>())?;
         Ok(d)
     }
 
