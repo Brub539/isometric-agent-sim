@@ -22,6 +22,8 @@
 //! - REMEMBERS  leaky memory units, trained through their own traces
 //! - PLACES_    remembers where food, water and harm were
 //! - PEOPLE     remembers who helped and who hurt
+//! - TASTES     one meal is enough to like or loathe a plant, one wound to fear an animal, and so is seeing it
+//!   happen to someone trusted (after Garcia & Koelling 1966, Galef & Wigmore 1983, Mineka et al. 1984)
 
 use super::simd::{self, dot, times, Units};
 use super::genome::{Genome, Temper, CHEM, HIDDEN, MEMORY, OUT, VALUE_HIDDEN};
@@ -39,11 +41,14 @@ pub const COSTS: u32 = 32;
 pub const REMEMBERS: u32 = 64;
 pub const KNOWS_PLACES: u32 = 128;
 pub const KNOWS_PEOPLE: u32 = 256;
+pub const KNOWS_TASTES: u32 = 512;
 
 pub const ROWS: usize = PLACE + SELF + MEMORY;
 pub const VALUE_ROWS: usize = 2 * PLACE + SELF + MEMORY;
 pub const FORECAST: usize = 8;
 const SPOTS: usize = 16;
+/// What is seen at a place, padded to a whole number of registers.
+pub const PULL: usize = 48;
 const PEOPLE: usize = 8;
 /// Tiles over which a remembered place fades from full to faint.
 const FAR: f64 = 40.0;
@@ -63,14 +68,14 @@ impl<const C: usize> Layer<C> {
     }
 
     /// Everything that happens to one row in a tick, in a single pass over memory: learn from the last
-    /// step's trace, let the trace fade, add the new gradient. Returns the size of the new trace.
+    /// step's trace, let the trace fade, add the new gradient. Returns the squared length of the new trace.
     #[inline(always)]
     fn sweep(&mut self, row: usize, step: &[f32; C], fade: f32, x: f32, grad: &[f32; C]) -> f32 {
         if x == 0.0 && !self.live[row] {
             return 0.0;
         }
         let total = simd::sweep(&mut self.w[row], &mut self.z[row], step, fade, x, grad);
-        self.live[row] = total > 1e-7;
+        self.live[row] = total > 1e-12;
         if !self.live[row] {
             self.z[row] = [0.0; C];
         }
@@ -106,10 +111,14 @@ pub struct Mind {
     /// Hidden unit to what can be done right here: rest, then the fifteen things after the steps.
     pub act: Layer<OUT>,
     act_bias: Layer<OUT>,
+    /// Straight from what is seen here to what to do here, with no hidden units between.
+    habit: Layer<OUT>,
     /// Hidden units to a step towards the place, one row for all directions.
     pub stride: Layer<HIDDEN>,
     /// A single weight and its trace.
     stride_bias: [f32; 2],
+    /// Straight from what is seen there to a step towards it.
+    lure: Layer<PULL>,
     pub critic: Layer<VALUE_HIDDEN>,
     /// Its hidden units, and a constant, to how good life is.
     worth: Layer<VALUE_HIDDEN>,
@@ -144,9 +153,17 @@ pub struct Mind {
 
     pub spots: [Spot; SPOTS],
     pub people: [(i32, f32); PEOPLE],
+    /// How good each look of plant was, from -1 to 1, and how much each look of animal is feared.
+    pub liked: [f32; LOOKS],
+    pub feared: [f32; 4],
+    poison: f64,
+    /// Whom it copied this tick, by slot, or -1, and how often it copied anyone.
+    pub teacher: i32,
+    pub lessons: u32,
 }
 
-pub const NEEDS: usize = 6; // hunger, thirst, cold, hurt, tiredness, loneliness
+pub const OPINIONS: usize = LOOKS + 4;
+pub const NEEDS: usize = 7; // hunger, thirst, cold, hurt, tiredness, loneliness, nausea
 
 /// Which place an action belongs to: a step to the one it leads to, everything else to the one underfoot.
 #[inline(always)]
@@ -159,7 +176,14 @@ fn place_of(a: usize) -> usize {
 fn sweep_one([w, z]: &mut [f32; 2], step: f32, fade: f32, grad: f32) -> f32 {
     *w += step * *z;
     *z = fade * *z + grad;
-    z.abs()
+    *z * *z
+}
+
+#[inline(always)]
+fn wide(place: &[f32; PLACE]) -> [f32; PULL] {
+    let mut out = [0.0; PULL];
+    out[..PLACE].copy_from_slice(place);
+    out
 }
 
 fn squash(x: f32) -> f32 {
@@ -176,8 +200,10 @@ impl Mind {
             actor: Layer::new(b.actor),
             act: Layer::new(b.act),
             act_bias: Layer::new(vec![b.act_bias]),
+            habit: Layer::new(b.habit),
             stride: Layer::new(vec![b.stride]),
             stride_bias: [b.stride_bias, 0.0],
+            lure: Layer::new(vec![b.lure]),
             critic: Layer::new(b.critic),
             worth: Layer::new(vec![[0.0; VALUE_HIDDEN]]),
             worth_bias: [0.0; 2],
@@ -208,6 +234,11 @@ impl Mind {
             gates: [1.0; HIDDEN],
             spots: [Spot::default(); SPOTS],
             people: [(-1, 0.0); PEOPLE],
+            liked: [0.0; LOOKS],
+            feared: [0.0; 4],
+            poison: 0.0,
+            teacher: -1,
+            lessons: 0,
         }
     }
 
@@ -227,6 +258,17 @@ impl Mind {
                     }
                 }
             }
+        }
+        if parts & KNOWS_TASTES != 0 {
+            if w.ate[i] >= 0 && (w.ate[i] as usize) < LOOKS {
+                let sick = (w.poison[i] - self.poison).clamp(0.0, 0.1) as f32;
+                self.taste(w.ate[i] as usize, w.sweet[i] as f32 - w.bitter[i] as f32 - 20.0 * sick, 0.5);
+            }
+            self.poison = w.poison[i];
+            if w.hurt[i] - w.felt[i] > 0.05 {
+                self.fear(&s.places);
+            }
+            self.recognise(&mut s.places);
         }
         if parts & KNOWS_PLACES == 0 {
             return;
@@ -268,6 +310,37 @@ impl Mind {
         }
     }
 
+    fn taste(&mut self, look: usize, outcome: f32, trust: f32) {
+        self.liked[look] += trust * (outcome.clamp(-1.0, 1.0) - self.liked[look]);
+    }
+
+    /// Whichever animals are right here must have done it.
+    fn fear(&mut self, places: &[[f32; PLACE]; PLACES]) {
+        for place in places {
+            for k in 0..4 {
+                if place[P_ANIMAL + k] > 0.8 {
+                    self.feared[k] += 0.5 * (1.0 - self.feared[k]);
+                }
+            }
+        }
+    }
+
+    /// Adds to every place what is known of the plant and the animal that stand out most there.
+    #[inline(always)]
+    fn recognise(&self, places: &mut [[f32; PLACE]; PLACES]) {
+        for place in places {
+            let (mut liked, mut feared) = (0.0f32, 0.0f32);
+            for k in 0..LOOKS {
+                let v = place[P_PLANT + k] * self.liked[k];
+                liked = if v.abs() > liked.abs() { v } else { liked };
+            }
+            for k in 0..4 {
+                feared = feared.max(place[P_ANIMAL + k] * self.feared[k]);
+            }
+            (place[P_LIKED], place[P_FEARED]) = (liked, feared);
+        }
+    }
+
     fn judge(&mut self, uid: i32, change: f32) {
         let at = self.people.iter().position(|p| p.0 == uid).unwrap_or_else(|| {
             let weakest = (0..PEOPLE).min_by(|&a, &b| self.people[a].1.abs().total_cmp(&self.people[b].1.abs())).unwrap();
@@ -289,7 +362,7 @@ impl Mind {
         let hunger = (1.0 - w.energy[i] / w.cap[i]).max(0.0) as f32;
         let thirst = (1.0 - w.water[i] / WATER_FULL) as f32;
         let cold = ((BODY_TEMPERATURE - w.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
-        self.needs = [hunger * hunger, thirst * thirst, cold, w.hurt[i] as f32, w.tired[i] as f32, 1.0 - w.company[i] as f32];
+        self.needs = [hunger * hunger, thirst * thirst, cold, w.hurt[i] as f32, w.tired[i] as f32, 1.0 - w.company[i] as f32, w.poison[i].min(1.0) as f32];
         self.needs.iter().zip(&self.temper.wants).map(|(n, w)| n * w).sum()
     }
 
@@ -298,8 +371,9 @@ impl Mind {
         let mut s = Senses::default();
         w.sense(i, &mut s);
         self.remember(w, i, &mut s, parts);
+        self.teacher = -1;
         if parts & WATCHES != 0 && self.started {
-            self.watch(w, i);
+            self.watch(w, i, parts);
         }
 
         // What did the last action lead to?
@@ -319,50 +393,9 @@ impl Mind {
 
         // Think with the weights as they are.
         let memory = self.memory;
-        let mut value_x = [0.0f32; VALUE_ROWS];
-        let (here, rest) = value_x.split_at_mut(PLACE);
-        here.copy_from_slice(&s.places[0]);
-        for place in &s.places[1..] {
-            for k in 0..PLACE {
-                rest[k] = if place[k] > rest[k] { place[k] } else { rest[k] };
-            }
-        }
-        rest[PLACE..PLACE + SELF].copy_from_slice(&s.me);
-        rest[PLACE + SELF..].copy_from_slice(&memory);
-        let mut raw = [0.0f32; VALUE_HIDDEN];
-        times(&value_x, &self.critic.w, &mut raw);
-        let judge = Units::fire(&raw, &[1.0; VALUE_HIDDEN], VALUE_HIDDEN as f32);
-        let value = self.worth_bias[0] + dot(&judge.act, &self.worth.w[0]);
-
-        let mut common = [0.0f32; HIDDEN];
-        times(&s.me, &self.actor.w[PLACE..], &mut common);
-        times(&memory, &self.actor.w[PLACE + SELF..], &mut common);
-        let mut places = [Units::SILENT; PLACES];
-        for q in 0..PLACES {
-            let mut raw = common;
-            times(&s.places[q], &self.actor.w, &mut raw);
-            places[q] = Units::fire(&raw, &self.on, self.units as f32);
-        }
-        let mut here = self.act_bias.w[0];
-        times(&places[0].act, &self.act.w, &mut here);
-        let mut z = [f32::NEG_INFINITY; N_ACTIONS];
-        z[0] = here[0];
-        for a in 1..=8 {
-            z[a] = self.stride_bias[0] + dot(&places[a].act, &self.stride.w[0]);
-        }
-        for a in 9..N_ACTIONS {
-            if w.can(a as u8) {
-                z[a] = here[a - 8];
-            }
-        }
-        let top = z.iter().cloned().fold(f32::MIN, f32::max);
-        let mut probs = [0.0f32; N_ACTIONS];
-        let mut total = 0.0;
-        for a in 0..N_ACTIONS {
-            probs[a] = (z[a] - top).exp();
-            total += probs[a];
-        }
-        let mut u = dice.unit() as f32 * total;
+        let (value_x, judge, value) = self.judge_life(&s, &memory);
+        let (places, probs) = self.choose(&s, &memory, w);
+        let mut u = dice.unit() as f32;
         let mut action = 0;
         for a in 0..N_ACTIONS {
             if probs[a] > 0.0 {
@@ -373,8 +406,6 @@ impl Mind {
                 }
             }
         }
-        probs.iter_mut().for_each(|p| *p /= total);
-
         if parts & LEARNS != 0 {
             let mut step = ([0.0; HIDDEN], [0.0; VALUE_HIDDEN]);
             if self.started {
@@ -424,6 +455,85 @@ impl Mind {
         action as u8
     }
 
+    /// What the critic is told, what that wakes in it, and how good it thinks life is.
+    #[inline(always)]
+    fn judge_life(&self, s: &Senses, memory: &[f32; MEMORY]) -> ([f32; VALUE_ROWS], Units<VALUE_HIDDEN>, f32) {
+        let mut value_x = [0.0f32; VALUE_ROWS];
+        let (here, rest) = value_x.split_at_mut(PLACE);
+        here.copy_from_slice(&s.places[0]);
+        for place in &s.places[1..] {
+            for k in 0..PLACE {
+                rest[k] = if place[k] > rest[k] { place[k] } else { rest[k] };
+            }
+        }
+        rest[PLACE..PLACE + SELF].copy_from_slice(&s.me);
+        rest[PLACE + SELF..].copy_from_slice(memory);
+        let mut raw = [0.0f32; VALUE_HIDDEN];
+        times(&value_x, &self.critic.w, &mut raw);
+        let judge = Units::fire(&raw, &[1.0; VALUE_HIDDEN], VALUE_HIDDEN as f32);
+        let value = self.worth_bias[0] + dot(&judge.act, &self.worth.w[0]);
+        (value_x, judge, value)
+    }
+
+    /// How likely each action is, for a brain that senses and remembers this.
+    #[inline(always)]
+    fn choose(&self, s: &Senses, memory: &[f32; MEMORY], w: &World) -> ([Units<HIDDEN>; PLACES], [f32; N_ACTIONS]) {
+        let mut common = [0.0f32; HIDDEN];
+        times(&s.me, &self.actor.w[PLACE..], &mut common);
+        times(memory, &self.actor.w[PLACE + SELF..], &mut common);
+        let mut places = [Units::SILENT; PLACES];
+        for q in 0..PLACES {
+            let mut raw = common;
+            times(&s.places[q], &self.actor.w, &mut raw);
+            places[q] = Units::fire(&raw, &self.on, self.units as f32);
+        }
+        let mut here = self.act_bias.w[0];
+        times(&places[0].act, &self.act.w, &mut here);
+        times(&s.places[0], &self.habit.w, &mut here);
+        let mut z = [f32::NEG_INFINITY; N_ACTIONS];
+        z[0] = here[0];
+        for a in 1..=8 {
+            z[a] = self.stride_bias[0] + dot(&places[a].act, &self.stride.w[0]) + dot(&wide(&s.places[a]), &self.lure.w[0]);
+        }
+        for a in 9..N_ACTIONS {
+            if w.can(a as u8) {
+                z[a] = here[a - 8];
+            }
+        }
+        let top = z.iter().cloned().fold(f32::MIN, f32::max);
+        let mut probs = [0.0f32; N_ACTIONS];
+        let mut total = 0.0;
+        for a in 0..N_ACTIONS {
+            probs[a] = (z[a] - top).exp();
+            total += probs[a];
+        }
+        probs.iter_mut().for_each(|p| *p /= total);
+        (places, probs)
+    }
+
+    /// What this brain makes of each kind of plant and animal, asked the same way of everyone: an adult at
+    /// noon on open ground, half fed, with nothing else in sight and nothing on its mind. For the eight
+    /// looks of plant, the chance that it eats one at its feet. For the four looks of animal, the chance
+    /// that it steps away from one four tiles off, minus the chance that it steps towards it.
+    pub fn opinions(&self, w: &World) -> [f32; OPINIONS] {
+        let mut s = Senses::default();
+        for place in &mut s.places {
+            place[P_OPEN] = 1.0;
+        }
+        s.places[0][P_UNDERFOOT] = 1.0;
+        for (k, v) in [(S_ENERGY, 0.5), (S_WATER, 0.8), (S_AGE, 0.3), (S_LIGHT, 1.0), (S_AIR, 0.2), (S_DID + 1, 1.0), (SELF - 1, 1.0)] {
+            s.me[k] = v;
+        }
+        std::array::from_fn(|k| {
+            let (place, what, v) = if k < LOOKS { (0, P_PLANT + k, 1.0) } else { (1, P_ANIMAL + k - LOOKS, 0.6) };
+            s.places[place][what] = v;
+            self.recognise(&mut s.places);
+            let p = self.choose(&s, &[0.0; MEMORY], w).1;
+            s.places[place][what] = 0.0;
+            if k < LOOKS { p[EAT as usize] } else { p[4] + p[5] + p[6] - p[1] - p[2] - p[8] }
+        })
+    }
+
     /// Learning rate of every hidden unit after an error, from the bounded step and the brain's chemistry.
     #[inline(always)]
     fn steps(&mut self, error: f32, s: &Senses, parts: u32) -> ([f32; HIDDEN], [f32; VALUE_HIDDEN]) {
@@ -440,10 +550,10 @@ impl Mind {
                 self.gates[k] = 1.0 + squash(x[k]);
             }
         }
-        let alpha = self.temper.rate;
-        let most = error.abs().max(1.0);
-        let bounded = |kappa: f32, size: f32| alpha / (alpha * kappa * most * size).max(1.0) * error;
-        let (a, c) = (bounded(3.0, self.sizes[0]), bounded(2.0, self.sizes[1]));
+        // Dividing by the squared length of the trace makes a step change the answer to what was just seen
+        // by about `rate` times the error, whatever the inputs were; so no step can overshoot.
+        let step = error.clamp(-3.0, 3.0) * self.temper.rate;
+        let (a, c) = (step / (1.0 + self.sizes[0]), step.clamp(-1.0, 1.0) / (1.0 + self.sizes[1]));
         let mut actor = self.gates;
         actor.iter_mut().for_each(|g| *g *= a);
         (actor, [c; VALUE_HIDDEN])
@@ -485,6 +595,10 @@ impl Mind {
         for k in 0..self.units {
             size += self.act.sweep(k, &[actor[k]; OUT], fade, places[0].act[k], &g.here);
         }
+        for (k, &x) in s.places[0].iter().enumerate() {
+            size += self.habit.sweep(k, &[mean_step; OUT], fade, x, &g.here);
+        }
+        size += self.lure.sweep(0, &[mean_step; PULL], fade, 1.0, &g.lure);
         size += self.act_bias.sweep(0, &[mean_step; OUT], fade, 1.0, &g.here);
         size += self.stride.sweep(0, actor, fade, 1.0, &g.stride);
         size += sweep_one(&mut self.stride_bias, mean_step, fade, g.stride_bias);
@@ -529,6 +643,9 @@ impl Mind {
                     back[k] = d[q] * self.stride.w[0][k];
                     g.stride[k] += d[q] * unit.act[k];
                 }
+                for k in 0..PLACE {
+                    g.lure[k] += d[q] * s.places[q][k];
+                }
             }
             let back = unit.back(&back, &self.on, self.units as f32);
             for k in 0..HIDDEN {
@@ -550,7 +667,7 @@ impl Mind {
     }
 
     /// A child, or anyone near a trusted elder, nudges itself towards doing what the elder just did.
-    fn watch(&mut self, w: &World, i: usize) {
+    fn watch(&mut self, w: &World, i: usize, parts: u32) {
         let eager = self.temper.imitate * if w.age[i] < ADULT { 1.0 } else { 0.3 };
         let j = match w.mother_near(i) {
             Some(m) if w.apart2(i, m) < REACH * REACH => m,
@@ -566,6 +683,16 @@ impl Mind {
         let shown = w.last_action[j] as usize;
         if self.probs[shown] == 0.0 || eager < 1e-4 {
             return;
+        }
+        (self.teacher, self.lessons) = (j as i32, self.lessons + 1);
+        if parts & KNOWS_TASTES != 0 {
+            if w.ate[j] >= 0 && (w.ate[j] as usize) < LOOKS {
+                self.taste(w.ate[j] as usize, w.sweet[j] as f32 - w.bitter[j] as f32, 0.2);
+            }
+            if w.hurt[j] - w.felt[j] > 0.05 {
+                let seen = self.input.places;
+                self.fear(&seen);
+            }
         }
         let mut d = [0.0f32; N_ACTIONS];
         for a in 0..N_ACTIONS {
@@ -583,6 +710,15 @@ impl Mind {
             self.act_bias.w[0][o] += 0.2 * g.here[o];
         }
         self.stride_bias[0] += 0.2 * g.stride_bias;
+        let seen = 1.0 / (2.0 + self.input.places[0].iter().map(|x| x * x).sum::<f32>());
+        for (f, &x) in self.input.places[0].iter().enumerate().filter(|(_, &x)| x != 0.0) {
+            for o in 0..OUT {
+                self.habit.w[f][o] += seen * x * g.here[o];
+            }
+        }
+        for k in 0..PLACE {
+            self.lure.w[0][k] += seen * g.lure[k];
+        }
         let size = 1.0 / (4.0 + self.input.me.iter().map(|x| x * x).sum::<f32>());
         for f in (0..PLACE).filter(|&f| g.touched[f]) {
             for k in 0..HIDDEN {
@@ -632,21 +768,30 @@ impl Mind {
 
     /// Size of the whole brain in numbers it can change.
     pub const WEIGHTS: usize =
-        ROWS * HIDDEN + (HIDDEN + 1) * OUT + HIDDEN + 1 + VALUE_ROWS * VALUE_HIDDEN + VALUE_HIDDEN + 1 + HIDDEN * MEMORY;
+        ROWS * HIDDEN + (HIDDEN + 1 + PLACE) * OUT + HIDDEN + 1 + PULL + VALUE_ROWS * VALUE_HIDDEN + VALUE_HIDDEN + 1 + HIDDEN * MEMORY;
 
-    /// Everything the brain knew at birth or learned since, in one row, for looking inside.
-    pub fn weights(&self) -> Vec<f32> {
-        let mut out = Vec::with_capacity(Self::WEIGHTS);
-        out.extend(self.actor.w.as_flattened());
-        out.extend(self.act.w.as_flattened());
-        out.extend(self.act_bias.w.as_flattened());
-        out.extend(self.stride.w.as_flattened());
-        out.push(self.stride_bias[0]);
-        out.extend(self.critic.w.as_flattened());
-        out.extend(self.worth.w.as_flattened());
-        out.push(self.worth_bias[0]);
-        out.extend(self.recall.w.as_flattened());
+    /// Every connection, in one row, for looking inside.
+    pub fn weights(&self) -> [f32; Self::WEIGHTS] {
+        let mut out = [0.0; Self::WEIGHTS];
+        let mut rest = &mut out[..];
+        for part in [
+            self.actor.w.as_flattened(), self.act.w.as_flattened(), self.act_bias.w.as_flattened(), self.stride.w.as_flattened(),
+            &self.stride_bias[..1], self.habit.w.as_flattened(), self.lure.w.as_flattened(), self.critic.w.as_flattened(), self.worth.w.as_flattened(), &self.worth_bias[..1],
+            self.recall.w.as_flattened(),
+        ] {
+            let (here, after) = rest.split_at_mut(part.len());
+            here.copy_from_slice(part);
+            rest = after;
+        }
         out
+    }
+
+    /// How far all connections have moved since birth, relative to their size at birth.
+    pub fn change_since(&self, genome: &Genome, parts: u32) -> f32 {
+        let (now, then) = (self.weights(), Mind::grow(genome, parts).weights());
+        let moved: f32 = now.iter().zip(&then).map(|(a, b)| (a - b) * (a - b)).sum();
+        let size: f32 = then.iter().map(|b| b * b).sum();
+        (moved / size.max(1e-9)).sqrt()
     }
 }
 
@@ -661,6 +806,7 @@ struct Gradient {
     here: [f32; OUT],
     stride: [f32; HIDDEN],
     stride_bias: f32,
+    lure: [f32; PULL],
     memory: [f32; MEMORY],
 }
 
@@ -673,6 +819,7 @@ impl Default for Gradient {
             here: [0.0; OUT],
             stride: [0.0; HIDDEN],
             stride_bias: 0.0,
+            lure: [0.0; PULL],
             memory: [0.0; MEMORY],
         }
     }
@@ -684,5 +831,70 @@ impl Gradient {
         self.common = [0.0; HIDDEN];
         self.stride = [0.0; HIDDEN];
         self.stride_bias = 0.0;
+        self.lure = [0.0; PULL];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scene(dice: &mut Rng) -> Senses {
+        let mut s = Senses::default();
+        s.places.as_flattened_mut().iter_mut().chain(&mut s.me).for_each(|v| *v = if dice.unit() < 0.3 { dice.unit() as f32 } else { 0.0 });
+        s
+    }
+
+    /// A brain with nothing left at zero, a scene, and memories.
+    fn begin(seed: u64) -> (Mind, Senses, World) {
+        let mut dice = Rng::from_seed(seed);
+        let set = Settings {
+            w: 16, h: 16, shape: 0, slots: 2, food: 10, regrow: 1.0, animals: 0, parts: u32::MAX, selection: 0, crossover: 0, mutation: 0,
+        };
+        let mut m = Mind::grow(&Genome::founder(&mut dice), u32::MAX);
+        m.worth.w[0].iter_mut().chain(&mut m.memory).for_each(|v| *v = dice.normal() as f32);
+        (m, scene(&mut dice), World::new(set, seed, &[0, 0]))
+    }
+
+    /// The gradient that learning uses must be the slope that one finds by nudging each connection.
+    #[test]
+    fn gradients_are_slopes() {
+        for (seed, action) in [(1, EAT as usize), (2, 3), (3, 0), (4, 8)] {
+            let (mut m, s, w) = begin(seed);
+            let memory = m.memory;
+            let (places, probs) = m.choose(&s, &memory, &w);
+            let (x, judge, _) = m.judge_life(&s, &memory);
+            let still = ([0.0; HIDDEN], [0.0; VALUE_HIDDEN]);
+            m.learn(&still, &places, &probs, action, &s, &x, &judge, LEARNS);
+            let odds = |m: &Mind| m.choose(&s, &memory, &w).1[action].ln();
+            let worth = |m: &Mind| m.judge_life(&s, &memory).2;
+            let mut checked = 0;
+            macro_rules! check {
+                ($what:ident, $layer:ident) => {
+                    for row in 0..m.$layer.w.len() {
+                        for col in (row % 5..m.$layer.w[row].len()).step_by(5) {
+                            let (old, h) = (m.$layer.w[row][col], 0.001);
+                            m.$layer.w[row][col] = old + h;
+                            let up = $what(&m);
+                            m.$layer.w[row][col] = old - h;
+                            let slope = (up - $what(&m)) / (2.0 * h);
+                            m.$layer.w[row][col] = old;
+                            let found = m.$layer.z[row][col];
+                            assert!((slope - found).abs() < 0.02 + 0.05 * slope.abs(), "{} {row} {col}: {found}, not {slope}", stringify!($layer));
+                            checked += (slope.abs() > 0.02) as u32;
+                        }
+                    }
+                };
+            }
+            check!(odds, actor);
+            check!(odds, act);
+            check!(odds, act_bias);
+            check!(odds, habit);
+            check!(odds, stride);
+            check!(odds, lure);
+            check!(worth, critic);
+            check!(worth, worth);
+            assert!(checked > 20, "only {checked} slopes worth checking");
+        }
     }
 }

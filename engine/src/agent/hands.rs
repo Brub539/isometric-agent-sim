@@ -101,6 +101,7 @@ impl World {
         self.remove(i, t, from, bite);
         self.swallow(i, look, bite, quality);
         self.meals.push((i as u32, look, bite as f32));
+        self.ate[i] = look as i8;
     }
 
     pub fn can_drink(&self, t: usize) -> bool {

@@ -38,10 +38,6 @@ mod lanes {
         pub fn mul_add(self, a: Self, b: Self) -> Self {
             unsafe { F16(_mm512_fmadd_ps(self.0, a.0, b.0)) }
         }
-        #[inline(always)]
-        pub fn abs(self) -> Self {
-            unsafe { F16(_mm512_abs_ps(self.0)) }
-        }
         /// `yes` where self is above zero, `no` elsewhere.
         #[inline(always)]
         pub fn pick(self, yes: Self, no: Self) -> Self {
@@ -95,10 +91,6 @@ mod lanes {
         #[inline(always)]
         pub fn mul_add(self, a: Self, b: Self) -> Self {
             both(|h, k| self.0[h][k] * a.0[h][k] + b.0[h][k])
-        }
-        #[inline(always)]
-        pub fn abs(self) -> Self {
-            both(|h, k| self.0[h][k].abs())
         }
         #[inline(always)]
         pub fn pick(self, yes: Self, no: Self) -> Self {
@@ -216,7 +208,7 @@ pub fn times<const R: usize, const C: usize>(x: &[f32; R], w: &[[f32; C]], out: 
     }
 }
 
-/// w += step z, then z = fade z + x grad. Returns the size of the new z.
+/// w += step z, then z = fade z + x grad. Returns the squared length of the new z.
 #[inline(always)]
 pub fn sweep<const C: usize>(w: &mut [f32; C], z: &mut [f32; C], step: &[f32; C], fade: f32, x: f32, grad: &[f32; C]) -> f32 {
     let (fade, x) = (F16::splat(fade), F16::splat(x));
@@ -227,7 +219,7 @@ pub fn sweep<const C: usize>(w: &mut [f32; C], z: &mut [f32; C], step: &[f32; C]
         F16::load(&parts(step)[c]).mul_add(old, F16::load(pw)).store(pw);
         let new = fade.mul_add(old, x.mul(F16::load(&parts(grad)[c])));
         new.store(pz);
-        size = size.add(new.abs());
+        size = new.mul_add(new, size);
     }
     size.sum()
 }

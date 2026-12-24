@@ -4,6 +4,7 @@ use rayon::prelude::*;
 
 use super::genome::Genome;
 use super::mind::{Mind, COSTS};
+use crate::recording::{Recorder, Rhythm};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
@@ -33,6 +34,9 @@ pub struct Colony {
     pub foragers: Vec<Option<Box<Forager>>>,
     unborn: Vec<Option<Genome>>,
     pub actions: Vec<u8>,
+    /// What everyone did the tick before.
+    pub before: Vec<u8>,
+    pub recorder: Option<Box<Recorder>>,
     dice: Rng,
 }
 
@@ -52,6 +56,8 @@ impl Colony {
             foragers: (0..n).map(|_| None).collect(),
             unborn: vec![None; n],
             actions: vec![0; n],
+            before: vec![0; n],
+            recorder: None,
             customs,
             dice,
             world,
@@ -62,6 +68,15 @@ impl Colony {
         }
         c.dice = dice;
         c
+    }
+
+    pub fn record(&mut self, seed: u64, rhythm: Rhythm) {
+        self.recorder = Some(Box::new(Recorder::new(self, seed, rhythm)));
+    }
+
+    /// Ends the record and hands it over.
+    pub fn stop_recording(&mut self) -> Option<Vec<u8>> {
+        self.recorder.take().map(|r| r.file(self))
     }
 
     fn found(&mut self, i: usize, genome: Genome) {
@@ -93,12 +108,25 @@ impl Colony {
         }
     }
 
+    pub fn alive(&self) -> usize {
+        self.world.energy.iter().filter(|&&e| e > 0.0).count()
+    }
+
     pub fn tick(&mut self, together: bool) {
+        self.before.copy_from_slice(&self.actions);
         self.think(together);
         let actions = std::mem::take(&mut self.actions);
         self.world.step(&actions);
         self.actions = actions;
+        let mut recorder = self.recorder.take();
+        if let Some(r) = &mut recorder {
+            r.after_step(self);
+        }
         self.pass_on();
+        if let Some(r) = &mut recorder {
+            r.after_births(self);
+        }
+        self.recorder = recorder;
     }
 
     fn child_of(&mut self, a: usize, b: usize) -> Genome {

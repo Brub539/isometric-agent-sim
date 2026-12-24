@@ -248,15 +248,16 @@ DEATH_NAMES = ("alive", "starved", "old age", "thirst", "cold", "animal", "illne
 # therefore holds for all of them. Nearness runs from 1 (touching) to 0 (out of sight).
 (P_PLANT, P_MEAT, P_FORAGER, P_FACE, P_TRUST, P_MATE, P_FAMILY, P_ANIMAL, P_CRY, P_VOICE, P_TRACK, P_WATER, P_FIRE,
  P_SLOPE, P_BLOCKED, P_SLOW, P_OPEN, P_COVER, P_FOOD_WAS, P_WATER_WAS, P_HARM_WAS, P_HEARTH, P_SHELTER,
- P_UNDERFOOT) = (0, 8, 9, 10, 11, 12, 13, 14, 18, 22, 25, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41)
+ P_UNDERFOOT, P_LIKED, P_FEARED) = (0, 8, 9, 10, 11, 12, 13, 14, 18, 22, 25, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+                                    42, 43)
 PLACES = 9
-PLACE = 42                                  # numbers per place
+PLACE = 44                                  # numbers per place
 (S_ENERGY, S_GUT, S_WATER, S_COLD, S_HOT, S_HURT, S_TIRED, S_SICK, S_POISON, S_AGE, S_LIGHT, S_WARM_YEAR, S_STORM,
  S_AIR, S_BLOCKED, S_EFFORT, S_MOVED, S_BITTER, S_SWEET, S_HOLDS, S_PREGNANT, S_READY, S_FEMALE, S_INFANT, S_SWIMS,
  S_PAIN, S_HELPED, S_STRUCK, S_COMPANY, S_BODY, S_WORKED, S_DID) = (*range(30), 36, 37)
 SELF = 48                                   # S_BODY: 7 genes if they are told; S_DID: 10 for the last action; then 1
 DID = (0, *[1] * 8, 2, 3, 4, 4, 5, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9)   # which of the ten an action counts as
-SENSES = PLACES * PLACE + SELF              # 426
+SENSES = PLACES * PLACE + SELF              # 444
 
 # --- the switches ---------------------------------------------------------------------------------------------------
 # The last eight are what there is to learn. Switching off ``shuffled_plants``, ``shuffled_places`` or

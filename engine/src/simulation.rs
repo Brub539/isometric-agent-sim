@@ -209,6 +209,8 @@ world! {
     suitors: Vec<usize> = vec![];
     /// Whoever called out this tick.
     speakers: Vec<usize> = vec![];
+    /// The look of what everyone ate this tick, or -1.
+    ate: Vec<i8> = vec![-1; slots];
     notes: Vec<Notes> = vec![Notes::default(); slots];
     /// Bites of this tick: slot, look, biomass. For the recorder.
     meals: Vec<(u32, u8, f32)> = vec![];
@@ -277,6 +279,7 @@ impl World {
         self.harmed.fill(-1);
         self.felt.copy_from_slice(&self.hurt);
         self.meals.clear();
+        self.ate.fill(-1);
         let lit = self.light();
         let start = self.tick as usize % n;
         for i in (start..n).chain(0..start) {

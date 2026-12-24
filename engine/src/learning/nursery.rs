@@ -5,8 +5,10 @@ use rayon::prelude::*;
 
 use super::colony::{Colony, Customs};
 use super::genome::Genome;
+use super::mind::{Mind, OPINIONS};
 use crate::rng::Rng;
 use crate::settings::*;
+use crate::simulation::World;
 
 /// One line of the record: tick, lives ended, ticks lived in all, causes of death, mean and spread of
 /// what matters.
@@ -20,6 +22,26 @@ pub struct Report {
     pub actions: [u64; N_ACTIONS],
     pub units: f64,
     pub generation: f64,
+    /// What the living were born knowing about plants and animals, and what they know now. See `judge`.
+    pub inborn: [f64; 2],
+    pub known: [f64; 2],
+}
+
+/// How well opinions fit the facts of an island. Plants: how much likelier it is to eat one that feeds than
+/// one that poisons. Animals: how much more it shuns those that bite than those that do not.
+pub fn judge(w: &World, opinion: &[f32; OPINIONS]) -> [f64; 2] {
+    let mean = |from: usize, facts: &[u8], kinds: &[u8]| {
+        let hits = facts.iter().enumerate().filter(|(_, f)| kinds.contains(f)).map(|(k, _)| opinion[from + k] as f64);
+        hits.sum::<f64>() / kinds.len() as f64
+    };
+    let (n, a) = (&w.facts.nature, &w.facts.animal_look);
+    // animal_look lists the look of each kind; turn it round.
+    let mut kind_of = [0u8; 4];
+    a.iter().enumerate().for_each(|(kind, &look)| kind_of[look as usize] = kind as u8);
+    [
+        mean(0, n, &[STAPLE, SWEET, ROOT, JUICY]) - mean(0, n, &[POISON, SLY]),
+        mean(LOOKS, &kind_of, &[STALKER, CHASER]) - mean(LOOKS, &kind_of, &[GRAZER]),
+    ]
 }
 
 pub struct Nursery {
@@ -47,7 +69,7 @@ impl Nursery {
             .map(|c| {
                 let mut r = Report::default();
                 for _ in 0..ticks {
-                    r.lived += c.world.energy.iter().filter(|&&e| e > 0.0).count() as u64;
+                    r.lived += c.alive() as u64;
                     c.tick(false);
                     for (i, &a) in c.actions.iter().enumerate() {
                         r.actions[a as usize] += (c.world.energy[i] > 0.0) as u64;
@@ -76,11 +98,18 @@ impl Nursery {
                     n += 1.0;
                     all.units += f.mind.units as f64;
                     all.generation += c.world.generation[i] as f64;
+                    let birth = Mind::grow(&f.genome, c.customs.parts).opinions(&c.world);
+                    let (then, now) = (judge(&c.world, &birth), judge(&c.world, &f.mind.opinions(&c.world)));
+                    for k in 0..2 {
+                        all.inborn[k] += then[k];
+                        all.known[k] += now[k];
+                    }
                 }
             }
         }
         all.units /= n.max(1.0);
         all.generation /= n.max(1.0);
+        all.inborn.iter_mut().chain(&mut all.known).for_each(|v| *v /= n.max(1.0));
         all
     }
 

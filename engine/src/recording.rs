@@ -1,0 +1,405 @@
+//! The record of a run: enough of it that any chart can be drawn later without running it again.
+//!
+//! Tables of columns, each number in its smallest honest type. `file` writes them as one block: eight bytes
+//! `ISOSIM01`, the length of a JSON description as a u32, the description, then the columns, each starting
+//! at a multiple of eight bytes. isosim/recording.py and web/recording.js read it.
+
+use crate::columns::{AsColumn, Column};
+use crate::learning::colony::Colony;
+use crate::learning::genome::Temper;
+use crate::learning::mind::{Mind, OPINIONS};
+use crate::settings::*;
+use crate::simulation::World;
+
+trait Many {
+    fn many(v: &[Self]) -> Column<'_>
+    where
+        Self: Sized;
+}
+macro_rules! one { ($($t:ty)*) => { $(impl Many for $t {
+    fn many(v: &[Self]) -> Column<'_> { v.column() }
+})* }; }
+one!(i8 u8 u16 i32 u32 f32);
+impl<T, const N: usize> Many for [T; N]
+where
+    [T]: AsColumn,
+{
+    fn many(v: &[Self]) -> Column<'_> {
+        v.as_flattened().column()
+    }
+}
+
+macro_rules! table {
+    ($(#[$doc:meta])* $table:ident, $row:ident { $($(#[$d:meta])* $field:ident: $t:ty,)* }) => {
+        $(#[$doc])*
+        pub struct $row { $($(#[$d])* pub $field: $t,)* }
+        #[derive(Default)]
+        pub struct $table { rows: usize, $($field: Vec<$t>,)* }
+        impl $table {
+            pub fn push(&mut self, row: $row) {
+                self.rows += 1;
+                $(self.$field.push(row.$field);)*
+            }
+            fn columns(&self) -> Vec<(&'static str, Column<'_>)> {
+                vec![$((stringify!($field), Many::many(&self.$field)),)*]
+            }
+        }
+    };
+}
+
+/// Positions are kept in 64ths of a tile.
+const FINE: f64 = 64.0;
+
+table! {
+    /// One life, from birth to death or to the end of the record.
+    Lives, Life {
+        uid: i32, mother: i32, father: i32, line: i32, generation: i32, female: u8,
+        born: i32,
+        /// -1 while it lives.
+        died: i32,
+        cause: u8, age_at_start: i32,
+        x: u16, y: u16, last_x: u16, last_y: u16,
+        children: i32, eaten: f32,
+        genes: [f32; N_GENES],
+        temper: [f32; TEMPERS],
+        /// What its brain made of plants and animals at birth, and at the end. See `Mind::opinions`.
+        instinct: [f32; OPINIONS],
+        opinion: [f32; OPINIONS],
+        /// How often it copied an elder, and how much of each look of plant it ate.
+        lessons: u32,
+        bites: [f32; LOOKS],
+        /// Change of all connections since birth, relative to their size at birth.
+        rewired: f32,
+    }
+}
+
+table! {
+    /// One forager at one moment.
+    Moments, Moment {
+        tick: i32, uid: i32, x: u16, y: u16,
+        energy: u8, water: u8, hurt: u8, action: u8,
+        value: f32, error: f32, surprise: f32, reward: f32,
+        teacher: i32,
+    }
+}
+
+table! {
+    /// What a brain thinks of plants and animals at one moment.
+    Beliefs, Belief { tick: i32, uid: i32, opinion: [f32; OPINIONS], }
+}
+
+table! {
+    /// The state of the island and its people.
+    Days, Day {
+        tick: i32, population: i32, births: i32, deaths: [i32; 10], generation: f32,
+        plants: f32, animals: [i32; 4], light: f32, season: f32, storm: u8, drought: u8, moisture: f32, fires: i32,
+        actions: [i32; N_ACTIONS], meals: [f32; 9],
+        genes: [f32; N_GENES], temper: [f32; TEMPERS],
+        value: f32, error: f32, surprise: f32, reward: f32, lessons: i32,
+    }
+}
+
+table! {
+    /// Something that happened between two foragers, or to one.
+    Events, Event { tick: i32, kind: u8, a: i32, b: i32, x: u16, y: u16, detail: i32, amount: f32, }
+}
+pub const EVENTS: [&str; 6] = ["birth", "death", "meal", "hit", "gift", "call"];
+
+table! {
+    /// The hidden facts, each time one of them changed.
+    Truths, Truth { tick: i32, nature: [u8; LOOKS], rhythm: [u8; LOOKS], animal_look: [u8; 4], animal_cry: [u8; 4], }
+}
+
+table! {
+    /// All connections of the lives that were chosen to be followed closely.
+    Brains, Brain { tick: i32, uid: i32, weights: [f32; Mind::WEIGHTS], }
+}
+
+pub const TEMPERS: usize = 16;
+pub const TEMPER_NAMES: [&str; TEMPERS] = [
+    "hunger", "thirst", "cold", "hurt", "tiredness", "loneliness", "nausea", "sweet", "bitter", "curiosity", "explore", "imitate", "rate",
+    "gamma", "lambda", "units",
+];
+
+pub fn temper_row(t: &Temper) -> [f32; TEMPERS] {
+    let [a, b, c, d, e, f, g] = t.wants;
+    [a, b, c, d, e, f, g, t.sweet, t.bitter, t.curiosity, t.explore, t.imitate, t.rate, t.gamma, t.lambda, t.units as f32]
+}
+
+/// How often to write things down, in ticks. Zero means never.
+#[derive(Clone, Copy)]
+pub struct Rhythm {
+    pub moments: i32,
+    pub beliefs: i32,
+    pub days: i32,
+    /// Follow one birth in this many closely, and keep its whole brain every `brains` ticks.
+    pub follow: i32,
+    pub brains: i32,
+}
+
+pub struct Recorder {
+    pub rhythm: Rhythm,
+    seed: u64,
+    began: i32,
+    open: Vec<Option<Box<Life>>>,
+    pub lives: Lives,
+    pub moments: Moments,
+    pub beliefs: Beliefs,
+    pub days: Days,
+    pub events: Events,
+    pub truths: Truths,
+    pub brains: Brains,
+    known: [u8; 2 * LOOKS + 8],
+    births: i32,
+    deaths: [i32; 10],
+    actions: [i32; N_ACTIONS],
+    meals: [f32; 9],
+    lessons: i32,
+}
+
+fn fine(v: f64) -> u16 {
+    (v * FINE) as u16
+}
+
+fn share(v: f64) -> u8 {
+    (v.clamp(0.0, 1.0) * 255.0) as u8
+}
+
+impl Recorder {
+    /// Starts a record of a colony as it stands.
+    pub fn new(c: &Colony, seed: u64, rhythm: Rhythm) -> Self {
+        let mut r = Recorder {
+            rhythm,
+            seed,
+            began: c.world.tick,
+            open: (0..c.world.px.len()).map(|_| None).collect(),
+            lives: Lives::default(),
+            moments: Moments::default(),
+            beliefs: Beliefs::default(),
+            days: Days::default(),
+            events: Events::default(),
+            truths: Truths::default(),
+            brains: Brains::default(),
+            known: [u8::MAX; 2 * LOOKS + 8],
+            births: 0,
+            deaths: [0; 10],
+            actions: [0; N_ACTIONS],
+            meals: [0.0; 9],
+            lessons: 0,
+        };
+        for i in 0..r.open.len() {
+            r.welcome(c, i);
+        }
+        r.sample(c);
+        r
+    }
+
+    fn welcome(&mut self, c: &Colony, i: usize) {
+        let (w, Some(f)) = (&c.world, &c.foragers[i]) else { return };
+        let opinion = f.mind.opinions(w);
+        let born = w.tick;
+        self.open[i] = Some(Box::new(Life {
+            uid: w.uid[i], mother: w.mother[i], father: w.father[i], line: w.line[i], generation: w.generation[i],
+            female: w.female[i] as u8, born, died: -1, cause: 0, age_at_start: w.age[i],
+            x: fine(w.px[i]), y: fine(w.py[i]), last_x: fine(w.px[i]), last_y: fine(w.py[i]),
+            children: 0, eaten: 0.0, genes: w.genes[i].map(|g| g as f32), temper: temper_row(&f.mind.temper),
+            instinct: opinion, opinion, lessons: 0, bites: [0.0; LOOKS], rewired: 0.0,
+        }));
+        let life = self.open[i].as_ref().unwrap();
+        if born > self.began {
+            self.births += 1;
+            let event = Event { tick: born, kind: 0, a: life.uid, b: life.mother, x: life.x, y: life.y, detail: life.father, amount: 0.0 };
+            self.events.push(event);
+        }
+    }
+
+    fn close(&mut self, c: &Colony, i: usize, cause: u8) {
+        let Some(mut life) = self.open[i].take() else { return };
+        let f = c.foragers[i].as_ref().unwrap();
+        life.opinion = f.mind.opinions(&c.world);
+        life.lessons = f.mind.lessons;
+        life.rewired = f.mind.change_since(&f.genome, c.customs.parts);
+        if cause != LIVING {
+            (life.died, life.cause) = (c.world.tick, cause);
+            self.deaths[cause as usize] += 1;
+            let event = Event { tick: life.died, kind: 1, a: life.uid, b: -1, x: life.last_x, y: life.last_y, detail: cause as i32, amount: 0.0 };
+            self.events.push(event);
+        }
+        self.lives.push(*life);
+    }
+
+    /// Called after the world has moved on by one tick and before brains change hands: the dead are still here.
+    pub fn after_step(&mut self, c: &Colony) {
+        let w = &c.world;
+        for &(slot, look, bite) in &w.meals {
+            let nature = w.nature_of(look) as usize;
+            self.meals[nature] += bite;
+            let Some(life) = &mut self.open[slot as usize] else { continue };
+            life.eaten += bite * NATURES[nature][0] as f32;
+            if (look as usize) < LOOKS {
+                life.bites[look as usize] += bite;
+            }
+            if c.before[slot as usize] != EAT {
+                let event = Event { tick: w.tick, kind: 2, a: life.uid, b: -1, x: life.last_x, y: life.last_y, detail: look as i32, amount: bite };
+                self.events.push(event);
+            }
+        }
+        for i in 0..self.open.len() {
+            if w.died[i] != LIVING {
+                self.close(c, i, w.died[i]);
+                continue;
+            }
+            let Some(life) = &mut self.open[i] else { continue };
+            (life.last_x, life.last_y, life.children) = (fine(w.px[i]), fine(w.py[i]), w.children[i]);
+            self.actions[c.actions[i] as usize] += 1;
+            self.lessons += (c.foragers[i].as_ref().unwrap().mind.teacher >= 0) as i32;
+            let mut note = |kind: u8, b: i32, detail: i32| {
+                self.events.push(Event { tick: w.tick, kind, a: life.uid, b, x: life.last_x, y: life.last_y, detail, amount: 0.0 })
+            };
+            if w.harmed[i] >= 0 {
+                note(3, w.harmed[i], 0);
+            }
+            if w.helped[i] >= 0 {
+                note(4, w.helped[i], 0);
+            }
+            if w.voice[i] > 0 && c.before[i] != c.actions[i] {
+                note(5, -1, w.voice[i] as i32 - 1);
+            }
+        }
+    }
+
+    /// Called once the newborn have their brains.
+    pub fn after_births(&mut self, c: &Colony) {
+        for i in 0..self.open.len() {
+            if self.open[i].is_none() && c.world.energy[i] > 0.0 {
+                self.welcome(c, i);
+            }
+        }
+        self.sample(c);
+    }
+
+    fn sample(&mut self, c: &Colony) {
+        let (w, r) = (&c.world, self.rhythm);
+        let due = |every: i32| every > 0 && (w.tick - self.began) % every == 0;
+        let truth = Truth {
+            tick: w.tick,
+            nature: w.facts.nature[..].try_into().unwrap(),
+            rhythm: w.facts.rhythm[..].try_into().unwrap(),
+            animal_look: w.facts.animal_look[..].try_into().unwrap(),
+            animal_cry: w.facts.animal_cry[..].try_into().unwrap(),
+        };
+        let mut now = [0; 2 * LOOKS + 8];
+        now[..LOOKS].copy_from_slice(&truth.nature);
+        now[LOOKS..2 * LOOKS].copy_from_slice(&truth.rhythm);
+        now[2 * LOOKS..][..4].copy_from_slice(&truth.animal_look);
+        now[2 * LOOKS + 4..].copy_from_slice(&truth.animal_cry);
+        if now != self.known {
+            self.known = now;
+            self.truths.push(truth);
+        }
+        let (moments, beliefs, brains) = (due(r.moments), due(r.beliefs), due(r.brains));
+        if moments || beliefs || brains {
+            for i in 0..self.open.len() {
+                let (Some(life), Some(f)) = (&self.open[i], &c.foragers[i]) else { continue };
+                let m = &f.mind;
+                if moments {
+                    self.moments.push(Moment {
+                        tick: w.tick, uid: life.uid, x: fine(w.px[i]), y: fine(w.py[i]),
+                        energy: share(w.energy[i] / w.cap[i]), water: share(w.water[i] / WATER_FULL), hurt: share(w.hurt[i]),
+                        action: w.last_action[i], value: m.value, error: m.error, surprise: m.surprise, reward: m.reward,
+                        teacher: if m.teacher >= 0 { w.uid[m.teacher as usize] } else { -1 },
+                    });
+                }
+                if beliefs {
+                    self.beliefs.push(Belief { tick: w.tick, uid: life.uid, opinion: m.opinions(w) });
+                }
+                if brains && r.follow > 0 && life.uid % r.follow == 0 {
+                    self.brains.push(Brain { tick: w.tick, uid: life.uid, weights: m.weights() });
+                }
+            }
+        }
+        if due(r.days) {
+            self.write_day(c);
+        }
+    }
+
+    fn write_day(&mut self, c: &Colony) {
+        let w = &c.world;
+        let mut day = Day {
+            tick: w.tick, population: 0, births: std::mem::take(&mut self.births), deaths: std::mem::take(&mut self.deaths), generation: 0.0,
+            plants: w.biomass.iter().sum::<f64>() as f32, animals: [0; 4], light: w.light() as f32, season: w.season() as f32,
+            storm: (w.weather[0] > 0) as u8, drought: (w.weather[1] > 0) as u8,
+            moisture: (w.map.land.iter().map(|&t| w.moist[t as usize]).sum::<f64>() / w.map.land.len() as f64) as f32, fires: w.fires,
+            actions: std::mem::take(&mut self.actions), meals: std::mem::take(&mut self.meals), genes: [0.0; N_GENES], temper: [0.0; TEMPERS],
+            value: 0.0, error: 0.0, surprise: 0.0, reward: 0.0, lessons: std::mem::take(&mut self.lessons),
+        };
+        for a in 0..w.akind.len() {
+            day.animals[w.akind[a] as usize] += (w.afood[a] > 0.0) as i32;
+        }
+        for i in 0..self.open.len() {
+            let (Some(life), Some(f)) = (&self.open[i], &c.foragers[i]) else { continue };
+            day.population += 1;
+            day.generation += life.generation as f32;
+            day.genes.iter_mut().zip(&life.genes).for_each(|(a, g)| *a += g);
+            day.temper.iter_mut().zip(&life.temper).for_each(|(a, g)| *a += g);
+            day.value += f.mind.value;
+            day.error += f.mind.error.abs();
+            day.surprise += f.mind.surprise;
+            day.reward += f.mind.reward;
+        }
+        let n = day.population.max(1) as f32;
+        for v in [&mut day.generation, &mut day.value, &mut day.error, &mut day.surprise, &mut day.reward] {
+            *v /= n;
+        }
+        day.genes.iter_mut().chain(&mut day.temper).for_each(|v| *v /= n);
+        self.days.push(day);
+    }
+
+    /// The whole record, with the island it happened on. Lives still going are written as they stand.
+    pub fn file(mut self, c: &Colony) -> Vec<u8> {
+        for i in 0..self.open.len() {
+            self.close(c, i, LIVING);
+        }
+        let w: &World = &c.world;
+        let land: Vec<(&'static str, Column)> =
+            ["level", "kind", "body", "fertile", "warmth", "rain", "flowx", "flowy", "lasting"].iter().map(|&n| (n, w.column(n).unwrap())).collect();
+        let tables = [
+            ("land", w.set.w * w.set.h, land),
+            ("lives", self.lives.rows, self.lives.columns()),
+            ("moments", self.moments.rows, self.moments.columns()),
+            ("beliefs", self.beliefs.rows, self.beliefs.columns()),
+            ("days", self.days.rows, self.days.columns()),
+            ("events", self.events.rows, self.events.columns()),
+            ("truths", self.truths.rows, self.truths.columns()),
+            ("brains", self.brains.rows, self.brains.columns()),
+        ];
+        let (mut body, mut text) = (Vec::<u8>::new(), String::new());
+        for (name, rows, columns) in &tables {
+            let mut parts = vec![];
+            for (field, column) in columns {
+                let (kind, at, n, size) = column.raw();
+                parts.push(format!("\"{field}\":[\"{kind}\",{},{n}]", body.len()));
+                // SAFETY: a column is a live slice of plain numbers.
+                body.extend_from_slice(unsafe { std::slice::from_raw_parts(at, n * size) });
+                body.resize(body.len().next_multiple_of(8), 0);
+            }
+            text += &format!(",\"{name}\":{{\"rows\":{rows},\"columns\":{{{}}}}}", parts.join(","));
+        }
+        let (s, r) = (&w.set, &self.rhythm);
+        let names = |v: &[&str]| v.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(",");
+        let mut head = format!(
+            "{{\"seed\":{},\"began\":{},\"ended\":{},\"width\":{},\"height\":{},\"shape\":{},\"slots\":{},\"food\":{},\"animals\":{},\"parts\":{},\"brain\":{},\
+             \"inherit\":{},\"rhythm\":{{\"moments\":{},\"beliefs\":{},\"days\":{},\"follow\":{},\"brains\":{}}},\"events\":[{}],\"temper\":[{}],\"tables\":{{{}}}}}",
+            self.seed, self.began, w.tick, s.w, s.h, s.shape, s.slots, s.food, s.animals, s.parts, c.customs.parts, c.customs.inherit,
+            r.moments, r.beliefs, r.days, r.follow, r.brains, names(&EVENTS), names(&TEMPER_NAMES), &text[1..],
+        );
+        while (12 + head.len()) % 8 != 0 {
+            head.push(' ');
+        }
+        let mut out = b"ISOSIM01".to_vec();
+        out.extend_from_slice(&(head.len() as u32).to_le_bytes());
+        out.extend_from_slice(head.as_bytes());
+        out.extend_from_slice(&body);
+        out
+    }
+}

@@ -3,12 +3,14 @@
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyAttributeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyBytes, PyDict};
 
 use crate::agent::senses::Senses;
-use crate::learning::colony::Customs;
+use crate::columns::{AsColumn, Column};
+use crate::learning::colony::{Colony, Customs};
 use crate::learning::genome::{Genome, GENES as GENOME};
 use crate::learning::nursery::Nursery;
+use crate::recording::Rhythm;
 use crate::settings::*;
 use crate::simulation::World;
 
@@ -23,29 +25,18 @@ pub fn settings(t: SettingsTuple) -> PyResult<Settings> {
     Ok(Settings { w, h, shape, slots, food, regrow, animals, parts, selection, crossover, mutation })
 }
 
-/// Anything a world is made of, on its way to a NumPy array of int64 or float64.
-trait Export {
-    fn export<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny>;
-}
-macro_rules! whole {
-    ($($t:ty),*) => { $(
-        impl Export for [$t] {
-            fn export<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
-                self.iter().map(|&x| x as i64).collect::<Vec<_>>().into_pyarray(py).into_any()
+/// A copy as a NumPy array of int64 or float64.
+fn array<'py>(py: Python<'py>, column: Column) -> Bound<'py, PyAny> {
+    macro_rules! whole {
+        ($($kind:ident)*) => {
+            match column {
+                $(Column::$kind(v) => v.iter().map(|&x| x as i64).collect::<Vec<_>>().into_pyarray(py).into_any(),)*
+                Column::F32(v) => PyArray1::from_slice(py, v).into_any(),
+                Column::F64(v) => PyArray1::from_slice(py, v).into_any(),
             }
-        }
-    )* };
-}
-whole!(i8, u8, i32, u32, i64, bool);
-impl Export for [f64] {
-    fn export<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
-        PyArray1::from_slice(py, self).into_any()
+        };
     }
-}
-impl Export for [[f64; N_GENES]] {
-    fn export<'py>(&self, py: Python<'py>) -> Bound<'py, PyAny> {
-        PyArray1::from_slice(py, self.as_flattened()).reshape([self.len(), N_GENES]).unwrap().into_any()
-    }
+    whole!(I8 U8 U16 I32 U32 I64)
 }
 
 #[pyclass(name = "World")]
@@ -96,33 +87,15 @@ impl PyWorld {
     /// One part of the world by name; see the lists in isosim/simulation.py.
     fn get<'py>(&self, py: Python<'py>, name: &str) -> PyResult<Bound<'py, PyAny>> {
         let w = &self.0;
-        macro_rules! find {
-            ($name:ident; map: $($m:ident)*; facts: $($f:ident)*; world: $($v:ident)*; counters: $($c:ident)*) => {
-                match $name {
-                    $(stringify!($m) => w.map.$m[..].export(py),)*
-                    $(stringify!($f) => w.facts.$f[..].export(py),)*
-                    $(stringify!($v) => w.$v[..].export(py),)*
-                    $(stringify!($c) => (w.$c as i64).into_pyobject(py)?.into_any(),)*
-                    "wind" => (w.map.wind as i64).into_pyobject(py)?.into_any(),
-                    "tinder" => (w.facts.tinder as i64).into_pyobject(py)?.into_any(),
-                    "rng" => [w.rng.0, w.rng.1][..].export(py),
-                    "mind" => [w.mind.0, w.mind.1][..].export(py),
-                    _ => return Err(PyAttributeError::new_err(format!("a world has no {}", $name))),
-                }
-            };
-        }
-        Ok(find!(name;
-            map: level kind flowx flowy land fertile rain warmth horizon body;
-            facts: nature rhythm treat animal_look animal_cry lasting dry oasis;
-            world: moist rich burning scorched plant_at pile_look pile pile_quality track_look track_tick hearth shelter wet
-                plantx planty look biomass count
-                ax ay akind afood ahurt amode aclock await_ aprey aheading acry
-                px py energy cap mass water core gut broth hurt felt poison tired held held_quality bitter sweet moved effort
-                company frailty gained eaten gifts thinking genes unborn
-                age team female uid line mother father mother_slot sire sire_slot sire_generation generation children rest
-                pregnant ready mate sick immune carried held_look helped harmed voice last_action blocked heading died born
-                conceived weather;
-            counters: tick next_uid fires hearths planted))
+        Ok(match name {
+            "wind" => (w.map.wind as i64).into_pyobject(py)?.into_any(),
+            "tinder" => (w.facts.tinder as i64).into_pyobject(py)?.into_any(),
+            "rng" => array(py, [w.rng.0, w.rng.1][..].column()),
+            "mind" => array(py, [w.mind.0, w.mind.1][..].column()),
+            "tick" | "next_uid" | "fires" | "hearths" | "planted" => array(py, w.column(name).unwrap()).get_item(0)?,
+            "genes" | "unborn" => array(py, w.column(name).unwrap()).call_method1("reshape", (-1, N_GENES))?,
+            _ => array(py, w.column(name).ok_or_else(|| PyAttributeError::new_err(format!("a world has no {name}")))?),
+        })
     }
 }
 
@@ -165,6 +138,8 @@ impl PyNursery {
         d.set_item("actions", r.actions.to_vec())?;
         d.set_item("units", r.units)?;
         d.set_item("generation", r.generation)?;
+        d.set_item("inborn", r.inborn.to_vec())?;
+        d.set_item("known", r.known.to_vec())?;
         Ok(d)
     }
 
@@ -173,8 +148,96 @@ impl PyNursery {
     }
 
     fn genomes<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f32>> {
-        let all: Vec<f32> = self.0.genomes().into_iter().flat_map(|g| g.0).collect();
-        let n = all.len() / GENOME;
-        all.into_pyarray(py).reshape([n, GENOME]).unwrap()
+        rows(py, self.0.genomes().into_iter().flat_map(|g| g.0).collect())
     }
+}
+
+/// One island whose foragers have brains, thinking side by side on all cores.
+#[pyclass(name = "Colony")]
+pub struct PyColony(Colony, u64);
+
+#[pymethods]
+impl PyColony {
+    #[new]
+    fn new(py: Python, set: SettingsTuple, seed: u64, founders: usize, stock: PyReadonlyArray2<f32>, ways: CustomsTuple) -> PyResult<Self> {
+        let (set, stock) = (settings(set)?, genomes(stock)?);
+        if founders > set.slots {
+            return Err(PyValueError::new_err("a colony needs a slot for every founder"));
+        }
+        Ok(PyColony(py.detach(|| Colony::new(set, seed, founders, &stock, customs(ways))), seed))
+    }
+
+    /// Runs for so many ticks, or until nobody is left. Returns how many are alive.
+    fn run(&mut self, py: Python, ticks: usize) -> usize {
+        py.detach(|| {
+            for _ in 0..ticks {
+                if self.0.alive() == 0 {
+                    break;
+                }
+                self.0.tick(true);
+            }
+            self.0.alive()
+        })
+    }
+
+    /// Ticks between two notes of: positions, beliefs, days; then which births to follow, and ticks between two copies of their brains.
+    fn record(&mut self, every: (i32, i32, i32, i32, i32)) {
+        let (moments, beliefs, days, follow, brains) = every;
+        self.0.record(self.1, Rhythm { moments, beliefs, days, follow, brains });
+    }
+
+    /// The record so far as the bytes of a file; recording ends. See recording.rs.
+    fn recorded<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let bytes = self.0.stop_recording().ok_or_else(|| PyValueError::new_err("nothing was being recorded"))?;
+        Ok(PyBytes::new(py, &bytes))
+    }
+
+    fn genomes<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<f32>> {
+        rows(py, self.0.foragers.iter().flatten().flat_map(|f| f.genome.0.iter().copied()).collect())
+    }
+}
+
+/// Genomes as a table with one row each.
+fn rows(py: Python, all: Vec<f32>) -> Bound<PyArray2<f32>> {
+    let n = all.len() / GENOME;
+    all.into_pyarray(py).reshape([n, GENOME]).unwrap()
+}
+
+#[pyfunction]
+fn seed_rng(seed: u64) -> (i64, i64) {
+    let r = crate::rng::Rng::from_seed(seed);
+    (r.0, r.1)
+}
+
+/// Lives, survivors, ticks lived, children and generations; see learning/trial.rs.
+#[pyfunction]
+fn trial<'py>(
+    py: Python<'py>, set: SettingsTuple, seeds: Vec<u64>, minds: Vec<crate::learning::trial::Mind>, founders: Vec<u8>,
+    ticks: usize, every: usize,
+) -> PyResult<Bound<'py, PyDict>> {
+    let set = settings(set)?;
+    if founders.len() > set.slots || founders.iter().any(|&t| t as usize >= minds.len()) {
+        return Err(PyValueError::new_err("every founder needs a slot and a mind"));
+    }
+    let o = py.detach(|| crate::learning::trial::run(set, &seeds, &minds, &founders, ticks, every));
+    let d = PyDict::new(py);
+    d.set_item("lives", o.lives)?;
+    d.set_item("alive", o.alive)?;
+    d.set_item("lived", o.lived)?;
+    d.set_item("children", o.children)?;
+    d.set_item("generation", o.generation)?;
+    Ok(d)
+}
+
+#[pymodule]
+fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<PyWorld>()?;
+    m.add_class::<PyNursery>()?;
+    m.add_class::<PyColony>()?;
+    m.add("GENOME", GENOME)?;
+    m.add("WEIGHTS", crate::learning::mind::Mind::WEIGHTS)?;
+    m.add_function(wrap_pyfunction!(seed_rng, m)?)?;
+    m.add_function(wrap_pyfunction!(trial, m)?)?;
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    Ok(())
 }

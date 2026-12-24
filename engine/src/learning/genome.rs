@@ -6,7 +6,7 @@
 //!
 //! What a brain learns in life never comes back here.
 
-use super::mind::{ROWS, VALUE_ROWS, WANTS};
+use super::mind::{NEEDS, PULL, ROWS, VALUE_ROWS, WANTS};
 use crate::rng::Rng;
 use crate::settings::*;
 
@@ -20,8 +20,10 @@ pub const CHEM: usize = 8;
 
 const ID: usize = 6;
 const NEURONS: usize = PLACE + SELF + MEMORY + HIDDEN + OUT + 1 + VALUE_HIDDEN;
-const RULES: usize = 4 * ID * ID + ID * CHEM;
-const TEMPERS: usize = 16 + MEMORY;
+const RULES: usize = 5 * ID * ID + ID * CHEM;
+/// Share of a mistake that one step of learning takes back, for a brain with average genes.
+const RATE: f32 = 0.05;
+const TEMPERS: usize = 17 + MEMORY;
 pub const GENES: usize = NEURONS * ID + RULES + TEMPERS;
 
 type Id = [f32; ID];
@@ -32,8 +34,8 @@ pub struct Genome(pub Vec<f32>);
 /// Character: what a brain wants, how fast it learns, how far it looks ahead.
 #[derive(Clone, Copy)]
 pub struct Temper {
-    /// Weight of hunger, thirst, cold, hurt, tiredness and loneliness.
-    pub wants: [f32; 6],
+    /// Weight of hunger, thirst, cold, hurt, tiredness, loneliness and nausea.
+    pub wants: [f32; NEEDS],
     pub sweet: f32,
     pub bitter: f32,
     pub curiosity: f32,
@@ -52,6 +54,8 @@ pub struct Blueprint {
     pub actor: Vec<[f32; HIDDEN]>,
     pub act: Vec<[f32; OUT]>,
     pub act_bias: [f32; OUT],
+    pub habit: Vec<[f32; OUT]>,
+    pub lure: [f32; PULL],
     pub stride: [f32; HIDDEN],
     pub stride_bias: f32,
     pub critic: Vec<[f32; VALUE_HIDDEN]>,
@@ -114,12 +118,14 @@ impl Genome {
         let to_out = self.toward(1, out, 0.10);
         let to_step = self.toward::<1>(1, step, 0.10);
         let to_value = self.toward(2, value, 0.10);
+        let straight = self.toward(4, out, 0.10);
+        let straight_on = self.toward::<1>(4, step, 0.10);
         let to_memory = self.toward(3, &inputs[PLACE + SELF..], 0.10);
         let actor: Vec<[f32; HIDDEN]> = inputs.iter().map(|i| join(i, &to_hidden)).collect();
         let critic: Vec<[f32; VALUE_HIDDEN]> = (0..VALUE_ROWS)
             .map(|k| join(&inputs[if k < PLACE { k } else { k - PLACE }], &to_value))
             .collect();
-        let chem = &self.0[NEURONS * ID + 4 * ID * ID..][..ID * CHEM];
+        let chem = &self.0[NEURONS * ID + 5 * ID * ID..][..ID * CHEM];
         let mut gates = [[0.0; HIDDEN]; CHEM];
         for (k, id) in hidden.iter().enumerate() {
             for c in 0..CHEM {
@@ -130,6 +136,8 @@ impl Genome {
             actor,
             act: hidden.iter().map(|h| join(h, &to_out)).collect(),
             act_bias: join(&inputs[PLACE + SELF - 1], &to_out),
+            habit: inputs[..PLACE].iter().map(|i| join(i, &straight)).collect(),
+            lure: std::array::from_fn(|k| if k < PLACE { join(&inputs[k], &straight_on)[0] } else { 0.0 }),
             stride: std::array::from_fn(|h| join(&hidden[h], &to_step)[0]),
             stride_bias: join(&inputs[PLACE + SELF - 1], &to_step)[0],
             critic,
@@ -144,8 +152,9 @@ impl Genome {
         // Without evolved wants everybody weighs their needs the same, as a programmer would set them.
         let own = if parts & WANTS != 0 { 1.0 } else { 0.0 };
         let around = |base: f32, gene: f32, spread: f32| base * (spread * gene).exp();
-        let mut wants = [1.0, 1.0, 0.5, 1.5, 0.05, 0.02];
-        for (w, g) in wants.iter_mut().zip(t) {
+        let mut wants = [1.0, 1.0, 0.5, 1.5, 0.05, 0.02, 0.5];
+        let genes = t[..NEEDS - 1].iter().chain(&t[16 + MEMORY..]);
+        for (w, g) in wants.iter_mut().zip(genes) {
             *w = around(*w, own * g, 1.0);
         }
         let mut keep = [0.0; MEMORY];
@@ -159,7 +168,7 @@ impl Genome {
             curiosity: around(0.02, own * t[8], 1.0),
             explore: around(0.002, t[9], 1.0),
             imitate: around(0.10, t[10], 1.0).min(1.0),
-            rate: around(1.0, t[11], 0.7).min(4.0),
+            rate: around(RATE, t[11], 1.0).min(1.0),
             gamma: 1.0 - around(0.01, t[12], 0.5).clamp(0.001, 0.1),
             lambda: 1.0 - around(0.15, t[13], 0.5).clamp(0.01, 0.9),
             forget: around(0.0007, t[14], 1.0),
