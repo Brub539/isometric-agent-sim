@@ -394,7 +394,7 @@ impl Mind {
         // Think with the weights as they are.
         let memory = self.memory;
         let (value_x, judge, value) = self.judge_life(&s, &memory);
-        let (places, probs) = self.choose(&s, &memory, w);
+        let (places, probs) = self.choose(&s, &memory, &w.possible(i, &s));
         let mut u = dice.unit() as f32;
         let mut action = 0;
         for a in 0..N_ACTIONS {
@@ -477,7 +477,7 @@ impl Mind {
 
     /// How likely each action is, for a brain that senses and remembers this.
     #[inline(always)]
-    fn choose(&self, s: &Senses, memory: &[f32; MEMORY], w: &World) -> ([Units<HIDDEN>; PLACES], [f32; N_ACTIONS]) {
+    fn choose(&self, s: &Senses, memory: &[f32; MEMORY], possible: &[bool; N_ACTIONS]) -> ([Units<HIDDEN>; PLACES], [f32; N_ACTIONS]) {
         let mut common = [0.0f32; HIDDEN];
         times(&s.me, &self.actor.w[PLACE..], &mut common);
         times(memory, &self.actor.w[PLACE + SELF..], &mut common);
@@ -492,11 +492,11 @@ impl Mind {
         times(&s.places[0], &self.habit.w, &mut here);
         let mut z = [f32::NEG_INFINITY; N_ACTIONS];
         z[0] = here[0];
-        for a in 1..=8 {
+        for a in (1..=8).filter(|&a| possible[a]) {
             z[a] = self.stride_bias[0] + dot(&places[a].act, &self.stride.w[0]) + dot(&wide(&s.places[a]), &self.lure.w[0]);
         }
         for a in 9..N_ACTIONS {
-            if w.can(a as u8) {
+            if possible[a] {
                 z[a] = here[a - 8];
             }
         }
@@ -524,11 +524,13 @@ impl Mind {
         for (k, v) in [(S_ENERGY, 0.5), (S_WATER, 0.8), (S_AGE, 0.3), (S_LIGHT, 1.0), (S_AIR, 0.2), (S_DID + 1, 1.0), (SELF - 1, 1.0)] {
             s.me[k] = v;
         }
+        let mut possible: [bool; N_ACTIONS] = std::array::from_fn(|a| a <= 8 || (a >= CALL as usize && w.can(a as u8)));
         std::array::from_fn(|k| {
+            possible[EAT as usize] = k < LOOKS;
             let (place, what, v) = if k < LOOKS { (0, P_PLANT + k, 1.0) } else { (1, P_ANIMAL + k - LOOKS, 0.6) };
             s.places[place][what] = v;
             self.recognise(&mut s.places);
-            let p = self.choose(&s, &[0.0; MEMORY], w).1;
+            let p = self.choose(&s, &[0.0; MEMORY], &possible).1;
             s.places[place][what] = 0.0;
             if k < LOOKS { p[EAT as usize] } else { p[4] + p[5] + p[6] - p[1] - p[2] - p[8] }
         })
@@ -770,6 +772,25 @@ impl Mind {
     pub const WEIGHTS: usize =
         ROWS * HIDDEN + (HIDDEN + 1 + PLACE) * OUT + HIDDEN + 1 + PULL + VALUE_ROWS * VALUE_HIDDEN + VALUE_HIDDEN + 1 + HIDDEN * MEMORY;
 
+    /// What goes on in this head right now, in the order of `INSIDE` in web/engine.js.
+    #[cfg(target_arch = "wasm32")]
+    pub fn describe(&self, out: &mut Vec<f32>) {
+        let s = &self.input;
+        out.extend([self.value, self.error, self.surprise, self.usual_error, self.reward, self.action as f32, self.units as f32]);
+        out.extend(self.probs);
+        out.extend(s.places.as_flattened());
+        out.extend(s.me);
+        self.places.iter().for_each(|u| out.extend(u.act));
+        out.extend(self.memory);
+        out.extend(self.gates);
+        out.extend(self.needs);
+        out.extend(self.expected);
+        out.extend(self.spots.iter().flat_map(|p| [p.x, p.y, p.kind as f32, p.value]));
+        out.extend(self.people.iter().flat_map(|p| [p.0 as f32, p.1]));
+        out.extend(self.liked);
+        out.extend(self.feared);
+    }
+
     /// Every connection, in one row, for looking inside.
     pub fn weights(&self) -> [f32; Self::WEIGHTS] {
         let mut out = [0.0; Self::WEIGHTS];
@@ -846,27 +867,24 @@ mod tests {
     }
 
     /// A brain with nothing left at zero, a scene, and memories.
-    fn begin(seed: u64) -> (Mind, Senses, World) {
+    fn begin(seed: u64) -> (Mind, Senses) {
         let mut dice = Rng::from_seed(seed);
-        let set = Settings {
-            w: 16, h: 16, shape: 0, slots: 2, food: 10, regrow: 1.0, animals: 0, parts: u32::MAX, selection: 0, crossover: 0, mutation: 0,
-        };
         let mut m = Mind::grow(&Genome::founder(&mut dice), u32::MAX);
         m.worth.w[0].iter_mut().chain(&mut m.memory).for_each(|v| *v = dice.normal() as f32);
-        (m, scene(&mut dice), World::new(set, seed, &[0, 0]))
+        (m, scene(&mut dice))
     }
 
     /// The gradient that learning uses must be the slope that one finds by nudging each connection.
     #[test]
     fn gradients_are_slopes() {
         for (seed, action) in [(1, EAT as usize), (2, 3), (3, 0), (4, 8)] {
-            let (mut m, s, w) = begin(seed);
+            let (mut m, s) = begin(seed);
             let memory = m.memory;
-            let (places, probs) = m.choose(&s, &memory, &w);
+            let (places, probs) = m.choose(&s, &memory, &[true; N_ACTIONS]);
             let (x, judge, _) = m.judge_life(&s, &memory);
             let still = ([0.0; HIDDEN], [0.0; VALUE_HIDDEN]);
             m.learn(&still, &places, &probs, action, &s, &x, &judge, LEARNS);
-            let odds = |m: &Mind| m.choose(&s, &memory, &w).1[action].ln();
+            let odds = |m: &Mind| m.choose(&s, &memory, &[true; N_ACTIONS]).1[action].ln();
             let worth = |m: &Mind| m.judge_life(&s, &memory).2;
             let mut checked = 0;
             macro_rules! check {

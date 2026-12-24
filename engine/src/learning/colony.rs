@@ -74,9 +74,9 @@ impl Colony {
         self.recorder = Some(Box::new(Recorder::new(self, seed, rhythm)));
     }
 
-    /// Ends the record and hands it over.
-    pub fn stop_recording(&mut self) -> Option<Vec<u8>> {
-        self.recorder.take().map(|r| r.file(self))
+    /// The record so far, as a file. Recording goes on.
+    pub fn recorded(&self) -> Option<Vec<u8>> {
+        self.recorder.as_ref().map(|r| r.file(self))
     }
 
     fn found(&mut self, i: usize, genome: Genome) {

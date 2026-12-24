@@ -2,7 +2,8 @@
 
 use crate::agent::controllers::Notes;
 use crate::agent::genome::Genes;
-use crate::agent::senses::{Grounds, Marks, Thing, Views, NOTHING};
+use crate::agent::hands::Where;
+use crate::agent::senses::{Grounds, Marks, Senses, Thing, Views, NOTHING};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::nature::Facts;
@@ -315,6 +316,34 @@ impl World {
             CALL.. => self.set.has(CALLS),
             _ => true,
         }
+    }
+
+    /// What forager i could do right now, given what it senses. A body knows that it cannot walk through a
+    /// cliff, drink without water or give with empty hands; whether any of it is wise is not said here.
+    pub fn possible(&self, i: usize, s: &Senses) -> [bool; N_ACTIONS] {
+        let t = self.tile(i);
+        let (holds, someone) = (self.held[i] > 0.0, s.who[0] >= 0);
+        let food = self.within_reach(i, t);
+        let ashore = self.map.kind[t] != SEA && !self.wet[t];
+        std::array::from_fn(|a| {
+            self.can(a as u8)
+                && match a as u8 {
+                    1..=8 => s.places[a][P_BLOCKED] == 0.0,
+                    EAT => food.is_some() && self.gut[i] < GUT * self.mass[i],
+                    DRINK_UP => s.places[0][P_WATER] > 0.0,
+                    TAKE => food.is_some_and(|(from, look, ..)| from != Where::Hands && (!holds || self.held_look[i] == look as i8)),
+                    DROP => holds,
+                    GIVE => holds && someone,
+                    HIT => someone || s.places[0][P_ANIMAL..P_ANIMAL + 4].iter().any(|&v| v > 0.0),
+                    CRACK => holds,
+                    SOAK => holds && s.places[0][P_WATER] > 0.0,
+                    COOK => holds && s.places.iter().any(|p| p[P_HEARTH] > 0.7),
+                    LIGHT => ashore && (self.weather[0] == 0 || self.hearth[t] > 0),
+                    PLANT => self.held[i] >= SEEDLING && self.held_look[i] != MEAT as i8 && self.map.fertile[t] && self.plant_at[t] < 0,
+                    BUILD => ashore,
+                    _ => true,
+                }
+        })
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {

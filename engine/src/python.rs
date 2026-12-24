@@ -186,9 +186,9 @@ impl PyColony {
         self.0.record(self.1, Rhythm { moments, beliefs, days, follow, brains });
     }
 
-    /// The record so far as the bytes of a file; recording ends. See recording.rs.
-    fn recorded<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let bytes = self.0.stop_recording().ok_or_else(|| PyValueError::new_err("nothing was being recorded"))?;
+    /// The record so far as the bytes of a file. See recording.rs.
+    fn recorded<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
+        let bytes = self.0.recorded().ok_or_else(|| PyValueError::new_err("nothing was being recorded"))?;
         Ok(PyBytes::new(py, &bytes))
     }
 

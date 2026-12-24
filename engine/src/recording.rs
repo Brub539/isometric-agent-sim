@@ -32,8 +32,9 @@ where
 macro_rules! table {
     ($(#[$doc:meta])* $table:ident, $row:ident { $($(#[$d:meta])* $field:ident: $t:ty,)* }) => {
         $(#[$doc])*
+        #[derive(Clone)]
         pub struct $row { $($(#[$d])* pub $field: $t,)* }
-        #[derive(Default)]
+        #[derive(Clone, Default)]
         pub struct $table { rows: usize, $($field: Vec<$t>,)* }
         impl $table {
             pub fn push(&mut self, row: $row) {
@@ -213,19 +214,23 @@ impl Recorder {
         }
     }
 
-    fn close(&mut self, c: &Colony, i: usize, cause: u8) {
-        let Some(mut life) = self.open[i].take() else { return };
-        let f = c.foragers[i].as_ref().unwrap();
+    /// The life of slot i as it stands.
+    fn sum_up(&self, c: &Colony, i: usize) -> Option<Life> {
+        let (mut life, f) = (self.open[i].as_deref()?.clone(), c.foragers[i].as_ref()?);
         life.opinion = f.mind.opinions(&c.world);
         life.lessons = f.mind.lessons;
         life.rewired = f.mind.change_since(&f.genome, c.customs.parts);
-        if cause != LIVING {
-            (life.died, life.cause) = (c.world.tick, cause);
-            self.deaths[cause as usize] += 1;
-            let event = Event { tick: life.died, kind: 1, a: life.uid, b: -1, x: life.last_x, y: life.last_y, detail: cause as i32, amount: 0.0 };
-            self.events.push(event);
-        }
-        self.lives.push(*life);
+        Some(life)
+    }
+
+    fn close(&mut self, c: &Colony, i: usize, cause: u8) {
+        let Some(mut life) = self.sum_up(c, i) else { return };
+        self.open[i] = None;
+        (life.died, life.cause) = (c.world.tick, cause);
+        self.deaths[cause as usize] += 1;
+        let event = Event { tick: life.died, kind: 1, a: life.uid, b: -1, x: life.last_x, y: life.last_y, detail: cause as i32, amount: 0.0 };
+        self.events.push(event);
+        self.lives.push(life);
     }
 
     /// Called after the world has moved on by one tick and before brains change hands: the dead are still here.
@@ -355,17 +360,16 @@ impl Recorder {
         self.days.push(day);
     }
 
-    /// The whole record, with the island it happened on. Lives still going are written as they stand.
-    pub fn file(mut self, c: &Colony) -> Vec<u8> {
-        for i in 0..self.open.len() {
-            self.close(c, i, LIVING);
-        }
+    /// The whole record so far, with the island it happened on. Lives still going are written as they stand.
+    pub fn file(&self, c: &Colony) -> Vec<u8> {
+        let mut lives = self.lives.clone();
+        (0..self.open.len()).filter_map(|i| self.sum_up(c, i)).for_each(|life| lives.push(life));
         let w: &World = &c.world;
         let land: Vec<(&'static str, Column)> =
             ["level", "kind", "body", "fertile", "warmth", "rain", "flowx", "flowy", "lasting"].iter().map(|&n| (n, w.column(n).unwrap())).collect();
         let tables = [
             ("land", w.set.w * w.set.h, land),
-            ("lives", self.lives.rows, self.lives.columns()),
+            ("lives", lives.rows, lives.columns()),
             ("moments", self.moments.rows, self.moments.columns()),
             ("beliefs", self.beliefs.rows, self.beliefs.columns()),
             ("days", self.days.rows, self.days.columns()),

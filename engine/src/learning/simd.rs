@@ -50,7 +50,61 @@ mod lanes {
     }
 }
 
-#[cfg(not(target_feature = "avx512f"))]
+#[cfg(target_arch = "wasm32")]
+mod lanes {
+    use std::arch::wasm32::*;
+
+    /// Four registers of four.
+    #[derive(Clone, Copy)]
+    pub struct F16([v128; 4]);
+
+    #[inline(always)]
+    fn each(f: impl Fn(usize) -> v128) -> F16 {
+        F16([f(0), f(1), f(2), f(3)])
+    }
+
+    // SAFETY: .cargo/config.toml switches these instructions on for every browser build; the slices are
+    // sixteen long, and WebAssembly loads need no alignment.
+    impl F16 {
+        #[inline(always)]
+        pub fn splat(v: f32) -> Self {
+            F16([f32x4_splat(v); 4])
+        }
+        #[inline(always)]
+        pub fn load(v: &[f32; 16]) -> Self {
+            each(|k| unsafe { v128_load(v.as_ptr().add(4 * k) as *const v128) })
+        }
+        #[inline(always)]
+        pub fn store(self, v: &mut [f32; 16]) {
+            for k in 0..4 {
+                unsafe { v128_store(v.as_mut_ptr().add(4 * k) as *mut v128, self.0[k]) }
+            }
+        }
+        #[inline(always)]
+        pub fn add(self, o: Self) -> Self {
+            each(|k| f32x4_add(self.0[k], o.0[k]))
+        }
+        #[inline(always)]
+        pub fn mul(self, o: Self) -> Self {
+            each(|k| f32x4_mul(self.0[k], o.0[k]))
+        }
+        #[inline(always)]
+        pub fn mul_add(self, a: Self, b: Self) -> Self {
+            each(|k| f32x4_add(f32x4_mul(self.0[k], a.0[k]), b.0[k]))
+        }
+        #[inline(always)]
+        pub fn pick(self, yes: Self, no: Self) -> Self {
+            each(|k| v128_bitselect(yes.0[k], no.0[k], f32x4_gt(self.0[k], f32x4_splat(0.0))))
+        }
+        #[inline(always)]
+        pub fn sum(self) -> f32 {
+            let v = f32x4_add(f32x4_add(self.0[0], self.0[1]), f32x4_add(self.0[2], self.0[3]));
+            (f32x4_extract_lane::<0>(v) + f32x4_extract_lane::<1>(v)) + (f32x4_extract_lane::<2>(v) + f32x4_extract_lane::<3>(v))
+        }
+    }
+}
+
+#[cfg(not(any(target_feature = "avx512f", target_arch = "wasm32")))]
 mod lanes {
     /// Two halves of eight, which compilers turn into vector instructions by themselves.
     #[derive(Clone, Copy)]
