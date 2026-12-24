@@ -182,6 +182,12 @@ def rivers(W, H, h, sea, rain, level):
     fresh = [False] * (W * H)
     flowx, flowy = [0.0] * (W * H), [0.0] * (W * H)
     enough = 9.0 + W * H / 1500.0
+    most = 0.0
+    for t in order:
+        if h[t] > sea and flow[t] > most:
+            most = flow[t]
+    if 0.6 * most < enough:                 # a small island still gets its best stream
+        enough = 0.6 * most
     for t in order:
         d = down[t]
         if filled[t] > h[t] + 0.012:        # under the brim of a hollow

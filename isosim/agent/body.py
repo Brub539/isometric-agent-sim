@@ -82,10 +82,12 @@ def nurse(s, i):
     if ex * ex + ey * ey > MOTHER_REACH * MOTHER_REACH:
         return
     if s.energy[i] < s.cap[i]:
-        s.energy[i] += MILK
+        e = s.energy[i] + MILK
+        s.energy[i] = e if e < s.cap[i] else s.cap[i]
         s.energy[m] -= 1.2 * MILK
     if s.water[i] < WATER_FULL:
-        s.water[i] += 0.3
+        w = s.water[i] + 0.3
+        s.water[i] = w if w < WATER_FULL else WATER_FULL
         s.water[m] -= 0.3
 
 

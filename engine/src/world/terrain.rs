@@ -259,7 +259,8 @@ fn rivers(w: usize, h: usize, f: &[f64], sea: f64, rain: &[f64], level: &mut [i8
     let flow = gather(rain, &d);
     let n = w * h;
     let (mut fresh, mut flowx, mut flowy) = (vec![false; n], vec![0.0; n], vec![0.0; n]);
-    let enough = 9.0 + n as f64 / 1500.0;
+    let most = d.order.iter().filter(|&&t| f[t] > sea).fold(0.0, |m: f64, &t| if flow[t] > m { flow[t] } else { m });
+    let enough = (9.0 + n as f64 / 1500.0).min(0.6 * most);
     for &t in &d.order {
         let down = d.down[t];
         if d.filled[t] > f[t] + 0.012 {

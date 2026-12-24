@@ -10,7 +10,7 @@ in the README.
 Two clocks run faster than the day, both [scaled]: a year of seasons lasts three days, and a year of
 a body's life lasts 60 ticks. Without that nobody would see a winter, let alone a grandchild.
 
-The Rust engine keeps the same numbers in ``engine/src/settings.rs``; ``tests/test_parity.py`` fails if
+The Rust engine keeps the same numbers in ``engine/src/constants.rs``; ``tests/test_parity.py`` fails if
 the two ever disagree.
 """
 from dataclasses import dataclass, field, replace
