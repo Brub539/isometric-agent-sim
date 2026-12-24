@@ -5,7 +5,8 @@ planner    a deliberately strong opponent: prices routes with Dijkstra, weighs n
            company, seeks partners. ``told`` lists the hidden facts it is given. Told everything and told
            nothing, compared, give the room to learn on an island.
 naturalist the same planner told nothing, but keeping simple counts of what happened to it. Between the
-           two: how much a plain rule for learning can recover in one life.
+           two: how much a plain rule for learning can recover in one life. Told what calls mean, it
+           also teaches its neighbours which plants are good and which are bad.
 wander     acts at random and marks the floor
 
 All of them see less than a god and more than a network: exact positions instead of nearness by direction.
@@ -14,12 +15,13 @@ import heapq
 
 from ..rng import rand01, randint
 from ..settings import (ADULT, BASAL_COST, BASE_SPEED, BIPEDALISM, BOAR, BOND, CALL, CALLS, CHASER, DIET, DRINK_UP, EAT, EFFORT, FRESH, GIVE,
-                        GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HEARING, HIT, LOOKS, MEAT, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
-                        REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL,
+                        GRASS, GRAZER, GUT, HACNS1, HANDS, HEALER, HIT, LOOKS, MEAT, N_ACTIONS, NATURES, NURSING, PLANT_ENERGY, REACH,
+                        REST, SAND, SEA, SIGHT, SPEED, STALKER, STEP_TO_ACTION, STEP_X, STEP_Y, TAKE, UPHILL, VOICE,
                         WALK_COST, WATER_FULL)
 from ..world.nature import is_wet
 from ..world.sunlight import brightness
 from ..world.terrain import passable
+from .genome import digests
 from .hands import can_drink, leaves, within_reach
 from .movement import ground_at
 from .social import apart2
@@ -31,7 +33,7 @@ KNOWS_PLANTS, KNOWS_PLACES, KNOWS_DANGER, KNOWS_OTHERS, KNOWS_BODY, KNOWS_CALLS 
 EVERYTHING = 63
 
 SPAN = 2 * SIGHT + 1
-CALL_DANGER, CALL_FOOD = 0, 1               # what planners that were told agree their calls mean
+CALL_DANGER, CALL_FOOD, CALL_BAD = 0, 1, 2      # what those told about calls agree they mean
 
 
 def sign(v):
@@ -64,7 +66,7 @@ def decide(s, i, kind, told):
     if kind == PLANNER:
         return planner(s, i, told, False)
     if kind == NATURALIST:
-        return planner(s, i, 0, True)
+        return planner(s, i, told & KNOWS_CALLS, True)
     return randint(s.mind, N_ACTIONS)
 
 
@@ -118,11 +120,13 @@ def planner(s, i, told, learns):
     x0, y0 = int(s.px[i]), int(s.py[i])
     here = y0 * s.W + x0
     reach = sight(s, tick)
+    calls = told & KNOWS_CALLS and s.parts & CALLS
     if learns:
-        take_note(s, i, here)
+        news = take_note(s, i, here, reach, calls)
+        if news >= 0 and calls:
+            return CALL + news
     full = (s.energy[i] + s.broth[i]) / s.cap[i]
     water = s.water[i] / WATER_FULL
-    calls = told & KNOWS_CALLS and s.parts & CALLS
 
     # Danger first.
     threat, close = nearest_threat(s, i, told, learns, reach)
@@ -156,7 +160,7 @@ def planner(s, i, told, learns):
     spat = s.last_action[i] == EAT and s.bitter[i] > 0.0 and not told & KNOWS_PLANTS and not learns
     if good and not spat:
         if room and full < (0.6 if where == 3 else 1.0):
-            if calls and (tick + i) % 12 == 0 and where == 1:
+            if calls and not learns and (tick + i) % 12 == 0 and where == 1:
                 return CALL + CALL_FOOD
             return EAT
         if where < 3 and s.held[i] < 0.5 * HANDS * s.mass[i] and (s.held[i] == 0.0 or s.held_look[i] == look):
@@ -252,16 +256,17 @@ def promise(s, i, look, told, learns):
         return 2.0 if s.poison[i] > 0.4 or s.sick[i] > 40 or s.hurt[i] > 0.4 else 0.0
     # Someone who knows its own stomach knows how much poison it can take.
     d = s.genes[i][DIET] if told & KNOWS_BODY else 0.5
-    return NATURES[n][0] - 0.8 * NATURES[n][1] * (1.0 - 0.95 * d)
+    return NATURES[n][0] * digests(d, n) - 0.8 * NATURES[n][1] * (1.0 - 0.95 * d)
 
 
-def take_note(s, i, here):
+def take_note(s, i, here, reach, calls):
     """The naturalist's whole mind: a value for each look, moved towards how it felt; where it last drank;
-    which look of animal has been around when it was hurt."""
+    which look of animal has been around when it was hurt. Returns the call that would pass news on, or -1."""
     if s.age[i] != s.noted[i] + 1:              # a new life starts with nothing but hope
         s.belief[i] = [0.7] * LOOKS
         s.fear[i] = [0.0] * 4
         s.drank_at[i] = s.ate[i] = -1
+        s.ill[i] = 0.0
     s.noted[i] = s.age[i]
     pain = s.hurt[i] - s.felt[i]
     if s.last_action[i] == EAT and s.sweet[i] > 0.0:
@@ -269,17 +274,34 @@ def take_note(s, i, here):
         if 0 <= k < LOOKS:
             felt = s.sweet[i] - 1.5 * s.bitter[i]
             s.belief[i][k] += 0.05 * (felt - s.belief[i][k]) if s.belief[i][k] > 0.0 else 0.0
-    if s.poison[i] > 0.05 and 0 <= s.ate[i] < LOOKS:
+    news = -1
+    worse = s.poison[i] > s.ill[i]              # only a rise in poison can be blamed on the last meal
+    s.ill[i] = s.poison[i]
+    if worse and 0 <= s.ate[i] < LOOKS and s.belief[i][s.ate[i]] > 0.0:
         s.belief[i][s.ate[i]] = -1.0            # one bad meal is enough, as it is for a rat
+        news = CALL_BAD
+    if calls:
+        for j in range(len(s.px)):              # somebody calls out: look at what they are standing on
+            if j != i and s.energy[j] > 0.0 and s.voice[j] > CALL_FOOD:
+                f = s.plant_at[int(s.py[j]) * s.W + int(s.px[j])]
+                if f >= 0 and sees_point(s, i, s.px[j], s.py[j], reach) >= 0.0:
+                    k = s.look[f]
+                    if s.voice[j] == CALL_BAD + 1:
+                        s.belief[i][k] = -1.0
+                    elif s.belief[i][k] > 0.0 and s.belief[i][k] < 1.0:
+                        s.belief[i][k] = 1.0
     look = within_reach(s, i, here)[1]
     if look >= 0:
         s.ate[i] = look
+        if look < LOOKS and news < 0 and s.last_action[i] == EAT and s.belief[i][look] > 0.75 and (s.tick + i) % 12 == 0:
+            news = CALL_FOOD
     if s.last_action[i] == DRINK_UP and can_drink(s, here):
         s.drank_at[i] = here
     if pain > 0.1:
         for a in range(len(s.ax)):
             if s.afood[a] > 0.0 and sees_point(s, i, s.ax[a], s.ay[a], 2.0) >= 0.0:
                 s.fear[i][s.animal_look[s.akind[a]]] = 1.0
+    return news
 
 
 def nearest_threat(s, i, told, learns, reach):
@@ -316,7 +338,7 @@ def nearest_prey(s, i, told, learns, reach):
 
 
 def nearest_voice(s, i, sound):
-    best, found = 49.0 if sound == CALL_DANGER + 1 else HEARING * HEARING, -1
+    best, found = 49.0 if sound == CALL_DANGER + 1 else VOICE * VOICE, -1
     for j in range(len(s.px)):
         if j != i and s.voice[j] == sound and s.energy[j] > 0.0:
             ex, ey = s.px[j] - s.px[i], s.py[j] - s.py[i]

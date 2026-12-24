@@ -203,6 +203,8 @@ world! {
     weather: [i32; 2] = [0, 0];
     // helpers that hold no facts of their own
     suitors: Vec<usize> = vec![];
+    /// Did anyone call out this tick? If not, minds need not listen beyond what they can see.
+    speaking: bool = false;
     notes: Vec<Notes> = vec![Notes::default(); slots];
     /// Bites of this tick: slot, look, biomass. For the recorder.
     meals: Vec<(u32, u8, f32)> = vec![];
@@ -271,6 +273,7 @@ impl World {
                 self.act(i, actions[i], lit);
             }
         }
+        self.speaking = self.voice.iter().any(|&v| v > 0);
         self.sort_crowd();
         self.move_animals();
         self.contagion();

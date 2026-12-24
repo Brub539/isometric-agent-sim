@@ -23,6 +23,7 @@ pub const KNOWS_CALLS: u32 = 32;
 const SPAN: i32 = 2 * SIGHT + 1;
 const CALL_DANGER: u8 = 0;
 const CALL_FOOD: u8 = 1;
+const CALL_BAD: u8 = 2;
 
 /// The naturalist's notebook: what each look of plant is worth, which look of animal hurts, and where
 /// it last drank.
@@ -32,6 +33,7 @@ pub struct Notes {
     fear: [f64; 4],
     noted: i32,
     ate: i32,
+    ill: f64,
     drank_at: i32,
     /// The tile a planner is on its way to, or -1.
     goal: i32,
@@ -40,7 +42,7 @@ pub struct Notes {
 
 impl Default for Notes {
     fn default() -> Self {
-        Notes { belief: [0.0; LOOKS], fear: [0.0; 4], noted: -9, ate: -1, drank_at: -1, goal: -1, detour: 0 }
+        Notes { belief: [0.0; LOOKS], fear: [0.0; 4], noted: -9, ate: -1, ill: 0.0, drank_at: -1, goal: -1, detour: 0 }
     }
 }
 
@@ -91,7 +93,7 @@ impl World {
         match kind {
             REFLEX => self.reflex(i),
             PLANNER => self.planner(i, told, false),
-            NATURALIST => self.planner(i, 0, true),
+            NATURALIST => self.planner(i, told & KNOWS_CALLS, true),
             _ => self.mind.below(N_ACTIONS) as u8,
         }
     }
@@ -153,12 +155,14 @@ impl World {
     fn planner(&mut self, i: usize, told: u32, learns: bool) -> u8 {
         let (x0, y0, here) = (self.px[i] as i32, self.py[i] as i32, self.tile(i));
         let reach = self.sight();
+        let calls = told & KNOWS_CALLS != 0 && self.set.has(CALLS);
         if learns {
-            self.take_note(i, here);
+            if let Some(news) = self.take_note(i, here, reach, calls).filter(|_| calls) {
+                return CALL + news;
+            }
         }
         let full = (self.energy[i] + self.broth[i]) / self.cap[i];
         let water = self.water[i] / WATER_FULL;
-        let calls = told & KNOWS_CALLS != 0 && self.set.has(CALLS);
         let count = self.tick + i as i32;
 
         let wary = if full < 0.3 { 4.0 } else if told & KNOWS_DANGER != 0 { 36.0 } else { 12.0 };
@@ -196,7 +200,7 @@ impl World {
         let spat = self.last_action[i] == EAT && self.bitter[i] > 0.0 && told & KNOWS_PLANTS == 0 && !learns;
         if let Some((from, look, _, _)) = found.filter(|f| !spat && self.promise(i, f.1, told, learns) > 0.25) {
             if room && full < if from == Where::Hands { 0.6 } else { 1.0 } {
-                return if calls && count % 12 == 0 && from == Where::Plant { CALL + CALL_FOOD } else { EAT };
+                return if calls && !learns && count % 12 == 0 && from == Where::Plant { CALL + CALL_FOOD } else { EAT };
             }
             let free = self.held[i] < 0.5 * HANDS * self.mass[i] && (self.held[i] == 0.0 || self.held_look[i] == look as i8);
             if from != Where::Hands && free {
@@ -314,10 +318,10 @@ impl World {
             return if self.poison[i] > 0.4 || self.sick[i] > 40 || self.hurt[i] > 0.4 { 2.0 } else { 0.0 };
         }
         let d = if told & KNOWS_BODY != 0 { self.genes[i][DIET] } else { 0.5 };
-        NATURES[n as usize][0] - 0.8 * NATURES[n as usize][1] * (1.0 - 0.95 * d)
+        NATURES[n as usize][0] * World::digests(d, n) - 0.8 * NATURES[n as usize][1] * (1.0 - 0.95 * d)
     }
 
-    fn take_note(&mut self, i: usize, here: usize) {
+    fn take_note(&mut self, i: usize, here: usize, reach: f64, calls: bool) -> Option<u8> {
         let mut s = std::mem::take(&mut self.notes[i]);
         if self.age[i] != s.noted + 1 {
             s = Notes { belief: [0.7; LOOKS], goal: s.goal, detour: s.detour, ..Notes::default() };
@@ -329,11 +333,34 @@ impl World {
             let felt = self.sweet[i] - 1.5 * self.bitter[i];
             *b += if *b > 0.0 { 0.05 * (felt - *b) } else { 0.0 };
         }
-        if self.poison[i] > 0.05 && known(s.ate) {
+        let mut news = None;
+        let worse = self.poison[i] > s.ill;
+        s.ill = self.poison[i];
+        if worse && known(s.ate) && s.belief[s.ate as usize] > 0.0 {
             s.belief[s.ate as usize] = -1.0;
+            news = Some(CALL_BAD);
+        }
+        if calls && self.speaking {
+            for j in 0..self.px.len() {
+                if j != i && self.energy[j] > 0.0 && self.voice[j] > CALL_FOOD {
+                    let f = self.plant_at[self.tile(j)];
+                    if f >= 0 && self.sees_point(i, self.px[j], self.py[j], reach).is_some() {
+                        let b = &mut s.belief[self.look[f as usize] as usize];
+                        if self.voice[j] == CALL_BAD + 1 {
+                            *b = -1.0;
+                        } else if *b > 0.0 && *b < 1.0 {
+                            *b = 1.0;
+                        }
+                    }
+                }
+            }
         }
         if let Some((_, look, _, _)) = self.within_reach(i, here) {
             s.ate = look as i32;
+            let good = known(s.ate) && s.belief[look as usize] > 0.75;
+            if good && news.is_none() && self.last_action[i] == EAT && (self.tick + i as i32) % 12 == 0 {
+                news = Some(CALL_FOOD);
+            }
         }
         if self.last_action[i] == DRINK_UP && self.can_drink(here) {
             s.drank_at = here as i32;
@@ -346,6 +373,7 @@ impl World {
             }
         }
         self.notes[i] = s;
+        news
     }
 
     fn nearest_threat(&self, i: usize, told: u32, learns: bool, reach: f64) -> Option<(usize, f64)> {
@@ -391,7 +419,7 @@ impl World {
     }
 
     fn nearest_voice(&self, i: usize, sound: u8) -> Option<usize> {
-        let (mut best, mut found) = (if sound == CALL_DANGER + 1 { 49.0 } else { HEARING * HEARING }, None);
+        let (mut best, mut found) = (if sound == CALL_DANGER + 1 { 49.0 } else { VOICE * VOICE }, None);
         for j in 0..self.px.len() {
             if j != i && self.voice[j] == sound && self.energy[j] > 0.0 {
                 let d2 = self.apart2(i, j);

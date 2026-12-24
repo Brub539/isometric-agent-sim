@@ -12,7 +12,7 @@ from ..settings import (BASE_SPEED, BODY_GENES, BODY_TEMPERATURE, COLD_CORE, COV
                         S_BITTER, S_BLOCKED, S_BODY, S_COLD, S_COMPANY, S_DID, S_EFFORT, S_ENERGY, S_FEMALE, S_GUT,
                         S_HELPED, S_HOLDS, S_HOT, S_HURT, S_INFANT, S_LIGHT, S_MOVED, S_PAIN, S_POISON, S_PREGNANT,
                         S_READY, S_SICK, S_STORM, S_STRUCK, S_SWEET, S_SWIMS, S_TIRED, S_WARM_YEAR, S_WATER, S_WORKED,
-                        SEA, SELF, SIGHT, SPEED, STALKER, STEP_X, STEP_Y, SUN, TRACKS_LAST, WATER_FULL)
+                        SEA, SELF, SIGHT, SPEED, STALKER, STEP_X, STEP_Y, SUN, TRACKS_LAST, VOICE, WATER_FULL)
 from ..world.animals import CHASING, in_cover
 from ..world.climate import season
 from ..world.nature import is_wet
@@ -172,11 +172,11 @@ def see_foragers(s, i, p, who, reach):
             continue
         ex, ey = s.px[j] - s.px[i], s.py[j] - s.py[i]
         d2 = ex * ex + ey * ey
-        if d2 > HEARING * HEARING:
+        if d2 > VOICE * VOICE:
             continue
         w = wedge(ex, ey)
         if s.voice[j] > 0:
-            put(p[w], P_VOICE + s.voice[j] - 1, near(d2, HEARING))
+            put(p[w], P_VOICE + s.voice[j] - 1, near(d2, VOICE))
         if sees_point(s, i, s.px[j], s.py[j], reach) < 0.0:
             continue
         v = near(d2, SIGHT)

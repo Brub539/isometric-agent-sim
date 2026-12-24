@@ -254,18 +254,18 @@ impl World {
     fn see_foragers(&self, i: usize, out: &mut Senses, reach: f64) {
         let mut closest = [1e18; PLACES];
         let (p, who) = (&mut out.places, &mut out.who);
-        self.crowd.each(self.px[i], self.py[i], HEARING, |j| {
+        self.crowd.each(self.px[i], self.py[i], if self.speaking { VOICE } else { SIGHT as f64 }, |j| {
             if j == i || self.energy[j] <= 0.0 {
                 return;
             }
             let (ex, ey) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
             let d2 = ex * ex + ey * ey;
-            if d2 > HEARING * HEARING {
+            if d2 > VOICE * VOICE {
                 return;
             }
             let w = wedge(ex, ey);
             if self.voice[j] > 0 {
-                put(&mut p[w], P_VOICE + self.voice[j] as usize - 1, near(d2, HEARING));
+                put(&mut p[w], P_VOICE + self.voice[j] as usize - 1, near(d2, VOICE));
             }
             if self.sees_point(i, self.px[j], self.py[j], reach).is_none() {
                 return;

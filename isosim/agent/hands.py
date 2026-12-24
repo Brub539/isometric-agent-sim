@@ -7,6 +7,7 @@ from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DIET, DRINK, FOUGHT, GUT, H
 from ..world.food import pile_up
 from ..world.nature import is_wet
 from ..world.terrain import SIDES
+from .genome import digests
 
 
 def nature_of(s, look):
@@ -48,12 +49,12 @@ def remove(s, i, t, where, amount):
 
 def swallow(s, i, look, bite, quality):
     """Food passes the tongue at once; what it does to the body shows later."""
-    energy, poison, bitter, cure, water = NATURES[nature_of(s, look)]
-    energy = energy * (1.0 + BETTER * quality)
+    n, d = nature_of(s, look), s.genes[i][DIET]
+    energy, poison, bitter, cure, water = NATURES[n]
+    energy = energy * (1.0 + BETTER * quality) * digests(d, n)
     poison = poison * (1.0 - SAFER * quality)
-    d = s.genes[i][DIET]
     s.gut[i] += bite
-    s.broth[i] += bite * PLANT_ENERGY * energy * (1.15 - 0.3 * d)
+    s.broth[i] += bite * PLANT_ENERGY * energy
     s.poison[i] += bite * poison * (1.0 - 0.95 * d)
     s.bitter[i] = bitter
     s.sweet[i] = energy if energy < 1.0 else 1.0

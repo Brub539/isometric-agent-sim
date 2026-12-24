@@ -21,6 +21,15 @@ impl World {
         if kind == GRASS || kind == SAND { 0.65 + 0.7 * b } else { 1.35 - 0.7 * b }
     }
 
+    /// The share of a food's energy that a gut with dietary flexibility d gets out of it.
+    pub fn digests(d: f64, nature: u8) -> f64 {
+        match nature {
+            STAPLE | SWEET => 1.35 - 0.9 * d,
+            ROOT | JUICY => 0.45 + 0.9 * d,
+            _ => 1.0,
+        }
+    }
+
     #[inline]
     pub fn climbing(&self, i: usize) -> f64 {
         1.9 - 1.6 * self.genes[i][HACNS1]

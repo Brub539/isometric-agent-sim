@@ -58,7 +58,7 @@ PLANT_EVERY = 10                            # ticks between updates of one plant
 PLANT_RATE = 0.03                          # logistic growth per tick with everything it needs
 PLANT_LIFE = 4000                           # ticks, on average
 HARVEST_NUTRIENT = 0.10                     # soil nutrient bound in one unit of new biomass
-SEED_SPREAD = 0.7                           # share of sprouts that come up near a living plant, as its kind
+SEED_SPREAD = 0.85                           # share of sprouts that come up near a living plant, as its kind
 SPREAD_REACH = 3                            # tiles
 CROWDING = 3.0                              # no kind can be more than one plant in three [real idea: Janzen-Connell]
 
@@ -143,7 +143,8 @@ IMMUNE_UPKEEP = 0.10                        # and a high resistance
 
 # --- senses -----------------------------------------------------------------------------------------
 SIGHT = 10                                  # tiles by day, 1 km; half of that in the dark
-HEARING = 14.0
+HEARING = 14.0                              # tiles, for animals
+VOICE = 25.0                                # and for calls: 2.5 km [real: whistled speech carries further still]
 TRACKS_LAST = 250                           # ticks
 
 # --- social life --------------------------------------------------------------------------------------

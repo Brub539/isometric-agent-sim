@@ -59,12 +59,12 @@ impl World {
     }
 
     fn swallow(&mut self, i: usize, look: u8, bite: f64, quality: f64) {
-        let [mut energy, mut poison, bitter, cure, water] = NATURES[self.nature_of(look)];
-        energy = energy * (1.0 + BETTER * quality);
+        let (n, d) = (self.nature_of(look), self.genes[i][DIET]);
+        let [mut energy, mut poison, bitter, cure, water] = NATURES[n];
+        energy = energy * (1.0 + BETTER * quality) * World::digests(d, n as u8);
         poison = poison * (1.0 - SAFER * quality);
-        let d = self.genes[i][DIET];
         self.gut[i] += bite;
-        self.broth[i] += bite * PLANT_ENERGY * energy * (1.15 - 0.3 * d);
+        self.broth[i] += bite * PLANT_ENERGY * energy;
         self.poison[i] += bite * poison * (1.0 - 0.95 * d);
         self.bitter[i] = bitter;
         self.sweet[i] = if energy < 1.0 { energy } else { 1.0 };

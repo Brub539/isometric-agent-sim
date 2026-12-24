@@ -2,7 +2,7 @@
 
 hacns1                climbing gets cheap; the limbs that do it raise the resting rate
 bipedalism            quick on open ground, slow in water, forest, on rock and in snow
-dietary_flexibility   poisons do less harm; every meal is worth a little less
+dietary_flexibility   roots and juicy plants feed well and poisons do less harm; sweet things and staples feed badly
 social_bonding        company keeps one warmer
 body_size             stronger, faster, deeper reserves; costs more to run and to feed
 coat                  keeps the cold out, and the heat in
@@ -13,7 +13,7 @@ Real HACNS1 is a stretch of DNA that changed fast on the way to humans and is li
 develop. The others are traits that many genes shape together. Here each is a single number.
 """
 from ..rng import rand01
-from ..settings import BIPEDALISM, BODY_GENES, FACE, FACES, GENES, GRASS, HACNS1, N_GENES, SAND
+from ..settings import BIPEDALISM, BODY_GENES, FACE, FACES, GENES, GRASS, HACNS1, JUICY, N_GENES, ROOT, SAND, STAPLE, SWEET
 
 
 def founder_genes(s):
@@ -26,6 +26,13 @@ def pace(s, i, kind):
     """Speed multiplier from build and ground."""
     b = s.genes[i][BIPEDALISM]
     return 0.65 + 0.7 * b if kind == GRASS or kind == SAND else 1.35 - 0.7 * b
+
+
+def digests(d, nature):
+    """The share of a food's energy that a gut with dietary flexibility d gets out of it."""
+    if nature == STAPLE or nature == SWEET:
+        return 1.35 - 0.9 * d
+    return 0.45 + 0.9 * d if nature == ROOT or nature == JUICY else 1.0
 
 
 def climbing(s, i):

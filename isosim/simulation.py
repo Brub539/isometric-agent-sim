@@ -78,6 +78,7 @@ def create(seed, settings, founders):
         setattr(s, name, [-1] * N)
     s.belief, s.fear = [[0.0] * LOOKS for _ in range(N)], [[0.0] * 4 for _ in range(N)]     # the naturalist's notebook
     s.noted, s.ate, s.drank_at, s.goal, s.detour = [-9] * N, [-1] * N, [-1] * N, [-1] * N, [0] * N
+    s.ill = [0.0] * N
     nature.draw(s)
     soil.begin(s)
     food.sow(s, F * 0.7, 0, True)
