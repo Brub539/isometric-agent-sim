@@ -138,6 +138,9 @@ def test_gompertz():
             dead += body.live(s, 0, tile(s, 0), 100, 1.0) == S.OLD
         expected = calls * S.GOMPERTZ_START * exp(0.086 / S.LIFE_YEAR * age)
         assert abs(dead - expected) < 4 * expected**0.5, (age, dead, expected)
+    s.frailty[0], s.age[0] = 0.001, 1000
+    body.live(s, 0, tile(s, 0), 100, 1.0)
+    assert s.frailty[0] == 0.001 * S.GOMPERTZ_GROWTH, "and every tick adds to it"
 
 
 def alone(s, i=0, **state):
@@ -402,6 +405,9 @@ def test_the_dead_feed_the_soil_and_leave_what_they_held():
     s.rich[t] = 0.1
     die(s, 0, S.STARVED)
     assert s.rich[t] == pytest.approx(0.4) and s.pile_look[t] == 2 and s.pile[t] == pytest.approx(0.4) and s.energy[0] == 0
+    for _ in range(9):
+        soil.feed(s, t, 0.3)
+    assert s.rich[t] == 1.0, "never richer than full"
 
 
 def test_a_fixed_population_stays_full():

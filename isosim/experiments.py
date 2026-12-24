@@ -156,6 +156,17 @@ def ages(b, stages):
     }
 
 
+def knowing(b):
+    """Room to learn: what each kind of hidden fact is worth to a planner written by hand, told all but that one."""
+    subjects = {"Plants": controllers.KNOWS_PLANTS, "Places and seasons": controllers.KNOWS_PLACES, "Dangerous animals": controllers.KNOWS_DANGER,
+                "Other foragers": controllers.KNOWS_OTHERS, "One's own body": controllers.KNOWS_BODY, "What calls mean": controllers.KNOWS_CALLS}
+    every = b.by_hand(controllers.PLANNER, controllers.EVERYTHING)
+    found = without(b, "Life gained by knowing it, in percent", "What is there worth knowing?", "", {name: b.by_hand(controllers.PLANNER, controllers.EVERYTHING & ~bit) for name, bit in subjects.items()}, every)
+    whole = change(every, b.by_hand(controllers.PLANNER, 0))
+    return {**found, "answer": f"A planner told every hidden fact lives {said(whole)} longer than the same planner told none.",
+            "how": "A planner written by hand, told all facts but one kind. This shows what knowing is worth on these islands. It does not show that a brain could find it out."}
+
+
 def twins(b, pair):
     """P1, strictly: brains that evolved with learning against brains that evolved without it, for equally long."""
     if not pair:
@@ -226,7 +237,7 @@ def upheaval(b, step=250, before=8, after=16):
 def run(stock, out, stages=(), networks=(), pair=None, three=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
     b, found = Bench(np.load(stock), islands, ticks, networks), []
-    for test in (against_hand, both, lambda bench: twins(bench, pair), upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
+    for test in (against_hand, knowing, both, lambda bench: twins(bench, pair), upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
         if only and test.__name__ not in only:
             continue
         result = test(b)

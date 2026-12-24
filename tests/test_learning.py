@@ -47,9 +47,9 @@ s = Settings(width=24, height=24, slots=12, food=150, animals=12, without=("birt
 pens = nursery.nursery(5, 6, None, s)
 for _ in range(2):
     pens.run(300); pens.move_on()
-ppo = rust.Ppo(rust_settings(s), 6, 1, 100000, True)
-print(ppo.run(3))
-print(hashlib.sha256(pens.genomes().tobytes() + ppo.weights().tobytes()).hexdigest())
+ppo, school = rust.Ppo(rust_settings(s), 6, 1, 100000, True), rust.School(rust_settings(s), 6, 1, 100000)
+print(ppo.run(3), school.run(2))
+print(hashlib.sha256(pens.genomes().tobytes() + ppo.weights().tobytes() + school.genome().tobytes()).hexdigest())
 """
     assert in_new_process(code, 1) == in_new_process(code, 4)
 
@@ -82,6 +82,25 @@ def test_evolution_changes_genes_only_when_it_may():
     still = nursery.nursery(5, 4, one, SMALL, inherit=nursery.STOCK)
     still.run(500)
     assert (still.genomes() == one[0]).all(), "newcomers must be true copies of the stock"
+
+
+def test_school_teaches_and_leaves_bodies_alone(tmp_path):
+    """A few seconds of school must already lengthen life, and it hands out founders with bodies of all kinds."""
+    nursery.school(tmp_path / "s.npy", 1_300_000, islands=16, kin=40)
+    curve = json.loads((tmp_path / "s.json").read_text())
+    family = np.load(tmp_path / "s.npy")
+    assert family.shape == (40, rust.GENOME) and family[:, rust.BODY:].std() > 0.2 and np.abs(family[1:, :rust.BODY] - family[0, :rust.BODY]).max() < 0.15
+    untaught, _ = nursery.trial(None, 9, 8, 1500, inherit=nursery.NOTHING, brain=nursery.WHOLE & ~experiments.LEARNING)
+    taught, _ = nursery.trial(family, 9, 8, 1500, brain=nursery.WHOLE & ~experiments.LEARNING)
+    assert taught.mean() > 1.1 * untaught.mean() and curve[-1]["steps"] >= 1_300_000
+
+
+def test_an_upheaval_makes_knowledge_wrong(stock):
+    pens = nursery.nursery(5, 12, stock, SMALL, inherit=nursery.STOCK)
+    pens.run(900)
+    before = pens.run(1)["known"][0]
+    pens.upheaval()
+    assert pens.run(1)["known"][0] < before
 
 
 def test_founders_survive_packing(tmp_path):
