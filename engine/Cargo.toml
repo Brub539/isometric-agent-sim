@@ -1,0 +1,21 @@
+[package]
+name = "isosim-engine"
+version = "1.0.0"
+edition = "2021"
+description = "Parallel world simulation and PPO training for isosim"
+license = "MIT"
+
+[lib]
+name = "isosim_engine"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py310"] }
+numpy = "0.30"
+rayon = "1.10"
+matrixmultiply = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
