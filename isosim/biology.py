@@ -7,7 +7,7 @@ proves nothing, so only what follows from many rules together is compared. The s
 """
 import numpy as np
 
-from .settings import ADULT, DAY, GENE_NAMES, BODY_GENES, LIFE_YEAR
+from .settings import DAY, GENE_NAMES, BODY_GENES, LIFE_YEAR
 
 FINE = 64                                   # positions are recorded in steps of 1/64 tile
 
@@ -128,23 +128,12 @@ def patches(record):
     rows = np.flatnonzero(e["kind"] == record.about["events"].index("meal"))
     order = rows[np.lexsort((e["tick"][rows], e["a"][rows]))]
     who, tick, amount = e["a"][order], e["tick"][order], e["amount"][order]
-    tile = (e["y"][order] // FINE).astype(int) * 100_000 + e["x"][order] // FINE
-    visits, last = [], None                     # who, first tick, last tick, eaten
-    for w, t, a, p in zip(who.tolist(), tick.tolist(), amount.tolist(), tile.tolist()):
-        if last and last[0] == w and last[4] == p and t - last[2] <= 5:
-            last[2], last[3] = t, last[3] + a
-        else:
-            last = [w, t, t, a, p]
-            visits.append(last)
-    way, took, stay = [], [], []
-    for a, b in zip(visits, visits[1:]):
-        if a[0] == b[0] and b[1] - a[2] < 150:
-            way.append(b[1] - a[2])
-            took.append(b[3])
-            stay.append(b[2] - b[1] + 1)
+    took_until = tick + e["b"][order]
+    way = tick[1:] - took_until[:-1]
+    same = (who[1:] == who[:-1]) & (way < 150)
+    way, took, stay = way[same], amount[1:][same], e["b"][order][1:][same] + 1
     if len(way) < 50:
         return None
-    way, took, stay = map(np.array, (way, took, stay))
     edges = np.quantile(way, [0, 0.25, 0.5, 0.75, 1])
     groups = [(way >= lo) & (way <= hi) for lo, hi in zip(edges, edges[1:])]
     return {"visits": len(way), "way": [float(way[g].mean()) for g in groups], "took": [float(took[g].mean()) for g in groups],

@@ -1,7 +1,7 @@
 // What can be worked out from a record. Every number on the analysis screens comes from here.
 
 import { FINE } from "./record.js";
-import { ANIMALS, DAY, LIFE_YEAR } from "./names.js";
+import { DAY, LIFE_YEAR } from "./names.js";
 
 export function mean(v) {
   let s = 0;
@@ -144,4 +144,3 @@ export function directions(rows, names) {
 export const tile = (v) => v / FINE;
 export const days = (tick) => `day ${Math.floor(tick / DAY) + 1}`;
 export const years = (ticks) => Math.round(ticks / LIFE_YEAR);
-export const animalName = (kind) => ANIMALS[kind];

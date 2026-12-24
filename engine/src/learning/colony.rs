@@ -44,8 +44,6 @@ pub struct Colony {
     unborn: Vec<Option<Genome>>,
     stock: Vec<Genome>,
     pub actions: Vec<u8>,
-    /// What everyone did the tick before.
-    pub before: Vec<u8>,
     pub recorder: Option<Box<Recorder>>,
     dice: Rng,
 }
@@ -67,7 +65,6 @@ impl Colony {
             unborn: vec![None; n],
             stock: if customs.inherit == Inherit::Stock { stock.to_vec() } else { vec![] },
             actions: vec![0; n],
-            before: vec![0; n],
             recorder: None,
             customs,
             dice,
@@ -135,7 +132,6 @@ impl Colony {
     }
 
     pub fn tick(&mut self, together: bool) {
-        self.before.copy_from_slice(&self.actions);
         self.think(together);
         let actions = std::mem::take(&mut self.actions);
         self.world.step(&actions);

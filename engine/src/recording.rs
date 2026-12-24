@@ -101,10 +101,11 @@ table! {
 }
 
 table! {
-    /// Something that happened between two foragers, or to one.
+    /// Something that happened between two foragers, or to one. For a birth, b is the mother and detail the father; for
+    /// a death, detail is the cause; for a meal, detail is the look of the food, amount the biomass, and b the ticks it took.
     Events, Event { tick: i32, kind: u8, a: i32, b: i32, x: u16, y: u16, detail: i32, amount: f32, }
 }
-pub const EVENTS: [&str; 6] = ["birth", "death", "meal", "hit", "gift", "call"];
+pub const EVENTS: [&str; 5] = ["birth", "death", "meal", "hit", "gift"];
 
 table! {
     /// The hidden facts, each time one of them changed.
@@ -138,8 +139,20 @@ pub struct Rhythm {
     pub brains: i32,
 }
 
+/// A meal that may still be going on.
+#[derive(Clone, Copy)]
+struct Meal {
+    uid: i32,
+    tile: usize,
+    tick: i32,
+    event: usize,
+}
+/// Ticks between two bites of one meal.
+const PAUSE: i32 = 5;
+
 pub struct Recorder {
     pub rhythm: Rhythm,
+    eating: Vec<Option<Meal>>,
     seed: u64,
     began: i32,
     open: Vec<Option<Box<Life>>>,
@@ -171,6 +184,7 @@ impl Recorder {
     pub fn new(c: &Colony, seed: u64, rhythm: Rhythm) -> Self {
         let mut r = Recorder {
             rhythm,
+            eating: vec![None; c.world.px.len()],
             seed,
             began: c.world.tick,
             open: (0..c.world.px.len()).map(|_| None).collect(),
@@ -244,9 +258,18 @@ impl Recorder {
             if (look as usize) < LOOKS {
                 life.bites[look as usize] += bite;
             }
-            if c.before[slot as usize] != EAT {
-                let event = Event { tick: w.tick, kind: 2, a: life.uid, b: -1, x: life.last_x, y: life.last_y, detail: look as i32, amount: bite };
-                self.events.push(event);
+            // Bites from one plant within a few ticks are one meal.
+            let (tile, meal) = (w.tile(slot as usize), &mut self.eating[slot as usize]);
+            match meal {
+                Some(m) if m.uid == life.uid && m.tile == tile && w.tick - m.tick <= PAUSE => {
+                    m.tick = w.tick;
+                    self.events.amount[m.event] += bite;
+                    self.events.b[m.event] = w.tick - self.events.tick[m.event];
+                }
+                _ => {
+                    *meal = Some(Meal { uid: life.uid, tile, tick: w.tick, event: self.events.rows });
+                    self.events.push(Event { tick: w.tick, kind: 2, a: life.uid, b: 0, x: life.last_x, y: life.last_y, detail: look as i32, amount: bite });
+                }
             }
         }
         for i in 0..self.open.len() {
@@ -266,9 +289,6 @@ impl Recorder {
             }
             if w.helped[i] >= 0 {
                 note(4, w.helped[i], 0);
-            }
-            if w.voice[i] > 0 && c.before[i] != c.actions[i] {
-                note(5, -1, w.voice[i] as i32 - 1);
             }
         }
     }

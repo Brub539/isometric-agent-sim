@@ -28,8 +28,7 @@ from .movement import ground_at
 from .social import apart2
 from .senses import sees_animal, sees_point, sight
 
-LEARNED, REFLEX, PLANNER, WANDER, NATURALIST = range(5)
-NAMES = ("Learned", "Reflex", "Planner", "Random", "Naturalist")
+REFLEX, PLANNER, WANDER, NATURALIST = range(1, 5)
 KNOWS_PLANTS, KNOWS_PLACES, KNOWS_DANGER, KNOWS_OTHERS, KNOWS_BODY, KNOWS_CALLS = (1 << k for k in range(6))
 EVERYTHING = 63
 

@@ -7,8 +7,11 @@ import { ADULT, SEA } from "./names.js";
 
 const DX = [0, 1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 0, 1, 1, 1, 0, -1, -1, -1];
 const LIVE_TILES = 1300; // up to here every tile is painted afresh each frame, crisp and in the right order
-const FAR = 27; // below this tile width the view is a map: plants are specks, and foragers stand out
+const FAR = 36; // below this tile width the view is a map: plants are specks, and foragers stand out
 const BASE = 34; // tile width of the picture used when more of the island is in view
+
+/** Where on its tile plant f stands. */
+const spot = (now, f) => [now.plantx[f] + 0.32 + 0.36 * chance(f, 1), now.planty[f] + 0.32 + 0.36 * chance(f, 2)];
 
 export class WorldView {
   constructor(engine) {
@@ -19,7 +22,6 @@ export class WorldView {
     this.follow = false;
     this.time = 0;
     this.floats = [];
-    this.show = { senses: true, plants: true, animals: true };
   }
 
   /** Call after the engine has begun a new island. */
@@ -142,14 +144,24 @@ export class WorldView {
     return Math.max(9, this.camera.size * (0.42 + 0.58 * grown) * (0.78 + 0.35 * size));
   }
 
-  /** Paints the picture of the whole island that serves while it is seen from afar. A slice at a time, so that nothing stutters. */
+  /** Paints the picture of the whole island, plants as specks, that serves while it is seen from afar. A slice at a time, so that nothing stutters. */
+  /** Paints the whole island, with its plants as specks, a few tiles at a time. */
   repaint(budget) {
     const b = this.island.box(BASE), p = (this.painting ||= { tiles: [], next: 0, state: this.now, canvas: sprites.maker.canvas(b[2], b[3]) });
-    if (!p.tiles.length) this.island.backToFront((t) => p.tiles.push(t));
+    if (!p.tiles.length) {
+      this.island.backToFront((t) => p.tiles.push(t));
+      p.plants = new Map();
+      p.state.plantx.forEach((x, f) => x >= 0 && p.plants.set(p.state.planty[f] * this.island.width + x, f));
+    }
     const g = p.canvas.getContext("2d");
     g.setTransform(1, 0, 0, 1, -b[0], -b[1]);
     const end = Math.min(p.tiles.length, p.next + budget);
-    for (; p.next < end; p.next++) this.island.tile(g, p.tiles[p.next], BASE, p.state);
+    for (; p.next < end; p.next++) {
+      const t = p.tiles[p.next], f = p.plants.get(t);
+      this.island.tile(g, t, BASE, p.state);
+      const full = f === undefined ? 0 : (p.state.biomass[f] - 0.12) / 0.88;
+      if (full > 0.05) sprites.speck(g, p.state.look[f], ...this.island.place(...spot(p.state, f), this.island.ground(t), BASE), BASE * (0.07 + 0.06 * full));
+    }
     if (p.next === p.tiles.length) (this.picture = { canvas: p.canvas, tick: p.state.tick }), (this.painting = null);
   }
 
@@ -170,14 +182,14 @@ export class WorldView {
     // Sort what stands on each tile, so that hills hide what is behind them.
     const on = new Map(), put = (t, thing) => (on.has(t) ? on.get(t).push(thing) : on.set(t, [thing]));
     const margin = size * 2, seen = (sx, sy) => sx > -margin && sy > -margin && sx < wide + margin && sy < high + margin * 1.5;
-    if (this.show.plants)
+    if (!far)
       for (let f = 0; f < now.plantx.length; f++) {
         if (now.plantx[f] < 0) continue;
-        const x = now.plantx[f] + 0.32 + 0.36 * chance(f, 1), y = now.planty[f] + 0.32 + 0.36 * chance(f, 2), t = now.planty[f] * w + now.plantx[f];
+        const [x, y] = spot(now, f), t = now.planty[f] * w + now.plantx[f];
         const [sx, sy] = this.screen(x, y, isl.ground(t));
         const full = (now.biomass[f] - 0.12) / 0.88;
-        if (!seen(sx, sy) || (far && full <= 0.05)) continue;
-        put(t, { d: x + y, draw: far ? () => sprites.speck(g, now.look[f], sx, sy, size * (0.07 + 0.06 * full)) : () => sprites.plant(g, now.look[f], sx, sy, size, full) });
+        if (!seen(sx, sy)) continue;
+        put(t, { d: x + y, draw: () => sprites.plant(g, now.look[f], sx, sy, size, full) });
       }
     for (let t = 0; t < now.pile_look.length; t++) {
       if (now.pile_look[t] < 0 && !now.burning[t] && !now.hearth[t] && !now.shelter[t]) continue;
@@ -190,16 +202,15 @@ export class WorldView {
         if (now.burning[t] || now.hearth[t]) sprites.flame(g, sx, sy, size * (now.burning[t] ? 1.3 : 0.8), this.time);
       } });
     }
-    if (this.show.animals)
-      for (let a = 0; a < now.ax.length; a++) {
-        if (now.afood[a] <= 0) continue;
-        const b = this.before, jump = b.afood[a] <= 0 || Math.abs(b.ax[a] - now.ax[a]) + Math.abs(b.ay[a] - now.ay[a]) > 5;
-        const x = jump ? now.ax[a] : b.ax[a] + (now.ax[a] - b.ax[a]) * blend, y = jump ? now.ay[a] : b.ay[a] + (now.ay[a] - b.ay[a]) * blend;
-        const [sx, sy] = this.screen(x, y, this.ground(x, y));
-        if (!seen(sx, sy)) continue;
-        const h = now.aheading[a], moving = !jump && (b.ax[a] !== now.ax[a] || b.ay[a] !== now.ay[a]);
-        put((y | 0) * w + (x | 0), { d: x + y, draw: () => sprites.animal(g, now.akind[a], sx, sy, size, { left: DX[h] - DY[h] < 0, lying: !moving, stride: (this.time * 3 + a * 0.37) % 1 }) });
-      }
+    for (let a = 0; a < now.ax.length; a++) {
+      if (now.afood[a] <= 0) continue;
+      const b = this.before, jump = b.afood[a] <= 0 || Math.abs(b.ax[a] - now.ax[a]) + Math.abs(b.ay[a] - now.ay[a]) > 5;
+      const x = jump ? now.ax[a] : b.ax[a] + (now.ax[a] - b.ax[a]) * blend, y = jump ? now.ay[a] : b.ay[a] + (now.ay[a] - b.ay[a]) * blend;
+      const [sx, sy] = this.screen(x, y, this.ground(x, y));
+      if (!seen(sx, sy)) continue;
+      const h = now.aheading[a], moving = !jump && (b.ax[a] !== now.ax[a] || b.ay[a] !== now.ay[a]);
+      put((y | 0) * w + (x | 0), { d: x + y, draw: () => sprites.animal(g, now.akind[a], sx, sy, size, { left: DX[h] - DY[h] < 0, lying: !moving, stride: (this.time * 3 + a * 0.37) % 1 }) });
+    }
     const heads = [];
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] <= 0) continue;
@@ -241,7 +252,7 @@ export class WorldView {
       g.restore();
     } else {
       if (!this.picture) this.repaint(Infinity);
-      else if (this.painting || now.tick - this.picture.tick > 80 || now.tick < this.picture.tick) this.repaint(500);
+      else if (this.painting || now.tick - this.picture.tick > 40 || now.tick < this.picture.tick) this.repaint(500);
       const [ox, oy] = this.screen(0, 0, 0), k = size / BASE, b = isl.box(BASE);
       g.imageSmoothingQuality = "high";
       g.drawImage(this.picture.canvas, ox + b[0] * k, oy + b[1] * k, b[2] * k, b[3] * k);

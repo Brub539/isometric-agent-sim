@@ -2,7 +2,7 @@
 
 Food carries a quality from 0 to 1: how well it has been treated (see craft.py). Growing plants have none.
 """
-from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DETOX, DIET, DRINK, FOUGHT, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
+from ..settings import (ANIMALS, BETTER, BLOW, BOAR, DETOX, DIET, DRINK, GUT, HANDLING, HANDS, MEAT, MEAT_ON, NATURES, PLANT_ENERGY,
                         REACH, ROOTS, SAFER, SEARCH_RATE, SOCIAL, STRIKE, STRIKE_COST, STRUCK_BACK, TOUGH, WATER_FULL, WITHERED)
 from ..world.food import pile_up
 from ..world.nature import is_wet

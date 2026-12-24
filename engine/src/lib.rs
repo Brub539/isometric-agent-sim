@@ -1,6 +1,9 @@
 //! isosim_engine: the world, the brains and their evolution, compiled. `python.rs` opens it to Python,
 //! `web.rs` to the browser.
 
+// The browser needs neither the hand-written minds nor the training.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
 mod agent;
 mod columns;
 mod constants;

@@ -43,6 +43,9 @@ def main(argv=None):
     base.add_argument("--seed", type=int, default=1)
     base.add_argument("--notes", action="store_true", help="let it remember tastes, fears, places and others during a life")
 
+    pack = sub.add_parser("pack", help="make these the first brains of the page; then run web/build.py")
+    pack.add_argument("stock")
+
     rec = sub.add_parser("record", help="let one island live with births and deaths, and write down everything")
     rec.add_argument("--out", default="island.iso")
     rec.add_argument("--stock", help="founders, as written by evolve")
@@ -50,6 +53,7 @@ def main(argv=None):
     rec.add_argument("--size", type=int, default=96)
     rec.add_argument("--shape", default="island")
     rec.add_argument("--seed", type=int, default=1)
+    rec.add_argument("--every", type=int, default=25, help="ticks between two notes of where everyone is; more makes a smaller file")
 
     ex = sub.add_parser("experiments", help="switch each part off and on, and measure")
     ex.add_argument("--stock", required=True)
@@ -87,9 +91,12 @@ def main(argv=None):
     elif a.command == "baseline":
         from .baseline import train
         train(a.out, a.steps, a.seed, notes=a.notes)
+    elif a.command == "pack":
+        from .nursery import read_stock, write_founders
+        write_founders(read_stock(a.stock), FOUNDERS)
     elif a.command == "record":
         from .nursery import live, read_stock
-        live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape)
+        live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape, (a.every, 5 * a.every, 25, 0, 0))
     elif a.command == "experiments":
         from .experiments import run
         run(a.stock, a.out, [(int(float(t)), f) for t, f in (s.split("=", 1) for s in a.stages)], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,

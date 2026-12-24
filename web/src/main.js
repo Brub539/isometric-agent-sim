@@ -36,7 +36,7 @@ async function load(name) {
   return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
-const DEFAULT = { width: 80, height: 80, shape: "island", slots: 300, food: 1900, regrow: 2, animals: 72, seed: 7, founders: 220, off: 0, brain: BRAIN.ALL, rate: 0.01, size: 0.1, brains: "evolved" };
+const DEFAULT = { width: 80, height: 80, shape: "island", slots: 300, food: 1900, regrow: 2, animals: 72, seed: 6, founders: 220, off: 0, brain: BRAIN.ALL, rate: 0.01, size: 0.1, brains: "evolved" };
 let plan = { ...DEFAULT };
 
 function begin() {

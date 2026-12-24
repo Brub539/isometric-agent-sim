@@ -352,28 +352,5 @@ export function surface(g, w, h, theme, { z, values, names, turn, paint, note, g
   };
 }
 
-/** Dots of a few kinds on two axes. */
-export function dots(g, w, h, theme, { points, x, y, xName, yName, line }) {
-  const f = frame(g, w, h, theme, { x: x || extent(points.map((p) => p.x)), y: y || extent(points.map((p) => p.y)), xName, yName });
-  if (line) {
-    path(g, line.map(([a, b]) => [f.X(a), f.Y(b)]));
-    g.strokeStyle = theme.soft;
-    g.lineWidth = 1.5;
-    g.setLineDash([6, 4]);
-    g.stroke();
-    g.setLineDash([]);
-  }
-  for (const p of points) {
-    g.fillStyle = css(rgb(p.colour || theme.series[0]), p.alpha ?? 0.7);
-    g.beginPath();
-    g.arc(f.X(p.x), f.Y(p.y), p.size || 3.5, 0, 7);
-    g.fill();
-  }
-  return (px, py) => {
-    const near = points.find((p) => (f.X(p.x) - px) ** 2 + (f.Y(p.y) - py) ** 2 < 100);
-    if (near) return { x: f.X(near.x), y: f.Y(near.y), lines: near.lines || [`${number(near.x)}, ${number(near.y)}`] };
-  };
-}
-
 /** A value from 0 to 1 on the theme's one-hue ramp. */
 export const shade = (theme) => (t) => along(theme.ramp, t);
