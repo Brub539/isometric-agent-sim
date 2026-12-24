@@ -36,7 +36,7 @@ async function load(name) {
   return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }
 
-const DEFAULT = { width: 80, height: 80, shape: "island", slots: 300, food: 1900, regrow: 2, animals: 72, seed: 7, founders: 220, off: 0, brain: BRAIN.ALL, rate: 0.01, size: 0.2, brains: "evolved" };
+const DEFAULT = { width: 80, height: 80, shape: "island", slots: 300, food: 1900, regrow: 2, animals: 72, seed: 7, founders: 220, off: 0, brain: BRAIN.ALL, rate: 0.01, size: 0.1, brains: "evolved" };
 let plan = { ...DEFAULT };
 
 function begin() {
@@ -553,6 +553,7 @@ async function start() {
   };
   const stock = await load("founders.bin");
   // Genes are packed as whole numbers, 8192 to one.
+  if (stock.byteLength % (2 * engine.calls.genes_each())) throw new Error("its first brains were made for another version");
   app.stock = Float32Array.from(new Int16Array(stock.buffer, stock.byteOffset, stock.byteLength / 2), (v) => v / 8192);
   const text = new TextDecoder();
   app.experiments = JSON.parse(text.decode(await load("experiments.json")));

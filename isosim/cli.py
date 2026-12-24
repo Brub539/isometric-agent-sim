@@ -26,8 +26,8 @@ def main(argv=None):
     ev.add_argument("--seed", type=int, default=1)
     ev.add_argument("--keep", type=float, nargs="*", default=(), help="ticks at which to save a copy on the way")
     ev.add_argument("--off", type=int, default=0, help="parts of the brain to switch off, as bits (see nursery.py)")
-    ev.add_argument("--rate", type=float, default=0.05, help="share of genes that change in a child")
-    ev.add_argument("--size", type=float, default=0.2, help="how much they change")
+    ev.add_argument("--rate", type=float, default=0.01, help="share of genes that change in a child")
+    ev.add_argument("--size", type=float, default=0.1, help="how much they change")
 
     sch = sub.add_parser("school", help="train the first genome by gradient, through the brain that grows from it")
     sch.add_argument("--out", default="school.npy")

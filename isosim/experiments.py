@@ -16,9 +16,9 @@ from . import baseline
 from .agent import controllers
 from .biology import report
 from .nursery import (CHEMISTRY, COSTS, CURIOUS, KNOWS_PEOPLE, KNOWS_PLACES, KNOWS_TASTES, LEARNS, NOTHING, REMEMBERS, STOCK, WANTS, WATCHES,
-                      WHOLE, nursery, trial)
+                      WHOLE, island, nursery, trial)
 from .recording import Record
-from .settings import Settings
+from .settings import DAY, Settings
 from .simulation import rust, rust_settings
 
 ISLANDS, SETTLED, MEASURED, SEED = 40, 1500, 6000, 900_001
@@ -201,6 +201,23 @@ def training(curves):
     return out
 
 
+def lasting(b, days=20, islands=24):
+    """Nobody is replaced here: a people lasts only if enough children grow up. Genes are inherited, with mutations."""
+    runs, end = {}, {}
+    for name, stock, brain in (("Learning", b.stock, WHOLE), ("Learning switched off", b.stock, WHOLE & ~LEARNING), ("Random brains", None, WHOLE)):
+        pens = nursery(SEED + 2, islands, stock, island(64), brain, rate=0.01, size=0.1)
+        pens.run((days - 2) * DAY)
+        last = pens.run(2 * DAY)["each"]
+        runs[name] = np.array([lived for lived, *_ in last]) / (2 * DAY)
+        end[name] = int(sum(v == 0 for v in runs[name]))
+    whole, off, _ = runs.values()
+    return {
+        "question": "Do whole peoples last?", "unit": f"Foragers alive on an island after {days} days", "arms": [arm(name, v, k > 0) for k, (name, v) in enumerate(runs.items())],
+        "answer": f"After {days} days, {islands - end['Learning']} of {islands} islands still have people, about {whole.mean():.0f} on each. With learning switched off it is {islands - end['Learning switched off']}, with {off.mean():.0f} on each. Random brains last on {islands - end['Random brains']}.",
+        "how": "Islands of 64 by 64 tiles that nobody was trained on, each begun with about 130 founders. Children are born, grow up and have children; nobody is replaced.",
+    }
+
+
 def drift(b, three):
     """P4: the same history with parents drawn by lot. A change that shows up there too is not selection."""
     if not three:
@@ -237,7 +254,7 @@ def upheaval(b, step=250, before=8, after=16):
 def run(stock, out, stages=(), networks=(), pair=None, three=None, curves=(), living=None, only=None, islands=ISLANDS, ticks=MEASURED):
     """Runs them all and writes what web/ shows."""
     b, found = Bench(np.load(stock), islands, ticks, networks), []
-    for test in (against_hand, knowing, both, lambda bench: twins(bench, pair), upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
+    for test in (against_hand, knowing, both, lambda bench: twins(bench, pair), lasting, upheaval, lambda bench: drift(bench, three), brain_parts, world_parts, lambda bench: ages(bench, stages)):
         if only and test.__name__ not in only:
             continue
         result = test(b)

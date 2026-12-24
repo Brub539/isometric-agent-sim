@@ -5,6 +5,6 @@ build-backend = "maturin"
 [project]
 name = "isosim-engine"
 version = "1.0.0"
-description = "Parallel world simulation and PPO training for isosim"
+description = "The world, the brains and their training, for isosim"
 requires-python = ">=3.10"
 license = { text = "MIT" }

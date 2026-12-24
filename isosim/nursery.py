@@ -32,7 +32,7 @@ STAY = 3000
 FIXED = Settings(slots=32, without=("births",))
 
 
-def nursery(seed, islands, stock=None, settings=FIXED, brain=WHOLE, inherit=PARENTS, rate=0.01, size=0.3):
+def nursery(seed, islands, stock=None, settings=FIXED, brain=WHOLE, inherit=PARENTS, rate=0.01, size=0.1):
     if stock is None:
         stock = np.zeros((0, rust.GENOME), np.float32)
     founders = settings.slots if "births" in settings.without else round(settings.slots * 0.7)
@@ -115,7 +115,7 @@ def island(size=96, shape="island"):
 def live(out, stock, ticks, seed=1, size=96, shape="island", rhythm=(25, 125, 25, 0, 0), brain=WHOLE, **changes):
     """A living island: nobody is replaced, so there are only as many foragers as are born. Returns how many are left."""
     settings = island(size, shape).but(**changes)
-    c = rust.Colony(rust_settings(settings), seed, round(settings.slots * 0.7), np.ascontiguousarray(stock, np.float32), (brain, PARENTS, 0.05, 0.2))
+    c = rust.Colony(rust_settings(settings), seed, round(settings.slots * 0.7), np.ascontiguousarray(stock, np.float32), (brain, PARENTS, 0.01, 0.1))
     c.record(rhythm)
     alive = 0
     for _ in range(0, ticks, 1000):
