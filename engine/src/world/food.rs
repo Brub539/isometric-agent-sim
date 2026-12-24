@@ -1,82 +1,148 @@
 //! Port of isosim/world/food.py.
 
-use super::sunlight::brightness;
+use super::sunlight::MEAN_LIGHT;
 use crate::settings::*;
 use crate::simulation::World;
 
 impl World {
     #[inline]
-    pub fn worth(&self, i: usize, t: usize) -> f64 {
-        let d = self.genes[i][DIET];
-        if self.map.ttype[t] == GRASS {
-            1.25 - 0.5 * d
-        } else {
-            0.35 + 0.9 * d
+    fn limit(&self, t: usize, lit: f64) -> f64 {
+        let b = if self.sunlit(t) { lit / MEAN_LIGHT } else { 0.3 * lit / MEAN_LIGHT };
+        if !self.set.has(SOIL) {
+            return 0.6 * b;
+        }
+        let low = if self.moist[t] < self.rich[t] { self.moist[t] } else { self.rich[t] };
+        low * b
+    }
+
+    fn seasonal(&self, look: usize) -> f64 {
+        if !self.set.has(SEASONS) {
+            return 1.0;
+        }
+        if self.tick % YEAR * 4 / YEAR == (self.facts.rhythm[look] % 4) as i32 { IN_SEASON } else { OUT_OF_SEASON }
+    }
+
+    pub fn tend_plants(&mut self) {
+        let lit = self.light();
+        let mut f = (self.tick % PLANT_EVERY) as usize;
+        while f < self.plantx.len() {
+            if self.plantx[f] >= 0 {
+                let t = self.planty[f] as usize * self.set.w + self.plantx[f] as usize;
+                if self.burning[t] > 0 || self.rng.unit() < PLANT_EVERY as f64 / PLANT_LIFE as f64 {
+                    self.uproot(f, t);
+                } else {
+                    let b = self.biomass[f];
+                    let more = PLANT_RATE * PLANT_EVERY as f64 * self.limit(t, lit) * self.seasonal(self.look[f] as usize) * b * (1.0 - b);
+                    self.biomass[f] = b + more;
+                    if self.set.has(SOIL) {
+                        let left = self.rich[t] - HARVEST_NUTRIENT * more;
+                        self.rich[t] = if left > 0.0 { left } else { 0.0 };
+                    }
+                }
+            }
+            f += PLANT_EVERY as usize;
         }
     }
 
-    pub fn meal(&self, i: usize, t: usize) -> f64 {
-        let mut youth = 1.0 - self.age[i] as f64 / MAX_AGE as f64;
-        if youth < 0.5 {
-            youth = 0.5;
-        }
-        FOOD_ENERGY * self.worth(i, t) * youth
+    pub fn uproot(&mut self, f: usize, t: usize) {
+        self.plant_at[t] = -1;
+        self.plantx[f] = -1;
+        self.biomass[f] = 0.0;
+        self.count[self.look[f] as usize] -= 1;
+        self.free[f / 64] |= 1 << (f % 64);
+        self.mark(t);
     }
 
-    pub fn grow(&mut self, mut amount: f64, always: bool) {
-        if self.set.sun && !always {
-            amount = amount * brightness(self.tick) / (DAYLIGHT * 2.0 / 3.0);
+    /// The lowest empty plant slot.
+    pub fn free_plant(&self) -> Option<usize> {
+        self.free.iter().position(|&w| w != 0).map(|k| k * 64 + self.free[k].trailing_zeros() as usize)
+    }
+
+    pub fn put_plant(&mut self, f: usize, t: usize, look: u8, biomass: f64) {
+        self.plant_at[t] = f as i32;
+        self.plantx[f] = (t % self.set.w) as i32;
+        self.planty[f] = (t / self.set.w) as i32;
+        self.look[f] = look;
+        self.count[look as usize] += 1;
+        self.biomass[f] = biomass;
+        self.free[f / 64] &= !(1 << (f % 64));
+        self.mark(t);
+    }
+
+    pub fn sow(&mut self, mut amount: f64, grown: bool) {
+        let slots = self.plantx.len();
+        if !grown {
+            amount = amount * self.light() / MEAN_LIGHT;
         }
-        let mut n = amount as i64;
+        let mut n = amount as usize;
         if self.rng.unit() < amount - n as f64 {
             n += 1;
         }
-        let mut slot = 0;
         for _ in 0..n {
-            while slot < self.foodx.len() && self.foodx[slot] >= 0 {
-                slot += 1;
-            }
-            if slot == self.foodx.len() {
-                return;
-            }
-            for attempt in 0..6 {
-                let Some(t) = self.pick_site(attempt) else { continue };
-                if !self.map.fertile[t] || self.food_at[t] >= 0 {
+            let Some(slot) = self.free_plant() else { return };
+            for _ in 0..6 {
+                let (t, look) = self.pick_site();
+                let Some(t) = t else { continue };
+                if !self.map.fertile[t] || self.plant_at[t] >= 0 || self.burning[t] > 0 {
                     continue;
                 }
-                if self.rng.unit() < GROWTH[self.map.ttype[t] as usize] && (always || self.sunlit(t)) {
-                    self.plant(slot, t);
+                let kind = self.map.kind[t] as usize;
+                let mut odds = GROWTH[kind] * (1.0 - CROWDING * self.count[look as usize] as f64 / slots as f64);
+                if self.set.has(SOIL) && !grown {
+                    odds *= self.moist[t] + 0.3;
+                }
+                if self.rng.unit() < odds {
+                    let b = if grown { SPROUT + (1.0 - SPROUT) * self.rng.unit() } else { SPROUT };
+                    self.put_plant(slot, t, look, b);
                     break;
                 }
             }
         }
     }
 
-    fn plant(&mut self, slot: usize, t: usize) {
-        self.food_at[t] = slot as i16;
-        self.foodx[slot] = (t % self.set.w) as i32;
-        self.foody[slot] = (t / self.set.w) as i32;
-        self.midx[slot] = self.foodx[slot] as f64 + 0.5;
-        self.midy[slot] = self.foody[slot] as f64 + 0.5;
-        self.rays.iter_mut().for_each(|r| r.known[slot / 64] &= !(1 << (slot % 64)));
-    }
-
-    fn pick_site(&mut self, attempt: usize) -> Option<usize> {
-        if attempt == 0 && self.grave >= 0 {
-            let t = self.grave as usize;
-            self.grave = -1;
-            return Some(t);
-        }
-        if self.rng.unit() < SEED_SPREAD && !self.foodx.is_empty() {
-            let f = self.rng.below(self.foodx.len());
-            if self.foodx[f] >= 0 {
-                let reach = SPREAD_REACH as i32;
-                let x = self.foodx[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - reach;
-                let y = self.foody[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - reach;
-                let inside = x >= 0 && x < self.set.w as i32 && y >= 0 && y < self.set.h as i32;
-                return inside.then(|| y as usize * self.set.w + x as usize);
+    fn pick_site(&mut self) -> (Option<usize>, u8) {
+        if self.rng.unit() < SEED_SPREAD {
+            let f = self.rng.below(self.plantx.len());
+            if self.plantx[f] >= 0 {
+                let x = self.plantx[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
+                let y = self.planty[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
+                let (w, h) = (self.set.w as i32, self.set.h as i32);
+                let on_map = x >= 0 && x < w && y >= 0 && y < h;
+                return (on_map.then_some((y * w + x) as usize), self.look[f]);
             }
         }
-        Some(self.map.land[self.rng.below(self.map.land.len())] as usize)
+        let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
+        (Some(t), self.rng.below(LOOKS) as u8)
+    }
+
+    pub fn pile_up(&mut self, t: usize, look: u8, amount: f64, quality: f64) {
+        if self.pile_look[t] == look as i8 {
+            self.pile_quality[t] = (self.pile[t] * self.pile_quality[t] + amount * quality) / (self.pile[t] + amount);
+            self.pile[t] += amount;
+        } else {
+            self.pile_look[t] = look as i8;
+            self.pile[t] = amount;
+            self.pile_quality[t] = quality;
+            self.mark(t);
+        }
+    }
+
+    pub fn clear_pile(&mut self, t: usize) {
+        self.pile_look[t] = -1;
+        self.pile[t] = 0.0;
+        self.mark(t);
+    }
+
+    pub fn rot_piles(&mut self) {
+        let mut t = (self.tick % 10) as usize;
+        while t < self.pile.len() {
+            if self.pile_look[t] >= 0 {
+                self.pile[t] -= 10.0 * ROT * (1.0 - self.shelter[t]);
+                if self.pile[t] < WITHERED {
+                    self.clear_pile(t);
+                }
+            }
+            t += 10;
+        }
     }
 }

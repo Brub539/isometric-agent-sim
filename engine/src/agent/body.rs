@@ -2,22 +2,160 @@
 
 use crate::settings::*;
 use crate::simulation::World;
-use crate::world::sunlight::brightness;
-
-#[inline]
-pub fn capacity(age: i32) -> f64 {
-    let x = age as f64 / MAX_AGE as f64;
-    let q = 1.0 - x;
-    45.0 + 55.0 * (x * q * q * q * q / 0.08192)
-}
 
 impl World {
-    pub fn resting_cost(&self, i: usize) -> f64 {
-        let dark = if self.set.sun { 1.0 - brightness(self.tick) } else { 0.6 };
-        BASAL_COST + self.upkeep(i) + CHILL_COST * dark * (1.0 - HUDDLE_WARMTH * self.warmth[i])
+    pub fn resize(&mut self, i: usize) {
+        let age = self.age[i];
+        let mut m = 0.6 + 0.8 * self.genes[i][SIZE];
+        if age < ADULT {
+            m = m * (0.25 + 0.75 * age as f64 / ADULT as f64);
+        }
+        let x = age as f64 / MAX_AGE as f64;
+        let q = 1.0 - x;
+        self.mass[i] = m;
+        self.cap[i] = m * (45.0 + 55.0 * (x * q * q * q * q / 0.08192));
     }
 
-    pub fn adult(&self, i: usize) -> bool {
-        self.age[i] >= MATURE
+    fn basal(&self, i: usize) -> f64 {
+        let r = self.mass[i].sqrt();
+        let mut rate = 1.0 + LIMB_UPKEEP * self.genes[i][HACNS1] + IMMUNE_UPKEEP * self.genes[i][RESISTANCE] + self.thinking[i];
+        if self.sick[i] > 0 {
+            rate += FEVER;
+        }
+        BASAL_COST * r * r.sqrt() * rate
+    }
+
+    pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
+        let mut v = self.air(t, lit);
+        if self.hearths > 0 && self.fire_near(self.px[i], self.py[i]) {
+            v += FIRE_WARMTH;
+        }
+        if self.map.kind[t] == SEA || self.wet[t] { v - WET_CHILL } else { v }
+    }
+
+    #[inline]
+    pub fn critical(&self, i: usize) -> f64 {
+        BARE_CRITICAL - COAT_GAIN * self.genes[i][COAT]
+    }
+
+    fn keep_warm(&mut self, i: usize, t: usize, lit: f64, rate: f64) -> f64 {
+        if !self.set.has(TEMPERATURE) {
+            return 0.0;
+        }
+        let (v, low) = (self.feels(i, t, lit), self.critical(i));
+        let mut core = self.core[i];
+        let mut extra = 0.0;
+        if v < low {
+            let need = (low - v) / (BODY_TEMPERATURE - low) * (1.0 - HUDDLE_WARMTH * self.company[i]) * (1.0 - SHELTER_WARMTH * self.shelter[t]);
+            extra = if need < SHIVER { need } else { SHIVER };
+            core -= 0.03 * (need - extra);
+        } else if v > low + COMFORT && self.set.has(THIRSTY) {
+            self.water[i] -= SWEAT * (v - low - COMFORT) * (1.0 - SHELTER_WARMTH * self.shelter[t]);
+        }
+        if core < BODY_TEMPERATURE {
+            core += 0.02;
+        }
+        self.core[i] = if core < BODY_TEMPERATURE { core } else { BODY_TEMPERATURE };
+        rate * extra
+    }
+
+    pub fn mother_near(&self, i: usize) -> Option<usize> {
+        let m = self.mother_slot[i];
+        (m >= 0 && self.energy[m as usize] > 0.0 && self.uid[m as usize] == self.mother[i]).then_some(m as usize)
+    }
+
+    fn nurse(&mut self, i: usize) {
+        if self.age[i] >= NURSING {
+            return;
+        }
+        let Some(m) = self.mother_near(i) else { return };
+        if self.energy[m] < 0.2 * self.cap[m] || self.apart2(i, m) > MOTHER_REACH * MOTHER_REACH {
+            return;
+        }
+        if self.energy[i] < self.cap[i] {
+            self.energy[i] += MILK;
+            self.energy[m] -= 1.2 * MILK;
+        }
+        if self.water[i] < WATER_FULL {
+            self.water[i] += 0.3;
+            self.water[m] -= 0.3;
+        }
+    }
+
+    /// Everything a body does on its own in one tick. Returns why it died, or 0.
+    pub fn live(&mut self, i: usize, t: usize, lit: f64) -> u8 {
+        self.age[i] += 1;
+        if self.rest[i] > 0 {
+            self.rest[i] -= 1;
+        }
+        self.resize(i);
+        self.frailty[i] *= GOMPERTZ_GROWTH;
+        if (self.set.has(AGEING) && self.rng.unit() < self.frailty[i]) || self.age[i] >= MAX_AGE {
+            return OLD;
+        }
+        let rate = self.basal(i);
+        let mut cost = rate + self.keep_warm(i, t, lit, rate);
+        if self.pregnant[i] > 0 {
+            cost += MOTHER_COST / PREGNANCY as f64;
+            if self.pregnant[i] > 1 {
+                self.pregnant[i] -= 1;
+            }
+        }
+
+        if self.gut[i] > 0.0 {
+            let part = DIGEST * self.mass[i];
+            let e;
+            if part >= self.gut[i] {
+                e = self.broth[i];
+                (self.gut[i], self.broth[i]) = (0.0, 0.0);
+            } else {
+                e = self.broth[i] * (part / self.gut[i]);
+                self.gut[i] -= part;
+                self.broth[i] -= e;
+            }
+            self.gained[i] = e;
+            self.eaten[i] += e;
+            cost -= e;
+        }
+        let e = self.energy[i] - cost;
+        self.energy[i] = if e > self.cap[i] { self.cap[i] } else { e };
+        self.nurse(i);
+
+        let (mut harm, mut why) = (0.0, 0);
+        if self.set.has(THIRSTY) {
+            self.water[i] -= WATER_LOSS;
+            if self.water[i] < 0.0 {
+                self.water[i] = 0.0;
+                (harm, why) = (harm + PARCHED, THIRST);
+            }
+        }
+        if self.core[i] < COLD_CORE {
+            (harm, why) = (harm + 0.004 * (COLD_CORE - self.core[i]), EXPOSURE);
+        }
+        if self.poison[i] > 0.0 {
+            (harm, why) = (harm + POISON_HARM * self.poison[i], POISONED);
+            self.energy[i] -= POISON_COST * self.poison[i];
+            let left = self.poison[i] - POISON_OUT;
+            self.poison[i] = if left > 0.0 { left } else { 0.0 };
+        }
+        if self.sick[i] > 0 {
+            (harm, why) = (harm + SICK_HARM * (1.0 - 0.8 * self.genes[i][RESISTANCE]), ILLNESS);
+            self.sick[i] -= 1;
+            if self.sick[i] == 0 {
+                self.immune[i] = IMMUNE_FOR;
+            }
+        } else if self.immune[i] > 0 {
+            self.immune[i] -= 1;
+        }
+        if harm > 0.0 {
+            self.hurt[i] += harm;
+            if self.hurt[i] >= 1.0 {
+                return why;
+            }
+        } else if self.hurt[i] > 0.0 && self.energy[i] > 0.2 * self.cap[i] {
+            let left = self.hurt[i] - HEALING;
+            self.hurt[i] = if left > 0.0 { left } else { 0.0 };
+        }
+        0
     }
 }

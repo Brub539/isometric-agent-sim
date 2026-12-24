@@ -1,88 +1,105 @@
 """The Rust engine must follow the Python rules exactly. Not closely: exactly."""
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from isosim import rng, settings, simulation
-from isosim.agent import controllers
-from isosim.settings import CROSSOVERS, MUTATIONS, SELECTIONS, Settings
+from isosim.agent.controllers import EVERYTHING, NATURALIST, PLANNER, REFLEX, WANDER
+from isosim.settings import CROSSOVERS, MUTATIONS, N_ACTIONS, PARTS, SELECTIONS, SHAPES, Settings
 
 pytestmark = pytest.mark.skipif(simulation.rust is None, reason="Rust engine not installed")
 
-LAND = simulation.LAND
-CHANGING = tuple(n for n in simulation.PLANTS + simulation.BODY + simulation.LIFE + simulation.CLOCK)
+CHANGING = (*simulation.TILES, *simulation.PLANTS, *simulation.FACTS, *simulation.BEASTS, *simulation.FLOATS, *simulation.WHOLES,
+            *simulation.CLOCK, "genes", "unborn")
+# Half the time rest or walk, half the time try something with hands, mouth or voice.
+DICE = np.array([4] + [1] * 8 + [6, 2, 3, 1, 2, 2, 1, 1, 1, 4, 1, 2, 1, 1, 1], float)
+DICE /= DICE.sum()
 
 
 def same(a, b, names, when):
     for name in names:
-        x, y = getattr(a, name), getattr(b, name)
+        x, y = np.asarray(getattr(a, name)), np.asarray(getattr(b, name))
         if not np.array_equal(x, y):
-            at = np.argwhere(np.asarray(x) != np.asarray(y))[0]
+            at = np.argwhere(x != y)[0]
             raise AssertionError(f"{name}{at.tolist()} differs at {when}: {x[tuple(at)]!r} and {y[tuple(at)]!r}")
 
 
-@pytest.mark.parametrize("size", [(32, 32), (12, 12), (20, 47), (64, 24)])
-def test_same_islands(size):
-    set_ = Settings(width=size[0], height=size[1])
-    for seed in [*range(12), 2**60 + 7, 2**62 + 1, 2**64 - 1]:
-        a, b = (E(seed, set_) for E in (simulation.PythonWorld, simulation.RustWorld))
-        same(a, b, LAND + CHANGING, f"the birth of world {seed}")
+@pytest.mark.parametrize("shape", SHAPES)
+def test_same_islands(shape):
+    for seed, (w, h) in enumerate([(32, 32), (16, 16), (20, 47), (64, 24), (75, 80)]):
+        set_ = Settings(width=w, height=h, shape=shape)
+        for seed in (seed, 2**64 - 1 - seed):
+            a, b = (E(seed, set_) for E in (simulation.PythonWorld, simulation.RustWorld))
+            same(a, b, simulation.LAND + CHANGING, f"the birth of world {seed}")
 
 
 def play(set_, kinds, seed, ticks, founders):
-    """Run both engines side by side; returns what happened, so tests can insist on enough of it."""
+    """Run both engines side by side and count what happened, so that tests can insist on enough of it."""
     a, b = simulation.PythonWorld(seed, set_, founders), simulation.RustWorld(seed, set_, founders)
-    seen = dict(births=0, starved=0, old=0, generations=0, told=0, warm=0, most=0)
+    seen = dict.fromkeys((*settings.DEATH_NAMES, "born", "sick", "carried", "gave", "hit", "treated", "hearths", "shelter", "planted",
+                          "tracks", "cries", "voices", "fires", "piles", "animal births", "drought", "storm", "dry"), 0)
     dice = np.random.default_rng(seed)
     for t in range(ticks):
         acts = np.zeros(set_.slots, np.uint8)
         for i in np.flatnonzero(a.energy > 0):
-            kind = kinds[int(a.team[i]) % len(kinds)]
-            if kind == "dice":                         # half resting, so that they last a while
-                acts[i] = dice.integers(0, 9) * dice.integers(0, 2)
+            kind, told = kinds[int(a.team[i]) % len(kinds)]
+            if kind == WANDER and i % 2:
+                acts[i] = dice.choice(N_ACTIONS, p=DICE)
                 continue
-            x, y = a.decide(i, kind), b.decide(i, kind)
-            assert x == y, f"decision of forager {i} at tick {t}"
+            x, y = a.decide(i, kind, told), b.decide(i, kind, told)
+            assert x == y, f"decision of forager {i}, kind {kind}, at tick {t}: {x} and {y}"
             acts[i] = x
+        herd = (a.afood > 0).sum()
         a.step(acts)
         b.step(acts)
         same(a, b, CHANGING, f"tick {t}")
-        if t % 37 == 0:
+        if t % 23 == 0:
             x, y = a.observe(), b.observe()
             if not np.array_equal(x, y):
                 raise AssertionError(f"observations at tick {t}: slot, input {np.argwhere(x != y)[:5].tolist()}")
-        seen["births"] += int(a.born.sum()) // 2
-        seen["starved"] += int((a.died == 1).sum())
-        seen["old"] += int((a.died == 2).sum())
-        seen["generations"] = max(seen["generations"], int(a.generation.max()))
-        seen["told"] += int((a.told >= 0).sum())
-        seen["warm"] += int((a.warmth > 0).sum())
-        seen["most"] = max(seen["most"], int((a.energy > 0).sum()))
+        for cause in a.died[a.died > 0]:
+            seen[settings.DEATH_NAMES[cause]] += 1
+        for name, value in (("born", (a.born > 0).sum()), ("sick", (a.sick > 0).sum()), ("carried", a.carried.sum()),
+                            ("gave", (a.helped >= 0).sum()), ("hit", (a.harmed >= 0).sum()),
+                            ("treated", (a.held_quality > 0).sum()), ("hearths", a.hearths), ("shelter", (a.shelter > 0).sum()),
+                            ("tracks", (a.track_look >= 0).sum()), ("cries", a.acry.sum()), ("voices", (a.voice > 0).sum()),
+                            ("fires", a.fires), ("piles", (a.pile_look >= 0).sum()), ("drought", a.weather[1] > 0),
+                            ("storm", a.weather[0] > 0), ("dry", a.dry.sum()), ("animal births", (a.afood > 0).sum() > herd)):
+            seen[name] += int(value)
+        seen["planted"] = a.planted
         if not (a.energy > 0).any():
             break
     return seen
 
 
-@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("seed", range(4))
 def test_same_histories_with_births(seed):
-    set_ = Settings(width=24 + 8 * seed, regrow=0.35, selection=SELECTIONS[seed], crossover=CROSSOVERS[seed],
-                    mutation=MUTATIONS[seed], slots=20)
-    seen = play(set_, [controllers.PLANNER, controllers.GREEDY], seed, 1700, (0,) * 10 + (1,) * 4)
-    assert seen["births"] > 5 and seen["starved"] > 5 and seen["told"] and seen["warm"], seen
-
-
-@pytest.mark.parametrize("off", [{}, dict(sun=False), dict(genes=False), dict(social=False)])
-def test_same_histories_with_a_fixed_population(off):
-    set_ = Settings(births=False, slots=9, food=70, regrow=0.4, **off)
-    seen = play(set_, [controllers.PLANNER, controllers.GREEDY, controllers.WANDER], 5, 1600, (0, 1, 2) * 3)
-    assert seen["starved"] > 5 and seen["generations"] > 1, seen
-    assert (seen["told"] > 0) == ("social" not in off)
+    set_ = Settings(width=24 + 8 * seed, shape=SHAPES[seed], selection=SELECTIONS[seed % 3], crossover=CROSSOVERS[seed % 3],
+                    mutation=MUTATIONS[seed % 3], slots=28)
+    seen = play(set_, [(PLANNER, EVERYTHING), (NATURALIST, 0)], seed, 500, (0,) * 10 + (1,) * 8)
+    assert seen["born"] and seen["carried"] and seen["tracks"] and seen["cries"], seen
 
 
 def test_same_histories_under_random_actions():
-    play(Settings(slots=12, regrow=0.5), ["dice"], 3, 500, (0, 1) * 6)
+    """Chance gets into corners that sensible minds avoid."""
+    total = {}
+    for seed in range(4):
+        seen = play(Settings(slots=30, food=300, width=20, height=20, animals=12), [(WANDER, 0)], 30 + seed, 300, (0, 1) * 15)
+        total = {name: total.get(name, 0) + n for name, n in seen.items()}
+    for name in ("starved", "hit", "gave", "treated", "hearths", "shelter", "planted", "voices", "piles"):
+        assert total[name], (name, total)
+
+
+@pytest.mark.parametrize("off", PARTS)
+def test_same_histories_without(off):
+    """Every part switched off in turn, in a fixed population of several minds."""
+    parts = (off,) if off == "births" else (off, "births")
+    kinds = [(PLANNER, EVERYTHING), (REFLEX, 0), (WANDER, 0), (PLANNER, 0), (PLANNER, 21), (NATURALIST, 0)]
+    play(Settings(slots=12, food=100, width=24, height=24, without=parts), kinds, 5, 140, tuple(range(6)) * 2)
 
 
 def test_random_stream():
@@ -91,14 +108,10 @@ def test_random_stream():
 
 
 def test_both_engines_use_the_same_numbers():
-    """Every constant of settings.rs, compared with settings.py by name."""
-    source = (Path(__file__).parents[1] / "engine/src/settings.rs").read_text()
-    found = 0
-    for name, value in re.findall(r"^pub const (\w+): (?:f64|usize|i32|i64|u8|\[f64; 5\]) = ([^;]+);", source, re.M):
-        if hasattr(settings, name) and re.fullmatch(r"[\d.\[\], ]+", value):
-            ours = getattr(settings, name)
-            theirs = eval(value)
-            assert (list(ours) if isinstance(ours, tuple) else ours) == theirs, name
-            found += 1
-    assert found > 35
-    assert simulation.rust.OBS_SIZE == settings.OBS_SIZE
+    """constants.rs is written from settings.py; it must not have been left behind or edited by hand."""
+    root = Path(__file__).parents[1]
+    file = root / "engine/src/constants.rs"
+    before = file.read_text()
+    subprocess.run([sys.executable, root / "engine/sync_settings.py"], check=True)
+    assert file.read_text() == before
+    assert len(re.findall("^pub const", before, re.M)) > 250

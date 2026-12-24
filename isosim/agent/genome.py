@@ -1,34 +1,51 @@
-"""Four genes between 0 and 1, and what each does to a body. None is free.
+"""Eleven genes between 0 and 1, and what each does to a body. None is free.
 
 hacns1                climbing gets cheap; the limbs that do it raise the resting rate
-bipedalism            quick on grass and sand, slow in water, on rock and in snow
-dietary_flexibility   roots become good food, berries a little worse
-social_bonding        warnings, warmth and help between friends; the giver pays for the help
+bipedalism            quick on open ground, slow in water, forest, on rock and in snow
+dietary_flexibility   poisons do less harm; every meal is worth a little less
+social_bonding        company keeps one warmer
+body_size             stronger, faster, deeper reserves; costs more to run and to feed
+coat                  keeps the cold out, and the heat in
+resistance            infections catch less often and hurt less; keeping watch costs energy
+face1 to face4        do nothing at all, except that relatives look alike
 
 Real HACNS1 is a stretch of DNA that changed fast on the way to humans and is linked to how limbs
-develop. The other three are traits that many genes shape together. Here each is a single number.
+develop. The others are traits that many genes shape together. Here each is a single number.
 """
 from ..rng import rand01
-from ..settings import BIPEDALISM, GRASS, HACNS1, LIMB_UPKEEP, N_GENES, SAND
+from ..settings import BIPEDALISM, BODY_GENES, FACE, FACES, GENES, GRASS, HACNS1, N_GENES, SAND
 
 
-def founder(s, i):
+def founder_genes(s):
     """A genome from nowhere, for the first generation."""
-    for g in range(N_GENES):
-        u = rand01(s.rng)
-        s.genes[i, g] = u if s.genetic else 0.5
+    drawn = [rand01(s.rng) for _ in range(N_GENES)]
+    return drawn if s.parts & GENES else [0.5] * BODY_GENES + drawn[BODY_GENES:]
 
 
 def pace(s, i, kind):
     """Speed multiplier from build and ground."""
-    b = s.genes[i, BIPEDALISM]
+    b = s.genes[i][BIPEDALISM]
     return 0.75 + 0.5 * b if kind == GRASS or kind == SAND else 1.25 - 0.5 * b
 
 
 def climbing(s, i):
-    """Multiplier on the cost of going up."""
-    return 1.5 - s.genes[i, HACNS1]
+    """Multiplier on what going uphill adds to the cost of a step."""
+    return 1.3 - 0.6 * s.genes[i][HACNS1]
 
 
-def upkeep(s, i):
-    return LIMB_UPKEEP * s.genes[i, HACNS1]
+def likeness(s, i, j):
+    """How alike two faces are, 0 to 1. Relatives share genes, so they share features."""
+    if not s.parts & FACES:
+        return 0.5
+    gap = 0.0
+    for g in range(FACE, N_GENES):
+        gap += abs(s.genes[i][g] - s.genes[j][g])
+    return 1.0 - 0.5 * gap if gap < 2.0 else 0.0
+
+
+def same_species(s, i, j, gap):
+    """Close enough in their body genes to have children?"""
+    total = 0.0
+    for g in range(BODY_GENES):
+        total += abs(s.genes[i][g] - s.genes[j][g])
+    return total <= gap * BODY_GENES

@@ -1,0 +1,363 @@
+//! Port of isosim/agent/senses.py. What differs is only how the answers are found: which tiles can be
+//! seen from which is worked out once per island, because hills never move, and tiles with anything on
+//! them are marked in a bitmap, so a glance is a few ANDs of 21-bit rows.
+
+use crate::settings::*;
+use crate::simulation::World;
+use crate::world::animals::CHASING;
+use crate::world::sunlight::brightness;
+
+const REACHES: usize = SIGHT as usize;
+const SPAN: usize = 2 * REACHES + 1;
+const EDGE: f64 = 0.41421356237309503;
+
+#[inline(always)]
+pub fn wedge(dx: f64, dy: f64) -> usize {
+    let (ax, ay) = (dx.abs(), dy.abs());
+    let (small, big) = if ax < ay { (ax, ay) } else { (ay, ax) };
+    if small > EDGE * big {
+        return if dy > 0.0 { if dx > 0.0 { 2 } else { 4 } } else if dx > 0.0 { 8 } else { 6 };
+    }
+    if ax >= ay {
+        return if dx >= 0.0 { 1 } else { 5 };
+    }
+    if dy > 0.0 { 3 } else { 7 }
+}
+
+fn can_see(w: usize, level: &[i8], x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let n = dx.abs().max(dy.abs());
+    let at = |x: i32, y: i32| level[y as usize * w + x as usize] as i32;
+    let mine = at(x0, y0);
+    let drop = 2 * (at(x1, y1) - mine) - 1;
+    (1..n).all(|k| {
+        let tx = x0 + (2 * dx * k + n).div_euclid(2 * n);
+        let ty = y0 + (2 * dy * k + n).div_euclid(2 * n);
+        2 * n * (at(tx, ty) - mine - 1) <= drop * k
+    })
+}
+
+/// For every tile, the tiles in clear view: one row of bits for each of the 21 rows around it.
+pub struct Views {
+    rows: Vec<[u32; SPAN]>,
+}
+
+impl Views {
+    pub fn new(w: usize, h: usize, level: &[i8]) -> Self {
+        let far = SIGHT * SIGHT + 3 * SIGHT;
+        let view = |t: usize| {
+            let (x0, y0) = ((t % w) as i32, (t / w) as i32);
+            let mut rows = [0u32; SPAN];
+            for (r, row) in rows.iter_mut().enumerate() {
+                for c in 0..SPAN {
+                    let (dx, dy) = (c as i32 - SIGHT, r as i32 - SIGHT);
+                    let (x, y) = (x0 + dx, y0 + dy);
+                    if dx * dx + dy * dy <= far && x >= 0 && y >= 0 && x < w as i32 && y < h as i32 && can_see(w, level, x0, y0, x, y) {
+                        *row |= 1 << c;
+                    }
+                }
+            }
+            rows
+        };
+        Views { rows: (0..w * h).map(view).collect() }
+    }
+
+    #[inline(always)]
+    pub fn clear(&self, here: usize, dx: i32, dy: i32) -> bool {
+        self.rows[here][(dy + SIGHT) as usize] >> (dx + SIGHT) & 1 == 1
+    }
+}
+
+/// One bit per tile, with a margin of SIGHT columns on the left so that windows never start before a row.
+pub struct Marks {
+    stride: usize,
+    bits: Vec<u64>,
+}
+
+impl Marks {
+    pub fn new(w: usize, h: usize) -> Self {
+        let stride = (w + 2 * REACHES) / 64 + 2;
+        Marks { stride, bits: vec![0; stride * h] }
+    }
+
+    #[inline]
+    pub fn set(&mut self, x: usize, y: usize, on: bool) {
+        let k = x + REACHES;
+        let word = &mut self.bits[y * self.stride + k / 64];
+        *word = *word & !(1 << (k % 64)) | (on as u64) << (k % 64);
+    }
+
+    /// The 21 bits of row y centred on column x.
+    #[inline(always)]
+    fn window(&self, x: usize, y: usize) -> u32 {
+        let (k, b) = (y * self.stride + x / 64, x % 64);
+        let both = self.bits[k] as u128 | (self.bits[k + 1] as u128) << 64;
+        (both >> b) as u32 & ((1 << SPAN) - 1)
+    }
+}
+
+/// The numbers a mind receives, and the slot of the nearest forager in each place.
+#[derive(Clone)]
+pub struct Senses {
+    pub places: [[f32; PLACE]; PLACES],
+    pub me: [f32; SELF],
+    pub who: [i32; PLACES],
+}
+
+impl Default for Senses {
+    fn default() -> Self {
+        Senses { places: [[0.0; PLACE]; PLACES], me: [0.0; SELF], who: [-1; PLACES] }
+    }
+}
+
+#[inline(always)]
+fn put(place: &mut [f32; PLACE], k: usize, v: f64) {
+    let v = v as f32;
+    if v > place[k] {
+        place[k] = v;
+    }
+}
+
+#[inline(always)]
+fn near(d2: f64, reach: f64) -> f64 {
+    1.0 - d2.sqrt() / (reach + 1.0)
+}
+
+impl World {
+    pub fn sight(&self) -> f64 {
+        if !self.set.has(SUN) {
+            return SIGHT as f64;
+        }
+        let b = 3.0 * brightness(self.tick);
+        SIGHT as f64 * (0.5 + 0.5 * if b < 1.0 { b } else { 1.0 })
+    }
+
+    /// Squared distance to the point if i can see the tile it is on.
+    #[inline(always)]
+    pub fn sees_point(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
+        let (ex, ey) = (x - self.px[i], y - self.py[i]);
+        let d2 = ex * ex + ey * ey;
+        if d2 > reach * reach {
+            return None;
+        }
+        let (dx, dy) = (x as i32 - self.px[i] as i32, y as i32 - self.py[i] as i32);
+        self.views.clear(self.tile(i), dx, dy).then_some(d2)
+    }
+
+    pub fn sees_animal(&self, i: usize, a: usize, reach: f64) -> Option<f64> {
+        let d2 = self.sees_point(i, self.ax[a], self.ay[a], reach)?;
+        let hidden = d2 > COVER_SIGHT * COVER_SIGHT
+            && self.akind[a] == STALKER
+            && self.amode[a] != CHASING
+            && self.in_cover(self.animal_tile(a));
+        (!hidden).then_some(d2)
+    }
+
+    /// Calls `f` with column, row and tile of everything marked that lies in clear view, row by row.
+    #[inline(always)]
+    pub fn each_in_view(&self, here: usize, mut f: impl FnMut(usize, usize, usize)) {
+        let (w, h) = (self.set.w, self.set.h);
+        let (x0, y0) = (here % w, here / w);
+        let view = &self.views.rows[here];
+        for y in y0.saturating_sub(REACHES)..(y0 + REACHES + 1).min(h) {
+            let mut bits = view[y + REACHES - y0] & self.marks.window(x0, y);
+            while bits != 0 {
+                let x = x0 + bits.trailing_zeros() as usize - REACHES;
+                bits &= bits - 1;
+                f(x, y, y * w + x);
+            }
+        }
+    }
+
+    pub fn sense(&self, i: usize, out: &mut Senses) {
+        *out = Senses::default();
+        let here = self.tile(i);
+        let reach = self.sight();
+        self.see_surroundings(i, &mut out.places, here, reach);
+        self.see_foragers(i, out, reach);
+        self.see_animals(i, &mut out.places, reach);
+        self.feel(i, &mut out.me, here);
+    }
+
+    fn see_surroundings(&self, i: usize, p: &mut [[f32; PLACE]; PLACES], here: usize, reach: f64) {
+        let (w, h) = (self.set.w, self.set.h);
+        let (x0, y0) = ((here % w) as i32, (here / w) as i32);
+        let (px, py) = (self.px[i], self.py[i]);
+        self.each_in_view(here, |x, y, t| {
+            let (ex, ey) = (x as f64 + 0.5 - px, y as f64 + 0.5 - py);
+            let d2 = ex * ex + ey * ey;
+            if t == here || d2 > reach * reach {
+                return;
+            }
+            let v = near(d2, SIGHT as f64);
+            let place = &mut p[wedge(ex, ey)];
+            let f = self.plant_at[t];
+            if f >= 0 {
+                put(place, P_PLANT + self.look[f as usize] as usize, v * (0.5 + 0.5 * self.biomass[f as usize]));
+            }
+            if self.pile_look[t] >= 0 {
+                put(place, P_PLANT + self.pile_look[t] as usize, v);
+            }
+            if self.wet[t] {
+                put(place, P_WATER, v);
+            }
+            if self.burning[t] > 0 {
+                put(place, P_FIRE, v);
+            }
+            if self.hearth[t] > 0 {
+                put(place, P_HEARTH, v);
+            }
+            if self.shelter[t] > 0.0 {
+                put(place, P_SHELTER, v * self.shelter[t]);
+            }
+        });
+
+        let spot = &mut p[0];
+        if let Some((_, look, b, _)) = self.within_reach(i, here) {
+            spot[P_PLANT + look as usize] = (0.5 + 0.5 * if b < 1.0 { b } else { 1.0 }) as f32;
+        }
+        spot[P_WATER] = self.can_drink(here) as u8 as f32;
+        spot[P_FIRE] = (self.burning[here] > 0) as u8 as f32;
+        spot[P_HEARTH] = (self.hearth[here] > 0) as u8 as f32;
+        spot[P_SHELTER] = self.shelter[here] as f32;
+        spot[P_UNDERFOOT] = 1.0;
+        let level = |x: i32, y: i32| self.map.level[y as usize * w + x as usize] as i32;
+        let mine = self.map.level[here] as i32;
+        for (a, o) in p.iter_mut().enumerate() {
+            let (mut x, mut y) = (x0 + STEP_X[a], y0 + STEP_Y[a]);
+            if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
+                o[P_BLOCKED] = 1.0;
+                continue;
+            }
+            let t = y as usize * w + x as usize;
+            let d = self.map.level[t] as i32 - mine;
+            o[P_SLOPE] = d.clamp(-2, 2) as f32 * 0.5;
+            o[P_BLOCKED] = (d.abs() > MAX_STEP) as u8 as f32;
+            o[P_SLOW] = (1.0 - SPEED[self.ground_at(t) as usize] / 1.05) as f32;
+            o[P_COVER] = self.in_cover(t) as u8 as f32;
+            let old = self.tick - self.track_tick[t];
+            if self.track_look[t] >= 0 && old < TRACKS_LAST {
+                o[P_TRACK + self.track_look[t] as usize] = (1.0 - old as f64 / TRACKS_LAST as f64) as f32;
+            }
+            if a > 0 {
+                let mut n = 0;
+                while n < SIGHT && x >= 0 && y >= 0 && x < w as i32 && y < h as i32 && level(x, y) <= mine + 1 {
+                    n += 1;
+                    x += STEP_X[a];
+                    y += STEP_Y[a];
+                }
+                o[P_OPEN] = (n as f64 / SIGHT as f64) as f32;
+            }
+        }
+    }
+
+    fn see_foragers(&self, i: usize, out: &mut Senses, reach: f64) {
+        let mut closest = [1e18; PLACES];
+        let (p, who) = (&mut out.places, &mut out.who);
+        self.crowd.each(self.px[i], self.py[i], HEARING, |j| {
+            if j == i || self.energy[j] <= 0.0 {
+                return;
+            }
+            let (ex, ey) = (self.px[j] - self.px[i], self.py[j] - self.py[i]);
+            let d2 = ex * ex + ey * ey;
+            if d2 > HEARING * HEARING {
+                return;
+            }
+            let w = wedge(ex, ey);
+            if self.voice[j] > 0 {
+                put(&mut p[w], P_VOICE + self.voice[j] as usize - 1, near(d2, HEARING));
+            }
+            if self.sees_point(i, self.px[j], self.py[j], reach).is_none() {
+                return;
+            }
+            let v = near(d2, SIGHT as f64);
+            let family = self.mother[i] == self.uid[j] || (self.mother[j] == self.uid[i] && self.age[j] < NURSING);
+            let places = [w, 0];
+            for &q in &places[..if d2 <= REACH * REACH { 2 } else { 1 }] {
+                put(&mut p[q], P_FORAGER, v);
+                if d2 < closest[q] || (d2 == closest[q] && (j as i32) < who[q]) {
+                    closest[q] = d2;
+                    who[q] = j as i32;
+                }
+                if self.mate[i] == j as i32 {
+                    put(&mut p[q], P_MATE, v);
+                }
+                if family {
+                    put(&mut p[q], P_FAMILY, v);
+                }
+            }
+        });
+        if self.set.has(FACES) {
+            for q in 0..PLACES {
+                if who[q] >= 0 {
+                    p[q][P_FACE] = (self.likeness(i, who[q] as usize) * near(closest[q], SIGHT as f64)) as f32;
+                }
+            }
+        }
+    }
+
+    fn see_animals(&self, i: usize, p: &mut [[f32; PLACE]; PLACES], reach: f64) {
+        for a in 0..self.ax.len() {
+            let (ex, ey) = (self.ax[a] - self.px[i], self.ay[a] - self.py[i]);
+            let d2 = ex * ex + ey * ey;
+            if self.afood[a] <= 0.0 || d2 > HEARING * HEARING {
+                continue;
+            }
+            let (w, kind) = (wedge(ex, ey), self.akind[a] as usize);
+            if self.acry[a] {
+                put(&mut p[w], P_CRY + self.facts.animal_cry[kind] as usize, near(d2, HEARING));
+            }
+            if self.sees_animal(i, a, reach).is_some() {
+                let k = P_ANIMAL + self.facts.animal_look[kind] as usize;
+                put(&mut p[w], k, near(d2, SIGHT as f64));
+                if d2 <= REACH * REACH {
+                    put(&mut p[0], k, near(d2, SIGHT as f64));
+                }
+            }
+        }
+    }
+
+    fn feel(&self, i: usize, o: &mut [f32; SELF], here: usize) {
+        let lit = self.light();
+        let flag = |b: bool| b as u8 as f32;
+        o[S_ENERGY] = (self.energy[i] / self.cap[i]) as f32;
+        o[S_GUT] = (self.gut[i] / (GUT * self.mass[i])) as f32;
+        o[S_WATER] = (self.water[i] / WATER_FULL) as f32;
+        o[S_COLD] = ((BODY_TEMPERATURE - self.core[i]) / (BODY_TEMPERATURE - COLD_CORE)) as f32;
+        let v = (self.feels(i, here, lit) - self.critical(i)) / 20.0;
+        o[S_AIR] = v.clamp(-1.0, 1.0) as f32;
+        o[S_HOT] = if v > 0.4 { (v - 0.4) as f32 } else { 0.0 };
+        o[S_HURT] = self.hurt[i] as f32;
+        o[S_TIRED] = self.tired[i] as f32;
+        o[S_SICK] = flag(self.sick[i] > 0);
+        o[S_POISON] = if self.poison[i] < 1.0 { self.poison[i] as f32 } else { 1.0 };
+        o[S_AGE] = (self.age[i] as f64 / MAX_AGE as f64) as f32;
+        o[S_LIGHT] = lit as f32;
+        o[S_WARM_YEAR] = self.season() as f32;
+        o[S_STORM] = flag(self.weather[0] > 0);
+        o[S_BLOCKED] = flag(self.blocked[i]);
+        o[S_EFFORT] = (10.0 * self.effort[i]) as f32;
+        o[S_MOVED] = (self.moved[i] / BASE_SPEED) as f32;
+        o[S_BITTER] = self.bitter[i] as f32;
+        o[S_SWEET] = self.sweet[i] as f32;
+        o[S_HOLDS] = (self.held[i] / (HANDS * self.mass[i])) as f32;
+        o[S_WORKED] = if self.held[i] > 0.0 { self.held_quality[i] as f32 } else { 0.0 };
+        o[S_PREGNANT] = (self.pregnant[i] as f64 / PREGNANCY as f64) as f32;
+        o[S_READY] = flag(self.ready[i]);
+        o[S_FEMALE] = flag(self.female[i]);
+        o[S_INFANT] = flag(self.age[i] < NURSING);
+        o[S_SWIMS] = flag(self.map.kind[here] == SEA || self.wet[here]);
+        let pain = self.hurt[i] - self.felt[i];
+        o[S_PAIN] = if pain > 0.0 { (5.0 * pain) as f32 } else { 0.0 };
+        o[S_HELPED] = flag(self.helped[i] >= 0);
+        o[S_STRUCK] = flag(self.harmed[i] >= 0);
+        o[S_COMPANY] = self.company[i] as f32;
+        if !self.set.has(HIDDEN_BODY) {
+            for g in 0..BODY_GENES {
+                o[S_BODY + g] = self.genes[i][g] as f32;
+            }
+        }
+        o[S_DID + DID[self.last_action[i] as usize]] = 1.0;
+        o[SELF - 1] = 1.0;
+    }
+}

@@ -1,13 +1,20 @@
 """The sun: how bright it is, how low it stands, and which ground its hills leave in shade."""
-from ..settings import DAY, DAYLIGHT, SUN_SLOPE
+from ..settings import DAY, DAYLIGHT, SUN, SUN_SLOPE
 
 HORIZON_REACH = 12
+MEAN_LIGHT = 0.4                            # of the parabola below, over a whole day
 
 
 def brightness(tick):
     """0 at night, rising to 1 at noon along a parabola."""
     u = (tick % DAY) / DAY / DAYLIGHT
     return 4.0 * u * (1.0 - u) if u < 1.0 else 0.0
+
+
+def light(s, tick):
+    """Light now, 0 to 1. Clouds take more than half of it."""
+    b = brightness(tick) if s.parts & SUN else MEAN_LIGHT
+    return 0.45 * b if s.weather[0] > 0 else b
 
 
 def sun_side(tick):
@@ -40,6 +47,6 @@ def horizon(W, H, level):
 
 def sunlit(s, t, tick):
     """Does direct light reach tile t now?"""
-    if not s.sun:
+    if not s.parts & SUN:
         return True
     return SUN_SLOPE * brightness(tick) > s.horizon[sun_side(tick) * s.W * s.H + t]

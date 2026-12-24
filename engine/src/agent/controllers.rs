@@ -1,98 +1,126 @@
-//! Port of isosim/agent/controllers.py: the hand-written rivals.
+//! Port of isosim/agent/controllers.py.
 
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
-use super::body::capacity;
+use super::hands::Where;
 use crate::settings::*;
 use crate::simulation::World;
+use crate::world::animals::{CHASING, RESTING_};
+use crate::world::sunlight::brightness;
 use crate::world::terrain::passable;
 
-pub const LEARNED: u8 = 0;
-const GREEDY: u8 = 1;
-const PLANNER: u8 = 2;
+pub const REFLEX: u8 = 1;
+pub const PLANNER: u8 = 2;
+pub const NATURALIST: u8 = 4;
+pub const KNOWS_PLANTS: u32 = 1;
+pub const KNOWS_PLACES: u32 = 2;
+pub const KNOWS_DANGER: u32 = 4;
+pub const KNOWS_OTHERS: u32 = 8;
+pub const KNOWS_BODY: u32 = 16;
+pub const KNOWS_CALLS: u32 = 32;
 
-const EAT_BELOW: f64 = 0.7;
-const SEARCH_BELOW: f64 = 0.3;
 const SPAN: i32 = 2 * SIGHT + 1;
+const CALL_DANGER: u8 = 0;
+const CALL_FOOD: u8 = 1;
 
-fn sign(v: f64) -> i32 {
-    (v > 0.0) as i32 - (v < 0.0) as i32
+/// The naturalist's notebook: what each look of plant is worth, which look of animal hurts, and where
+/// it last drank.
+#[derive(Clone)]
+pub struct Notes {
+    belief: [f64; LOOKS],
+    fear: [f64; 4],
+    noted: i32,
+    ate: i32,
+    drank_at: i32,
 }
 
-fn toward(sx: i32, sy: i32) -> u8 {
-    STEP_TO_ACTION[((sx + 1) * 3 + sy + 1) as usize]
-}
-
-/// The compass step that heads for the centre of tile (tx, ty).
-fn aim(px: f64, py: f64, tx: i32, ty: i32) -> u8 {
-    let (ex, ey) = (tx as f64 + 0.5 - px, ty as f64 + 0.5 - py);
-    let sx = if -0.25 < ex && ex < 0.25 { 0 } else { sign(ex) };
-    let sy = if -0.25 < ey && ey < 0.25 { 0 } else { sign(ey) };
-    toward(sx, sy)
+impl Default for Notes {
+    fn default() -> Self {
+        Notes { belief: [0.0; LOOKS], fear: [0.0; 4], noted: -9, ate: -1, drank_at: -1 }
+    }
 }
 
 #[derive(PartialEq)]
 struct Node(f64, i32);
 impl Eq for Node {}
-impl Ord for Node {
-    fn cmp(&self, o: &Self) -> Ordering {
-        o.0.total_cmp(&self.0).then(o.1.cmp(&self.1)) // smallest first, as heapq does
-    }
-}
 impl PartialOrd for Node {
     fn partial_cmp(&self, o: &Self) -> Option<Ordering> {
         Some(self.cmp(o))
     }
 }
+impl Ord for Node {
+    fn cmp(&self, o: &Self) -> Ordering {
+        o.0.total_cmp(&self.0).then(o.1.cmp(&self.1))
+    }
+}
+
+fn sign(v: f64) -> i32 {
+    (v > 0.0) as i32 - (v < 0.0) as i32
+}
 
 impl World {
-    pub fn decide(&mut self, i: usize, kind: u8) -> u8 {
+    fn aim(&self, i: usize, x: f64, y: f64) -> u8 {
+        let (ex, ey) = (x - self.px[i], y - self.py[i]);
+        let near = |e: f64| e > -0.25 && e < 0.25;
+        let sx = if near(ex) { 0 } else { sign(ex) };
+        let sy = if near(ey) { 0 } else { sign(ey) };
+        STEP_TO_ACTION[((sx + 1) * 3 + sy + 1) as usize]
+    }
+
+    fn aim_tile(&self, i: usize, t: usize) -> u8 {
+        self.aim(i, (t % self.set.w) as f64 + 0.5, (t / self.set.w) as f64 + 0.5)
+    }
+
+    pub fn decide(&mut self, i: usize, kind: u8, told: u32) -> u8 {
         match kind {
-            GREEDY => self.greedy(i),
-            PLANNER => self.planner(i),
-            _ => self.mind.below(9) as u8,
+            REFLEX => self.reflex(i),
+            PLANNER => self.planner(i, told, false),
+            NATURALIST => self.planner(i, 0, true),
+            _ => self.mind.below(N_ACTIONS) as u8,
         }
     }
 
-    fn greedy(&mut self, i: usize) -> u8 {
-        if self.spotted[i] < 0 {
-            return self.mind.below(9) as u8;
+    fn nearest_seen(&self, i: usize, reach: f64, wanted: impl Fn(usize) -> bool) -> Option<usize> {
+        let (mut best, mut goal) = (1e18, None);
+        let (px, py) = (self.px[i], self.py[i]);
+        self.each_in_view(self.tile(i), |x, y, t| {
+            if wanted(t) {
+                let (ex, ey) = (x as f64 + 0.5 - px, y as f64 + 0.5 - py);
+                let d2 = ex * ex + ey * ey;
+                if d2 <= reach * reach && d2 < best {
+                    (best, goal) = (d2, Some(t));
+                }
+            }
+        });
+        goal
+    }
+
+    fn reflex(&mut self, i: usize) -> u8 {
+        let t = self.tile(i);
+        if self.water[i] < 0.9 * WATER_FULL && self.can_drink(t) {
+            return DRINK_UP;
+        }
+        if self.gut[i] < 0.5 * GUT * self.mass[i] && self.within_reach(i, t).is_some() {
+            return EAT;
         }
         if self.blocked[i] {
             return 1 + self.mind.below(8) as u8;
         }
-        let f = self.spotted[i] as usize;
-        toward((self.foodx[f] - self.tx[i]).signum(), (self.foody[f] - self.ty[i]).signum())
+        let thirsty = self.water[i] < 0.4 * WATER_FULL;
+        match self.nearest_seen(i, self.sight(), |t| if thirsty { self.wet[t] } else { self.plant_at[t] >= 0 }) {
+            Some(goal) => self.aim_tile(i, goal),
+            None => self.wander_on(i),
+        }
     }
 
-    fn planner(&mut self, i: usize) -> u8 {
-        let full = self.energy[i] / capacity(self.age[i]);
-        let (px, py, x0, y0) = (self.px[i], self.py[i], self.tx[i], self.ty[i]);
-        if self.mate[i] >= 0 {
-            let j = self.mate[i] as usize;
-            return aim(px, py, self.tx[j], self.ty[j]);
-        }
-        if full > EAT_BELOW {
-            return 0;
-        }
-        if !self.seen[i].is_empty() {
-            if let Some(c) = self.best_route(i, x0, y0) {
-                return aim(px, py, x0 + c % SPAN - SIGHT, y0 + c / SPAN - SIGHT);
-            }
-        }
-        if self.told[i] >= 0 {
-            let f = self.told[i] as usize;
-            return if self.blocked[i] { 1 + self.mind.below(8) as u8 } else { aim(px, py, self.foodx[f], self.foody[f]) };
-        }
-        if full > SEARCH_BELOW {
-            return 0;
-        }
+    fn wander_on(&mut self, i: usize) -> u8 {
+        let (x, y) = (self.px[i] as i32, self.py[i] as i32);
         let mut a = self.heading[i];
-        if a == 0 || self.blocked[i] || self.mind.unit() < 0.02 || !self.dry_ahead(x0, y0, a) {
+        if a == 0 || self.blocked[i] || self.mind.unit() < 0.02 || !self.dry_ahead(x, y, a) {
             for _ in 0..8 {
                 a = 1 + self.mind.below(8) as u8;
-                if self.dry_ahead(x0, y0, a) {
+                if self.dry_ahead(x, y, a) {
                     break;
                 }
             }
@@ -102,57 +130,321 @@ impl World {
     }
 
     fn dry_ahead(&self, x0: i32, y0: i32, a: u8) -> bool {
-        let (x, y) = (x0 + sign(DX[a as usize]), y0 + sign(DY[a as usize]));
+        let (x, y) = (x0 + STEP_X[a as usize], y0 + STEP_Y[a as usize]);
         passable(self.set.w, self.set.h, &self.map.level, x0, y0, x, y)
-            && self.map.ttype[y as usize * self.set.w + x as usize] != WATER
+            && self.map.kind[y as usize * self.set.w + x as usize] > FRESH
     }
 
-    fn best_route(&self, i: usize, x0: i32, y0: i32) -> Option<i32> {
-        let (w, h, level) = (self.set.w, self.set.h, &self.map.level);
-        let cells = (SPAN * SPAN) as usize;
-        let mut goal = vec![0.0f64; cells];
-        for &(f, _) in &self.seen[i] {
-            let (fx, fy) = (self.foodx[f as usize], self.foody[f as usize]);
-            goal[((fy - y0 + SIGHT) * SPAN + fx - x0 + SIGHT) as usize] = self.meal(i, fy as usize * w + fx as usize);
+    fn planner(&mut self, i: usize, told: u32, learns: bool) -> u8 {
+        let (x0, y0, here) = (self.px[i] as i32, self.py[i] as i32, self.tile(i));
+        let reach = self.sight();
+        if learns {
+            self.take_note(i, here);
         }
+        let full = (self.energy[i] + self.broth[i]) / self.cap[i];
+        let water = self.water[i] / WATER_FULL;
+        let calls = told & KNOWS_CALLS != 0 && self.set.has(CALLS);
+        let count = self.tick + i as i32;
+
+        if let Some((a, close)) = self.nearest_threat(i, told, learns, reach).filter(|t| t.1 < 36.0) {
+            if close < REACH * REACH && self.company[i] > 0.5 {
+                return HIT;
+            }
+            if calls && close > 9.0 && count % 4 == 0 {
+                return CALL + CALL_DANGER;
+            }
+            return self.away_from(i, self.ax[a], self.ay[a], x0, y0);
+        }
+        if calls {
+            if let Some(j) = self.nearest_voice(i, CALL_DANGER + 1) {
+                return self.away_from(i, self.px[j], self.py[j], x0, y0);
+            }
+        }
+
+        if water < 0.9 && self.can_drink(here) {
+            return DRINK_UP;
+        }
+        if water < 0.45 {
+            return self.to_water(i, told, learns, here, reach);
+        }
+
+        let found = self.within_reach(i, here);
+        let room = self.gut[i] < 0.8 * GUT * self.mass[i];
+        let good = |s: &World| found.is_some_and(|f| s.promise(i, f.1, told, learns) > 0.25);
+        if found.is_some() && room && full < 1.0 {
+            let spat = self.last_action[i] == EAT && self.bitter[i] > 0.0 && told & KNOWS_PLANTS == 0 && !learns;
+            if good(self) && !spat {
+                return EAT;
+            }
+        }
+        if full > 0.5 && self.hungry_child(i, told) {
+            if self.held[i] > 0.0 {
+                return GIVE;
+            }
+            if found.is_some_and(|f| f.0 != Where::Hands) && good(self) {
+                return TAKE;
+            }
+        }
+        if self.mate[i] >= 0 {
+            let j = self.mate[i] as usize;
+            return self.aim(i, self.px[j], self.py[j]);
+        }
+        if full > 0.75 || !room || (brightness(self.tick) == 0.0 && full > 0.35) {
+            return REST;
+        }
+        let mut goals = vec![0.0f64; (SPAN * SPAN) as usize];
+        let mut n = 0;
+        let (px, py) = (self.px[i], self.py[i]);
+        self.each_in_view(here, |x, y, t| {
+            let f = self.plant_at[t];
+            if t == here || (f < 0 && self.pile_look[t] < 0) {
+                return;
+            }
+            let (ex, ey) = (x as f64 + 0.5 - px, y as f64 + 0.5 - py);
+            if ex * ex + ey * ey > reach * reach {
+                return;
+            }
+            let (look, b) = if f >= 0 { (self.look[f as usize], self.biomass[f as usize]) } else { (self.pile_look[t] as u8, self.pile[t]) };
+            let v = self.promise(i, look, told, learns);
+            if v > 0.25 && b > 0.1 {
+                goals[((y as i32 - y0 + SIGHT) * SPAN + x as i32 - x0 + SIGHT) as usize] = v * PLANT_ENERGY * if b < 1.0 { b } else { 1.0 };
+                n += 1;
+            }
+        });
+        if n > 0 {
+            if let Some(c) = self.best_route(i, x0, y0, &goals, n, told) {
+                if calls && n > 6 && count % 40 == 0 {
+                    return CALL + CALL_FOOD;
+                }
+                return self.aim(i, (x0 + c % SPAN - SIGHT) as f64 + 0.5, (y0 + c / SPAN - SIGHT) as f64 + 0.5);
+            }
+        }
+        if let Some(a) = self.nearest_prey(i, told, learns, reach) {
+            let (ex, ey) = (self.ax[a] - px, self.ay[a] - py);
+            return if ex * ex + ey * ey < REACH * REACH { HIT } else { self.aim(i, self.ax[a], self.ay[a]) };
+        }
+        if self.blocked[i] {
+            return 1 + self.mind.below(8) as u8;
+        }
+        if calls {
+            if let Some(j) = self.nearest_voice(i, CALL_FOOD + 1) {
+                return self.aim(i, self.px[j], self.py[j]);
+            }
+        }
+        if full < 0.5 {
+            if told & KNOWS_PLACES != 0 {
+                if let Some(f) = self.nearest_meal(i, told) {
+                    return self.aim(i, self.plantx[f] as f64 + 0.5, self.planty[f] as f64 + 0.5);
+                }
+            }
+            return self.wander_on(i);
+        }
+        REST
+    }
+
+    fn promise(&self, i: usize, look: u8, told: u32, learns: bool) -> f64 {
+        if look == MEAT {
+            return 1.6;
+        }
+        if learns {
+            return self.notes[i].belief[look as usize];
+        }
+        if told & KNOWS_PLANTS == 0 {
+            return 0.7;
+        }
+        let n = self.facts.nature[look as usize];
+        if n == HEALER {
+            return if self.poison[i] > 0.4 || self.sick[i] > 40 || self.hurt[i] > 0.4 { 2.0 } else { 0.0 };
+        }
+        NATURES[n as usize][0] - 1.5 * NATURES[n as usize][1]
+    }
+
+    fn take_note(&mut self, i: usize, here: usize) {
+        let mut s = std::mem::take(&mut self.notes[i]);
+        if self.age[i] != s.noted + 1 {
+            s = Notes { belief: [0.7; LOOKS], fear: [0.0; 4], noted: 0, ate: -1, drank_at: -1 };
+        }
+        s.noted = self.age[i];
+        let known = |k: i32| (0..LOOKS as i32).contains(&k);
+        if self.last_action[i] == EAT && self.sweet[i] > 0.0 && known(s.ate) {
+            let b = &mut s.belief[s.ate as usize];
+            let felt = self.sweet[i] - 1.5 * self.bitter[i];
+            *b += if *b > 0.0 { 0.05 * (felt - *b) } else { 0.0 };
+        }
+        if self.poison[i] > 0.05 && known(s.ate) {
+            s.belief[s.ate as usize] = -1.0;
+        }
+        if let Some((_, look, _, _)) = self.within_reach(i, here) {
+            s.ate = look as i32;
+        }
+        if self.last_action[i] == DRINK_UP && self.can_drink(here) {
+            s.drank_at = here as i32;
+        }
+        if self.hurt[i] - self.felt[i] > 0.1 {
+            for a in 0..self.ax.len() {
+                if self.afood[a] > 0.0 && self.sees_point(i, self.ax[a], self.ay[a], 2.0).is_some() {
+                    s.fear[self.facts.animal_look[self.akind[a] as usize] as usize] = 1.0;
+                }
+            }
+        }
+        self.notes[i] = s;
+    }
+
+    fn nearest_threat(&self, i: usize, told: u32, learns: bool, reach: f64) -> Option<(usize, f64)> {
+        let mut found: Option<(usize, f64)> = None;
+        for a in 0..self.ax.len() {
+            if self.afood[a] <= 0.0 {
+                continue;
+            }
+            let kind = self.akind[a];
+            let bad = if learns {
+                self.notes[i].fear[self.facts.animal_look[kind as usize] as usize] > 0.0
+            } else if told & KNOWS_DANGER != 0 {
+                kind <= CHASER || (kind == BOAR && self.amode[a] == CHASING)
+            } else {
+                true
+            };
+            if bad {
+                let mut d2 = self.sees_animal(i, a, reach);
+                if d2.is_none() && kind == STALKER && told & KNOWS_DANGER != 0 {
+                    d2 = self.sees_point(i, self.ax[a], self.ay[a], 5.0);
+                }
+                if let Some(d2) = d2.filter(|&d| found.is_none_or(|f| d < f.1)) {
+                    found = Some((a, d2));
+                }
+            }
+        }
+        found
+    }
+
+    fn nearest_prey(&self, i: usize, told: u32, learns: bool, reach: f64) -> Option<usize> {
+        if !(told & KNOWS_DANGER != 0 || learns) || self.age[i] < ADULT {
+            return None;
+        }
+        let (mut best, mut found) = (16.0, None);
+        for a in 0..self.ax.len() {
+            if self.afood[a] > 0.0 && self.akind[a] == GRAZER && self.amode[a] == RESTING_ {
+                if let Some(d2) = self.sees_animal(i, a, reach).filter(|&d| d < best) {
+                    (best, found) = (d2, Some(a));
+                }
+            }
+        }
+        found
+    }
+
+    fn nearest_voice(&self, i: usize, sound: u8) -> Option<usize> {
+        let (mut best, mut found) = (100.0, None);
+        for j in 0..self.px.len() {
+            if j != i && self.voice[j] == sound && self.energy[j] > 0.0 {
+                let d2 = self.apart2(i, j);
+                if 4.0 < d2 && d2 < best {
+                    (best, found) = (d2, Some(j));
+                }
+            }
+        }
+        found
+    }
+
+    fn away_from(&self, i: usize, x: f64, y: f64, x0: i32, y0: i32) -> u8 {
+        let (mut best, mut act) = (-1e18, REST);
+        let (w, h) = (self.set.w, self.set.h);
+        for a in 1..9 {
+            if passable(w, h, &self.map.level, x0, y0, x0 + STEP_X[a], y0 + STEP_Y[a]) {
+                let t = (y0 + STEP_Y[a]) as usize * w + (x0 + STEP_X[a]) as usize;
+                let (ex, ey) = (self.px[i] + STEP_X[a] as f64 - x, self.py[i] + STEP_Y[a] as f64 - y);
+                let v = ex * ex + ey * ey - if self.map.kind[t] == SEA || self.wet[t] { 6.0 } else { 0.0 };
+                if v > best {
+                    (best, act) = (v, a as u8);
+                }
+            }
+        }
+        act
+    }
+
+    fn to_water(&mut self, i: usize, told: u32, learns: bool, here: usize, reach: f64) -> u8 {
+        if self.blocked[i] {
+            return 1 + self.mind.below(8) as u8;
+        }
+        let mut goal = self.nearest_seen(i, reach, |t| self.wet[t]).map_or(-1, |t| t as i32);
+        if goal < 0 && told & KNOWS_PLACES != 0 {
+            goal = self.facts.oasis[here];
+        }
+        if goal < 0 && learns {
+            goal = self.notes[i].drank_at;
+            if goal == here as i32 {
+                goal = -1;
+                self.notes[i].drank_at = -1;
+            }
+        }
+        if goal >= 0 { self.aim_tile(i, goal as usize) } else { self.wander_on(i) }
+    }
+
+    fn hungry_child(&self, i: usize, told: u32) -> bool {
+        (0..self.px.len()).any(|j| {
+            j != i
+                && self.energy[j] > 0.0
+                && self.energy[j] < 0.5 * self.cap[j]
+                && self.apart2(i, j) < REACH * REACH
+                && ((self.mother[j] == self.uid[i] && self.age[j] < 2 * NURSING)
+                    || (told & KNOWS_OTHERS != 0 && self.genes[j][BOND] > 0.5 && self.genes[i][BOND] > 0.5))
+        })
+    }
+
+    fn nearest_meal(&self, i: usize, told: u32) -> Option<usize> {
+        let (mut best, mut found) = (1e18, None);
+        for f in 0..self.plantx.len() {
+            if self.plantx[f] >= 0 && self.biomass[f] > 0.3 && self.promise(i, self.look[f], told, false) > 0.25 {
+                let (ex, ey) = (self.plantx[f] as f64 + 0.5 - self.px[i], self.planty[f] as f64 + 0.5 - self.py[i]);
+                let d2 = ex * ex + ey * ey;
+                if d2 < best {
+                    (best, found) = (d2, Some(f));
+                }
+            }
+        }
+        found
+    }
+
+    fn best_route(&self, i: usize, x0: i32, y0: i32, goals: &[f64], mut left: usize, told: u32) -> Option<i32> {
+        let (w, h, level) = (self.set.w, self.set.h, &self.map.level);
         let start = SIGHT * SPAN + SIGHT;
-        let mut dist = vec![1e18f64; cells];
-        let mut prev = vec![-1i32; cells];
+        let mut dist = vec![1e18f64; goals.len()];
+        let mut prev = vec![-1i32; goals.len()];
         let mut heap = BinaryHeap::new();
         dist[start as usize] = 0.0;
         heap.push(Node(0.0, start));
-        let (mut best, mut target, mut left) = (-1e18, None, self.seen[i].len());
+        let (mut best, mut target) = (-1e18, None);
+        let (legs, climbs) = if told & KNOWS_BODY != 0 { (self.genes[i][BIPEDALISM], self.genes[i][HACNS1]) } else { (0.5, 0.5) };
         while left > 0 {
             let Some(Node(d, c)) = heap.pop() else { break };
             if d > dist[c as usize] {
                 continue;
             }
-            if goal[c as usize] > 0.0 {
+            if goals[c as usize] > 0.0 {
                 left -= 1;
-                if goal[c as usize] - d > best {
-                    best = goal[c as usize] - d;
+                if goals[c as usize] - d > best {
+                    best = goals[c as usize] - d;
                     target = Some(c);
                 }
             }
             let (cx, cy) = (c % SPAN, c / SPAN);
             let (x, y) = (x0 + cx - SIGHT, y0 + cy - SIGHT);
-            let here = y as usize * w + x as usize;
-            let kind = self.map.ttype[here] as usize;
-            let per_tile = (BASAL_COST + MOVE_COST * EFFORT[kind]) / (BASE_SPEED * SPEED[kind] * self.pace(i, kind));
+            let t = y as usize * w + x as usize;
+            let kind = self.ground_at(t);
+            let speed = BASE_SPEED * SPEED[kind as usize] * if kind == GRASS || kind == SAND { 0.75 + 0.5 * legs } else { 1.25 - 0.5 * legs };
+            let (still, flat) = (1.5 * BASAL_COST / speed, WALK_COST * EFFORT[kind as usize]);
             for a in 1..9 {
-                let (sx, sy) = (sign(DX[a]), sign(DY[a]));
-                let (nx, ny) = (cx + sx, cy + sy);
-                if nx < 0 || ny < 0 || nx >= SPAN || ny >= SPAN || !passable(w, h, level, x, y, x + sx, y + sy) {
+                let (nx, ny) = (cx + STEP_X[a], cy + STEP_Y[a]);
+                if nx < 0 || ny < 0 || nx >= SPAN || ny >= SPAN || !passable(w, h, level, x, y, x + STEP_X[a], y + STEP_Y[a]) {
                     continue;
                 }
-                let up = level[(y + sy) as usize * w + (x + sx) as usize] as i32 - level[here] as i32;
-                let far = if sx != 0 && sy != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
-                let nd = d + per_tile * far + if up > 0 { CLIMB_COST * self.climbing(i) * up as f64 } else { 0.0 };
-                let k = ny * SPAN + nx;
-                if nd < dist[k as usize] {
-                    dist[k as usize] = nd;
-                    prev[k as usize] = c;
-                    heap.push(Node(nd, k));
+                let up = level[(y + STEP_Y[a]) as usize * w + (x + STEP_X[a]) as usize] - level[t];
+                let far = if STEP_X[a] != 0 && STEP_Y[a] != 0 { std::f64::consts::SQRT_2 } else { 1.0 };
+                let nd = d + far * (still + flat * if up > 0 { 1.0 + (UPHILL - 1.0) * (1.3 - 0.6 * climbs) } else { 1.0 });
+                let k = (ny * SPAN + nx) as usize;
+                if nd < dist[k] {
+                    dist[k] = nd;
+                    prev[k] = c;
+                    heap.push(Node(nd, k as i32));
                 }
             }
         }

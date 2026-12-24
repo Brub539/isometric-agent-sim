@@ -1,23 +1,28 @@
 //! Port of isosim/evolution/crossover.py.
 
-use crate::settings::N_GENES;
+use crate::agent::genome::Genes;
+use crate::settings::*;
 use crate::simulation::World;
 
 impl World {
-    pub fn cross(&mut self, a: usize, b: usize, c: usize) {
-        let (ga, gb) = (self.genes[a], self.genes[b]);
-        let rng = &mut self.rng;
-        self.genes[c] = match self.set.crossover {
-            0 => std::array::from_fn(|g| if rng.unit() < 0.5 { ga[g] } else { gb[g] }),
+    pub fn cross(&mut self, a: &Genes, b: &Genes) -> Genes {
+        let mut child = *a;
+        match self.set.crossover {
+            0 => {
+                for g in 0..N_GENES {
+                    child[g] = if self.rng.unit() < 0.5 { a[g] } else { b[g] };
+                }
+            }
             1 => {
-                let cut = 1 + rng.below(N_GENES - 1);
-                std::array::from_fn(|g| if g < cut { ga[g] } else { gb[g] })
+                let cut = 1 + self.rng.below(N_GENES - 1);
+                child[cut..].copy_from_slice(&b[cut..]);
             }
             _ => {
-                let (i, j) = (rng.below(N_GENES), rng.below(N_GENES));
-                let (low, high) = (i.min(j), i.max(j));
-                std::array::from_fn(|g| if low <= g && g <= high { gb[g] } else { ga[g] })
+                let i = self.rng.below(N_GENES);
+                let j = self.rng.below(N_GENES);
+                child[i.min(j)..=i.max(j)].copy_from_slice(&b[i.min(j)..=i.max(j)]);
             }
-        };
+        }
+        child
     }
 }

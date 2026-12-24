@@ -1,224 +1,364 @@
 //! Port of isosim/simulation.py: the state of one world and one tick of it.
 
-use crate::agent::body::capacity;
-use crate::agent::vision::Remembered;
+use crate::agent::controllers::Notes;
+use crate::agent::genome::Genes;
+use crate::agent::senses::{Marks, Views};
 use crate::rng::Rng;
 use crate::settings::*;
+use crate::world::nature::Facts;
 use crate::world::terrain::{generate, Land};
 
-pub struct World {
-    pub set: Settings,
-    pub map: Land,
-    // Level and slowness with a border WINDOW wide, so close-ups are plain row copies. The border is
-    // infinitely high, which the clamp in `observe` turns into a wall.
-    pub(crate) pad_level: Vec<f32>,
-    pub(crate) pad_slow: Vec<f32>,
+/// Foragers sorted by the block of tiles they are in, so that neighbours are found without asking everyone.
+pub struct Crowd {
+    cols: usize,
+    rows: usize,
+    start: Vec<u32>,
+    who: Vec<u32>,
+}
 
-    pub food_at: Vec<i16>,
-    pub foodx: Vec<i32>,
-    pub foody: Vec<i32>,
-    // Middles of the plants' tiles; an empty slot sits at infinity, out of everyone's range.
-    pub(crate) midx: Vec<f64>,
-    pub(crate) midy: Vec<f64>,
-    pub(crate) grave: i32,
+const BLOCK: f64 = 8.0;
 
-    pub px: Vec<f64>,
-    pub py: Vec<f64>,
-    // The tile under each forager: the floor of (px, py).
-    pub(crate) tx: Vec<i32>,
-    pub(crate) ty: Vec<i32>,
-    pub energy: Vec<f64>,
-    pub genes: Vec<[f64; N_GENES]>,
-    pub eaten: Vec<f64>,
-    pub warmth: Vec<f64>,
-    pub groupx: Vec<f64>,
-    pub groupy: Vec<f64>,
-    pub groupw: Vec<f64>,
-    pub gained: Vec<f64>,
-    pub age: Vec<i32>,
-    pub team: Vec<u8>,
-    pub uid: Vec<i32>,
-    pub line: Vec<i32>,
-    pub mother: Vec<i32>,
-    pub father: Vec<i32>,
-    pub generation: Vec<i32>,
-    pub children: Vec<i32>,
-    pub rest: Vec<i32>,
-    pub ready: Vec<bool>,
-    pub mate: Vec<i32>,
-    pub told: Vec<i32>,
-    pub last_action: Vec<u8>,
-    pub blocked: Vec<bool>,
-    pub heading: Vec<u8>,
-    pub died: Vec<u8>,
-    pub born: Vec<u8>,
+impl Crowd {
+    fn new(w: usize, h: usize) -> Self {
+        let (cols, rows) = (w.div_ceil(BLOCK as usize), h.div_ceil(BLOCK as usize));
+        Crowd { cols, rows, start: vec![0; cols * rows + 1], who: vec![] }
+    }
 
-    pub(crate) spotted: Vec<i32>,
-    pub(crate) seen: Vec<Vec<(u32, f64)>>,
-    pub(crate) rays: Vec<Remembered>,
+    fn sort(&mut self, px: &[f64], py: &[f64], energy: &[f64]) {
+        let cols = self.cols;
+        let block = |i: usize| (py[i] / BLOCK) as usize * cols + (px[i] / BLOCK) as usize;
+        self.start.fill(0);
+        for i in 0..px.len() {
+            if energy[i] > 0.0 {
+                self.start[block(i) + 1] += 1;
+            }
+        }
+        for b in 1..self.start.len() {
+            self.start[b] += self.start[b - 1];
+        }
+        self.who.clear();
+        self.who.resize(self.start[self.start.len() - 1] as usize, 0);
+        let mut next = self.start.clone();
+        for i in 0..px.len() {
+            if energy[i] > 0.0 {
+                let b = block(i);
+                self.who[next[b] as usize] = i as u32;
+                next[b] += 1;
+            }
+        }
+    }
 
-    pub rng: Rng,
-    /// Randomness for whoever controls the foragers, kept apart so that it never shifts the world's.
-    pub mind: Rng,
-    pub tick: i64,
-    pub next_uid: i32,
-    /// Children of this tick, in order: slot, mother's slot, father's slot (-1 for founders).
-    pub births: Vec<(usize, i32, i32)>,
+    /// Calls `f` with everyone who might be within reach of a point, and some who are not.
+    #[inline(always)]
+    pub fn each(&self, x: f64, y: f64, reach: f64, mut f: impl FnMut(usize)) {
+        let low = |v: f64| ((v - reach) / BLOCK).max(0.0) as usize;
+        let high = |v: f64, n: usize| (((v + reach) / BLOCK) as usize).min(n - 1);
+        for row in low(y)..=high(y, self.rows) {
+            let (a, b) = (row * self.cols + low(x), row * self.cols + high(x, self.cols));
+            for &i in &self.who[self.start[a] as usize..self.start[b + 1] as usize] {
+                f(i as usize);
+            }
+        }
+    }
+}
+
+macro_rules! world {
+    ([$tiles:ident, $plants:ident, $animals:ident, $slots:ident] $($(#[$doc:meta])* $name:ident: $t:ty = $init:expr;)*) => {
+        pub struct World {
+            pub set: Settings,
+            pub map: Land,
+            pub facts: Facts,
+            pub(crate) views: Views,
+            pub(crate) marks: Marks,
+            pub(crate) crowd: Crowd,
+            pub rng: Rng,
+            /// Randomness for hand-written controllers, kept apart so that it never shifts the world's.
+            pub mind: Rng,
+            $($(#[$doc])* pub $name: $t,)*
+        }
+
+        impl World {
+            fn empty(set: Settings, seed: u64) -> Self {
+                let mut rng = Rng::from_seed(seed);
+                let map = generate(set.w, set.h, set.shape as usize, &mut rng);
+                let ($tiles, $plants, $animals, $slots) = (set.w * set.h, set.food, set.animals, set.slots);
+                World {
+                    views: Views::new(set.w, set.h, &map.level),
+                    marks: Marks::new(set.w, set.h),
+                    crowd: Crowd::new(set.w, set.h),
+                    facts: Facts {
+                        nature: vec![], rhythm: vec![], treat: vec![], tinder: 0, animal_look: vec![], animal_cry: vec![],
+                        lasting: vec![], dry: vec![], oasis: vec![],
+                    },
+                    mind: Rng::from_seed(seed ^ 0x5E_ED0F_A117),
+                    $($name: $init,)*
+                    set, map, rng,
+                }
+            }
+        }
+    };
+}
+
+world! {
+    [tiles, plants, animals, slots]
+    wet: Vec<bool> = vec![false; tiles];
+    moist: Vec<f64> = vec![0.0; tiles];
+    rich: Vec<f64> = vec![0.0; tiles];
+    burning: Vec<i8> = vec![0; tiles];
+    scorched: Vec<u8> = vec![0; tiles];
+    plant_at: Vec<i32> = vec![-1; tiles];
+    pile_look: Vec<i8> = vec![-1; tiles];
+    pile: Vec<f64> = vec![0.0; tiles];
+    pile_quality: Vec<f64> = vec![0.0; tiles];
+    track_look: Vec<i8> = vec![-1; tiles];
+    track_tick: Vec<i32> = vec![0; tiles];
+    hearth: Vec<i32> = vec![0; tiles];
+    shelter: Vec<f64> = vec![0.0; tiles];
+    // plants
+    plantx: Vec<i32> = vec![-1; plants];
+    planty: Vec<i32> = vec![0; plants];
+    look: Vec<u8> = vec![0; plants];
+    biomass: Vec<f64> = vec![0.0; plants];
+    count: [i32; LOOKS] = [0; LOOKS];
+    /// Empty plant slots, one bit each.
+    free: Vec<u64> = (0..plants.div_ceil(64)).map(|k| if plants - k * 64 >= 64 { u64::MAX } else { (1 << (plants - k * 64)) - 1 }).collect();
+    // animals
+    ax: Vec<f64> = vec![0.0; animals];
+    ay: Vec<f64> = vec![0.0; animals];
+    akind: Vec<u8> = vec![0; animals];
+    afood: Vec<f64> = vec![0.0; animals];
+    ahurt: Vec<f64> = vec![0.0; animals];
+    amode: Vec<u8> = vec![0; animals];
+    aclock: Vec<i32> = vec![0; animals];
+    await_: Vec<i32> = vec![0; animals];
+    aprey: Vec<i32> = vec![0; animals];
+    aheading: Vec<u8> = vec![0; animals];
+    acry: Vec<bool> = vec![false; animals];
+    // foragers
+    px: Vec<f64> = vec![0.0; slots];
+    py: Vec<f64> = vec![0.0; slots];
+    energy: Vec<f64> = vec![0.0; slots];
+    cap: Vec<f64> = vec![0.0; slots];
+    mass: Vec<f64> = vec![0.0; slots];
+    water: Vec<f64> = vec![0.0; slots];
+    core: Vec<f64> = vec![0.0; slots];
+    gut: Vec<f64> = vec![0.0; slots];
+    broth: Vec<f64> = vec![0.0; slots];
+    hurt: Vec<f64> = vec![0.0; slots];
+    felt: Vec<f64> = vec![0.0; slots];
+    poison: Vec<f64> = vec![0.0; slots];
+    tired: Vec<f64> = vec![0.0; slots];
+    held: Vec<f64> = vec![0.0; slots];
+    held_quality: Vec<f64> = vec![0.0; slots];
+    bitter: Vec<f64> = vec![0.0; slots];
+    sweet: Vec<f64> = vec![0.0; slots];
+    moved: Vec<f64> = vec![0.0; slots];
+    effort: Vec<f64> = vec![0.0; slots];
+    company: Vec<f64> = vec![0.0; slots];
+    frailty: Vec<f64> = vec![0.0; slots];
+    gained: Vec<f64> = vec![0.0; slots];
+    eaten: Vec<f64> = vec![0.0; slots];
+    gifts: Vec<f64> = vec![0.0; slots];
+    thinking: Vec<f64> = vec![0.0; slots];
+    genes: Vec<Genes> = vec![[0.0; N_GENES]; slots];
+    unborn: Vec<Genes> = vec![[0.0; N_GENES]; slots];
+    age: Vec<i32> = vec![0; slots];
+    team: Vec<u8> = vec![0; slots];
+    female: Vec<bool> = vec![false; slots];
+    uid: Vec<i32> = vec![-1; slots];
+    line: Vec<i32> = vec![-1; slots];
+    mother: Vec<i32> = vec![-1; slots];
+    father: Vec<i32> = vec![-1; slots];
+    mother_slot: Vec<i32> = vec![-1; slots];
+    sire: Vec<i32> = vec![-1; slots];
+    sire_slot: Vec<i32> = vec![-1; slots];
+    sire_generation: Vec<i32> = vec![0; slots];
+    generation: Vec<i32> = vec![0; slots];
+    children: Vec<i32> = vec![0; slots];
+    rest: Vec<i32> = vec![0; slots];
+    pregnant: Vec<i32> = vec![0; slots];
+    ready: Vec<bool> = vec![false; slots];
+    mate: Vec<i32> = vec![-1; slots];
+    sick: Vec<i32> = vec![0; slots];
+    immune: Vec<i32> = vec![0; slots];
+    carried: Vec<bool> = vec![false; slots];
+    held_look: Vec<i8> = vec![-1; slots];
+    helped: Vec<i32> = vec![-1; slots];
+    harmed: Vec<i32> = vec![-1; slots];
+    voice: Vec<u8> = vec![0; slots];
+    last_action: Vec<u8> = vec![0; slots];
+    blocked: Vec<bool> = vec![false; slots];
+    heading: Vec<u8> = vec![0; slots];
+    died: Vec<u8> = vec![0; slots];
+    /// 1 + the mother's slot for a child of this tick, -1 for a founder who took a dead one's place.
+    born: Vec<i32> = vec![0; slots];
+    /// 1 + the father's slot for whoever conceived this tick.
+    conceived: Vec<i32> = vec![0; slots];
+    // clock
+    tick: i32 = 0;
+    next_uid: i32 = 0;
+    fires: i32 = 0;
+    hearths: i32 = 0;
+    planted: i32 = 0;
+    weather: [i32; 2] = [0, 0];
+    // helpers that hold no facts of their own
+    suitors: Vec<usize> = vec![];
+    notes: Vec<Notes> = vec![Notes::default(); slots];
+    /// Bites of this tick: slot, look, biomass. For the recorder.
+    meals: Vec<(u32, u8, f32)> = vec![];
 }
 
 impl World {
     pub fn new(set: Settings, seed: u64, founders: &[u8]) -> Self {
-        let mut rng = Rng::from_seed(seed);
-        let map = generate(set.w, set.h, &mut rng);
-        let pw = set.w + 2 * WINDOW;
-        let ph = set.h + 2 * WINDOW;
-        let mut pad_level = vec![f32::INFINITY; pw * ph];
-        let mut pad_slow = vec![1.0f32; pw * ph];
-        for y in 0..set.h {
-            for x in 0..set.w {
-                let p = (y + WINDOW) * pw + x + WINDOW;
-                pad_level[p] = map.level[y * set.w + x] as f32;
-                pad_slow[p] = (1.0 - SPEED[map.ttype[y * set.w + x] as usize] / 1.2) as f32;
-            }
-        }
-        let n = set.slots;
-        let mut world = World {
-            food_at: vec![-1; set.w * set.h],
-            foodx: vec![-1; set.food],
-            foody: vec![0; set.food],
-            midx: vec![f64::INFINITY; set.food],
-            midy: vec![f64::INFINITY; set.food],
-            grave: -1,
-            px: vec![0.0; n],
-            py: vec![0.0; n],
-            tx: vec![0; n],
-            ty: vec![0; n],
-            energy: vec![0.0; n],
-            genes: vec![[0.0; N_GENES]; n],
-            eaten: vec![0.0; n],
-            warmth: vec![0.0; n],
-            groupx: vec![0.0; n],
-            groupy: vec![0.0; n],
-            groupw: vec![0.0; n],
-            gained: vec![0.0; n],
-            age: vec![0; n],
-            team: vec![0; n],
-            uid: vec![-1; n],
-            line: vec![-1; n],
-            mother: vec![-1; n],
-            father: vec![-1; n],
-            generation: vec![0; n],
-            children: vec![0; n],
-            rest: vec![0; n],
-            ready: vec![false; n],
-            mate: vec![-1; n],
-            told: vec![-1; n],
-            last_action: vec![0; n],
-            blocked: vec![false; n],
-            heading: vec![0; n],
-            died: vec![LIVING; n],
-            born: vec![0; n],
-            spotted: vec![-1; n],
-            seen: vec![vec![]; n],
-            rays: vec![Remembered::new(set.food); n],
-            rng,
-            mind: Rng::from_seed(seed ^ 0x5E_ED0F_A117),
-            tick: 0,
-            next_uid: 0,
-            births: vec![],
-            set,
-            map,
-            pad_level,
-            pad_slow,
-        };
+        let mut world = World::empty(set, seed);
+        world.draw_facts();
+        world.begin_water();
+        world.begin_soil();
+        world.sow(set.food as f64 * 0.7, true);
+        world.populate();
         for (i, &team) in founders.iter().enumerate() {
             world.settle(i, team);
         }
-        world.grow(set.food as f64 * 0.7, true);
-        world.mingle();
-        world.court();
+        world.look_around();
         world
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn tile(&self, i: usize) -> usize {
-        self.ty[i] as usize * self.set.w + self.tx[i] as usize
+        self.py[i] as usize * self.set.w + self.px[i] as usize
     }
 
-    pub fn alive(&self, i: usize) -> bool {
-        self.energy[i] > 0.0
+    /// Notes whether there is anything to see on tile t. Call it after every change to one.
+    #[inline]
+    pub fn mark(&mut self, t: usize) {
+        let on = self.plant_at[t] >= 0
+            || self.wet[t]
+            || self.pile_look[t] >= 0
+            || self.burning[t] > 0
+            || self.hearth[t] > 0
+            || self.shelter[t] > 0.0;
+        self.marks.set(t % self.set.w, t / self.set.w, on);
     }
 
-    pub fn step(&mut self, actions: &[u8]) {
-        let n = self.px.len();
-        self.gained.fill(0.0);
-        self.died.fill(LIVING);
-        self.born.fill(0);
-        self.births.clear();
-        let start = (self.tick % n as i64) as usize;
-        for k in 0..n {
-            let i = (k + start) % n;
-            if self.energy[i] <= 0.0 {
-                continue;
-            }
-            let a = actions[i];
-            self.blocked[i] = false;
-            let mut cost = self.resting_cost(i);
-            if a > 0 {
-                cost += self.walk(i, a as usize);
-            }
-            self.drift(i);
-            self.last_action[i] = a;
-            self.age[i] += 1;
-            if self.rest[i] > 0 {
-                self.rest[i] -= 1;
-            }
-            let cap = capacity(self.age[i]);
-            let e = self.energy[i] - cost;
-            self.energy[i] = if e > cap { cap } else { e };
-            let here = self.tile(i);
-            if self.energy[i] > 0.0 && self.food_at[here] >= 0 {
-                self.eat(i, here, cap);
-            }
-            if self.energy[i] <= 0.0 {
-                self.die(i, here, STARVED);
-            } else if self.age[i] >= MAX_AGE {
-                self.die(i, here, OLD_AGE);
-            }
-        }
-        if self.set.births {
-            self.breed();
-        }
-        self.grow(self.set.regrow, false);
-        self.tick += 1;
+    fn sort_crowd(&mut self) {
+        self.crowd.sort(&self.px, &self.py, &self.energy);
+    }
+
+    /// Everything about one another that minds are told: who is near, who could be a partner.
+    fn look_around(&mut self) {
+        self.sort_crowd();
         self.mingle();
         self.court();
     }
 
-    fn eat(&mut self, i: usize, here: usize, cap: f64) {
-        let before = self.energy[i];
-        let mut fed = before + self.meal(i, here);
-        if fed > cap {
-            fed = cap;
+    pub fn step(&mut self, actions: &[u8]) {
+        let n = self.px.len();
+        for v in [&mut self.gained, &mut self.effort, &mut self.moved, &mut self.bitter, &mut self.sweet] {
+            v.fill(0.0);
         }
-        let f = self.food_at[here] as usize;
-        self.food_at[here] = -1;
-        self.foodx[f] = -1;
-        self.midx[f] = f64::INFINITY;
-        self.energy[i] = fed;
-        self.gained[i] = fed - before;
-        self.eaten[i] += fed - before;
-        self.share_meal(i, fed - before);
+        self.died.fill(LIVING);
+        self.born.fill(0);
+        self.conceived.fill(0);
+        self.voice.fill(0);
+        self.helped.fill(-1);
+        self.harmed.fill(-1);
+        self.felt.copy_from_slice(&self.hurt);
+        self.meals.clear();
+        let lit = self.light();
+        let start = self.tick as usize % n;
+        for i in (start..n).chain(0..start) {
+            if self.energy[i] > 0.0 && self.born[i] == 0 {
+                self.act(i, actions[i], lit);
+            }
+        }
+        self.sort_crowd();
+        self.move_animals();
+        self.contagion();
+        self.deliver();
+        self.conceive();
+        self.change_weather();
+        self.spread_fire();
+        self.renew_soil();
+        self.heal_soil();
+        self.wear();
+        self.rot_piles();
+        self.tend_plants();
+        self.sow(self.set.regrow * self.map.land.len() as f64 / 1000.0, false);
+        self.drift_facts();
+        self.tick += 1;
+        self.look_around();
     }
 
-    fn die(&mut self, i: usize, here: usize, why: u8) {
+    fn act(&mut self, i: usize, a: u8, lit: f64) {
+        let mut t = self.tile(i);
+        let why = self.live(i, t, lit);
+        if why != LIVING {
+            self.die(i, why);
+            return;
+        }
+        self.blocked[i] = false;
+        self.last_action[i] = a;
+        let mut cost = 0.0;
+        let mother = self.mother_near(i).filter(|_| self.age[i] < CARRIED);
+        self.carried[i] = mother.is_some();
+        if let Some(m) = mother {
+            (self.px[i], self.py[i]) = (self.px[m], self.py[m]);
+        } else if (1..=8).contains(&a) {
+            cost = self.walk(i, t, a as usize);
+            self.drift(i, t);
+        } else {
+            self.drift(i, t);
+            let less = self.tired[i] - RESTING;
+            self.tired[i] = if less > 0.0 { less } else { 0.0 };
+        }
+        t = self.tile(i);
+        match a {
+            EAT => self.eat(i, t),
+            DRINK_UP => self.drink(i, t),
+            TAKE => self.take(i, t),
+            DROP => self.drop_held(i, t),
+            GIVE => self.give(i),
+            HIT => {
+                let (killed, spent) = self.hit(i);
+                cost = spent;
+                if let Some(j) = killed {
+                    self.die(j, FOUGHT);
+                }
+            }
+            CRACK..=COOK if self.set.has(TREATMENTS) => cost = self.treat(i, t, a),
+            LIGHT if self.set.has(BUILDINGS) => cost = self.light_fire(t),
+            PLANT if self.set.has(BUILDINGS) => cost = self.plant(i, t),
+            BUILD if self.set.has(BUILDINGS) => cost = self.build(i, t),
+            CALL.. if self.set.has(CALLS) => self.voice[i] = a - CALL + 1,
+            _ => {}
+        }
+        if !self.set.has(THIRSTY) {
+            self.water[i] = WATER_FULL;
+        }
+        self.effort[i] = cost;
+        self.energy[i] -= cost;
+        if self.burning[t] > 0 {
+            self.hurt[i] += BURN;
+            if self.hurt[i] >= 1.0 {
+                self.die(i, BURNED);
+                return;
+            }
+        }
+        if self.energy[i] <= 0.0 {
+            self.die(i, STARVED);
+        }
+    }
+
+    pub fn die(&mut self, i: usize, why: u8) {
+        let t = self.tile(i);
+        self.drop_held(i, t);
+        self.feed_soil(t, 0.3);
         self.energy[i] = 0.0;
         self.died[i] = why;
-        if self.map.fertile[here] {
-            self.grave = here as i32;
-        }
-        if !self.set.births {
+        if !self.set.has(BIRTHS) {
             self.replace(i);
+            // Others may still look for neighbours this tick, and the newcomer stands somewhere else.
+            self.sort_crowd();
         }
     }
 }

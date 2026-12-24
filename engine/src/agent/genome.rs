@@ -3,31 +3,39 @@
 use crate::settings::*;
 use crate::simulation::World;
 
+pub type Genes = [f64; N_GENES];
+
 impl World {
-    pub fn founder(&mut self, i: usize) {
-        for g in 0..N_GENES {
-            let u = self.rng.unit();
-            self.genes[i][g] = if self.set.genetic { u } else { 0.5 };
+    pub fn founder_genes(&mut self) -> Genes {
+        let mut drawn = [0.0; N_GENES];
+        drawn.iter_mut().for_each(|g| *g = self.rng.unit());
+        if !self.set.has(GENES) {
+            drawn[..BODY_GENES].fill(0.5);
         }
+        drawn
     }
 
     #[inline]
-    pub fn pace(&self, i: usize, kind: usize) -> f64 {
+    pub fn pace(&self, i: usize, kind: u8) -> f64 {
         let b = self.genes[i][BIPEDALISM];
-        if kind == GRASS as usize || kind == SAND as usize {
-            0.75 + 0.5 * b
-        } else {
-            1.25 - 0.5 * b
-        }
+        if kind == GRASS || kind == SAND { 0.75 + 0.5 * b } else { 1.25 - 0.5 * b }
     }
 
     #[inline]
     pub fn climbing(&self, i: usize) -> f64 {
-        1.5 - self.genes[i][HACNS1]
+        1.3 - 0.6 * self.genes[i][HACNS1]
     }
 
-    #[inline]
-    pub fn upkeep(&self, i: usize) -> f64 {
-        LIMB_UPKEEP * self.genes[i][HACNS1]
+    pub fn likeness(&self, i: usize, j: usize) -> f64 {
+        if !self.set.has(FACES) {
+            return 0.5;
+        }
+        let gap = (FACE..N_GENES).fold(0.0, |t, g| t + (self.genes[i][g] - self.genes[j][g]).abs());
+        if gap < 2.0 { 1.0 - 0.5 * gap } else { 0.0 }
+    }
+
+    pub fn same_species(&self, i: usize, j: usize, gap: f64) -> bool {
+        let total = (0..BODY_GENES).fold(0.0, |t, g| t + (self.genes[i][g] - self.genes[j][g]).abs());
+        total <= gap * BODY_GENES as f64
     }
 }
