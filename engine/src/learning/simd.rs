@@ -162,11 +162,13 @@ pub use lanes::F16;
 
 #[inline(always)]
 fn parts<const C: usize>(v: &[f32; C]) -> &[[f32; 16]] {
+    const { assert!(C.is_multiple_of(LANES), "a length that is no multiple of 16 would lose its tail") };
     v.as_chunks::<16>().0
 }
 
 #[inline(always)]
 fn parts_mut<const C: usize>(v: &mut [f32; C]) -> &mut [[f32; 16]] {
+    const { assert!(C.is_multiple_of(LANES), "a length that is no multiple of 16 would lose its tail") };
     v.as_chunks_mut::<16>().0
 }
 

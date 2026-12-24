@@ -758,7 +758,7 @@ impl Mind {
         for f in 0..FORECAST {
             miss[f] = (truth[f] - self.expected[f]).clamp(-2.0, 2.0);
         }
-        self.surprise = dot(&miss, &miss).sqrt();
+        self.surprise = miss.iter().map(|m| m * m).sum::<f32>().sqrt();
         self.usual_error += 0.01 * (self.surprise - self.usual_error);
         let place = place_of(self.action);
         let unit = &self.places[place];
