@@ -88,13 +88,17 @@ def both(b):
     }
 
 
+def named(names):
+    return ", ".join(n if n[:2].isupper() else n[0].lower() + n[1:] for n in names)
+
+
 def against_hand(b):
     """The bar: agents written by hand, told nothing, or told every hidden fact."""
     ours = b.life()[0]
-    hand = {"Reflexes, by hand": (controllers.REFLEX, 0), "Planner told nothing": (controllers.PLANNER, 0), "Naturalist, learns by a fixed rule": (controllers.NATURALIST, 0),
+    hand = {"Reflexes, by hand": (controllers.REFLEX, 0), "Planner told nothing": (controllers.PLANNER, 0), "Naturalist, by hand": (controllers.NATURALIST, 0),
             "Planner told every fact": (controllers.PLANNER, controllers.EVERYTHING)}
     runs = {name: b.by_hand(*mind) for name, mind in hand.items()}
-    for file, name, notes in zip(b.networks, ("Shared network, trained with PPO", "The same, with a notebook"), (False, True)):
+    for file, name, notes in zip(b.networks, ("PPO", "PPO with a notebook"), (False, True)):
         if file:
             runs[name] = baseline.test(file, b.seeds, SETTLED, b.ticks, notes)
     beats = [name for name, v in runs.items() if change(ours, v)[1] > 0]
@@ -102,12 +106,12 @@ def against_hand(b):
     return {
         "question": "How good are they, next to other ways of making an agent?", "unit": "Ticks lived per death",
         "arms": [arm("Evolved, and learning", ours), *(arm(name, v, True) for name, v in runs.items())],
-        "answer": " ".join(([f"They outlive: {', '.join(beats).lower()}."] if beats else []) + ([f"They fall short of: {', '.join(loses).lower()}."] if loses else [])),
-        "how": "The planner told every fact knows what no forager can know at birth: which plants kill, which waters last, which animals hunt. It shows what knowing would be worth, not what a brain could find out.",
+        "answer": " ".join(([f"They outlive: {named(beats)}."] if beats else []) + ([f"They fall short of: {named(loses)}."] if loses else [])),
+        "how": "PPO is one network that everybody shares, trained for 60 million steps, as long as the school alone; the living islands came after that. The notebook is the same memory for tastes, places and others that the evolved brains have. The naturalist is written by hand and learns by fixed rules. The planner told every fact knows what no forager can know at birth: which plants kill, which waters last, which animals hunt. It shows what knowing would be worth, not what a brain could find out.",
     }
 
 
-BRAIN = {"Learning from reward": LEARNS, "Memory for tastes and fears": KNOWS_TASTES, "Copying elders": WATCHES, "Curiosity": CURIOUS, "Working memory": REMEMBERS,
+BRAIN = {"Learning from reward": LEARNS, "Memory for tastes": KNOWS_TASTES, "Copying elders": WATCHES, "Curiosity": CURIOUS, "Working memory": REMEMBERS,
          "Memory for places": KNOWS_PLACES, "Memory for others": KNOWS_PEOPLE, "Choosing when to learn": CHEMISTRY, "Wants that evolved": WANTS, "Thinking costs energy": COSTS}
 
 
@@ -150,7 +154,7 @@ def stages(b, brains):
     on, off = [{name: b.life(str(p), part)[0] for name, p in brains} for part in (WHOLE, WHOLE & ~LEARNING)]
     names = list(on)
     return {
-        "question": "What did each stage of training add?", "unit": "Ticks lived per death", "arms": [a for n in names for a in (arm(n, on[n]), arm(f"{n}, learning off", off[n], True))],
+        "question": "What did each stage of training add?", "unit": "Ticks lived per death", "arms": [a for n in names for a in (arm(n, on[n]), arm("without learning", off[n], True))],
         "answer": " ".join(f"{b_} against {a_[0].lower() + a_[1:]}: {said(change(on[b_], on[a_]))}." for a_, b_ in zip(names, names[1:])),
         "how": "All are raised on the same fresh islands, so an easier world can't explain the difference. The grey bars are the same brains with learning switched off.",
     }
@@ -222,12 +226,12 @@ def drift(b, three):
     """P4: the same history with parents drawn by lot. A change that shows up there too is not selection."""
     if not three:
         return None
-    runs = dict(zip(("Where both began", "Parents chosen by success", "Parents chosen by lot"), (b.life(f)[0] for f in three)))
+    runs = dict(zip(("Where both began", "Parents by success", "Parents by lot"), (b.life(f)[0] for f in three)))
     _, bred, lot = runs.values()
     return {
-        "question": "Was it selection, or only drift?", "unit": "Ticks lived per death", "arms": [arm(name, v, k != 1) for k, (name, v) in enumerate(runs.items())],
-        "answer": f"After equally long breeding from the same start, choosing parents by success beats choosing by lot by {said(change(bred, lot))}.",
-        "how": "Both lines had the same islands, births and mutations. In one, long and well-fed lives had more children. In the other, a lottery decided.",
+        "question": "Does choosing the parents help?", "unit": "Ticks lived per death", "arms": [arm(name, v, k != 1) for k, (name, v) in enumerate(runs.items())],
+        "answer": f"After equally long breeding, choosing parents by success instead of by lot changed length of life by {said(change(bred, lot))}.",
+        "how": "Both lines had the same islands, births and mutations. In one, long and well-fed lives had more children. In the other, a lottery among whoever was alive decided, so living long still helped there.",
     }
 
 
@@ -245,7 +249,7 @@ def upheaval(b, step=250, before=8, after=16):
     back = f"and {after * step} ticks later it is back at {end:.2f}" if end > hit + 0.5 * (calm - hit) else f"and {after * step} ticks later it has only come back to {end:.2f}"
     return {
         "question": "What if everything they know turns out wrong?", "unit": "How much likelier they are to eat what feeds than what poisons",
-        "answer": f"Before the change that is {calm:.2f}. When every plant trades places it drops to {hit:.2f}, {back}. Without learning it stays near {float(np.mean(lines[1][1])):.2f} throughout.",
+        "answer": f"Their knowledge of plants stands at {calm:.2f}. When every plant trades places it drops to {hit:.2f}, {back}. Without learning it stays at {abs(float(np.mean(lines[1][1]))):.2f}. All of these are small: 1 would be perfect.",
         "how": "A value of 0 means they cannot tell good from bad. Newcomers keep arriving with blank memories, so nobody can know everything for long.",
         "x": [(k + 1 - before) * step for k in range(before + after)], "lines": [{"name": n, "y": [round(float(v), 4) for v in y]} for n, y in lines],
     }

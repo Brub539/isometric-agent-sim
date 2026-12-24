@@ -112,11 +112,11 @@ def island(size=96, shape="island"):
     return Settings(width=size, height=size, shape=shape, slots=max(48, round(420 * area)), food=round(2700 * area), animals=round(108 * area))
 
 
-def live(out, stock, ticks, seed=1, size=96, shape="island", rhythm=(25, 125, 25, 0, 0), brain=WHOLE, **changes):
+def live(out, stock, ticks, seed=1, size=96, shape="island", rhythm=(25, 125, 25), follow=(-1, 0, 0, 0), brain=WHOLE, **changes):
     """A living island: nobody is replaced, so there are only as many foragers as are born. Returns how many are left."""
     settings = island(size, shape).but(**changes)
     c = rust.Colony(rust_settings(settings), seed, round(settings.slots * 0.7), np.ascontiguousarray(stock, np.float32), (brain, PARENTS, 0.01, 0.1))
-    c.record(rhythm)
+    c.record(rhythm, follow)
     alive = 0
     for _ in range(0, ticks, 1000):
         alive = c.run(1000)

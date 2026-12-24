@@ -36,7 +36,7 @@ def bundle():
         for group in re.findall(r"^export const (?!\w+ = [^;]*\()([^;]*);", text, re.M):
             exports += re.findall(r"(?:^|, )(\w+) = [\d\[]", group)
         exports += [n.strip() for group in re.findall(r"^export const \[([^\]]*)\]", text, re.M) for n in group.split(",")]
-        text = LINE.sub(lambda m: f"const {m[1] or '{' + m[2] + '}'} = {m[3]}_;", text)
+        text = LINE.sub(lambda m: f"const {m[1] or '{' + m[2].replace(' as ', ': ') + '}'} = {m[3]}_;", text)
         text = re.sub(r"^export ", "", text, flags=re.M)
         found = ", ".join(dict.fromkeys(exports))
         out.append(f"const {name}_ = (() => {{\n{text}\nreturn {{ {found} }};\n}})();")

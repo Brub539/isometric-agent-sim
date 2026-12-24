@@ -11,6 +11,11 @@ const INSIDE = [
   ["instinct", OPINIONS], ["opinion", OPINIONS], ["bornKnowing", 2], ["knows", 2], ["lessons", 1], ["rewired", 1],
 ];
 
+/** One tick of a brain, layer by layer. `said`: act, value, error, surprise, reward. The record has the same names. */
+export const THOUGHT = [["said", 5], ["probs", ACTIONS], ["places", PLACES * PLACE], ["me", SELF], ["hidden", PLACES * HIDDEN], ["judged", VALUE_HIDDEN], ["memory_in", MEMORY], ["memory", MEMORY]];
+/** The answer to the last look, asked once more: each act, the value, and what memory would hold next. */
+export const AGAIN = ACTIONS + 1 + MEMORY;
+
 const TYPES = { "1,1": Int8Array, "1,0": Uint8Array, "2,0": Uint16Array, "4,1": Int32Array, "4,0": Uint32Array, "8,1": BigInt64Array, "4,2": Float32Array, "8,2": Float64Array };
 
 export const SHAPES = ["island", "archipelago", "ring", "ridge"];
@@ -92,8 +97,24 @@ export class Engine {
     return head;
   }
 
-  record({ moments = 20, beliefs = 100, days = 20, follow = 0, brains = 0 } = {}) {
-    this.calls.record(this.set.seed, moments, beliefs, days, follow, brains);
+  /** What went through one head in the last tick, by the names of THOUGHT. */
+  thought(i) {
+    if (!this.calls.thought(i)) return null;
+    const all = this.answer().slice(), out = {};
+    let at = 0;
+    for (const [name, n] of THOUGHT) out[name] = all.subarray(at, (at += n));
+    return out;
+  }
+
+  /** All its connections, how much each unit of memory keeps, and the engine's own answers to compare a drawing with. */
+  wires(i, atBirth = false) {
+    if (!this.calls.wires(i, atBirth)) return null;
+    const all = this.answer().slice(), n = all.length - MEMORY - 2 * AGAIN;
+    return { weights: all.subarray(0, n), keep: all.subarray(n, n + MEMORY), again: all.subarray(n + MEMORY, n + MEMORY + AGAIN), unaided: all.subarray(n + MEMORY + AGAIN) };
+  }
+
+  record({ moments = 20, beliefs = 100, days = 20 } = {}) {
+    this.calls.record(this.set.seed, moments, beliefs, days);
   }
 
   /** The bytes of a recording of everything since `record`. */

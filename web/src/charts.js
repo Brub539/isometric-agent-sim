@@ -195,7 +195,7 @@ export function bars(g, w, h, theme, { rows, xName, words = number, range, refer
       g.stroke();
       after = Math.max(after, X(r.high));
     }
-    write(g, words(r.value), after + 7, y, { colour: theme.ink, font: BOLD, base: "middle" });
+    write(g, words(r.value, r), after + 7, y, { colour: theme.ink, font: BOLD, base: "middle" });
   });
   if (reference) {
     g.strokeStyle = theme.soft;
@@ -210,7 +210,7 @@ export function bars(g, w, h, theme, { rows, xName, words = number, range, refer
   if (xName) write(g, xName, left, h - 4, { colour: theme.faint });
   return (px, py) => {
     const r = rows[Math.floor(py / gap)];
-    if (r) return { x: X(r.value), y: py, lines: [r.name, [r.colour || theme.series[0], "", words(r.value)], ...(r.low !== undefined ? [`95% range ${words(r.low)} to ${words(r.high)}`] : []), ...(r.note ? [r.note] : [])] };
+    if (r) return { x: X(r.value), y: py, lines: [r.name, [r.colour || theme.series[0], "", words(r.value, r)], ...(r.low !== undefined ? [`95% range ${words(r.low)} to ${words(r.high)}`] : []), ...(r.note ? [r.note] : [])] };
   };
 }
 

@@ -54,6 +54,7 @@ def main(argv=None):
     rec.add_argument("--shape", default="island")
     rec.add_argument("--seed", type=int, default=1)
     rec.add_argument("--every", type=int, default=25, help="ticks between two notes of where everyone is; more makes a smaller file")
+    rec.add_argument("--follow", type=int, nargs=3, metavar=("FORAGER", "FROM", "UNTIL"), help="write down everything in one head between two ticks; find its number in an earlier record of the same island")
 
     ex = sub.add_parser("experiments", help="switch each part off and on, and measure")
     ex.add_argument("--stock", required=True)
@@ -96,7 +97,8 @@ def main(argv=None):
         write_founders(read_stock(a.stock), FOUNDERS)
     elif a.command == "record":
         from .nursery import live, read_stock
-        live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape, (a.every, 5 * a.every, 25, 0, 0))
+        whom = (*a.follow, 100) if a.follow else (-1, 0, 0, 0)
+        live(a.out, read_stock(a.stock or FOUNDERS), int(a.ticks), a.seed, a.size, a.shape, (a.every, 5 * a.every, 25), whom)
     elif a.command == "experiments":
         from .experiments import run
         run(a.stock, a.out, [s.split("=", 1) for s in a.stages], (a.baseline, a.baseline_notes), (a.twin_of, a.twin) if a.twin and a.twin_of else None,

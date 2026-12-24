@@ -9,6 +9,7 @@ import { MiniMap } from "./minimap.js";
 import { LAYERS, QUESTIONS } from "./questions.js";
 import * as chart from "./charts.js";
 import * as life from "./life.js";
+import * as net from "./net.js";
 import * as sums from "./sums.js";
 import { ABOUT } from "./about.js";
 import { along, css, diverge, mix, number, rgb } from "./theme.js";
@@ -18,8 +19,8 @@ const $ = (id) => document.getElementById(id);
 const FAMILY = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243"];
 const OTHERS = "#b9c4ca";
 const PALE = FAMILY.map((c) => "#" + mix(rgb(c), [236, 240, 240], 0.55).map((v) => Math.round(v).toString(16).padStart(2, "0")).join(""));
-const SPEEDS = { Slow: 6, Normal: 20, Fast: 80, Most: Infinity };
-const TABS = { questions: "Questions", island: "Live island", life: "One life", experiments: "Experiments", about: "How it works" };
+const SPEEDS = { Crawl: 1.5, Slow: 6, Normal: 20, Fast: 80, Most: Infinity };
+const TABS = { questions: "Questions", island: "Live island", life: "One life", brain: "Network", experiments: "Experiments", about: "How it works" };
 const COLOURS = { family: "Family", doing: "What they do", knows: "What they know of plants", energy: "How full they are", age: "Age", generation: "Generation" };
 const WORLD_PARTS = { births: "Births", sexes: "Two sexes", ageing: "Ageing", genes: "Body genes", social: "Giving and company", sun: "Day and night", temperature: "Heat and cold", thirst: "Thirst",
   seasons: "Seasons", weather: "Storms and droughts", soil: "Soil that tires", slopes: "Steep slopes", disease: "Disease", animals: "Animals", shuffled_plants: "Plants differ by island",
@@ -64,7 +65,7 @@ function begin() {
 /** Puts another island into the large picture and onto the map. */
 function onto(next) {
   view = next;
-  app.span = app.families = app.trail = app.map = null;
+  app.span = app.families = app.trail = app.map = app.brain = null;
   app.gone = null;
   app.fitted = false;
 }
@@ -90,8 +91,9 @@ function frame(ms) {
   let blend = 1;
   if (view !== live) {
     if (app.playing) {
-      view.go(view.tick + dt * Math.min(400, SPEEDS[app.speed]));
-      if (view.tick >= view.length) (app.playing = false), ($("play").textContent = "Play again");
+      const end = app.tab === "brain" ? view.record.thoughts?.tick.at(-1) ?? view.length : view.length;
+      view.go(Math.min(end, view.tick + dt * Math.min(400, SPEEDS[app.speed])));
+      if (view.tick >= end) (app.playing = false), ($("play").textContent = "Play again");
     }
   } else if (app.playing && !app.over) {
     app.owed += dt * SPEEDS[app.speed];
@@ -100,6 +102,7 @@ function frame(ms) {
     while (app.owed >= 1 && alive && (ran === 0 || performance.now() - start < 13)) {
       if (ran === 0 || SPEEDS[app.speed] < 60) view.catchUp();
       alive = engine.tick(1);
+      watch();
       ran++;
       app.owed -= 1;
     }
@@ -126,7 +129,7 @@ function frame(ms) {
   view.colourOf = painter();
   view.draw(g, wide, high, blend, dt, view === live ? daylight() : 1);
   chartIt(ms, blend);
-  if (ms - shown > (app.tab === "life" ? 140 : 500)) (shown = ms), tell();
+  if (ms - shown > ({ life: 140, brain: 90 }[app.tab] || 500)) (shown = ms), tell();
 }
 
 /** The small map: its land and heat now and then, its people often. */
@@ -215,7 +218,7 @@ function show(tab) {
   document.body.dataset.tab = tab;
   tip();
   $("tabs").replaceChildren(...Object.entries(TABS).map(([id, name]) => el("button", { role: "tab", "aria-selected": String(id === tab), onclick: () => show(id) }, name)));
-  $("page").replaceChildren(...{ island, life: oneLife, questions, experiments, about }[tab]());
+  $("page").replaceChildren(...{ island, life: oneLife, brain: network, questions, experiments, about }[tab]());
   $("page").scrollTop = 0;
   tell();
 }
@@ -252,7 +255,7 @@ function island() {
   };
   return [
     el("h2", {}, "Every forager has a brain of its own"),
-    el("p", {}, "It grows from its parents' genes and keeps learning until it dies. Nobody programmed what they do. Which plants feed and which kill differs from island to island, so each life has to find out."),
+    el("p", {}, "It grows from its parents' genes, and it remembers what happens to it. Nobody programmed what they do. Which plants feed and which kill differs from island to island, so each life has to find out."),
     figures([["alive", "n-alive"], ["children", "n-kids"], ["mean age, years", "n-age"], ["generation", "n-gen"]]),
     el("div", { class: "row" }, choose("Colour them by", COLOURS, app.colour, (v) => ((app.colour = v), tell()))),
     legend, curve,
@@ -349,7 +352,7 @@ function oneLife() {
     el("h2", {}, `Forager ${view.uid} is `, el("span", { id: "l-doing" })), el("p", { id: "l-from" }),
     figures([["years old", "l-age"], ["children", "l-kids"], ["hidden units", "l-units"], ["learned of plants", "l-learned"]]),
     ...draws,
-    el("p", { class: "small" }, `Every number is read from its brain as it runs: ${life.WEIGHTS_NOTE}.`),
+    el("p", { class: "small" }, `Every number is read from its brain as it runs: ${life.WEIGHTS_NOTE}. The Network tab shows them all at work, and what does not work yet.`),
     el("button", { onclick: () => (view.select(-1), (app.gone = null), show("life")) }, "Let it go"),
   ];
 }
@@ -361,7 +364,8 @@ function follow(i) {
   if (view.camera.size < 34) view.camera.size = 46;
   app.gone = null;
   app.trail = null;
-  show("life");
+  app.brain = null;
+  show(app.tab === "brain" ? "brain" : "life");
 }
 
 /** Rows of the table of moments that belong to one life of the record. */
@@ -417,6 +421,140 @@ function pastLife() {
 
 const fill = (box, values) => (box.querySelectorAll("dd").forEach((d, k) => (d.textContent = values[k])), box);
 
+// --- the network -------------------------------------------------------------------------------------------------------
+
+const small = (v) => (v >= 1 ? v.toFixed(1) : v >= 0.001 ? v.toPrecision(2) : "less than 0.001");
+const KEPT = 120; // ticks of thought to look back on
+
+/** Keeps every tick of the live brain that is being watched, so that none is missed at any speed. */
+function watch() {
+  if (app.tab !== "brain" || view !== live || view.selected < 0) return;
+  const t = engine.thought(view.selected), ticks = (app.brain ||= { ticks: [] }).ticks;
+  if (!t) return;
+  t.tick = engine.get("tick")[0];
+  ticks.push(t);
+  if (ticks.length > KEPT) ticks.shift();
+}
+
+/** The brain being watched, as of now: its last ticks, its connections now and at birth. Null if there is none to see. */
+function mindNow() {
+  const b = (app.brain ||= { ticks: [] });
+  if (view === live) {
+    if (!b.ticks.length) return null;
+    const i = view.selected;
+    b.born ||= engine.wires(i, true).weights;
+    return { ticks: b.ticks, wires: engine.wires(i), born: b.born, truth: truth(), last: b.ticks.at(-1), exact: true };
+  }
+  const r = view.record, t = r.thoughts, now = Math.floor(view.tick), end = Math.min(t.rows, now - t.tick[0] + 1);
+  if (end < 1) return null;
+  if (b.end !== end) b.ticks = Array.from({ length: Math.min(KEPT, end) }, (_, k) => net.tickOf(r, end - Math.min(KEPT, end) + k)), (b.end = end);
+  let k = 1;
+  while (k + 1 < r.brains.rows && r.brains.tick[k + 1] <= t.tick[end - 1]) k++;
+  const wires = net.wiresOf(r, k);
+  // The connections were written down every so often, so what has to be exact is asked of the tick when they were.
+  return { ticks: b.ticks, wires, born: net.wiresOf(r, 0).weights, truth: sums.truthAt(r, now), last: b.ticks.at(-1), exact: net.tickOf(r, wires.tick - t.tick[0]) };
+}
+
+function network() {
+  app.live = null;
+  const recorded = view !== live;
+  if (recorded) {
+    const t = view.record.thoughts;
+    if (!t?.rows) return [el("h2", {}, "The network, running"), el("p", {}, "No brain was written down in this recording. The live island shows any brain you pick."), el("button", { class: "main", onclick: () => ((app.tab = "brain"), goLive()) }, "Go to the live island")];
+    const i = sums.lifeOf(view.record).get(t.uid[0]);
+    if (view.tick < t.tick[0] || view.tick > t.tick.at(-1)) view.go(t.tick[Math.min(t.rows - 1, 430)]), (app.playing = true), ($("play").textContent = "Pause");
+    if (view.selected !== i) (app.trail = null), view.select(i), (view.camera.size = Math.max(view.camera.size, 40));
+    view.follow = true;
+  } else if (view.selected < 0) {
+    if (!view.now || app.over) return [el("h2", {}, "The network, running"), el("p", {}, "Nobody is left on this island.")];
+    // Without a choice, the oldest: it has had the most time to learn.
+    const now = view.now, i = now.energy.reduce((b, e, k) => (e > 0 && (b < 0 || now.age[k] > now.age[b]) ? k : b), -1);
+    view.select(i);
+    app.brain = null;
+    if (view.camera.size < 34) view.camera.size = 46;
+  }
+  if (!recorded && !app.brain?.ticks.length) watch();
+  const t = theme(), said = el("div", { class: "unit" }), checks = el("div"), start = performance.now();
+  app.look ||= { time: "memory", which: "loopIn", kind: "now", less: "memory", silent: 0 };
+  const look = app.look;
+  let mind = mindNow(), my;
+  const pick = (unit) => ((app.unit = app.unit?.layer === unit.layer && app.unit.k === unit.k ? null : unit), tellUnit(), paint());
+  const readMind = () => ((mind = mindNow()), mind && (my = { weights: mind.wires.weights, keep: mind.wires.keep, units: net.unitsOf(mind.last), silent: -1 }));
+  readMind();
+  const tellUnit = () => {
+    if (!mind) return;
+    if (!app.unit) return said.replaceChildren(el("p", {}, "Tap a unit in the drawing to see what excites it and what it drives."));
+    const [name, ...lines] = net.words(my, mind.ticks, app.unit);
+    said.replaceChildren(el("h3", {}, name), ...lines.map((l) => el("p", {}, l)));
+  };
+  const layers = figure({ title: "Every layer, this tick", high: net.LAYERS_HIGH, draw: (g, w, h) => mind && net.layers(g, w, h, t, { net: my, tick: mind.last, chosen: app.unit, time: (performance.now() - start) / 1000 }) }, { pick });
+  const times = figure({ title: "The last 120 ticks", high: 330, draw: (g, w, h) => mind && net.overTime(g, w, h, t, { ticks: mind.ticks, layer: look.time, truth: mind.truth, chosen: app.unit, units: my.units }) }, { pick });
+  const wiresAt = el("div"), matrices = () => {
+    const m = net.MATRICES[look.which], f = figure({ title: m.name, high: net.matrixHigh(m), draw: (g, w, h) => mind && net.matrix(g, w, h, t, { which: look.which, kind: look.kind, now: mind.wires.weights, born: mind.born }) });
+    wiresAt.replaceChildren(f, el("p", { class: "small" }, `Since birth, life has changed these by ${small(net.changed(look.which, mind.wires.weights, mind.born) * 100)}% of their size.`));
+    f.paint();
+    app.matrix = f;
+  };
+  const test = () => {
+    if (!readMind()) return;
+    const at = mind.exact === true ? mind.last : mind.exact, off = net.mismatch(my, at, mind.wires), forgets = look.less === "memory", less = { ...my, silent: forgets ? -1 : look.silent };
+    const whole = net.think(my, at).probs, without = net.think(less, at, forgets ? new Float32Array(16) : at.memory_in).probs, share = net.shift(less, mind.ticks.filter((_, k) => k % 2 === 0), forgets);
+    const measured = mind.ticks.length > 30 ? net.fading(my, mind.ticks) : null, silent = Array.from({ length: my.units }, (_, k) => k).filter((k) => !mind.ticks.some((v) => { for (let q = 0; q < 9; q++) if (v.hidden[q * 32 + k] > 0) return true; return false; }));
+    const from = app.experiments.list.find((x) => x.arms?.some((a) => a.name === "Working memory"))?.arms, worth = (name) => { const a = from?.find((x) => x.name === name); return a && `${a.mean >= 0 ? "+" : ""}${a.mean.toFixed(1)}% (${a.low.toFixed(1)} to ${a.high.toFixed(1)})`; };
+    const fore = [];
+    if (recorded) {
+      const r = view.record, f = net.foresight(r, r.lives.temper[sums.lifeOf(r).get(r.thoughts.uid[0]) * 20 + 13]);
+      if (f.tick.length > 50) {
+        const high = figure({ title: "What it expected, and what then came", high: 200, draw: (g, w, h) => chart.lines(g, w, h, t, { x: f.tick, xWords: (v) => `Day ${Math.floor(v / DAY) + 1}`, series: [{ name: "expected", colour: t.series[0], y: f.expected }, { name: "came", colour: t.series[1], y: f.came }] }) });
+        fore.push(el("p", {}, `Its sense of how good life is hardly looks ahead. It expected ${sums.mean(f.expected).toFixed(2)} on average where ${sums.mean(f.came).toFixed(2)} came, and the two go together only weakly (correlation ${sums.correlation(f.expected, f.came).toFixed(2)}).`), high);
+        setTimeout(() => high.paint(), 0);
+      }
+    }
+    const charts = [
+      figure({ title: "The same look, with and without it", high: 210, legend: [[t.series[0], "as it is"], [t.series[1], "taken away"]], draw: (g, w, h) => net.compared(g, w, h, t, { whole, less: without }) }),
+      measured && figure({ title: "How many ticks half of a nudge to each unit of memory lasts", high: 16 * 22 + 4, draw: (g, w, h) => net.holds(g, w, h, t, { keep: mind.wires.keep, measured }) }),
+    ].filter(Boolean);
+    checks.replaceChildren(
+      el("p", { class: "say" }, off < 1e-3 ? "The drawing is the brain." : "The drawing does not match the brain."),
+      el("p", {}, `This page worked the network out for itself, from the connections and the senses, and compared all 24 choices, the value and the memory with the engine's own answer, once with memory and once without. The largest difference was ${off < 1e-7 ? "below 0.0000001" : off.toFixed(7)}.`),
+      el("div", { class: "row" }, choose("Take away", { memory: "All of its memory", unit: "One hidden unit" }, look.less, (v) => ((look.less = v), test())), !forgets && choose("Which", Object.fromEntries(Array.from({ length: my.units }, (_, k) => [k, `Hidden unit ${k + 1}`])), look.silent, (v) => ((look.silent = +v), test()))),
+      el("p", { class: "say" }, `Without ${forgets ? "its memory" : `hidden unit ${look.silent + 1}`} it would have done something else ${Math.round(share * 100)}% of the time.`),
+      el("p", { class: "small" }, `That is how much its choices shift, averaged over every second one of the last ${mind.ticks.length} ticks.`),
+      charts[0], ...(measured ? [charts[1], el("p", { class: "small" }, "Measured by nudging one unit and living the same ticks again, so whatever the loop feeds back counts too. The leak alone, which genes set, is in the note on each bar.")] : [el("p", { class: "small" }, "How long memory lasts can be measured after 30 ticks.")]),
+      el("p", {}, silent.length ? `${silent.length} of ${my.units} hidden units stayed silent through all of these ticks: ${silent.map((k) => k + 1).join(", ")}.` : `All ${my.units} hidden units fired at some point in these ticks.`),
+      el("h2", {}, "What does not work yet"),
+      worth("Learning from reward") && el("p", {}, `Switched off on 40 islands nobody was trained on, the working memory proves worth ${worth("Working memory")} of life, learning from reward ${worth("Learning from reward")}. The second could be chance. No test has shown yet that this learner can learn a simple task at all, so its changes to the connections should not be read as skill.`),
+      ...fore,
+      el("p", {}, "What is written into memory was never trained: its connections grew from random genes, and training only shaped how they are read. The weights of its wants, its curiosity and how fast its memories fade are still the ones it was given to start with."),
+    );
+    charts.forEach((c) => c.paint());
+  };
+  const paint = () => (layers.paint(), times.paint());
+  let tested = 0, unitAt = 0, seen = -1;
+  app.live = () => {
+    if (view !== live && !app.playing && seen === Math.floor(view.tick)) return layers.paint();
+    if (!readMind()) return;
+    seen = Math.floor(view === live ? view.now.tick : view.tick);
+    put("b-doing", DOING[mind.last.said[0]]);
+    paint();
+    const ms = performance.now();
+    if (ms - unitAt > 1500) (unitAt = ms), tellUnit();
+    if (!tested && mind.ticks.length > 40) (tested = ms), test(), matrices();
+  };
+  setTimeout(() => mind && (paint(), tellUnit(), matrices(), test()), 0);
+  const pressed = (name, options, get, set) => el("div", { class: "choice wide", role: "group", "aria-label": name }, Object.entries(options).map(([k, v]) => el("button", { "aria-pressed": String(k === get()), onclick: (e) => (set(k), [...e.currentTarget.parentElement.children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)))) }, v)));
+  return [
+    el("h2", {}, `Forager ${recorded ? view.record.thoughts.uid[0] : view.uid} is `, el("span", { id: "b-doing" }, mind ? DOING[mind.last.said[0]] : "")),
+    el("p", {}, recorded ? "A recurrent network, played back from a recording of every layer in every tick. Tap any unit." : "A recurrent network, read from the running brain in every tick. Tap any unit, or another forager."),
+    layers, said, el("p", { class: "small" }, "Blue excites, orange holds back; the strongest signals are drawn. Green is the direct way from what it sees and needs to the choice. The value units read the senses and the memory for themselves."),
+    el("h2", {}, "What it holds, over time"), el("div", { class: "row" }, choose("Layer", net.TIMES, look.time, (v) => ((look.time = v), times.paint()))), times,
+    el("h2", {}, "Its connections"),
+    el("div", { class: "row" }, choose("Between", Object.fromEntries(Object.entries(net.MATRICES).map(([k, m]) => [k, m.name])), look.which, (v) => ((look.which = v), matrices()))), pressed("Which", { now: "Now", born: "At birth", learned: "Changed by life" }, () => look.kind, (v) => ((look.kind = v), app.matrix?.paint())), wiresAt,
+    el("h2", {}, "Does it really work like this?"), checks, el("button", { onclick: () => (test(), matrices()) }, "Measure again now"),
+    !recorded && el("button", { onclick: () => ((app.tab = "brain"), replay(app.runs[0], "brain")) }, "Back to the recorded brain"),
+  ].filter(Boolean);
+}
+
 // --- questions -------------------------------------------------------------------------------------------------------
 
 function record() {
@@ -462,7 +600,7 @@ function questions() {
   ].filter(Boolean);
 }
 
-function open(r, name, id = "file") {
+function open(r, name, id = "file", tab = "questions") {
   app.saved = r;
   app.run = id;
   app.fileName = name;
@@ -470,10 +608,10 @@ function open(r, name, id = "file") {
   app.playing = false;
   $("play").textContent = "Play again";
   $("loading").hidden = true;
-  show("questions");
+  show(tab);
 }
 
-const replay = async (run) => open(new Record(await load(run.file)), run.file, run.file);
+const replay = async (run, tab) => open(new Record(await load(run.file)), run.file, run.file, tab);
 
 /** Another heatmap, on the map and in the question that shows it large. */
 function layered(layer) {
@@ -564,7 +702,7 @@ function trained(all, t) {
     if (!k) return c.life[0];
     return c.life[k - 1] + ((c.life[k] - c.life[k - 1]) * (s - c.steps[k - 1])) / (c.steps[k] - c.steps[k - 1]);
   };
-  const decades = curves.map((c) => `${c.name.toLowerCase()} ended at ${Math.round(c.life.slice(-5).reduce((a, b) => a + b) / Math.min(5, c.life.length))}`);
+  const decades = curves.map((c) => `${c.name.slice(0, 2) === "PP" ? c.name : c.name.toLowerCase()} ended at ${number(c.life.slice(-5).reduce((a, b) => a + b) / Math.min(5, c.life.length))}`);
   const causes = deaths.causes[0].map((_, k) => k).filter((k) => k && deaths.causes.reduce((s, d) => s + d[k], 0) > 0.01 * deaths.causes.flat().reduce((a, b) => a + b, 0));
   const colours = [t.series[0], t.series[1], t.series[2], t.series[3], t.series[4], t.series[5], t.rest, t.soft, t.line];
   return el("section", {},
@@ -652,7 +790,7 @@ function hands() {
     if (fingers.size === 1 && moved <= 6) {
       const i = view.at(...spot(e));
       if (i >= 0) follow(i);
-      else if (view.selected >= 0) view.select(-1), app.tab === "life" && show("life");
+      else if (view.selected >= 0) view.select(-1), ["life", "brain"].includes(app.tab) && show(app.tab);
     }
     fingers.delete(e.pointerId);
     apart = 0;
@@ -689,7 +827,7 @@ async function start() {
   live = new WorldView(engine);
   live.lost = (uid) => {
     app.gone = `Forager ${uid} has died. Pick another.`;
-    if (app.tab === "life") setTimeout(() => show("life"), 0);
+    if (app.tab === "life" || app.tab === "brain") setTimeout(() => show(app.tab), 0);
   };
   const stock = await load("founders.bin");
   // Genes are packed as whole numbers, 8192 to one.
@@ -703,9 +841,22 @@ async function start() {
     [...$("speeds").children].forEach((b) => b.setAttribute("aria-pressed", String(b === e.currentTarget)));
   } }, name)));
   $("play").onclick = () => {
-    if (view !== live && !app.playing && view.tick >= view.length) view.go(0);
+    if (view !== live && !app.playing && $("play").textContent === "Play again") view.go(app.tab === "brain" ? view.record.thoughts.tick[0] : 0);
     app.playing = !app.playing;
     $("play").textContent = app.playing ? "Pause" : "Play";
+  };
+  $("step").onclick = () => {
+    app.playing = false;
+    $("play").textContent = "Play";
+    if (view !== live) view.go(Math.floor(view.tick) + 1);
+    else if (!app.over) {
+      view.catchUp();
+      if (!engine.tick(1)) stop();
+      watch();
+      view.catchUp();
+      if (view.selected >= 0) remember();
+    }
+    tell();
   };
   $("layer").append(...Object.entries({ ...LAYERS, none: "No heatmap" }).map(([k, name]) => el("option", { value: k, selected: k === app.layer }, name)));
   $("layer").onchange = () => layered($("layer").value);

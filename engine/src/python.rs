@@ -193,10 +193,12 @@ impl PyColony {
         })
     }
 
-    /// Ticks between two notes of: positions, beliefs, days; then which births to follow, and ticks between two copies of their brains.
-    fn record(&mut self, every: (i32, i32, i32, i32, i32)) {
-        let (moments, beliefs, days, follow, brains) = every;
-        self.0.record(self.1, Rhythm { moments, beliefs, days, follow, brains });
+    /// Ticks between two notes of: positions, beliefs, days. `follow` writes down one brain in full: whose, from which
+    /// tick, to which, and ticks between two copies of all its connections.
+    #[pyo3(signature = (every, follow = (-1, 0, 0, 0)))]
+    fn record(&mut self, every: (i32, i32, i32), follow: (i32, i32, i32, i32)) {
+        let ((moments, beliefs, days), (follow, from, until, brains)) = (every, follow);
+        self.0.record(self.1, Rhythm { moments, beliefs, days, follow, from, until, brains });
     }
 
     /// The record so far as the bytes of a file. See recording.rs.

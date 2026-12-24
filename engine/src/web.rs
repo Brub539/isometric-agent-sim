@@ -142,6 +142,41 @@ pub extern "C" fn inspect(i: usize) -> bool {
     })
 }
 
+/// One tick of one head, layer by layer, in the order of `THOUGHT` in web/engine.js.
+#[no_mangle]
+pub extern "C" fn thought(i: usize) -> bool {
+    on(|p| {
+        let Some(Some(f)) = p.colony.as_ref().and_then(|c| c.foragers.get(i)) else { return false };
+        let (t, out) = (f.mind.thought(), &mut p.numbers);
+        out.clear();
+        for part in [&t.said[..], &t.probs, &t.places, &t.me, &t.hidden, &t.judged, &t.memory_in, &t.memory] {
+            out.extend(part);
+        }
+        tell(&mut p.answer, out[..].column())
+    })
+}
+
+/// All connections of one head, as they are or as they were at birth, then how much each unit of memory keeps, then
+/// the answers of `Mind::rethink` with memory and without.
+#[no_mangle]
+pub extern "C" fn wires(i: usize, at_birth: bool) -> bool {
+    on(|p| {
+        let Some(c) = &p.colony else { return false };
+        let Some(Some(f)) = c.foragers.get(i) else { return false };
+        let out = &mut p.numbers;
+        out.clear();
+        if at_birth {
+            out.extend(Mind::grow(&f.genome, c.customs.parts).weights());
+        } else {
+            out.extend(f.mind.weights());
+        }
+        out.extend(f.mind.temper.keep);
+        out.extend(f.mind.rethink(true));
+        out.extend(f.mind.rethink(false));
+        tell(&mut p.answer, out[..].column())
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn opinions_each() -> usize {
     OPINIONS
@@ -153,10 +188,10 @@ pub extern "C" fn genes_each() -> usize {
 }
 
 #[no_mangle]
-pub extern "C" fn record(seed: f64, moments: i32, beliefs: i32, days: i32, follow: i32, brains: i32) {
+pub extern "C" fn record(seed: f64, moments: i32, beliefs: i32, days: i32) {
     on(|p| {
         if let Some(c) = &mut p.colony {
-            c.record(seed as u64, Rhythm { moments, beliefs, days, follow, brains });
+            c.record(seed as u64, Rhythm { moments, beliefs, days, follow: -1, from: 0, until: 0, brains: 0 });
         }
     })
 }

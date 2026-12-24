@@ -143,6 +143,8 @@ pub struct Mind {
     places: [Units<HIDDEN>; PLACES],
     input: Box<Senses>,
     memory_in: [f32; MEMORY],
+    /// What the critic's hidden units made of the last look.
+    judged: [f32; VALUE_HIDDEN],
     pub probs: [f32; N_ACTIONS],
     pub action: usize,
     pub value: f32,
@@ -166,6 +168,19 @@ pub struct Mind {
     pub teacher: i32,
     pub lessons: u32,
 }
+
+/// One tick of a brain. `said` is the act, the value, the error, the surprise and the reward.
+pub struct Thought {
+    pub said: [f32; 5],
+    pub probs: [f32; N_ACTIONS],
+    pub places: [f32; PLACES * PLACE],
+    pub me: [f32; SELF],
+    pub hidden: [f32; PLACES * HIDDEN],
+    pub judged: [f32; VALUE_HIDDEN],
+    pub memory_in: [f32; MEMORY],
+    pub memory: [f32; MEMORY],
+}
+pub const AGAIN: usize = N_ACTIONS + 1 + MEMORY;
 
 pub const OPINIONS: usize = LOOKS + 4;
 pub const NEEDS: usize = 7; // hunger, thirst, cold, hurt, tiredness, loneliness, nausea
@@ -231,6 +246,7 @@ impl Mind {
             places: [Units::SILENT; PLACES],
             input: Box::default(),
             memory_in: [0.0; MEMORY],
+            judged: [0.0; VALUE_HIDDEN],
             probs: [0.0; N_ACTIONS],
             action: 0,
             value: 0.0,
@@ -459,6 +475,7 @@ impl Mind {
 
         self.places = places;
         self.memory_in = memory;
+        self.judged = judge.act;
         *self.input = s;
         self.probs = probs;
         self.action = action;
@@ -810,6 +827,27 @@ impl Mind {
         out.extend(self.people.iter().flat_map(|p| [p.0 as f32, p.1]));
         out.extend(self.liked);
         out.extend(self.feared);
+    }
+
+    /// Everything that went through this head in the last tick, layer by layer.
+    pub fn thought(&self) -> Thought {
+        let s = &self.input;
+        Thought {
+            said: [self.action as f32, self.value, self.error, self.surprise, self.reward], probs: self.probs, places: s.places.as_flattened().try_into().unwrap(),
+            me: s.me, hidden: self.places.map(|u| u.act).as_flattened().try_into().unwrap(), judged: self.judged, memory_in: self.memory_in, memory: self.memory,
+        }
+    }
+
+    /// The last look answered once more with the connections as they are now: how likely each act is, how good life
+    /// seems, and what memory would hold next. Whoever draws this brain can check the drawing against it.
+    pub fn rethink(&self, remembers: bool) -> [f32; AGAIN] {
+        let memory = if remembers { self.memory_in } else { [0.0; MEMORY] };
+        let (places, probs) = self.choose(&self.input, &memory, &self.probs.map(|p| p > 0.0));
+        let mut out = [0.0; AGAIN];
+        out[..N_ACTIONS].copy_from_slice(&probs);
+        out[N_ACTIONS] = self.judge_life(&self.input, &memory).2;
+        out[N_ACTIONS + 1..].copy_from_slice(&self.keep(&places[0].act, &memory).0);
+        out
     }
 
     /// Every connection, in one row, for looking inside.

@@ -6,8 +6,8 @@
 
 use crate::columns::{AsColumn, Column};
 use crate::learning::colony::{Colony, Inherit};
-use crate::learning::genome::Temper;
-use crate::learning::mind::{Mind, OPINIONS};
+use crate::learning::genome::{Temper, HIDDEN, MEMORY, VALUE_HIDDEN};
+use crate::learning::mind::{Mind, Thought, AGAIN, OPINIONS};
 use crate::settings::*;
 use crate::simulation::World;
 
@@ -113,8 +113,17 @@ table! {
 }
 
 table! {
-    /// All connections of the lives that were chosen to be followed closely.
-    Brains, Brain { tick: i32, uid: i32, weights: [f32; Mind::WEIGHTS], }
+    /// The brain of the one who was followed closely, whole. The first row is how it was born. `keep` is how much of
+    /// itself each unit of memory keeps a tick, `again` the answers of `Mind::rethink` with memory and without.
+    Brains, Brain { tick: i32, uid: i32, weights: [f32; Mind::WEIGHTS], keep: [f32; MEMORY], again: [f32; AGAIN], unaided: [f32; AGAIN], }
+}
+
+table! {
+    /// Every tick of that brain, layer by layer. See `Thought` in learning/mind.rs.
+    Thoughts, Tick {
+        tick: i32, uid: i32, said: [f32; 5], probs: [f32; N_ACTIONS], places: [f32; PLACES * PLACE], me: [f32; SELF], hidden: [f32; PLACES * HIDDEN],
+        judged: [f32; VALUE_HIDDEN], memory_in: [f32; MEMORY], memory: [f32; MEMORY],
+    }
 }
 
 pub const TEMPERS: usize = 20;
@@ -134,8 +143,10 @@ pub struct Rhythm {
     pub moments: i32,
     pub beliefs: i32,
     pub days: i32,
-    /// Follow one birth in this many closely, and keep its whole brain every `brains` ticks.
+    /// Whom to follow closely, by uid, and from which tick to which; and how often to keep its whole brain meanwhile.
     pub follow: i32,
+    pub from: i32,
+    pub until: i32,
     pub brains: i32,
 }
 
@@ -163,6 +174,7 @@ pub struct Recorder {
     pub events: Events,
     pub truths: Truths,
     pub brains: Brains,
+    pub thoughts: Thoughts,
     known: [u8; 2 * LOOKS + 8],
     births: i32,
     deaths: [i32; 10],
@@ -195,6 +207,7 @@ impl Recorder {
             events: Events::default(),
             truths: Truths::default(),
             brains: Brains::default(),
+            thoughts: Thoughts::default(),
             known: [u8::MAX; 2 * LOOKS + 8],
             births: 0,
             deaths: [0; 10],
@@ -305,7 +318,8 @@ impl Recorder {
 
     fn sample(&mut self, c: &Colony) {
         let (w, r) = (&c.world, self.rhythm);
-        let due = |every: i32| every > 0 && (w.tick - self.began) % every == 0;
+        let began = self.began;
+        let due = |every: i32| every > 0 && (w.tick - began) % every == 0;
         let truth = Truth {
             tick: w.tick,
             nature: w.facts.nature[..].try_into().unwrap(),
@@ -322,8 +336,11 @@ impl Recorder {
             self.known = now;
             self.truths.push(truth);
         }
-        let (moments, beliefs, brains) = (due(r.moments), due(r.beliefs), due(r.brains));
-        if moments || beliefs || brains {
+        if r.brains > 0 && (r.from..=r.until).contains(&w.tick) {
+            self.follow(c);
+        }
+        let (moments, beliefs) = (due(r.moments), due(r.beliefs));
+        if moments || beliefs {
             for i in 0..self.open.len() {
                 let (Some(life), Some(f)) = (&self.open[i], &c.foragers[i]) else { continue };
                 let m = &f.mind;
@@ -338,13 +355,27 @@ impl Recorder {
                 if beliefs {
                     self.beliefs.push(Belief { tick: w.tick, uid: life.uid, opinion: m.opinions(w) });
                 }
-                if brains && r.follow > 0 && life.uid % r.follow == 0 {
-                    self.brains.push(Brain { tick: w.tick, uid: life.uid, weights: m.weights() });
-                }
             }
         }
         if due(r.days) {
             self.write_day(c);
+        }
+    }
+
+    /// Writes down everything in the head of the one who is followed.
+    fn follow(&mut self, c: &Colony) {
+        let (w, r) = (&c.world, self.rhythm);
+        let Some(i) = (0..self.open.len()).find(|&i| w.uid[i] == r.follow && self.open[i].is_some()) else { return };
+        let (f, life) = (c.foragers[i].as_ref().unwrap(), self.open[i].as_ref().unwrap());
+        let uid = life.uid;
+        if self.brains.rows == 0 {
+            let born = Mind::grow(&f.genome, c.customs.parts);
+            self.brains.push(Brain { tick: life.born, uid, weights: born.weights(), keep: born.temper.keep, again: [0.0; AGAIN], unaided: [0.0; AGAIN] });
+        }
+        let Thought { said, probs, places, me, hidden, judged, memory_in, memory } = f.mind.thought();
+        self.thoughts.push(Tick { tick: w.tick, uid, said, probs, places, me, hidden, judged, memory_in, memory });
+        if (w.tick - r.from) % r.brains == 0 {
+            self.brains.push(Brain { tick: w.tick, uid, weights: f.mind.weights(), keep: f.mind.temper.keep, again: f.mind.rethink(true), unaided: f.mind.rethink(false) });
         }
     }
 
@@ -396,6 +427,7 @@ impl Recorder {
             ("events", self.events.rows, self.events.columns()),
             ("truths", self.truths.rows, self.truths.columns()),
             ("brains", self.brains.rows, self.brains.columns()),
+            ("thoughts", self.thoughts.rows, self.thoughts.columns()),
         ];
         let (mut body, mut text) = (Vec::<u8>::new(), String::new());
         for (name, rows, columns) in &tables {

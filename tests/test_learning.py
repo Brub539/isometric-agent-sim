@@ -28,7 +28,7 @@ def stock():
 def record(stock, tmp_path_factory):
     """Fifteen hundred ticks on a small living island, with everything written down."""
     file = tmp_path_factory.mktemp("run") / "small.iso"
-    nursery.live(file, stock, 1500, seed=3, size=48, rhythm=(25, 125, 25, 4, 300))
+    nursery.live(file, stock, 1500, seed=3, size=48, rhythm=(25, 125, 25), follow=(7, 300, 700, 100))
     return Record.load(file)
 
 
@@ -139,6 +139,15 @@ def test_a_record_survives_saving(record, tmp_path):
     assert np.array_equal(again.lives["born"], record.lives["born"]) and again.about == record.about
     with pytest.raises(ValueError):
         Record(b"something else entirely")
+
+
+def test_a_followed_brain_is_written_down_whole(record):
+    """Every tick of it, with memory handed on from one tick to the next: that is the loop."""
+    t, b = record.thoughts, record.brains
+    assert len(t["tick"]) > 100 and set(t["uid"]) == {7} and (np.diff(t["tick"]) == 1).all()
+    assert np.array_equal(t["memory_in"][1:], t["memory"][:-1]) and np.abs(t["memory"]).max() > 0.01
+    # With memory taken away it answers differently; the first row is the brain at birth.
+    assert np.abs(b["again"][1:] - b["unaided"][1:]).max() > 1e-3 and b["tick"][0] < 300
 
 
 def test_ranges_hold_the_truth():
