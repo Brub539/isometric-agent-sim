@@ -1,16 +1,17 @@
 //! The door to Python: one world at a time, for the app, the experiments and the parity tests.
 
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyArrayMethods, PyReadonlyArray1, PyReadonlyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
 use pyo3::exceptions::{PyAttributeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict};
+use rayon::prelude::*;
 
 use crate::agent::senses::Senses;
 use crate::columns::{AsColumn, Column};
 use crate::learning::colony::{Colony, Customs, Inherit};
-use crate::learning::genome::{Genome, GENES as GENOME};
+use crate::learning::genome::{Genome, GENES as GENOME, HIDDEN};
 use crate::learning::nursery::Nursery;
-use crate::learning::ppo;
+use crate::learning::{ppo, simd};
 use crate::recording::Rhythm;
 use crate::settings::*;
 use crate::simulation::World;
@@ -235,6 +236,32 @@ fn ppo_test(py: Python, set: SettingsTuple, weights: PyReadonlyArray1<f32>, seed
     Ok(py.detach(|| ppo::test(set, weights, &seeds, settle, ticks)))
 }
 
+/// One piece of thinking, for isosim/bench.py: what each brain's own first layer makes of its nine places, squared and summed.
+#[pyfunction]
+fn look_through(py: Python, weights: PyReadonlyArray3<f32>, seen: PyReadonlyArray3<f32>, all_cores: bool) -> PyResult<f64> {
+    if weights.shape()[1..] != [PLACE, HIDDEN] || seen.shape()[1..] != [PLACES, PLACE] || weights.shape()[0] != seen.shape()[0] {
+        return Err(PyValueError::new_err("need one table of weights and one of places for each brain"));
+    }
+    let (weights, seen) = (weights.as_slice()?.as_chunks::<HIDDEN>().0, seen.as_slice()?.as_chunks::<PLACE>().0);
+    let one = |(w, places): (&[[f32; HIDDEN]], &[[f32; PLACE]])| -> f64 {
+        places
+            .iter()
+            .map(|x| {
+                let mut out = [0.0f32; HIDDEN];
+                simd::times(x, w, &mut out);
+                simd::dot(&out, &out) as f64
+            })
+            .sum()
+    };
+    Ok(py.detach(|| {
+        if all_cores {
+            weights.par_chunks(PLACE).zip(seen.par_chunks(PLACES)).with_min_len(64).map(one).sum()
+        } else {
+            weights.chunks(PLACE).zip(seen.chunks(PLACES)).map(one).sum()
+        }
+    }))
+}
+
 /// Genomes as a table with one row each.
 fn rows(py: Python, all: Vec<f32>) -> Bound<PyArray2<f32>> {
     let n = all.len() / GENOME;
@@ -273,6 +300,9 @@ fn isosim_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyNursery>()?;
     m.add_class::<PyColony>()?;
     m.add_class::<PyPpo>()?;
+    m.add_function(wrap_pyfunction!(look_through, m)?)?;
+    let built_for = if cfg!(target_feature = "avx512f") { "AVX-512" } else if cfg!(target_feature = "avx2") { "AVX2" } else { "the plain instructions of its processor" };
+    m.add("BUILT_FOR", built_for)?;
     m.add_function(wrap_pyfunction!(ppo_test, m)?)?;
     m.add("GENOME", GENOME)?;
     m.add("WEIGHTS", crate::learning::mind::Mind::WEIGHTS)?;
