@@ -85,7 +85,7 @@ def nurse(s, i):
         e = s.energy[i] + MILK
         s.energy[i] = e if e < s.cap[i] else s.cap[i]
         s.energy[m] -= 1.2 * MILK
-    if s.water[i] < WATER_FULL:
+    if s.water[i] < WATER_FULL and s.water[m] > 0.3:
         w = s.water[i] + 0.3
         s.water[i] = w if w < WATER_FULL else WATER_FULL
         s.water[m] -= 0.3

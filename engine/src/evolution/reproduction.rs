@@ -64,7 +64,7 @@ impl World {
         }
         self.resize(c);
         self.energy[c] = 0.8 * self.cap[c];
-        self.water[c] = WATER_FULL;
+        self.water[c] = if age > 0 { ARRIVE_THIRSTY } else { WATER_FULL };
         self.core[c] = BODY_TEMPERATURE;
         self.last_action[c] = 0;
         self.blocked[c] = false;

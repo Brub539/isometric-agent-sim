@@ -125,6 +125,7 @@ COMFORT = 8.0                               # C above the critical temperature b
 SHIVER = 2.0                                # most extra heat, in multiples of the basal rate
 WET_CHILL = 6.0                             # C, how much colder it feels in water
 WATER_FULL = 100.0                          # 9 litres, 15% of the body: losing it all is fatal [real]
+ARRIVE_THIRSTY = 40.0                       # what a grown newcomer has left, so that thirst matters early in every life [chosen]
 WATER_LOSS = 0.083                          # a tick: 3 litres a day [real]
 SWEAT = 0.02                                # a tick for each degree too hot
 DRINK = 8.0                                 # a tick, in or beside fresh water

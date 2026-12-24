@@ -76,7 +76,7 @@ impl World {
             self.energy[i] = (self.energy[i] + MILK).min(self.cap[i]);
             self.energy[m] -= 1.2 * MILK;
         }
-        if self.water[i] < WATER_FULL {
+        if self.water[i] < WATER_FULL && self.water[m] > 0.3 {
             self.water[i] = (self.water[i] + 0.3).min(WATER_FULL);
             self.water[m] -= 0.3;
         }

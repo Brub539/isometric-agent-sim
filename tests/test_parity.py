@@ -88,9 +88,10 @@ def test_same_histories_under_random_actions():
     """Chance gets into corners that sensible minds avoid."""
     total = {}
     for seed in range(4):
-        seen = play(Settings(slots=30, food=300, width=20, height=20, animals=12), [(WANDER, 0)], 30 + seed, 300, (0, 1) * 15)
+        off = ("thirst",) if seed % 2 else ()       # or nobody would live long enough to starve
+        seen = play(Settings(slots=30, food=300, width=20, height=20, animals=12, without=off), [(WANDER, 0)], 30 + seed, 300, (0, 1) * 15)
         total = {name: total.get(name, 0) + n for name, n in seen.items()}
-    for name in ("starved", "hit", "gave", "treated", "hearths", "shelter", "planted", "voices", "piles"):
+    for name in ("starved", "thirst", "hit", "gave", "treated", "hearths", "shelter", "planted", "voices", "piles"):
         assert total[name], (name, total)
 
 

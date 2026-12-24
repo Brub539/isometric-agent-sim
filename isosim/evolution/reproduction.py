@@ -2,7 +2,7 @@
 from ..agent.body import resize
 from ..agent.genome import founder_genes, same_species
 from ..rng import rand01, randint
-from ..settings import (ADULT, BIRTH_FULL, BIRTH_REST, BIRTHS, BODY_TEMPERATURE, FATHER_COST, FATHER_REST, FERTILE_END, GENES,
+from ..settings import (ADULT, ARRIVE_THIRSTY, BIRTH_FULL, BIRTH_REST, BIRTHS, BODY_TEMPERATURE, FATHER_COST, FATHER_REST, FERTILE_END, GENES,
                         GOMPERTZ_GROWTH, GOMPERTZ_START, MATE_REACH, N_GENES, PREGNANCY, SEXES, SIGHT, SPECIES_GAP, WATER_FULL)
 from .crossover import cross
 from .mutation import mutate
@@ -63,7 +63,7 @@ def newborn(s, c, team, x, y, age):
         s.frailty[c] *= GOMPERTZ_GROWTH
     resize(s, c)
     s.energy[c] = 0.8 * s.cap[c]
-    s.water[c] = WATER_FULL
+    s.water[c] = ARRIVE_THIRSTY if age > 0 else WATER_FULL
     s.core[c] = BODY_TEMPERATURE
     for name in ("last_action", "blocked", "children", "rest", "heading", "pregnant", "sick", "immune", "carried"):
         getattr(s, name)[c] = 0

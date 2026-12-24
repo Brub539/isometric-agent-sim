@@ -99,6 +99,7 @@ pub const COMFORT: f64 = 8.0;
 pub const SHIVER: f64 = 2.0;
 pub const WET_CHILL: f64 = 6.0;
 pub const WATER_FULL: f64 = 100.0;
+pub const ARRIVE_THIRSTY: f64 = 40.0;
 pub const WATER_LOSS: f64 = 0.083;
 pub const SWEAT: f64 = 0.02;
 pub const DRINK: f64 = 8.0;
