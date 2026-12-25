@@ -697,7 +697,7 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
     let (mut full, mut empty, mut homeless, mut fenced, mut laden) = (0, 0, 0, 0, 0);
     for seed in 0..6 {
         let mut w = World::new(set, seed);
-        w.begin_lived_in();
+        w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
             assert!(w.homes.strength[h] >= HUT && w.agents.home.contains(&(t as i32)));

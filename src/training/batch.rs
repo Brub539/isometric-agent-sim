@@ -20,10 +20,10 @@ pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// One island in so many has the seasons that all will have in the end.
 const GOALS: usize = 4;
-/// And which of every four begins where people have lived for a while.
-const LIVED_IN: usize = 2;
 /// Ticks after which a people that still lives is left alone: two years.
 pub const LASTS: i32 = 2 * YEAR;
+/// Ticks of the new year that are still lived where only a winter is.
+const SPRING: i32 = DAY / 4;
 
 /// What a decision was made from. Kept for some of them only, because it is large.
 #[derive(Clone)]
@@ -85,6 +85,16 @@ pub struct Credit {
 }
 
 /// How a batch is lived.
+/// How far people are when an island of a batch begins. Exams and the page only know landings.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Stage {
+    Landing,
+    /// Homes and stores by lot, some time between high summer and the first weeks of winter.
+    Settled,
+    /// The same in late summer, and lived only until the next spring.
+    Autumn,
+}
+
 #[derive(Clone, Copy)]
 pub struct Terms {
     pub parts: u32,
@@ -96,8 +106,8 @@ pub struct Terms {
     pub years: i32,
     /// How far summer and winter lie apart, but on every fourth island they are as they will be.
     pub swing: f64,
-    /// Some islands begin where people have lived for a while. See `World::begin_lived_in`.
-    pub lived_in: bool,
+    /// The stage of life in which the islands begin, for each four of them in turn.
+    pub stages: [Stage; 4],
     /// Share of all stretches that is kept to learn from.
     pub share: f64,
 }
@@ -111,6 +121,10 @@ pub struct Batch {
 pub fn island(k: usize, parts: u32) -> Settings {
     let size = SIZES[k % SIZES.len()];
     Settings { w: size, h: size, founders: size * size / ROOM_FOR_ONE, parts }
+}
+
+fn stage(k: usize, stages: &[Stage; 4]) -> Stage {
+    stages[k / GOALS % stages.len()]
 }
 
 impl Batch {
@@ -161,7 +175,9 @@ impl Batch {
             outcome.lasted += i.people.world.tick as f64 / n;
             outcome.left += i.people.world.alive() as f64 / n;
         }
-        let mild = |k: usize| k % GOALS != 0 && !(self.terms.lived_in && k % GOALS == LIVED_IN);
+        let stages = self.terms.stages;
+        let landings = stages.contains(&Stage::Landing);
+        let mild = |k: usize| k % GOALS != 0 && (!landings || stage(k, &stages) == Stage::Landing);
         let some = || self.islands.iter().enumerate().filter(|(k, _)| mild(*k)).map(|(_, i)| i);
         let landed: f64 = some().map(|i| i.landed).sum();
         outcome.kept = some().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
@@ -203,8 +219,11 @@ impl Island {
         let everyone = vec![stock::one(genome)];
         let mut people = Population::new(island(k, terms.parts), seed, everyone, customs);
         people.world.swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
-        if terms.lived_in && k % GOALS == LIVED_IN {
-            people.world.begin_lived_in();
+        let stage = stage(k, &terms.stages);
+        match stage {
+            Stage::Landing => {}
+            Stage::Settled => people.world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
+            Stage::Autumn => people.world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
         }
         let landed = people.world.alive() as f64;
         Island {
@@ -216,7 +235,11 @@ impl Island {
             deaths: 0.0,
             lived: 0.0,
             over: false,
-            until: if terms.years > 0 { YEAR } else { LASTS },
+            until: match stage {
+                Stage::Autumn => YEAR + SPRING,
+                _ if terms.years > 0 => YEAR,
+                _ => LASTS,
+            },
         }
     }
 

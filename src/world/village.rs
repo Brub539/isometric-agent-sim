@@ -18,16 +18,13 @@ const FENCES_ODDS: f64 = 0.5;
 const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
 const LADEN_ODDS: f64 = 0.3;
-/// When it begins: from high summer to the first weeks of winter.
-const FROM: i32 = YEAR / 4;
-const TO: i32 = YEAR * 11 / 20;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
 impl World {
-    /// Turns a landing into a place where people already live.
-    pub fn begin_lived_in(&mut self) {
-        self.tick = FROM + self.rng.below((TO - FROM) as usize) as i32;
+    /// Turns a landing into a place where people already live, at some tick from here to there.
+    pub fn begin_lived_in(&mut self, from: i32, to: i32) {
+        self.tick = from + self.rng.below((to - from) as usize) as i32;
         let a = &self.agents;
         let heads: Vec<usize> =
             (0..a.len()).filter(|&i| a.female[i] && a.age[i] >= ADULT && a.home[i] < 0).collect();

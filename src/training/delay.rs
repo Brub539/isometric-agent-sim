@@ -12,12 +12,6 @@ use crate::brain::genome::Genome;
 use crate::brain::{Brain, WHOLE};
 use crate::constants::*;
 use crate::rng::Rng;
-use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-
-/// Trial only: ticks lived into winter, lives, and what was held as it came.
-pub static TICKS: AtomicU64 = AtomicU64::new(0);
-pub static LIVES: AtomicU64 = AtomicU64::new(0);
-pub static HOLDS: AtomicU64 = AtomicU64::new(0);
 
 /// Ticks that a decision takes here, about as many as on the island.
 pub const STEP: i32 = 4;
@@ -237,7 +231,8 @@ pub fn best_herder(growth: i32) -> (f64, f64) {
 }
 
 /// One batch of lives. Returns the decisions, ready to learn from, and how well the task was done:
-/// the share of right choices, or what was eaten in a life.
+/// the share of right choices, the share of an armful held as winter comes, or what was eaten in a
+/// life.
 pub fn live(
     t: &Trainer,
     task: Task,
@@ -284,16 +279,13 @@ fn person(
             }
         }
         match task {
-            Task::Winter { .. } if life.autumn > 0 && !last && began < life.autumn && life.age >= life.autumn => {
-                HOLDS.fetch_add((life.held / ARMFUL * 100.0) as u64, Relaxed);
+            Task::Winter { .. }
+                if life.autumn > 0 && began < life.autumn && life.age >= life.autumn =>
+            {
+                (good, of) = (good + life.held / ARMFUL, of + 1.0);
             }
             Task::Fork { .. } if at_fork => {
                 (good, of) = (good + (life.chose == 2) as u8 as f64, of + 1.0)
-            }
-            Task::Winter { .. } if last && life.autumn > 0 => {
-                (good, of) = (good + (life.full > 0.0) as u8 as f64, of + 1.0);
-                TICKS.fetch_add((life.age - life.autumn).max(0) as u64, Relaxed);
-                LIVES.fetch_add(1, Relaxed);
             }
             Task::Herd { .. } => {
                 (good, of) = (good + (choice == 1) as u8 as f64 * MEAL, of + last as u8 as f64)

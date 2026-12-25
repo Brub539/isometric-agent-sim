@@ -5,7 +5,7 @@
 use rayon::prelude::*;
 
 use super::adam::Adam;
-use super::batch::{Batch, Credit, Horizon, Moment, Outcome, Terms};
+use super::batch::{Batch, Credit, Horizon, Moment, Outcome, Stage, Terms};
 use super::critic;
 use super::lesson::relive;
 use crate::brain::genome::*;
@@ -35,8 +35,8 @@ pub struct Recipe {
     pub years: i32,
     /// How far summer and winter lie apart at first, 1 for as far as in the end.
     pub mild: f64,
-    /// One island in four begins where people have lived for a while.
-    pub lived_in: bool,
+    /// The stage of life in which the islands begin, for each four of them in turn.
+    pub stages: [Stage; 4],
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -59,7 +59,7 @@ pub const RECIPE: Recipe = Recipe {
     truth: true,
     years: 0,
     mild: 0.3,
-    lived_in: false,
+    stages: [Stage::Landing; 4],
 };
 /// The share of people left after two years above which seasons get harder, that below which they get
 /// milder, and by how much.
@@ -134,7 +134,7 @@ impl Trainer {
             credit: r.credit,
             share,
             swing: self.swing,
-            lived_in: r.lived_in,
+            stages: r.stages,
             truth: r.truth,
             years: r.years,
         };
