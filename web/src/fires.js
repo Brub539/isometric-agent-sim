@@ -181,7 +181,7 @@ void main() {
   vec3 way = normalize(eye - spot.xyz);
   vec3 right = normalize(vec3(way.z, 0, -way.x)), up = cross(way, right);
   off = point.xy;
-  strong = 0.4 + 0.6 * dress.b;
+  strong = (0.4 + 0.6 * dress.b) * (dress.g < 0.0 ? 0.5 : 1.0); // many small ones burn side by side
   vec3 at = spot.xyz + way * spot.w * ${GLOW}.0; // before the ground, not cut by it
   gl_Position = view * vec4(at + (right * point.x + up * point.y) * spot.w * ${GLOW}.0, 1);
 }`;
@@ -205,7 +205,7 @@ export class Fires {
     this.logs = new Model(gl, logs(), COPY);
     this.near = new Model(gl, flames({ tongues: TONGUES, sides: 8, rows: 7, sparks: 12 }), COPY);
     this.far = new Model(gl, flames({ tongues: 4, sides: 5, rows: 4, sparks: 0 }), COPY);
-    this.glow = new Model(gl, new Solid().face(square, "#ffffff"), COPY);
+    [this.glow, this.gleam] = [0, 1].map(() => new Model(gl, new Solid().face(square, "#ffffff"), COPY));
     this.wild = new Model(gl, flames({ tongues: 5, sides: 6, rows: 4, sparks: 2, coals: false, smoke: 4 }), COPY);
     [this.rows, this.ablaze] = [new Rows(COPY), new Rows(COPY)];
   }
@@ -235,7 +235,7 @@ export class Fires {
     [this.flames, this.glow].forEach((model) => model.load(this.rows));
     this.ablaze.clear();
     spread(view, this.ablaze, camera.spans > SIMPLER);
-    this.wild.load(this.ablaze);
+    [this.wild, this.gleam].forEach((model) => model.load(this.ablaze));
   }
 
   draw(scene) {
@@ -254,10 +254,10 @@ export class Fires {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (this.burning) this.flames.draw();
     if (this.ablaze.length) this.wild.draw();
-    if (this.burning && scene.dark > 0.05) {
+    if (scene.dark > 0.05) {
       this.halo.use(scene);
       gl.blendFunc(gl.ONE, gl.ONE);
-      this.glow.draw();
+      for (const glow of [this.glow, this.gleam]) if (glow.copies) glow.draw();
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
