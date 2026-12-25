@@ -4,6 +4,8 @@ An island where nobody is told how to live. People land in spring in small bands
 
 The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
+![Homes, fires and stores by a bay at dusk](docs/village.jpg)
+
 **See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to watch their brain at work, tap a home to look inside, or press **Train** to train a brain right there.
 
 ## What came of it
@@ -34,7 +36,7 @@ Everything above comes from the commands in this repository, and [results](resul
 You need [Rust](https://rustup.rs). Then:
 
 ```sh
-git clone -b learned-foragers https://github.com/Brub539/isometric-agent-sim
+git clone https://github.com/Brub539/isometric-agent-sim
 cd isometric-agent-sim
 cargo run --release train
 ```

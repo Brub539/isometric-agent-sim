@@ -5,7 +5,7 @@ export const MEMORY = 16;
 export const WAYS = 11; // places it can choose to go to
 export const OUT = 12; // acts done on the spot, rest among them
 export const PLACE = 38; // numbers a brain gets about one place
-export const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
+const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
 export const SELF = 40; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
