@@ -34,23 +34,25 @@ impl World {
             || self.fire_near(self.agents.x[i], self.agents.y[i])
     }
 
-    /// The nearest animal that `fits`, closer than a squared distance. Cover hides a grazer until
-    /// one is close.
-    fn nearest_wild(
-        &self,
-        a: usize,
-        reach2: f64,
-        fits: impl Fn(u8) -> bool,
-    ) -> Option<(f64, usize)> {
+    /// The nearest grazer, or else the nearest hunter, closer than a squared distance. Cover hides a
+    /// grazer until one is close.
+    fn nearest_wild(&self, a: usize, reach2: f64, grazers: bool) -> Option<(f64, usize)> {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
         let mut found = None;
         let mut best = reach2;
-        for b in 0..self.animals.len() {
+        let mut look = |b: usize| {
             let d2 = gap2(x, y, self.animals.x[b], self.animals.y[b]);
-            let there = self.animals.food[b] > 0.0 && fits(self.animals.kind[b]) && b != a;
+            let fits = (self.animals.kind[b] == GRAZER) == grazers;
+            let there = self.animals.food[b] > 0.0 && fits && b != a;
             if d2 < best && there && !(d2 > COVER_SIGHT * COVER_SIGHT && self.lies_low(b)) {
                 (best, found) = (d2, Some((d2, b)));
             }
+        };
+        // There are few hunters, and every grazer looks out for them all the time.
+        if grazers {
+            (0..self.animals.len()).for_each(look);
+        } else {
+            self.hunters.iter().for_each(|&b| look(b as usize));
         }
         found
     }
@@ -80,12 +82,13 @@ impl World {
         found
     }
 
-    /// Whoever is nearest of the foragers and the animals that `fits` allows.
-    fn nearest_body(&self, a: usize, reach: f64, hunting: bool, fits: impl Fn(u8) -> bool) -> i32 {
+    /// Whoever is nearest of the foragers and of the grazers, for a hunter, or of the hunters, for a
+    /// grazer.
+    fn nearest_body(&self, a: usize, reach: f64, hunting: bool) -> i32 {
         let dares = if hunting { reach } else { self.shies_at(a) };
         let person = self.nearest_person_to(a, dares, hunting);
         let reach2 = person.map_or(reach * reach, |(d2, _)| d2);
-        match (self.nearest_wild(a, reach2, fits), person) {
+        match (self.nearest_wild(a, reach2, hunting), person) {
             (Some((_, b)), _) => -2 - b as i32,
             (_, Some((_, i))) => i as i32,
             _ => -1,
@@ -105,7 +108,7 @@ impl World {
         let kind = self.animals.kind[a] as usize;
         if self.animals.mode[a] == ROAMING && self.animals.food[a] < HUNGRY {
             let prey =
-                self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], true, |k| k == GRAZER);
+                self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], true);
             if prey != -1 {
                 (self.animals.mode[a], self.animals.prey[a]) = (CHASING, prey);
                 self.animals.clock[a] = STAMINA[kind];
@@ -161,7 +164,7 @@ impl World {
     pub fn beware(&mut self, a: usize) {
         let kind = GRAZER as usize;
         let who =
-            self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], false, |k| k != GRAZER);
+            self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], false);
         if who != -1 {
             (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, who);
             self.animals.clock[a] = STAMINA[kind];

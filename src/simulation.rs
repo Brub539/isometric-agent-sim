@@ -56,6 +56,8 @@ pub struct World {
     pub(crate) things: Vec<Thing>,
     pub(crate) marks: Marks,
     pub(crate) views: Views,
+    /// The rows of hunters, while the animals move.
+    pub(crate) hunters: Vec<u32>,
     pub crowd: Crowd,
     /// Where the animals are.
     pub game_near: Crowd,
@@ -94,6 +96,7 @@ impl World {
             things: vec![Thing::default(); set.w * set.h],
             marks: Marks::new(set.w, set.h),
             views: Views::new(grid, &map.level),
+            hunters: vec![],
             crowd: Crowd::new(set.w, set.h),
             game_near: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),

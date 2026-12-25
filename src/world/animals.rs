@@ -117,6 +117,9 @@ impl World {
             return;
         }
         let lit = self.light();
+        self.hunters.clear();
+        let rows = 0..self.animals.len() as u32;
+        self.hunters.extend(rows.filter(|&a| self.animals.kind[a as usize] != GRAZER));
         for a in 0..self.animals.len() {
             if self.animals.food[a] > 0.0 {
                 self.live_wild(a, lit);
@@ -185,6 +188,10 @@ impl World {
     fn give_birth(&mut self, a: usize) {
         let here = (self.animals.x[a], self.animals.y[a]);
         let b = self.add_animal(self.animals.kind[a], here, 0);
+        if self.animals.kind[b] != GRAZER && !self.hunters.contains(&(b as u32)) {
+            self.hunters.push(b as u32);
+            self.hunters.sort_unstable();
+        }
         self.animals.food[b] = self.animals.food[a] / 3.0;
         self.animals.food[a] -= self.animals.food[b];
         (self.animals.mother[b], self.animals.mother_row[b]) = (self.animals.uid[a], a as i32);
