@@ -9,7 +9,7 @@ An island where nobody is told how to live. Small recurrent networks learn to fi
 You need [Rust](https://rustup.rs). Then:
 
 ```sh
-git clone https://github.com/Brub539/isometric-agent-sim
+git clone -b learned-foragers https://github.com/Brub539/isometric-agent-sim
 cd isometric-agent-sim
 cargo run --release train
 ```

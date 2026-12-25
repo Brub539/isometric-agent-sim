@@ -208,7 +208,9 @@ async function main() {
   );
   engine = await Engine.load(wasm);
   view = new WorldView(engine);
-  results($("results"), JSON.parse(new TextDecoder().decode(found)), tip);
+  const findings = JSON.parse(new TextDecoder().decode(found));
+  results($("results"), findings, tip);
+  $("views").hidden = !findings.length;
   wire();
   training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
     teach: (brain, least) => ((page.over = false), engine.share(brain, least)),
