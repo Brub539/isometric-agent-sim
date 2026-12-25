@@ -42,24 +42,25 @@ export class Past {
 
   home(t) {
     let home = this.homes.get(t);
-    if (!home) this.homes.set(t, (home = { line: undefined, was: null, passed: -9, blow: -9, since: -1e9, swing: 0 }));
+    if (!home) this.homes.set(t, (home = { owner: undefined, was: null, passed: -9, blow: -9, since: -1e9, swing: 0 }));
     return home;
   }
 
   /** After every tick: `before` and `now` are two looks at the world, `time` the seconds on the page. */
-  look(before, now, time, families) {
+  look(before, now, time, groups) {
     this.now = now;
     now.house.forEach((t, h) => {
       if (now.strength[h] <= 0) return;
       const home = this.home(t);
-      const line = now.owner[h] < 0 ? -1 : now.family[h];
-      const colour = line < 0 ? ORPHAN : families.colour(now, line);
-      if (home.line !== undefined && home.line !== line)
-        Object.assign(home, { was: home.colour, turned: time, since: now.tick });
-      Object.assign(home, { line, colour });
+      const [owner, group] = [now.owner[h], groups.homes.get(t)];
+      const colour = owner < 0 ? ORPHAN : groups.colour(group);
+      // A roof keeps a strip of its old colours only if others took the home.
+      const passes = home.owner !== undefined && home.owner !== owner && home.group !== group;
+      if (passes) Object.assign(home, { was: home.colour, turned: time, since: now.tick });
+      Object.assign(home, { owner, group, colour });
     });
     this.doorways(before, now, time);
-    this.deaths(before, now, families);
+    this.deaths(before, now, groups);
     this.burntOut(before, now, time);
     this.age(now, time);
   }
@@ -114,14 +115,14 @@ export class Past {
     });
   }
 
-  deaths(before, now, families) {
+  deaths(before, now, groups) {
     if (before === now) return;
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] > 0 || now.uid[i] !== before.uid[i] || !(before.energy[i] > 0)) continue;
       const killed = KILLED.includes(DEATHS[now.died[i]]);
       const [x, y] = [before.px[i], before.py[i]];
       const tall = stature(before.age[i], before.size[i]);
-      const colour = families.of(now, i, -1);
+      const colour = groups.colour(before.group?.[i]);
       const heading = chance(now.uid[i], 5) * 6.28;
       this.fallen.push({ x, y, tall, colour, heading, killed, since: now.tick, row: i, uid: now.uid[i] });
     }
@@ -252,7 +253,7 @@ export class Past {
     const door = now.door[h];
     const age = (time - home.blow) / TREMBLES;
     const free = now.owner[h] < 0;
-    const goal = time - home.passed < PASSES ? 1 : free ? 0.35 : 0;
+    const goal = time - home.passed < PASSES || now.ajar?.[h] > now.tick ? 1 : free ? 0.35 : 0;
     home.swing += (goal - home.swing) * (1 - Math.exp(-dt * 9));
     const look = now.pile_look[t];
     return {

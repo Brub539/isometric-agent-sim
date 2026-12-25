@@ -9,7 +9,7 @@ export class Settlements {
     Object.assign(this, { all: [], seen: -Infinity });
   }
 
-  /** The settlements, each with its middle, how many live there and the largest family. */
+  /** The settlements, each with its middle, how many live there and the largest group. */
   of(now) {
     if (Math.abs(now.tick - this.seen) < EVERY) return this.all;
     this.seen = now.tick;
@@ -32,8 +32,8 @@ export class Settlements {
 
 function settlement(now, members) {
   const middle = (at) => members.reduce((sum, i) => sum + at[i], 0) / members.length;
-  const families = new Map();
-  for (const i of members) families.set(now.line[i], (families.get(now.line[i]) || 0) + 1);
-  const [line] = [...families].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return { x: middle(now.px), y: middle(now.py), count: members.length, line };
+  const groups = new Map();
+  for (const i of members) groups.set(now.group[i], (groups.get(now.group[i]) || 0) + 1);
+  const [group] = [...groups].reduce((a, b) => (b[1] > a[1] ? b : a));
+  return { x: middle(now.px), y: middle(now.py), count: members.length, group };
 }

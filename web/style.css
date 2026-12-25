@@ -192,7 +192,7 @@ aside h1::before {
   height: 14px;
   margin-right: 9px;
   border-radius: 7px;
-  background: var(--family);
+  background: var(--group);
 }
 #network {
   width: 100%;

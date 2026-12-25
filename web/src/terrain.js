@@ -43,6 +43,8 @@ const FRAGMENT = `
 in vec3 at, normal;
 in float open;
 out vec4 colour;
+uniform sampler2D claims;
+uniform float claiming;
 ${LIT}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98);
 void main() {
@@ -54,6 +56,10 @@ void main() {
   vec3 stone = STONE * (0.9 + 0.12 * noise(vec2(at.y * 9.0, (at.x + at.z) * 0.7)));
   seen = mix(seen, stone, steep * 0.85);
   seen = mix(seen, WHITE, cover.a * smoothstep(0.62, 0.86, up.y + 0.1 * grain));
+  // Whose land it is: a breath of their colour, and a soft line where it ends.
+  vec4 held = texture(claims, at.xz / size);
+  float line = smoothstep(0.3, 0.5, held.a) * (1.0 - smoothstep(0.55, 0.8, held.a));
+  seen = mix(seen, held.rgb / max(held.a, 0.01), claiming * (0.3 * smoothstep(0.4, 0.7, held.a) + 0.55 * line));
   // Where water was poured it is dark until that dries.
   seen *= 1.0 - 0.45 * smoothstep(0.15, 0.55, texture(state, at.xz / size).a + 0.3 * (grain - 0.5));
   seen = shine(seen, at, up, open);

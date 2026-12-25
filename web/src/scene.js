@@ -4,11 +4,13 @@
 import { Animals } from "./animals.js";
 import { Fires } from "./fires.js";
 import { Food } from "./food.js";
-import { Shade } from "./gl.js";
+import { Picture, Shade } from "./gl.js";
+import { BLOCK } from "./groups.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
+import { Marks } from "./marks.js";
 import { People } from "./people.js";
 import { Plants } from "./plants.js";
 import { Plots } from "./plots.js";
@@ -20,10 +22,13 @@ import { Weapons } from "./weapons.js";
 import { Works } from "./works.js";
 import { Water } from "./water.js";
 import { project } from "./matrix.js";
+import { clamp } from "./theme.js";
 
 const SHADE = 2048; // pixels along the side of the picture that the sun takes
 const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
+const FAR_OFF = [24, 48]; // tiles across the screen between which it begins to show who holds which land
+const OWN = 0.55; // how much it shows where somebody is followed: the land of their group
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -34,7 +39,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Marks].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
@@ -44,6 +49,9 @@ export class Scene {
   begin(land) {
     this.ground?.drop();
     this.ground = new Ground(this.gl, land);
+    this.claims?.drop();
+    this.claims = new Picture(this.gl, 4, Math.ceil(land.width / BLOCK), Math.ceil(land.height / BLOCK));
+    this.claimed = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
     this.built = undefined;
@@ -66,6 +74,9 @@ export class Scene {
       this.ground.stale();
     }
     this.ground.look(view.now, view.mean);
+    const claimed = `${view.groups.seen} ${view.selected}`;
+    if (this.claimed !== claimed) this.claims.load(view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]));
+    this.claimed = claimed;
     this.solids.forEach((kind) => kind.gather(view, dt, this.ground));
     const scene = this.describe(view);
     const everything = () => {
@@ -111,6 +122,8 @@ export class Scene {
       snowy: 0,
       ground: this.ground.colours,
       state: this.ground.state,
+      claims: this.claims,
+      claiming: Math.max(clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])), view.selected < 0 ? 0 : OWN),
       heights: this.terrain.heights,
       shade: this.shade,
     };

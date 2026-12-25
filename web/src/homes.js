@@ -9,7 +9,7 @@ import { rgb } from "./theme.js";
 const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it
 const LOG = "#9a7350";
-const THATCH = [own("#e2c68e", 0.6), own("#dabd86", 0.6)]; // with the colour of the family
+const THATCH = [own("#e2c68e", 0.6), own("#dabd86", 0.6)]; // with the colour of the group
 const HIDE = [own("#c98f52", 0.6), own("#b97f46", 0.6)]; // and on a shelter: darker than any ground
 const BAR = 0.66; // height of a shelter
 
@@ -102,7 +102,7 @@ void main() {
   stand(p, facing);
 }`;
 
-/** A roof that changes hands takes on the colour of the new family strip by strip. */
+/** A roof that changes hands takes on the colour of the new group strip by strip. */
 const ROOF = `${STATE}
 layout(location = 7) in vec4 was; // the colour it had, and how many strips have the new one
 void main() {

@@ -3,7 +3,7 @@
 
 import { Camera } from "./camera.js";
 import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
-import { Families } from "./families.js";
+import { Groups } from "./groups.js";
 import { HUT } from "./house.js";
 import { Land } from "./land.js";
 import { Layout } from "./layout.js";
@@ -26,19 +26,20 @@ const SIZE_GENE = 4;
 const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
-  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
+  ...table("agents", "energy age uid carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
   sown: "plants.from",
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
-  ...table("homes", "strength family owner door wood"),
+  ...table("homes", "strength owner door wood"),
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
   ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims shoot"),
   ...table("tiles", "blaze doused trees"),
+  ajar: "homes.ajar",
 });
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
-const WORKS = "tile wood stone gate door family struck".split(" ");
+const WORKS = "tile wood stone gate door struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
 function table(name, columns) {
@@ -57,7 +58,7 @@ export class WorldView {
     const map = Object.fromEntries(LAND.map((name) => [name, e.get(`map.${name}`).slice()]));
     this.land = new Land({ width: e.width, height: e.height, ...map });
     this.camera = new Camera(this.land);
-    this.families = new Families();
+    this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
     Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
@@ -84,8 +85,9 @@ export class WorldView {
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
+    this.groups.look(now);
     this.layout.read(now, this.moves.time);
-    this.past.look(this.before, now, this.moves.time, this.families);
+    this.past.look(this.before, now, this.moves.time, this.groups);
     for (const [i, at] of this.past.poured) this.moves.pour(now, i, at);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
@@ -157,9 +159,9 @@ export class WorldView {
 
   /** Whether forager i belongs to home h, as in the engine. */
   belongs(i, h) {
-    const { family, line, owner, father, mother, dwells, house } = this.now;
+    const { owner, father, mother, dwells, house } = this.now;
     const parents = owner[h] >= 0 && (owner[h] === father[i] || owner[h] === mother[i]);
-    return family[h] === line[i] || parents || dwells[i] === house[h];
+    return parents || dwells[i] === house[h];
   }
 
   /** Whether forager i is on its way to a home that others own, and close to it. */
@@ -167,6 +169,7 @@ export class WorldView {
     const { goal, home, owner, px, py, strength } = this.now;
     const h = goal[i] >= 0 ? home[goal[i]] : -1;
     if (h < 0 || owner[h] < 0 || strength[h] < HUT || this.belongs(i, h)) return false;
+    if (this.now.group[i] >= 0 && this.now.group[i] === this.groups.homes.get(goal[i])) return false;
     const [x, y] = this.land.centre(goal[i]);
     return Math.hypot(x - px[i], y - py[i]) < STALKS_FROM;
   }

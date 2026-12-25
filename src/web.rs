@@ -7,6 +7,7 @@ use crate::brain::genome::{Mutation, GENES};
 use crate::brain::network::odds;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
+use crate::evolution::groups;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
@@ -201,6 +202,38 @@ pub extern "C" fn goals() -> bool {
         let Some(island) = &p.island else { return false };
         p.numbers =
             island.brains.iter().map(|b| b.as_ref().map_or(-1.0, |b| b.goal as f32)).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Who belongs together, as a watcher sees it: for each row the row of one of its group, or -1.
+#[no_mangle]
+pub extern "C" fn groups() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers = groups::groups(&island.world).iter().map(|&g| g as f32).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Four numbers for each block of the land: the group whose tracks it shows, -1 for nobody's and -2
+/// where several share it; then the tile of the mark that stands there, or -1, how plain it
+/// is, and the row of whoever made it.
+/// Call `groups` first: it takes the answer of that.
+#[no_mangle]
+pub extern "C" fn land() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        let of: Vec<i32> = p.numbers.iter().map(|&g| g as i32).collect();
+        let held = groups::land(w, &of);
+        p.numbers.clear();
+        for (b, holder) in held.into_iter().enumerate() {
+            let tile = b / w.signs.cols * BLOCK * w.set.w + b % w.signs.cols * BLOCK;
+            let mark = w.mark_at(tile).map(|(row, much)| [w.signs.marks[b].tile as f32, much, row as f32]);
+            p.numbers.push(holder as f32);
+            p.numbers.extend(mark.unwrap_or([-1.0, 0.0, -1.0]));
+        }
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

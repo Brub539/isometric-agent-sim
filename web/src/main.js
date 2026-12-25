@@ -176,7 +176,7 @@ function tell() {
   $("clock").textContent = `${batch}${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
-  $("who").style.setProperty("--family", view.families.of(now, selected, selected));
+  $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
 }
 
 function tip(lines, x, y) {

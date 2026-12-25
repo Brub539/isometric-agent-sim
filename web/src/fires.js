@@ -8,9 +8,9 @@ import { COPY, Solid, programs } from "./solids.js";
 import { chance, clamp } from "./theme.js";
 import { spread } from "./wildfire.js";
 
-const LOAD = 80; // ticks that a load of wood burns, as in the engine
-const FULL = 400; // and as much as a fire holds
-const DYING = 30; // ticks before the end from which flames sink into the coals
+const LOAD = 40; // ticks that a load of wood burns, as in the engine
+const FULL = 200; // and as much as a fire holds
+const DYING = 20; // ticks before the end from which flames sink into the coals
 const SIZES = [0.42, 0.84]; // height of the flames in tiles, over next to no wood and over all it holds
 const INDOORS = 0.42; // the most that fits under a roof
 const LEAST = 8; // pixels

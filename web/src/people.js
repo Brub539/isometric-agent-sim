@@ -1,4 +1,4 @@
-// The people: rounded bodies with eyes, feet and hands, in the colour of their family.
+// The people: rounded bodies with eyes, feet and hands, in the colour of their group.
 
 import { Model, Rows } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
@@ -150,8 +150,8 @@ export class People {
       const [x, y] = moves.place(i);
       if (!view.camera.sees(x, y)) continue;
       const tall = stature(now.age[i], now.size[i]);
-      const family = rgb(view.families.of(now, i, view.selected));
-      const colour = mix(mix(family, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
+      const group = rgb(view.groups.of(now, i, view.selected));
+      const colour = mix(mix(group, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
       const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];

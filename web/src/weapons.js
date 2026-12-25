@@ -33,14 +33,14 @@ export function bow(solid) {
   return solid.rod(bend(-1.35), bend(1.35), [0.006, 0.006], "#f0e6d0", { sides: 3, caps: false });
 }
 
-/** Round, in the colour of the family. */
+/** Round, in the colour of the group. */
 export function shield(solid) {
   solid.rod([0, 0, 0], [0, 0, 0.03], [0.27, 0.25], own("#f1ece4"), { sides: 14 });
   solid.rod([0, 0, 0.005], [0, 0, 0.022], [0.295, 0.295], "#7b583a", { sides: 14 });
   return solid.ball([0, 0, 0.035], [0.075, 0.075, 0.045], "#b9b5ad", { sides: 7, rows: 4 });
 }
 
-/** Its point is at 0, and its feathers have the colour of the family that shot it. */
+/** Its point is at 0, and its feathers have the colour of the group that shot it. */
 function arrow() {
   const solid = new Solid().rod([0, -1, 0], [0, -0.14, 0], [0.028, 0.028], "#8a6844", { sides: 4, caps: false });
   solid.rod([0, -0.16, 0], [0, 0, 0], [0.06, 0], "#6d7178", { sides: 4 });
@@ -76,7 +76,7 @@ export class Arrows {
 
   /** Notes the shots among what happened. `rows` finds the row of a uid. */
   mark(events, view, rows) {
-    const { now, moves, families } = view;
+    const { now, moves, groups } = view;
     const body = (uid) => (now.energy[rows.get(uid)] > 0 ? moves.body(now, rows.get(uid)) : null);
     for (const [kind, who, whom, t] of events) {
       const name = EVENTS[kind];
@@ -85,7 +85,7 @@ export class Arrows {
       if (!shot || !archer) continue;
       const met = body(whom);
       const [x, y] = aimed(now, met, whom, this.land.centre(t));
-      const colour = rgb(families.of(now, rows.get(who), -1)).map((c) => c / 255);
+      const colour = rgb(groups.of(now, rows.get(who), -1)).map((c) => c / 255);
       const [dx, dy] = [x - archer.x, y - archer.y];
       // A miss passes by and comes down behind, a little to one side.
       const [over, side] = [1.15 + 0.2 * chance(now.tick, who), 0.3 * (chance(now.tick, who + 1) - 0.5)];
