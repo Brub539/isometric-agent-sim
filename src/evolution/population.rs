@@ -78,6 +78,7 @@ const BEARS: f64 = 0.2;
 /// What is done once and then thought about again. A hunt is gone on with, unless weapons are
 /// switched off.
 const BRIEF: [u8; 6] = [BREAK, GIVE, HIT, HUNT, KINDLE, WOO];
+#[derive(Clone)]
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
@@ -184,6 +185,12 @@ impl Population {
         }
     }
 
+    /// From here on chance goes another way.
+    pub fn stir(&mut self, seed: u64) {
+        self.world.rng = Rng::from_seed(seed);
+        self.dice = Rng::from_seed(seed ^ 0xB4A1_4D1C_E000);
+    }
+
     fn child_of(&mut self, a: usize, b: usize) -> Option<Genome> {
         let (mother, father) = (self.brains[a].as_ref()?, self.brains[b].as_ref()?);
         let mut genome = cross(&mother.genome, &father.genome, &mut self.dice);
@@ -246,11 +253,14 @@ impl Population {
         }
     }
 
-    /// Senses for a brain that does not act on them.
+    /// Senses for a brain that does not act on them. Looking makes nobody remember anything, so an
+    /// island goes on as if nobody had asked.
     pub fn senses(&mut self, i: usize) -> Option<&Brain> {
         let Population { world, brains, customs, .. } = self;
         let brain = brains[i].as_mut()?;
+        let was = (brain.heading, brain.notebook.clone());
         sense(world, i, brain, customs.mind);
+        (brain.heading, brain.notebook) = was;
         Some(brain)
     }
 

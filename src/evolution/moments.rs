@@ -224,7 +224,9 @@ pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
     (0..brains.len()).map(|b| (0..MOMENTS.len()).map(|m| answers(b, m)).collect()).collect()
 }
 
-fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64; 3]]) {
+/// Puts a moment to some people of an island, and adds what each brain would do to its sums: the odds
+/// before the change, those after it, and how many were asked.
+pub fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64; 3]]) {
     let w = &p.world;
     let n = w.agents.len();
     let awake =
@@ -238,8 +240,9 @@ fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64
             copy
         });
         for (k, (genome, sum)) in brains.iter().zip(sums.iter_mut()).enumerate() {
+            let own = k == 0 && p.brains[i].as_ref().is_some_and(|b| b.genome == *genome);
             let odds = |w: &World| -> f64 {
-                let all = p.leaning(w, i, (k > 0).then_some(genome));
+                let all = p.leaning(w, i, (!own).then_some(genome));
                 moment.choices.iter().map(|&c| all[c] as f64).sum()
             };
             sum[0] += odds(&before);

@@ -76,10 +76,16 @@ export class Engine {
     this.width = this.height = this.get("map.level").length ** 0.5;
   }
 
-  /** Begins the first island of a batch just as the batch lives it: the same seed, the same story. */
-  beginBatch({ seed, brain }) {
-    this.lend(brain, (at) => this.calls.begin(0, 0, seed, at, true));
+  /** Begins an island that a teacher has had. Returns the tick up to which its story is to be told again. */
+  beginStory({ story, brains }) {
+    const { take, give_back, memory, open_story } = this.calls;
+    const at = take(story.length * 8);
+    new Float64Array(memory.buffer, at, story.length).set(story);
+    let until;
+    this.lend(brains, (b) => (until = open_story(at, story.length, b, brains.length)));
+    give_back(at, story.length * 8);
     this.width = this.height = this.get("map.level").length ** 0.5;
+    return until;
   }
 
   /** Runs the world; returns how many are alive. */

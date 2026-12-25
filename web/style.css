@@ -5,6 +5,7 @@
   --ink: #14242b;
   --soft: #53666e;
   --line: #dbe4e5;
+  --press: #1c6fcf;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -144,31 +145,18 @@ button[aria-pressed="true"]:not(#play) {
   border-radius: 12px;
   background: rgb(10 34 46 / 0.6);
 }
-#curve {
+#train,
+.main {
+  color: #ffffff;
+  background: var(--press);
+}
+#back {
   position: absolute;
   left: 12px;
-  top: 226px;
-  width: 220px;
-  height: 120px;
-  border-radius: 12px;
-  background: rgb(10 34 46 / 0.6);
-}
-#train {
-  color: var(--surface);
-  background: #257de0;
-}
-#start {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 8px);
-  display: grid;
-  padding: 5px;
-  border-radius: 15px;
-  background: var(--surface);
+  top: 12px;
+  color: #ffffff;
+  background: var(--press);
   box-shadow: 0 4px 18px rgb(8 30 42 / 0.25);
-}
-#start button {
-  text-align: left;
 }
 #brain {
   display: none;
@@ -229,6 +217,196 @@ body[data-view="island"].watching #brain {
   min-width: 74px;
 }
 
+/* Training, one phase at a time. What one presses is at the bottom, where a thumb is. */
+#school {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  height: 100dvh;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  background: var(--surface);
+}
+#school header {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  align-items: center;
+  padding: 10px 12px 6px 0;
+}
+#leave::before {
+  content: "‹ ";
+}
+#phases {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#phases li {
+  padding-top: 5px;
+  border-top: 3px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--soft);
+}
+#phases li[aria-current="true"] {
+  border-color: var(--press);
+  color: var(--ink);
+}
+#setup-phase,
+#learn-phase {
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+#live-phase,
+#compare-phase {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px;
+}
+#islands {
+  width: 100%;
+  cursor: pointer;
+}
+#pairs {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+#stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.25;
+  color: var(--soft);
+}
+#stats b,
+#verdict b {
+  display: block;
+  font-size: 20px;
+  color: var(--ink);
+}
+#curve {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  max-height: 180px;
+}
+#school fieldset {
+  margin: 0 0 16px;
+  padding: 0;
+  border: 0;
+}
+#school legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+#school fieldset div {
+  display: grid;
+  grid-template-columns: repeat(var(--across), minmax(0, 1fr));
+  gap: 8px;
+}
+#school fieldset button {
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+}
+#school small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+}
+#school h2 {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+#moments {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#moments span {
+  font-weight: 600;
+}
+#moments b {
+  float: right;
+  margin-left: 12px;
+}
+#moments p {
+  color: var(--soft);
+  margin-bottom: 4px;
+}
+#moments i {
+  display: block;
+  height: 8px;
+  min-width: 2px;
+  margin-bottom: 2px;
+  border-radius: 4px;
+  background: var(--press);
+}
+#moments .was {
+  background: var(--line);
+}
+#verdict {
+  min-height: 76px;
+}
+#verdict p,
+#word {
+  color: var(--soft);
+}
+#school footer {
+  padding: 8px 12px max(14px, env(safe-area-inset-bottom));
+}
+#word:not(:empty) {
+  margin-bottom: 8px;
+}
+#acts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+#acts button {
+  min-height: 50px;
+}
+#acts button:not(.main) {
+  background: var(--wash);
+}
+
+@media (max-height: 480px) {
+  #live-phase {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+  }
+  #islands {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  #curve {
+    grid-area: 2 / 2;
+  }
+  #stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  #compare-phase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+  #pairs {
+    height: 100%;
+  }
+  #acts button {
+    min-height: 44px;
+  }
+}
+
 /* What was found. */
 #results {
   display: grid;
@@ -271,8 +449,11 @@ article canvas {
   width: 100%;
   height: clamp(210px, 32vh, 320px);
 }
-body[data-view="island"] #results,
-body[data-view="results"] :is(#stage, #brain) {
+body:not([data-view="results"]) #results,
+body:not([data-view="train"]) #school,
+body:not([data-view="island"]) :is(#stage, #brain),
+body[data-view="train"] #views,
+.visiting :is(#new, #training, #train, #views) {
   display: none;
 }
 #tip {
@@ -307,13 +488,6 @@ body[data-view="results"] :is(#stage, #brain) {
     bottom: 8px;
   }
   .watching #training {
-    display: none;
-  }
-  #curve {
-    width: 150px;
-    height: 96px;
-  }
-  .watching #curve {
     display: none;
   }
 }

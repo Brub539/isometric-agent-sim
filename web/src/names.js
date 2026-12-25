@@ -79,6 +79,21 @@ export const ACTS_SHORT = {
   Child: ACTS.Child,
 };
 
+/** Moments that people are asked about, in the order of `MOMENTS` in the engine: when, and what is counted. */
+export const MOMENTS = [
+  ["When hungry", "eat or go for food"],
+  ["When thirsty", "drink or go for water"],
+  ["When tired", "lie down to sleep"],
+  ["When freezing", "make a fire, or go to one or home"],
+  ["When their own child is hungry", "feed it"],
+  ["When a stranger is hungry", "give food"],
+  ["When a stranger has food and they are hungry", "strike"],
+  ["When a stranger is armed", "strike"],
+  ["When there is prey, with a spear", "hunt"],
+  ["When winter is coming", "gather food or store it"],
+  ["When badly hurt", "rest or sleep"],
+];
+
 const EATS = 9; // the first act after the steps
 
 /** The number of an act in `agents.last_action`, by its name above. Places to go to come first among the choices, and steps first among the acts. */

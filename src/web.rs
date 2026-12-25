@@ -12,15 +12,23 @@ use crate::evolution::groups::Watcher;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
+use crate::simulation::World;
 use crate::training::batch::island;
 use crate::training::ppo::*;
+use crate::training::school::*;
 
 const ALL: u32 = (1 << PARTS.len()) - 1;
 
 #[derive(Default)]
 struct Page {
     island: Option<Population>,
-    trainer: Option<Trainer>,
+    teacher: Option<Teacher>,
+    /// The round of all teachers together, and how many people are left on islands that ended.
+    all: Round,
+    kept: f64,
+    story: Vec<f64>,
+    /// What is still to be done to the island, if it is one that a teacher has had.
+    tale: Option<Tale>,
     /// Where the last answer lies: address, length, bytes per number, and whether signed (1) or a
     /// fraction (2).
     answer: [usize; 4],
@@ -91,74 +99,239 @@ pub unsafe extern "C" fn begin(
     }
     on(|p| {
         p.island = Some(Population::new(set, seed as u64, stock, customs));
+        p.tale = None;
         p.watcher = Watcher::default();
     })
 }
 
-/// Opens a school of so many islands. `from` holds nothing for an untrained brain, GENES numbers for
-/// a brain, or STATE numbers to go on where a school stopped.
+/// Opens a school: one of several teachers of the same brain, with so many islands. `from` holds
+/// nothing for an untrained brain, GENES numbers for a brain, or STATE numbers to go on where a
+/// school stopped. `winters`: how far summer and winter lie apart at first, 1 for as far as in the
+/// end. `again`: the share of islands that begin some time before everyone died on another one. `look`: decisions
+/// that one step of learning looks at, and `rate`: how large that step is.
 ///
 /// # Safety
 /// `from` must point at `n` numbers.
 #[no_mangle]
-pub unsafe extern "C" fn open_school(seed: f64, islands: usize, from: *const f32, n: usize) {
+pub unsafe extern "C" fn open_school(
+    seed: f64,
+    islands: usize,
+    from: *const f32,
+    n: usize,
+    winters: f64,
+    again: f64,
+    look: usize,
+    rate: f32,
+) {
     let from = std::slice::from_raw_parts(from, n);
-    let kept = 6_000 * islands; // a phone has little room
-    let recipe = Recipe { islands, kept, ..RECIPE };
+    let recipe = Recipe { mild: winters, look, rate, ..RECIPE };
     let mut trainer = Trainer::untrained(seed as u64, recipe, ALL, WHOLE);
     match n {
         GENES => trainer.go_on_from(from),
         STATE => trainer.resume(from),
         _ => {}
     }
-    on(|p| p.trainer = Some(trainer))
+    trainer.swing = trainer.swing.max(winters);
+    on(|p| p.teacher = Some(Teacher::new(trainer, islands, again)))
 }
 
-/// Lands the people of the next batch. Returns the seed of its first island.
+/// Lets one island live on for so many ticks. Answers how much was decided in this round so far.
 #[no_mangle]
-pub extern "C" fn begin_batch() -> f64 {
-    on(|p| p.trainer.as_mut().map_or(0.0, |t| t.begin_batch() as f64))
+pub extern "C" fn live(ticks: usize) -> usize {
+    on(|p| p.teacher.as_mut().map_or(0, |t| t.live(ticks)))
 }
 
-/// Lets the batch live on for so many ticks. Says whether it is over.
+/// Ends the round. Answers with what came of it for this teacher, as `Round::told`.
 #[no_mangle]
-pub extern "C" fn live(ticks: usize) -> bool {
-    on(|p| p.trainer.as_mut().is_none_or(|t| t.live(ticks)))
-}
-
-/// Learns from the batch. Answers with the ticks lived in it, the lives that ended, how long its
-/// islands lasted and how many people were left on each.
-#[no_mangle]
-pub extern "C" fn learn() -> bool {
+pub extern "C" fn weigh() -> bool {
     on(|p| {
-        let Some(trainer) = &mut p.trainer else { return false };
-        let b = trainer.learn();
-        p.numbers = [b.lived, b.deaths, b.lasted, b.left].map(|v| v as f32).to_vec();
+        let Some(t) = &mut p.teacher else { return false };
+        p.numbers = t.weigh().told().map(|v| v as f32).to_vec();
+        p.numbers.push(t.kept as f32);
         tell(&mut p.answer, p.numbers[..].column())
     })
+}
+
+/// What came of the round for all teachers together, and how much of it one step of learning looks
+/// at. Answers how many steps it takes to look at everything once.
+///
+/// # Safety
+/// `all` must point at as many numbers as `weigh` answers with.
+#[no_mangle]
+pub unsafe extern "C" fn together(all: *const f32) -> usize {
+    let all = std::slice::from_raw_parts(all, Round::TOLD + 1);
+    on(|p| {
+        let told = std::array::from_fn(|k| all[k] as f64);
+        (p.all, p.kept) = (Round::from_told(told), all[Round::TOLD] as f64);
+        let look = p.teacher.as_ref().map_or(1, |t| t.trainer.recipe.look);
+        (p.all.decided as usize / look).max(1)
+    })
+}
+
+/// Everything will be looked at once more, in a new order.
+#[no_mangle]
+pub extern "C" fn shuffle() {
+    on(|p| p.teacher.as_mut().map(Teacher::shuffle));
+}
+
+/// Answers with what this teacher finds in the k-th of `of` parts of what was decided.
+#[no_mangle]
+pub extern "C" fn find(k: usize, of: usize) -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.find(k, of, &p.all);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Takes the step that all teachers found together.
+///
+/// # Safety
+/// `found` must point at FOUND numbers.
+#[no_mangle]
+pub unsafe extern "C" fn step(found: *mut f32) {
+    let found = std::slice::from_raw_parts_mut(found, FOUND);
+    on(|p| p.teacher.as_mut().map(|t| t.take(found)));
+}
+
+/// Life goes on, with what was learned.
+#[no_mangle]
+pub extern "C" fn go_on() {
+    on(|p| p.teacher.as_mut().map(|t| t.go_on(&p.all, p.kept)));
 }
 
 /// All that the school has learned. It begins with the brain.
 #[no_mangle]
 pub extern "C" fn learned() -> bool {
     on(|p| {
-        let Some(trainer) = &p.trainer else { return false };
-        p.numbers = trainer.state();
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.trainer.state();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }
 
-/// Several schools teach one brain: each goes on from the mean of what all have learned.
+/// What the people of this teacher would do in moments that differ in one thing, with two brains:
+/// five numbers for each moment, see `Teacher::answers`.
 ///
 /// # Safety
-/// `state` must point at STATE numbers.
+/// `brains` must point at twice GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn agree(state: *const f32) {
-    let state = std::slice::from_raw_parts(state, STATE);
+pub unsafe extern "C" fn answers(brains: *const f32) -> bool {
+    let brains = std::slice::from_raw_parts(brains, 2 * GENES);
+    let brain = |k: usize| brains[k * GENES..][..GENES].to_vec().into_boxed_slice();
+    let both = [0, 1].map(|k| brain(k).try_into().unwrap());
     on(|p| {
-        if let Some(trainer) = &mut p.trainer {
-            trainer.resume(state)
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.answers(&both).as_flattened().iter().map(|&v| v as f32).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// An island at a glance, for a small picture: tiles along its side, the tick, how many are alive and
+/// how far summer and winter lie apart. Then three numbers for each of the living: where it is, and how
+/// full it is.
+fn at_a_glance(w: &World, out: &mut Vec<f32>) {
+    out.extend([w.set.w as f32, w.tick as f32, w.alive() as f32, w.swing as f32]);
+    let a = &w.agents;
+    for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
+        out.extend([a.x[i] as f32, a.y[i] as f32, (a.energy[i] / a.cap[i]) as f32]);
+    }
+}
+
+/// All islands of this teacher: for each its number, how many landed, whether it began again from a
+/// saved moment, how many were left on the one before it or -1, and then as `at_a_glance`.
+#[no_mangle]
+pub extern "C" fn glance() -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        p.numbers.clear();
+        for g in t.grounds() {
+            p.numbers.extend([
+                g.number as f32,
+                g.landed() as f32,
+                g.again as u8 as f32,
+                g.before as f32,
+            ]);
+            at_a_glance(g.world(), &mut p.numbers);
         }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The same for the one island of the page.
+#[no_mangle]
+pub extern "C" fn look_in() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers.clear();
+        p.events.clear();
+        at_a_glance(&island.world, &mut p.numbers);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// What kind of ground each tile has: on the island with this number, or with -1 on the one of the page.
+#[no_mangle]
+pub extern "C" fn ground(number: i32) -> bool {
+    on(|p| {
+        let of_teacher = |t: &Teacher| {
+            let g = t.grounds().iter().find(|g| g.number as i32 == number)?;
+            Some(g.world().map.kind.iter().map(|&k| k as f32).collect())
+        };
+        let kinds: Option<Vec<f32>> = match number {
+            -1 => p.island.as_ref().map(|i| i.world.map.kind.iter().map(|&k| k as f32).collect()),
+            _ => p.teacher.as_ref().and_then(of_teacher),
+        };
+        let Some(kinds) = kinds else { return false };
+        p.numbers = kinds;
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The story of the k-th island until now, for `open_story` on another engine.
+#[no_mangle]
+pub extern "C" fn story(k: usize) -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        let Some(g) = t.grounds().get(k) else { return false };
+        p.story = g.story.write(g.world().tick);
+        tell(&mut p.answer, p.story[..].column())
+    })
+}
+
+/// The brains that the last story needs, in the order of their rounds.
+#[no_mangle]
+pub extern "C" fn brains() -> bool {
+    on(|p| {
+        let (Some(t), Some((story, _))) = (&p.teacher, Story::read(&p.story)) else { return false };
+        p.numbers = story.rounds().iter().flat_map(|r| t.brains[r].iter().copied()).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Begins an island that a teacher has had, to live it again up to the same moment and on from there.
+/// Returns the tick of that moment.
+///
+/// # Safety
+/// `story` must point at the `n` numbers that `story` answered with, and `brains` at the `m` of
+/// `brains`.
+#[no_mangle]
+pub unsafe extern "C" fn open_story(
+    story: *const f64,
+    n: usize,
+    brains: *const f32,
+    m: usize,
+) -> i32 {
+    let story = std::slice::from_raw_parts(story, n);
+    let brains = std::slice::from_raw_parts(brains, m);
+    let Some((story, until)) = Story::read(story) else { return -1 };
+    let brain = |b: &[f32]| b.to_vec().into_boxed_slice().try_into().unwrap();
+    let brains = story.rounds().into_iter().zip(brains.chunks_exact(GENES).map(brain)).collect();
+    on(|p| {
+        let mut tale = Tale::new(story, brains);
+        p.island = Some(tale.begin(WHOLE));
+        (p.tale, p.watcher) = (Some(tale), Watcher::default());
+        until
     })
 }
 
@@ -169,6 +342,9 @@ pub extern "C" fn tick(times: usize) -> usize {
         let Some(island) = &mut p.island else { return 0 };
         for _ in 0..times {
             island.tick();
+            if let Some(tale) = &mut p.tale {
+                tale.go_on(island);
+            }
             for e in &island.world.events {
                 p.events.extend([e.kind as i32, e.who, e.whom, e.tile as i32]);
             }

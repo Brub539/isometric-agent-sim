@@ -73,6 +73,7 @@ pub fn erode(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Vec<f64> {
     out
 }
 
+#[derive(Clone)]
 pub struct Rivers {
     pub fresh: Vec<bool>,
     /// Rain that passes through each tile, where it goes next, and all tiles from the sea inwards.
