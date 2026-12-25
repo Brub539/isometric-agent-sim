@@ -28,10 +28,5 @@ pub const KEEPS: f64 = 0.32;
 pub const DRIVEN_OUT: f64 = 0.4;
 /// Strength that a blow of a reference body takes from a home.
 pub const BREAKS: f64 = 0.05;
-/// Walls of stone go up where there are stones to hand and a tool at least this sharp. They cost so
-/// many times the work, and wear and break so much less.
-pub const MASON: f64 = 0.5;
-pub const STONE_WORK: f64 = 3.0;
-pub const STONE_HOLDS: f64 = 5.0;
-/// Strength that a fire outside burns off wooden walls in a tick.
+/// Strength that a fire beside it burns off a home in a tick.
 pub const WALLS_BURN: f64 = 0.02;

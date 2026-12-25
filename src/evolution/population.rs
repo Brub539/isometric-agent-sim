@@ -92,7 +92,7 @@ impl Population {
         let has_mother = |w: &World, i: usize| w.agents.mother_row[i] >= 0;
         for i in 0..self.brains.len() {
             if self.customs.frozen || !has_mother(&self.world, i) {
-                let brain = self.from_stock(i);
+                let brain = self.drawn_brain(i);
                 self.begin(i, brain);
             }
         }
@@ -110,7 +110,7 @@ impl Population {
         }
     }
 
-    fn from_stock(&mut self, i: usize) -> Genome {
+    fn drawn_brain(&mut self, i: usize) -> Genome {
         if self.stock.is_empty() {
             return random(&mut self.dice);
         }

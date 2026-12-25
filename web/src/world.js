@@ -24,7 +24,7 @@ const FOLLOWED = Object.entries({
   ...table("agents", "energy age uid line carried held held_look tool mother_row last_action genes"),
   ...table("plants", "look biomass"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
-  ...table("homes", "strength stone family"),
+  ...table("homes", "strength family"),
 });
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 

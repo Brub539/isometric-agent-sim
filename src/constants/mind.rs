@@ -58,45 +58,46 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
 pub const PLACE: usize = 38;
+/// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
-pub const P_FORAGER: usize = 9;
-/// From the notebook: has it given to me, or struck me?
-pub const P_TRUST: usize = 10;
-pub const P_MATE: usize = 11;
-pub const P_MOTHER: usize = 12;
-pub const P_CHILD: usize = 13;
-pub const P_HUNGRY: usize = 14;
-pub const P_LADEN: usize = 15;
-pub const P_SICK: usize = 16;
-pub const P_ANIMAL: usize = 17;
-pub const P_WATER: usize = 19;
-pub const P_FIRE: usize = 20;
-pub const P_STONE: usize = 21;
-/// How cheap the way there is, and whether it is only remembered.
-pub const P_NEAR: usize = 22;
-pub const P_RECALLED: usize = 23;
-pub const P_SLOW: usize = 24;
-pub const P_COVER: usize = 25;
-pub const P_UNDERFOOT: usize = 26;
-/// Nowhere in particular: on into the unknown, or away from danger.
-pub const P_ONWARD: usize = 35;
-/// Wood or reeds to build with.
-pub const P_WOOD: usize = 36;
-/// How long ago a place that is only remembered was seen, from 0 to 1.
-pub const P_AGO: usize = 37;
-// The next four come from the notebook, not from the eyes: is what grows here liked, and what was
-// here?
-pub const P_LIKED: usize = 27;
-pub const P_FOOD_WAS: usize = 28;
-pub const P_WATER_WAS: usize = 29;
-pub const P_HARM_WAS: usize = 30;
+/// From the notebook: is what grows here liked?
+pub const P_LIKED: usize = 9;
+/// People: that there is one, whether it gave to me or struck me, and what it is to me.
+pub const P_FORAGER: usize = 10;
+pub const P_TRUST: usize = 11;
+pub const P_MATE: usize = 12;
+pub const P_MOTHER: usize = 13;
+pub const P_CHILD: usize = 14;
+pub const P_KIN: usize = 15;
+pub const P_HUNGRY: usize = 16;
+pub const P_LADEN: usize = 17;
+pub const P_SICK: usize = 18;
+/// A hunter or a grazer.
+pub const P_ANIMAL: usize = 19;
+pub const P_WATER: usize = 21;
+pub const P_FIRE: usize = 22;
+/// Stones for tools, and wood or reeds to build with.
+pub const P_STONE: usize = 23;
+pub const P_WOOD: usize = 24;
 /// A home and how strong it is, food stored in it, and whether it is one's own.
-pub const P_HOME: usize = 31;
-pub const P_STORE: usize = 32;
-pub const P_MINE: usize = 33;
-/// Someone of one's own family.
-pub const P_KIN: usize = 34;
+pub const P_HOME: usize = 25;
+pub const P_STORE: usize = 26;
+pub const P_MINE: usize = 27;
+/// The ground.
+pub const P_SLOW: usize = 28;
+pub const P_COVER: usize = 29;
+pub const P_UNDERFOOT: usize = 30;
+/// How cheap the way there is, and whether it leads nowhere in particular: on into the unknown, or
+/// away from danger.
+pub const P_NEAR: usize = 31;
+pub const P_ONWARD: usize = 32;
+/// Whether the place is only remembered, how long ago it was seen, and what was there.
+pub const P_RECALLED: usize = 33;
+pub const P_AGO: usize = 34;
+pub const P_FOOD_WAS: usize = 35;
+pub const P_WATER_WAS: usize = 36;
+pub const P_HARM_WAS: usize = 37;
 
 /// And what it feels of itself.
 pub const SELF: usize = 32;
@@ -162,10 +163,7 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-/// Walls that nobody can reach through, and stone to build with.
-pub const WALLS: u32 = 1 << 20;
-pub const STONE: u32 = 1 << 21;
-pub const PARTS: [&str; 22] = [
+pub const PARTS: [&str; 20] = [
     "ageing",
     "night",
     "temperature",
@@ -186,6 +184,4 @@ pub const PARTS: [&str; 22] = [
     "fighting",
     "homes",
     "hints",
-    "walls",
-    "stone",
 ];

@@ -25,3 +25,4 @@ codegen-units = 1
 # Rows of a table are often walked by number, because several columns are read at once.
 needless_range_loop = "allow"
 len_without_is_empty = "allow"
+manual_is_multiple_of = "allow"

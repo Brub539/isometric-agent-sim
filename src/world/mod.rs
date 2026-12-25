@@ -59,8 +59,6 @@ table! {
         tile: u32 = 0,
         /// 1 is a windbreak, 2 a hut, 3 a house.
         strength: f64 = 0.0,
-        /// Share of its walls that is stone. The rest is wood.
-        stone: f64 = 0.0,
         /// The uid of the owner, or -1, and the family it belongs to.
         owner: i32 = -1,
         family: i32 = -1,

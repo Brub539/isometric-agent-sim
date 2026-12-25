@@ -8,49 +8,34 @@ import { rgb } from "./theme.js";
 export const HOME = 12; // numbers for each home
 export const HUT = 2; // strength from which there are walls and a roof
 const HOUSE = 3;
-export const LAYERS = 4; // of logs or stones in a full wall
+const LAYERS = 4; // of logs in a full wall
 const LAYER = 0.145; // height of one, in tiles
 export const HALF = 0.62; // of the width of a home, in tiles
 const DOOR = 0.2; // and of its door
 const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it
 const LOG = "#9a7350";
-const STONES = ["#aeaba4", "#c0bcb3", "#a29f9a"];
 const THATCH = [own("#e2c68e", 0.6), own("#dabd86", 0.6)]; // with the colour of the family
 
 /** Turns a point of the front wall to side k of the home: front, right, back, left. */
 const toSide = (k, [x, y, z]) => [[x, y, z], [z, y, -x], [-x, y, -z], [-z, y, x]][k];
 
-/** A wall on one side, in layers of logs and of stones: the shader shows one or the other. */
-export function wall(solid, side, from, to) {
+/** A wall on one side, in layers of logs. */
+function wall(solid, side, from, to) {
   for (let layer = 0; layer < LAYERS; layer++) {
     const ends = [from, to].map((x) => {
       const corner = Math.abs(x) === HALF ? Math.sign(x) * 0.05 : 0;
       return toSide(side, [x + corner, (layer + 0.5) * LAYER, HALF]);
     });
     solid.part(side * 10 + layer).rod(...ends, [0.078, 0.078], LOG, { sides: 6 });
-    solid.part(100 + side * 10 + layer);
-    stones(solid, side, layer, [from, to]);
   }
   return solid;
 }
 
-/** Part: the layer, plus 10 for each side, plus 100 for stone. */
+/** Part: the layer, plus 10 for each side. */
 function walls() {
   const solid = wall(wall(new Solid(), 0, -HALF, -DOOR), 0, DOOR, HALF);
   return [1, 2, 3].reduce((all, side) => wall(all, side, -HALF, HALF), solid);
-}
-
-/** One layer of a wall of stone, two or three to a side, never joint over joint. */
-function stones(solid, side, layer, [from, to]) {
-  const cut = from + (to - from) * (layer % 2 ? 0.36 : 0.6);
-  [[from, cut], [cut, to]].forEach(([a, b], k) => {
-    const [low, high] = [layer * LAYER, (layer + 1) * LAYER - 0.012];
-    const deep = 0.09 + 0.015 * ((layer + k) % 2);
-    const p = [toSide(side, [a + 0.006, low, HALF - deep]), toSide(side, [b - 0.006, high, HALF + deep])];
-    const corner = (pick) => [0, 1, 2].map((n) => pick(p[0][n], p[1][n]));
-    solid.box(corner(Math.min), corner(Math.max), STONES[(layer + side + k) % 3]);
-  });
 }
 
 /** Part: which of the strips of thatch it is, in the order in which they go; 20 for what stays. */
@@ -97,8 +82,8 @@ function windbreak() {
   return solid;
 }
 
-/** What all three have in common: strength, share of stone, how far open and how far tilted. */
-export const STATE = `
+/** What all three have in common: strength, how worn, how far open and how far tilted. */
+const STATE = `
 layout(location = 6) in vec4 state;
 float grown(float index, float have) { return clamp(have - index, 0.0, 1.0); }
 void stand(vec3 p, vec3 n) {
@@ -108,15 +93,13 @@ void stand(vec3 p, vec3 n) {
 }
 `;
 
-export const WALLS = `${STATE}
+const WALLS = `${STATE}
 void main() {
-  bool stone = part >= 100.0;
-  float side = floor(mod(part, 100.0) / 10.0), layer = mod(part, 10.0);
+  float side = floor(part / 10.0), layer = mod(part, 10.0);
   float layers = min(${LAYERS}.0, state.x), angle = side * 1.5708;
   vec2 out_ = spin(vec2(sin(angle), cos(angle)), dress.w);
   float before = smoothstep(0.0, 0.35, dot(out_, normalize(eye.xz - spot.xz)));
   float there = grown(layer, min(layers, mix(9.0, 1.0, state.z * before)));
-  if (stone != (layer + 0.5 < state.y * layers)) there = 0.0;
   vec3 p = point;
   p.y = layer * ${LAYER} + (p.y - layer * ${LAYER}) * there;
   if (there == 0.0) p = vec3(0);
@@ -167,7 +150,7 @@ export class Homes {
       const [open, tilt] = [view.openness(t), view.tremor(t)];
       if (strength < HUT) return this.screens.rows.add(...place, strength, 0, open, tilt);
       const layers = LAYERS * (0.6 + 0.4 * (strength - HUT));
-      this.walls.rows.add(...place, layers, now.stone[h], open, tilt);
+      this.walls.rows.add(...place, layers, 0, open, tilt);
       if (open > 0.97) return;
       this.roofs.rows.add(...place, layers * LAYER, 5 * (HOUSE - strength), open, tilt);
     });
