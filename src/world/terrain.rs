@@ -53,6 +53,7 @@ pub struct Land {
     /// -1.
     pub land: Vec<u32>,
     pub isle: Vec<i8>,
+    /// Water that reaches the roots in a usual year, from 0 to 1.
     pub rain: Vec<f64>,
     pub warmth: Vec<f64>,
     /// Steepness of the skyline towards the rising and the setting sun.
@@ -98,7 +99,7 @@ impl Land {
         };
         map.warmth = level.iter().map(|&k| SEA_TEMPERATURE - LAPSE * k as f64).collect();
         map.horizon = horizon(grid, &level);
-        (map.rain, map.level) = (rain, level);
+        (map.rain, map.level) = (soak(grid, &rain, &water.fresh), level);
         map.look_beside(&water.fresh);
         let ground = |t: usize| if water.fresh[t] { FRESH } else { map.ground(t, 0.0, 1.0) };
         map.kind = (0..f.len()).map(ground).collect();
@@ -219,6 +220,27 @@ impl Land {
         }
         out
     }
+}
+
+/// Water in the ground: what is left of the rain, and beside rivers and lakes what seeps in from
+/// them. So every valley is green, on the dry side of an island too, and the land between is poor.
+fn soak(g: Grid, rain: &[f64], fresh: &[bool]) -> Vec<f64> {
+    let mut wet: Vec<f64> = rain.iter().map(|r| UPLAND * r).collect();
+    let mut edge: Vec<usize> = (0..fresh.len()).filter(|&t| fresh[t]).collect();
+    let mut seen = fresh.to_vec();
+    for bank in BANKS {
+        let mut next = vec![];
+        for t in edge {
+            g.sides(t, |n| {
+                if !seen[n] {
+                    (seen[n], wet[n]) = (true, wet[n].max(bank));
+                    next.push(n);
+                }
+            });
+        }
+        edge = next;
+    }
+    wet
 }
 
 /// Cuts the slopes above the sea into steps, narrower the higher they are.

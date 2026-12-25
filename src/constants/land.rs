@@ -49,6 +49,10 @@ pub const FREEZING: f64 = 5.0;
 pub const ICE_PICK: f64 = 0.3;
 /// Nutrients that high water leaves on each tile of its banks.
 pub const SILT: f64 = 0.03;
+/// Share of the rain that stays in the ground, and how wet the ground is at one, two, three and four
+/// tiles from fresh water [real idea: floodplains and gallery forest].
+pub const UPLAND: f64 = 0.60;
+pub const BANKS: [f64; 4] = [0.80, 0.72, 0.60, 0.45];
 /// Ticks between updates of the soil.
 pub const SOIL_EVERY: i32 = 40;
 /// Share of the missing nutrients that comes back at each update [chosen: fallow land recovers in

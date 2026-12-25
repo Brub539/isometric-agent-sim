@@ -47,7 +47,7 @@ impl World {
 
     /// The best of some places: by the sea, with fresh water at hand and the most food in reach, and
     /// far from where others landed.
-    fn landing_place(&mut self, taken: &[usize]) -> usize {
+    pub fn landing_place(&mut self, taken: &[usize]) -> usize {
         let grid = self.map.grid;
         let mut best = (0.0, taken.first().copied().unwrap_or(self.map.land[0] as usize));
         for _ in 0..LOOKED_AT {
