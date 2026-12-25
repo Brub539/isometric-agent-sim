@@ -213,7 +213,9 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-/// Places 20 to 26 are given out to epics that are being built beside this one.
+/// Walls, doors and towers.
+pub const WALLS: u32 = 1 << 20;
+/// Spears, bows and shields.
 pub const WEAPONS: u32 = 1 << 21;
 pub const PARTS: [&str; 22] = [
     "ageing",

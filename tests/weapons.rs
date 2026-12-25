@@ -228,9 +228,38 @@ fn weapons_slow_and_fill_the_hands() {
     let (mut w, _) = field(1, 0);
     let (pace, room) = (w.unburdened(0), w.arms_full(0));
     assert_eq!((pace, room), (1.0, HANDS * w.agents.mass[0]));
-    (w.agents.spear[0], w.agents.bow[0], w.agents.shield[0]) = (1.0, 1.0, 1.0);
-    assert!((w.unburdened(0) - 0.8).abs() < 1e-9);
-    assert!((w.arms_full(0) / room - 0.25).abs() < 1e-9);
+    (w.agents.spear[0], w.agents.shield[0]) = (1.0, 1.0);
+    assert!((w.unburdened(0) - 0.83).abs() < 1e-9);
+    assert!((w.arms_full(0) / room - 0.4).abs() < 1e-9);
+}
+
+#[test]
+fn a_bow_takes_both_hands() {
+    let (mut w, t) = field(1, 0);
+    w.map.kind[t] = FOREST;
+    (w.agents.tool[0], w.agents.spear[0], w.agents.shield[0]) = (1.0, 1.0, 0.7);
+    w.step(&acts(&w, &[BOW]));
+    assert!(w.agents.bow[0] > 0.0);
+    assert_eq!((w.agents.spear[0], w.agents.shield[0]), (0.0, 0.0));
+    let k = w.arms_on(t).unwrap();
+    assert!(w.arms.spear[k] > 0.9 && w.arms.shield[k] > 0.6);
+    w.step(&acts(&w, &[SHIELD]));
+    assert_eq!(w.agents.bow[0], 0.0);
+    assert!(w.agents.shield[0] > 0.6);
+}
+
+#[test]
+fn a_wall_hides_from_arrows_and_a_tower_sees_over_it() {
+    let (mut w, t) = field(2, 0);
+    archer(&mut w, 0);
+    place(&mut w, 1, 14.5, 10.5);
+    let open = w.odds_at_person(0, 1);
+    w.pile_up(t + 3, 2.0, 0.0, false, None);
+    w.look_again();
+    assert_eq!(w.odds_at_person(0, 1), 0.0, "right behind a wall");
+    w.pile_up(t, 4.0, 0.0, false, None);
+    w.look_again();
+    assert!(w.odds_at_person(0, 1) > 0.0, "{open}, from above");
 }
 
 #[test]
@@ -277,10 +306,11 @@ fn the_dead_leave_their_weapons_to_whoever_comes() {
     place(&mut w, 1, 10.5, 10.5);
     assert!(w.possible(1)[SPEAR as usize]);
     w.step(&acts(&w, &[REST, SPEAR]));
+    assert!(w.agents.spear[1] > 0.7);
     w.step(&acts(&w, &[REST, BOW]));
-    assert!(w.agents.spear[1] > 0.7 && w.agents.bow[1] > 0.9 && w.agents.arrows[1] >= 10.0);
-    for _ in 0..3 {
-        w.step(&acts(&w, &[]));
-    }
+    assert!(w.agents.bow[1] > 0.9 && w.agents.arrows[1] >= 10.0);
+    assert!(w.arms.spear[w.arms_on(t).unwrap()] > 0.7, "the spear lies here again");
+    w.arms.spear.fill(0.0);
+    w.step(&acts(&w, &[]));
     assert!(w.arms_on(t).is_none(), "nothing is left");
 }

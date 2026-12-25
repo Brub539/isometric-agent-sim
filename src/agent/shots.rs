@@ -34,16 +34,15 @@ impl World {
         (BOW_REACH * self.made_well(i)).min(self.sight())
     }
 
-    /// The odds that an arrow of i hits something at a point: none beyond hills and closed doors.
+    /// The odds that an arrow of i hits something at a point: none where walls and hills hide it.
     fn odds(&self, i: usize, (x, y): (f64, f64), moves: bool) -> f64 {
         let Some(d2) = self.sees(i, x, y, self.range(i)) else { return 0.0 };
         let (t, u) = (self.tile(i), y as usize * self.set.w + x as usize);
-        if self.walled(t, u) {
-            return 0.0;
-        }
-        let above = self.map.level[t] as f64 - self.map.level[u] as f64;
+        let shows = 1.0 - self.hidden(t, u);
+        let stands = |t: usize| self.map.level[t] as f64 + self.footing(t);
+        let above = stands(t) - stands(u);
         let far = (d2.sqrt() - HIGH_GROUND * above).max(0.0) / AIM_HALF;
-        AIM / (1.0 + far * far)
+        shows * AIM / (1.0 + far * far)
             * if moves { MOVING } else { 1.0 }
             * if self.in_cover(u) { SCREENED } else { 1.0 }
             * if self.weather[0] > 0 { BLOWN } else { 1.0 }
@@ -110,6 +109,12 @@ impl World {
         let ex = self.animals.x[a] - self.agents.x[i];
         let ey = self.animals.y[a] - self.agents.y[i];
         ex * ex + ey * ey
+    }
+
+    /// The next arrow comes onto the string while an archer stands still.
+    pub fn nock(&mut self, i: usize, act: u8) {
+        let walks = (1..=8).contains(&act);
+        self.agents.nocks[i] = (self.agents.nocks[i] - !walks as i32).max(0);
     }
 
     /// Draws, and lets fly as soon as the next arrow is on the string. Says how sound the arrow

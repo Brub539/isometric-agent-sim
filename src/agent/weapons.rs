@@ -104,6 +104,11 @@ impl World {
         if !self.can_arm(i, t, act) {
             return 0.0;
         }
+        // A bow takes both hands, so nobody has one beside a spear or a shield.
+        let a = &self.agents;
+        if if act == BOW { a.spear[i] + a.shield[i] > 0.0 } else { a.bow[i] > 0.0 } {
+            self.lay_down(i);
+        }
         self.agents.worked[i] = true;
         let better = self.lying(t, act);
         let a = &mut self.agents;

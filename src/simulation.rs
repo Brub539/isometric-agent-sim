@@ -12,7 +12,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles};
+use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
 
 pub struct World {
     pub set: Settings,
@@ -22,6 +22,7 @@ pub struct World {
     pub animals: Animals,
     pub homes: Homes,
     pub arms: Arms,
+    pub works: Works,
     pub agents: Agents,
     /// What happened between people in the last tick.
     pub events: Vec<Event>,
@@ -62,6 +63,7 @@ impl World {
             animals: Animals::new(0),
             homes: Homes::new(0),
             arms: Arms::new(0),
+            works: Works::new(0),
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
@@ -111,6 +113,7 @@ impl World {
             "animals" => self.animals.column(name),
             "homes" => self.homes.column(name),
             "arms" => self.arms.column(name),
+            "works" => self.works.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -225,7 +228,6 @@ impl World {
         a.blocked.fill(false);
         a.drawn.fill(false);
         a.pierced.fill(false);
-        a.nocks.iter_mut().for_each(|n| *n = (*n - 1).max(0));
         a.felt.copy_from_slice(&a.hurt);
     }
 
@@ -235,6 +237,10 @@ impl World {
         if why != LIVING {
             self.die(i, why);
             return;
+        }
+        // A climb counts only while one keeps at it.
+        if a != self.agents.last_action[i] {
+            self.agents.climbed[i] = 0.0;
         }
         self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
@@ -253,6 +259,7 @@ impl World {
         if mother.is_none() {
             self.float(i, t);
         }
+        self.nock(i, a);
         cost += self.use_hands(i, a);
         if self.agents.died[i] != LIVING {
             return;

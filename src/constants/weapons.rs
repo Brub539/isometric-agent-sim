@@ -21,7 +21,7 @@ pub const SCREENED: f64 = 0.5;
 pub const BLOWN: f64 = 0.5;
 /// Tiles by which each level that the archer stands higher brings the target nearer.
 pub const HIGH_GROUND: f64 = 0.5;
-/// Ticks between one arrow and the next.
+/// Ticks that it takes to have the next arrow on the string, standing still.
 pub const NOCK: i32 = 3;
 /// Wounds an arrow from a sound bow deals a reference body [real: 30% of 191 people who were hit
 /// died of it, Milner 2005] and an animal.
@@ -50,7 +50,8 @@ pub const SPEAR_WEAR: f64 = 0.01;
 pub const BOW_WEAR: f64 = 0.01;
 pub const WEATHERS: f64 = 1.0 / 4000.0;
 
-/// Share of the pace and share of the hands' room that carrying a spear, a bow and a shield takes.
+/// Share of the pace and share of the hands' room that carrying a spear, a bow and a shield takes. A
+/// bow is not carried beside the others.
 pub const SLOWS: [f64; 3] = [0.05, 0.03, 0.12];
 pub const FILLS: [f64; 3] = [0.25, 0.15, 0.35];
 
