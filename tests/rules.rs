@@ -6,6 +6,7 @@ use isosim_engine::planner::Planner;
 use isosim_engine::rng::Rng;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
+use isosim_engine::world::climate::climate_of;
 use isosim_engine::world::plants::{Seed, FIRST, SOWN};
 use isosim_engine::world::Kind;
 
@@ -805,4 +806,24 @@ fn a_shelter_stands_beside_a_plant_or_a_neighbour_and_one_can_move_on() {
     assert_eq!(w.agents.home[0], u as i32);
     let old = w.home_on(t).unwrap();
     assert!(w.homes.owner[old] < 0 && w.may_enter(1, t), "what one leaves stands open");
+}
+
+#[test]
+fn islands_differ_in_climate_and_drift_around_their_own() {
+    let climates: Vec<[f64; 2]> = (0..200).map(climate_of).collect();
+    for v in 0..2 {
+        let mean = climates.iter().map(|c| c[v]).sum::<f64>() / 200.0;
+        let widest = climates.iter().map(|c| c[v].abs()).fold(0.0, f64::max);
+        assert!(mean.abs() < CLIMATES[v] / 5.0, "one way more often than the other: {mean}");
+        assert!(widest > 0.9 * CLIMATES[v] && widest <= CLIMATES[v]);
+    }
+    let cold = (0..200).min_by(|&a, &b| climate_of(a)[0].total_cmp(&climate_of(b)[0])).unwrap();
+    let mut w = World::new(Settings { w: 48, h: 48, founders: 0, parts: EVERYTHING }, cold);
+    let mut sum = 0.0;
+    let ticks = 20 * YEAR;
+    for _ in 0..ticks {
+        w.step(&[]);
+        sum += w.climate[0] / ticks as f64;
+    }
+    assert!(sum < climate_of(cold)[0] / 2.0, "a cold island stays colder than others: {sum}");
 }
