@@ -94,8 +94,14 @@ export class Past {
     if (before === now) return;
     const burnt = now.tick - before.tick;
     this.poured = [];
-    now.doused?.forEach((wet, t) => wet > before.doused[t] + 0.02 && this.pour(t, before, now, time));
-    before.fire.forEach((left, t) => {
+    now.pail?.forEach((left, i) => {
+      if (!(left < before.pail[i])) return;
+      const t = this.land.tile(now.px[i], now.py[i]);
+      const wet = [t, t - 1, t + 1, t - this.land.width, t + this.land.width].find((n) => now.doused[n] > before.doused[n] + 0.02);
+      if (wet !== undefined && !this.poured.some(([, , n]) => n === wet)) this.pour(wet, i, before, now, time);
+    });
+    before.places.fire.forEach((t) => {
+      const left = before.fire[t];
       if (left <= 0) return;
       if (now.fire[t] <= 0) this.ashes.push({ t, since: now.tick, lasts: DAY / 3 });
       const drowned = (left - now.fire[t] - burnt) / left;
@@ -111,18 +117,15 @@ export class Past {
       this.dust.push({ x: x + 0.3 * (this.random() - 0.5), y: y + 0.3 * (this.random() - 0.5), up: 0.15 + 0.2 * k, size: 0.22 + 0.12 * share, shows: false, born: time + 0.18 * k, turn: k, colour: STEAM });
   }
 
-  /** Water was poured over a tile: it flies from the bucket of whoever has just emptied one beside it. */
-  pour(t, { pail: had, blaze }, now, time) {
+  /** Forager i poured water over a tile: it flies there from the bucket. */
+  pour(t, i, { blaze }, now, time) {
     if (blaze?.[t] > 0) this.hiss(t, blaze[t], time);
     const [x, y] = this.land.centre(t);
-    now.pail?.forEach((left, i) => {
-      const [dx, dy] = [x - now.px[i], y - now.py[i]];
-      const far = Math.hypot(dx, dy);
-      if (!(left < had[i] - 0.02) || far > 2 || now.energy[i] <= 0) return;
-      this.poured.push([i, [x, y]]);
-      for (let k = 0; k < 12; k++)
-        this.throw(now.px[i] + (0.3 * dx) / (far || 1), now.py[i] + (0.3 * dy) / (far || 1), 0.4, Math.atan2(dx, dy), 0.6 + far * 0.5, DROP, now, time, { long: 0, lasts: 3 });
-    });
+    const [dx, dy] = [x - now.px[i], y - now.py[i]];
+    const far = Math.hypot(dx, dy);
+    this.poured.push([i, [x, y], t]);
+    for (let k = 0; k < 12; k++)
+      this.throw(now.px[i] + (0.3 * dx) / (far || 1), now.py[i] + (0.3 * dy) / (far || 1), 0.4, Math.atan2(dx, dy), 0.6 + far * 0.5, DROP, now, time, { long: 0, lasts: 3 });
   }
 
   deaths(before, now, groups) {

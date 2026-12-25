@@ -32,10 +32,11 @@ export const POSES = {
   [act("Fire")]: (k) => ({ ...working(k * 1.5, 0.55), left: [0.4, 0.2], right: [0.4, 0.2 + 0.08 * wave(k * 2)] }),
   [act("Farm")]: (k) => ({ ...working(k * 0.7, 0.3), lean: 0.55 }),
   [act("Build")]: (k) => working(k, 0.05), // builds
-  [act("Fill")]: (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] }), // draws water
-  [act("Hew")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.25 * chop(k) }), // cuts wood
-  [act("Wall")]: (k) => ({ ...working(k, 0.35), lean: 0.5 }), // sets a load down in its place
-  [act("Lay down")]: () => ({ lean: 0.8, crouch: 0.4, left: [0.4, 0.1], right: [0.4, 0.1] }), // lays it all down
+  [act("Hew")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.25 * chop(k) }), // cuts wood, breaks stone
+  [act("Child")]: (k) => ({ lean: 0.1 + 0.05 * wave(k), crouch: 0, left: [0.46, 0.4 + 0.04 * wave(k)], right: [0.46, 0.4 + 0.04 * wave(k)] }), // holds the hands of the other
+  [act("Store")]: (k) => ({ lean: 0.15 + 0.5 * wave(k), crouch: 0.35 * wave(k), left: [0.42, 0.45 - 0.33 * wave(k)], right: [0.42, 0.45 - 0.33 * wave(k)] }), // puts it by
+  [act("Pour")]: (k) => POURS(k),
+  [act("Put down")]: (k) => ({ ...working(k, 0.35), lean: 0.5 }), // sets a load down in its place
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift
 export const REELS = { lean: -0.45, crouch: 0.1, left: [-0.12, 0.62], right: [-0.12, 0.62] }; // struck

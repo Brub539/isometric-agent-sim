@@ -13,7 +13,7 @@ export const BLOCK = 4; // tiles along a block of land, as in the engine
 export class Groups {
   constructor(engine) {
     /** The colours of groups, the group of each person by uid, of each home by its tile, and of the land. */
-    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: [], marks: [], next: 0, seen: -Infinity });
+    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: [], seen: -Infinity });
   }
 
   /** After every tick. Adds to `now` the number of everybody's group, or -1. */
@@ -28,33 +28,16 @@ export class Groups {
     });
   }
 
-  /** Looks anew at who belongs together. A group that has most of its people from an earlier one is still that. */
+  /** Looks anew. The engine follows each group through time, so that it keeps its number. */
   count(now) {
     this.seen = now.tick;
-    const raw = this.engine.groups();
-    const members = new Map();
-    raw.forEach((g, i) => g >= 0 && members.set(g, [...(members.get(g) ?? []), i]));
-    const groups = [...members].filter(([, all]) => all.length >= FEWEST);
-    const ties = groups.flatMap(([g, all]) => {
-      const from = new Map();
-      for (const i of all) {
-        const was = this.of_.get(now.uid[i]) ?? NOBODY;
-        if (was !== NOBODY) from.set(was, (from.get(was) ?? 0) + 1);
-      }
-      return [...from].map(([was, n]) => ({ g, was, n }));
-    });
-    const names = new Map(); // from the number of this look to the one it keeps
-    const taken = new Set();
-    for (const { g, was } of ties.sort((a, b) => b.n - a.n))
-      if (!names.has(g) && !taken.has(was)) taken.add(names.set(g, was) && was);
-    for (const [g] of groups) if (!names.has(g)) names.set(g, this.next++);
-    this.of_ = new Map(groups.flatMap(([g, all]) => all.map((i) => [now.uid[i], names.get(g)])));
-    this.paint(groups.map(([g, all]) => [names.get(g), all.length]));
-    const ground = this.engine.land();
-    this.land = Array.from({ length: ground.length / 4 }, (_, b) => names.get(ground[4 * b]) ?? NOBODY);
-    this.marks = [];
-    for (let b = 0; b < this.land.length; b++)
-      if (ground[4 * b + 1] >= 0) this.marks.push({ t: ground[4 * b + 1], much: ground[4 * b + 2], group: this.of_.get(now.uid[ground[4 * b + 3]]) ?? NOBODY });
+    const { people, blocks } = this.engine.territory();
+    const sizes = new Map();
+    for (const group of people) if (group >= 0) sizes.set(group, (sizes.get(group) ?? 0) + 1);
+    this.of_ = new Map();
+    people.forEach((group, i) => sizes.get(group) >= FEWEST && this.of_.set(now.uid[i], group));
+    this.land = blocks;
+    this.paint([...sizes].filter(([, size]) => size >= FEWEST));
   }
 
   /** The largest have a colour, and keep it as long as they are among them. */

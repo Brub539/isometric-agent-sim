@@ -37,8 +37,12 @@ export class Fields {
 
   read(now) {
     if (now.tilled) {
-      now.beds = new Map();
-      now.tilled.forEach((loose, t) => loose > WORKED && now.home[t] < 0 && now.beds.set(t, Math.min(1, loose / LOOSE)));
+      if (now.tilled !== this.tilled) {
+        this.tilled = now.tilled;
+        this.beds = new Map();
+        now.tilled.forEach((loose, t) => loose > WORKED && now.home[t] < 0 && this.beds.set(t, Math.min(1, loose / LOOSE)));
+      }
+      now.beds = this.beds;
       return;
     }
     // A world that does not know worked ground: a bed is where something is looked after, and for a while after.

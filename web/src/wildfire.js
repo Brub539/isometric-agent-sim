@@ -22,7 +22,7 @@ export class Burns {
   }
 
   read(now) {
-    now.blaze?.forEach((heat, t) => heat > 0 && this.last.set(t, now.tick));
+    for (const t of now.places.blaze) this.last.set(t, now.tick);
     now.char = new Map();
     for (const [t, tick] of this.last) {
       const left = 1 - (now.tick - tick) / CHARRED;
@@ -34,9 +34,8 @@ export class Burns {
 
 /** Adds the flames on everything ablaze to rows, as fires.js wants them. */
 export function spread({ now, land, camera, layout }, rows, few) {
-  now.blaze?.forEach((blaze, t) => {
-    if (blaze <= 0) return;
-    const heat = fierce(blaze);
+  now.places.blaze.forEach((t) => {
+    const heat = fierce(now.blaze[t]);
     const [cx, cy] = land.centre(t);
     if (!camera.sees(cx, cy)) return;
     let k = 0;

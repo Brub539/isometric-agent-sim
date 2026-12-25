@@ -8,7 +8,8 @@ import { aimed } from "./weapons.js";
 
 const PACE = 1.6; // acts done in a second
 const HELD = 0.55; // seconds that a body stays in an act, however fast the clock runs
-const LAYS = act("Wall"); // a load, on a tile near by
+const WOOS = act("Child");
+const LAYS = act("Put down"); // a load, on a tile near by
 const POUR = 0.9; // seconds that it takes to empty a bucket
 const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
@@ -127,6 +128,7 @@ export class Moves {
     if (does > 8 && (does !== body.act || this.time - body.since > HELD)) {
       if (does !== body.act) body.faces = undefined;
       [body.act, body.since] = [does, this.time];
+      if (does === WOOS && now.mate[i] >= 0) this.turn(body, view.where(now.mate[i]), does);
       if (does === LAYS && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
     }
     // Taking and drinking are one act each, whatever is taken or drunk. What came of it says which it was.
