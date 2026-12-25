@@ -30,10 +30,16 @@ export const POSES = {
   15: (k) => ({ ...working(k * 1.5, 0.55), left: [0.4, 0.2], right: [0.4, 0.2 + 0.08 * wave(k * 2)] }),
   16: (k) => ({ ...working(k * 0.7, 0.3), lean: 0.55 }),
   17: (k) => working(k, 0.05), // builds
+  22: (k) => working(k, 0.4), // carves a spear
+  23: (k) => working(k * 0.8, 0.45), // a bow
+  24: (k) => working(k, 0.5), // a shield
+  26: () => ({ lean: 0.8, crouch: 0.4, left: [0.4, 0.1], right: [0.4, 0.1] }), // lays it all down
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift
 export const REELS = { lean: -0.45, crouch: 0.1, left: [-0.12, 0.62], right: [-0.12, 0.62] }; // struck
 export const STALKS = { lean: 0.32, crouch: 0.2, left: [0.3, 0.42], right: [0.16, 0.78] }; // goes for the home of others
+/** Draws a bow: `k`, 0 to 1, how far. */
+export const DRAWS = (k) => ({ lean: -0.04, crouch: 0.05, left: [0.56, 0.52], right: [0.44 - 0.36 * k, 0.56] });
 /** Climbs over what is in the way: one hand after the other. */
 export const CLIMBS = (k) => ({ lean: 0.12, crouch: 0.05, left: [0.34, 0.55 + 0.35 * wave(k)], right: [0.34, 0.9 - 0.35 * wave(k)] });
 export const CLINGS = { lean: 0.1, crouch: 0.25, left: [0.26, 0.5], right: [0.26, 0.5] }; // carried

@@ -1,20 +1,23 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLIMBS, CLINGS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
+import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
 import { ADULT, EVENTS } from "./names.js";
 import { chance, clamp } from "./theme.js";
+import { aimed } from "./weapons.js";
 
 const PACE = 1.6; // acts done in a second
 const HELD = 0.55; // seconds that a body stays in an act, however fast the clock runs
 const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
+const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
 const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
-const [GIVES, HITS, BREAKS] = [12, 13, 21]; // acts, as in the engine
-const FIGHTS = [13, 20, 21]; // acts with a weapon up: a blow, hunting, breaking a door
+const [GIVES, HITS, HUNTS, BREAKS, SHOOTS] = [12, 13, 20, 21, 25]; // acts, as in the engine
+const NOCK = 3; // ticks between two arrows, as in the engine
+const FIGHTS = [HITS, HUNTS, BREAKS, SHOOTS]; // acts with a weapon up
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {
@@ -31,7 +34,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -48,6 +51,14 @@ export class Moves {
       if (name === "raided" && a) this.turn(a, this.land.centre(t), BREAKS);
       if (name === "stole" && a) this.pass(this.heap(t), a, now.held_look[i]);
       if (name === "drivenOut" && b) Object.assign(b, { thrown: this.time, reels: this.time });
+      if (a && (name === "missed" || name === "pierced")) this.turn(a, aimed(now, b, whom, this.land.centre(t)), now.last_action[i]);
+      if (b && (name === "missed" || name === "pierced")) b.wards = this.time;
+      if (name === "blocked" && b) {
+        const from = a ?? aimed(now, null, who, this.land.centre(t));
+        this.turn(b, a ? [a.x, a.y] : from, b.act);
+        b.wards = this.time;
+        if (a) this.turn(a, [b.x, b.y], now.last_action[i]);
+      }
       if (!a || !b) continue;
       if (name === "gave") {
         this.turn(a, [b.x, b.y], GIVES);
@@ -113,10 +124,14 @@ export class Moves {
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
     const sleeps = act === 0 && !walking && !busy && view.dark;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
-    const armed = busy && FIGHTS.includes(body.act);
+    const draws = now.drawn?.[i] > 0;
+    const wards = this.time - body.wards < WARDS;
+    const armed = (busy && FIGHTS.includes(body.act)) || draws || wards;
+    // Whoever has a shield up or a bow drawn looks where it helps.
+    if (way === null && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
     const stalks = view.stalks(i);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
-    body.pose = between(body.pose, now.climbed?.[i] > 0 ? CLIMBS(this.time * PACE) : this.wanted(body, busy, stalks), ease(14, dt));
+    body.pose = between(body.pose, now.climbed?.[i] > 0 ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks), ease(14, dt));
     body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
     this.sit(now, i, body, dt);
   }
@@ -173,6 +188,9 @@ export class Moves {
     return clamp(1 - (this.time - body.reels) / REEL);
   }
 }
+
+/** The heading of a step of the engine, 1 to 8. */
+const faced = (way) => Math.PI / 2 - ((way - 1) * Math.PI) / 4;
 
 /** From one heading to another, the short way round. */
 const turned = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));

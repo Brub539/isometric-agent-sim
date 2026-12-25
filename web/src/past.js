@@ -113,6 +113,7 @@ export class Past {
       else if (name === "brokenIn") this.beatIn(t, now, time);
       else if (name === "robbed" || name === "stole") this.spill(where(who), now, time);
       else if (name === "struck") this.thud(where(whom), time);
+      else if (name === "blocked") this.chip(where(who), where(whom), now, time);
       else if (name === "drivenOut") this.thud(this.land.centre(t), time);
       else if (name === "ruined") this.collapse(t, now, time);
     }
@@ -163,6 +164,14 @@ export class Past {
     const look = now.held_look[from[2]];
     if (look < 0) return;
     for (let k = 0; k < 3; k++) this.throw(from[0], from[1], 0.35, this.random() * 6.28, 0.4, FOOD[look], now, time, { long: 0 });
+  }
+
+  /** What a shield stops takes chips off it. */
+  chip(from, to, now, time) {
+    if (!to) return;
+    const way = from ? Math.atan2(from[0] - to[0], from[1] - to[1]) : this.random() * 6.28;
+    const [x, y] = [to[0] + 0.3 * Math.sin(way), to[1] + 0.3 * Math.cos(way)];
+    for (let k = 0; k < 2; k++) this.throw(x, y, 0.4, way, 0.5, WOOD, now, time, { lasts: DAY / 8 });
   }
 
   thud(at, time) {
