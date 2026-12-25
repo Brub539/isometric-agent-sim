@@ -88,7 +88,10 @@ impl World {
 
     /// The nearest animal that a blow of i would reach.
     pub fn wild_neighbour(&self, i: usize) -> Option<usize> {
-        self.nearest_animal(i, self.blow_reach(i), |_| true)
+        let reach = self.blow_reach(i);
+        let met = |a: usize| self.animals.uid[a] == self.agents.stalks[i];
+        let met = self.nearest_animal(i, reach, |a| self.set.has(HERDS) && met(a));
+        met.or_else(|| self.nearest_animal(i, reach, |_| true))
     }
 
     /// The animal that i can strike, or else shoot at, and whether it takes an arrow.
@@ -181,9 +184,10 @@ impl World {
     pub fn wound_animal(&mut self, i: usize, a: usize, wound: f64) {
         let kind = self.animals.kind[a] as usize;
         self.animals.hurt[a] += wound;
+        self.alarm(a);
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
+            let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
             self.animals.food[a] = 0.0;
-            let amount = MEAT_ON[kind] * self.grown(a);
             self.lay(self.animal_tile(a), Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 });
             self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
         } else if self.set.has(WEAPONS)

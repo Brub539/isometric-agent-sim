@@ -123,9 +123,14 @@ impl World {
         self.each_animal_in_view(i, REACH, |a, _| {
             out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
         });
+        if let Some(a) = self.wild_neighbour(i) {
+            self.describe_animal(a, 1.0, &mut out.places[0]);
+        }
         self.feel(i, &mut out.me, here);
         self.feel_arms(i, &mut out.me);
         self.reach_out(i, out);
+        self.feel_animals(i, &mut out.me);
+        self.feel_pail(i, out);
         self.look_near(i, here, out);
     }
 
@@ -181,6 +186,7 @@ impl World {
         spot[P_UNDERFOOT] = 1.0;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
+        self.describe_ground(here, 1.0, spot);
         self.see_walls(here, here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);

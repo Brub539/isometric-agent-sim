@@ -43,7 +43,18 @@ pub const LAY_DOWN: u8 = 27;
 /// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
 pub const HEW: u8 = 28;
 pub const QUARRY: u8 = 29;
-pub const N_ACTIONS: usize = 30;
+/// Drinks from an animal that stands still for it.
+pub const DRAW_MILK: u8 = 30;
+/// Takes up dung.
+pub const GATHER: u8 = 31;
+/// Works on a pail, where there is wood.
+pub const HOLLOW: u8 = 32;
+/// Fills the pail, and pours it out.
+pub const DIP: u8 = 33;
+pub const POUR: u8 = 34;
+/// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
+pub const GROVE: u8 = 35;
+pub const N_ACTIONS: usize = 36;
 /// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
 /// take down what stands there. These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
@@ -98,6 +109,7 @@ pub const KILLED: u8 = 5;
 pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
+pub const BURNT: u8 = 9;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;
@@ -106,7 +118,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 55;
+pub const PLACE: usize = 65;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -175,8 +187,23 @@ pub const P_YARD: usize = 52;
 pub const P_LEE: usize = 53;
 pub const P_WIND: usize = 54;
 
+/// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
+/// stand with it. And the grass and the dung on that ground.
+pub const P_CALM: usize = 55;
+pub const P_YOUNG: usize = 56;
+pub const P_IN_MILK: usize = 57;
+pub const P_HERD: usize = 58;
+pub const P_GRASS: usize = 59;
+pub const P_DUNG: usize = 60;
+/// How much wood stands there, how hard the ground burns, how well it has been worked, and how rich
+/// its soil looks.
+pub const P_TREES: usize = 61;
+pub const P_BLAZE: usize = 62;
+pub const P_TILLED: usize = 63;
+pub const P_SOIL: usize = 64;
+
 /// And what it feels of itself.
-pub const SELF: usize = 55;
+pub const SELF: usize = 66;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -231,6 +258,21 @@ pub const S_SOAKED: usize = 44;
 /// How much of a load of wood and of stone it carries.
 pub const S_TIMBER: usize = 53;
 pub const S_ROCK: usize = 54;
+/// The grazer that a blow would land on: that there is one, how used to people it is, whether it is
+/// young, whether it has milk, how fat it is, and how many stand with it.
+pub const S_PREY: usize = 55;
+pub const S_PREY_CALM: usize = 56;
+pub const S_PREY_YOUNG: usize = 57;
+pub const S_PREY_MILK: usize = 58;
+pub const S_PREY_FAT: usize = 59;
+pub const S_PREY_HERD: usize = 60;
+/// How much dung it carries, how sound its pail is and how much water is in it, whether it carries a
+/// shoot, and how much fire there is within reach.
+pub const S_DUNG: usize = 61;
+pub const S_PAIL: usize = 62;
+pub const S_CARRIES: usize = 63;
+pub const S_SHOOT: usize = 64;
+pub const S_BLAZE: usize = 65;
 
 /// How sound the spear, the bow and the shield are that it carries, and how full the quiver is.
 pub const S_SPEAR: usize = 45;
@@ -281,14 +323,18 @@ pub const EXPOSED: u32 = 1 << 22;
 pub const WALLS: u32 = 1 << 23;
 /// Spears, bows and shields.
 pub const WEAPONS: u32 = 1 << 24;
-/// Grazers eat gardens.
+/// Grazers eat gardens and what lies in the open, get used to people, give milk and dung, and live
+/// by the grass of the season.
 pub const HERDS: u32 = 1 << 25;
 /// Dying costs all the wellbeing one had, instead of the same for everyone, and being born brings
 /// it. See `World::reward`.
 pub const WHOLE_LOSS: u32 = 1 << 26;
 /// Children go on counting for their parents when they are grown, and after a parent's death.
 pub const LINEAGE: u32 = 1 << 27;
-pub const PARTS: [&str; 28] = [
+/// Wood runs out where it is cut and trees can be planted, ground that is worked stays worked for a
+/// while, fire spreads, and water can be carried.
+pub const STOCKS: u32 = 1 << 28;
+pub const PARTS: [&str; 29] = [
     "ageing",
     "night",
     "temperature",
@@ -317,4 +363,5 @@ pub const PARTS: [&str; 28] = [
     "herds",
     "whole_loss",
     "lineage",
+    "stocks",
 ];

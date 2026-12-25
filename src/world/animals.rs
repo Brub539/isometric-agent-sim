@@ -49,6 +49,7 @@ impl World {
         self.next_uid += 1;
         self.animals.food[a] = 0.6 * ANIMAL_BIRTH;
         self.animals.heading[a] = 1 + self.rng.below(8) as u8;
+        (self.animals.range_x[a], self.animals.range_y[a]) = (x, y);
         a
     }
 
@@ -86,7 +87,7 @@ impl World {
                 continue;
             }
             let t = ny as usize * self.set.w + nx as usize;
-            let dry = self.map.kind[t] != SEA && !self.tiles.wet[t];
+            let dry = self.map.kind[t] != SEA && !self.tiles.wet[t] && self.tiles.blaze[t] <= 0.0;
             if dry && self.passes(self.animal_tile(a), t, Who::Animal(a)) {
                 (self.animals.x[a], self.animals.y[a]) = (nx, ny);
                 return true;
@@ -159,7 +160,8 @@ impl World {
         let grass = self.tiles.grass[t];
         self.tiles.grass[t] = grass - GRASS_EATEN * grass;
         self.animals.food[a] += GRAZING * grass * self.grown(a);
-        self.browse(a);
+        self.swallow_grass(a, t, GRAZING * grass * self.grown(a));
+        self.live_near_people(a);
         if self.animals.mode[a] == ROAMING {
             self.beware(a);
         }
@@ -186,6 +188,8 @@ impl World {
         self.animals.food[b] = self.animals.food[a] / 3.0;
         self.animals.food[a] -= self.animals.food[b];
         (self.animals.mother[b], self.animals.mother_row[b]) = (self.animals.uid[a], a as i32);
+        self.animals.milk[a] = IN_MILK;
+        self.animals.calm[b] = BORN_CALM * self.animals.calm[a];
         let change = if self.set.has(ARMS_RACE) { ANIMAL_MUTATION } else { 0.0 };
         let (low, high) = TRAIT_RANGE;
         let speed = self.animals.speed[a] + change * self.rng.normal();

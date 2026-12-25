@@ -14,7 +14,9 @@ pub mod dealings;
 pub mod eye_for_walls;
 pub mod genes;
 pub mod hands;
+pub mod livestock;
 pub mod movement;
+pub mod pails;
 pub mod parents;
 pub mod places;
 pub mod senses;
@@ -121,6 +123,14 @@ table! {
         windfall: f64 = 0.0,
         /// The uid of whoever it last chose to walk up to, or -1.
         meets: i32 = -1,
+        /// The uid of the animal it last went after, or -1, and the energy it has had from milk.
+        stalks: i32 = -1,
+        milked: f64 = 0.0,
+        /// Dung that it carries, as nutrients.
+        dung: f64 = 0.0,
+        /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
+        bucket: f64 = 0.0,
+        pail: f64 = 0.0,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

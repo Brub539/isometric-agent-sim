@@ -148,7 +148,7 @@ impl World {
     }
 
     pub fn drink(&mut self, i: usize, t: usize) {
-        let Some(pool) = self.drinks_from(i, t) else { return };
+        let Some(pool) = self.drinks_from(i, t) else { return self.sip(i) };
         let gulp = DRINK.min(WATER_FULL - self.agents.water[i]);
         if gulp > 0.0 {
             self.agents.water[i] += gulp;
@@ -171,6 +171,8 @@ impl World {
     }
 
     pub fn drop_held(&mut self, i: usize) {
+        let t = self.tile(i);
+        self.tiles.dung[t] += std::mem::take(&mut self.agents.dung[i]);
         if let Some(food) = self.in_hands(i) {
             self.lay(self.tile(i), food);
             self.agents.held[i] = 0.0;

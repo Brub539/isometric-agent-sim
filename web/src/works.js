@@ -3,8 +3,7 @@
 // fence, a palisade, a stone wall, a gate or a tower. What a blow has taken from it is missing.
 
 import { Model, Rows } from "./gl.js";
-import { RISE, snow } from "./land.js";
-import { TENDED } from "./plants.js";
+import { RISE } from "./land.js";
 import { Solid, own, programs } from "./solids.js";
 
 const WORK = 16; // numbers for each part
@@ -15,6 +14,7 @@ const COURSE = LIFT / 2; // height of a row of stones
 const LEAF = 0.78; // height of a door, where the wall is high enough
 const [WOOD, PALE, DARK, ROPE, TIP] = ["#a97c4f", "#c49a68", "#80593a", "#d9c08f", "#e2c493"];
 const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
+const EDGE = 0.46; // tiles from the middle of a tile to what goes around it
 const TOP = 100; // the part on top of everything else
 const [POST, DOOR, BAND] = [0, 10, 20];
 
@@ -131,16 +131,6 @@ function flag() {
   return solid;
 }
 
-/** Rows of banked-up earth, a little darker than a trodden path. */
-function furrows() {
-  const solid = new Solid();
-  for (let k = 0; k < 4; k++) {
-    const [z, long] = [-0.375 + 0.25 * k, 0.47 - 0.05 * ((k * 3) % 4) / 3];
-    solid.ball([0.015 * (k % 2), -0.012, z], [long, 0.062, 0.105], ["#ab9067", "#b1976d"][k % 2], { sides: 14, rows: 3, to: 0.5 });
-  }
-  return solid;
-}
-
 const JOIN = `
 layout(location = 6) in vec4 loads; // stone and wood, how far the ground rises to the far end, and length
 layout(location = 7) in vec4 more; // a jolt, how far a door is open, how much of it is left, spare
@@ -225,14 +215,6 @@ void main() {
   settle(p, facing, 1.0);
 }`;
 
-/** Rows of earth are nothing but unrest from afar: there the colour of the ground says it. */
-const LIES = `
-layout(location = 6) in vec4 loads; // how much of them the snow leaves to be seen
-void main() {
-  float far = 1.0 - loads.x * (1.0 - smoothstep(20.0, 34.0, distance(eye, spot.xyz)));
-  settle(point * vec3(1, 1.0 - far, 1) - vec3(0, 0.1 * far, 0), facing, spot.w);
-}`;
-
 export class Works {
   constructor(gl) {
     const kind = (solid, shape) => ({ programs: programs(gl, shape), model: new Model(gl, solid, WORK), rows: new Rows(WORK) });
@@ -245,14 +227,12 @@ export class Works {
     this.shafts = kind(shaft(), MASONRY);
     this.platforms = kind(platform(), LEGS);
     this.flags = kind(flag(), PENNANT);
-    this.fields = kind(furrows(), LIES);
     this.kinds = Object.values(this).filter((k) => k.rows);
   }
 
   gather(view, dt) {
     this.kinds.forEach(({ rows }) => rows.clear());
     for (const piece of view.layout.look(view, dt)) if (view.camera.sees(piece.x, piece.y)) this.add(view, piece);
-    this.till(view);
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
@@ -262,7 +242,7 @@ export class Works {
     const high = land.at(x, y);
     const put = (kind, way, rise, long, dress = [1, 1, 1], first = stone) =>
       kind.rows.add(x, high, y, 1, ...dress, way, first, wood, rise, long, jolt, open, door, 0);
-    if (gate) return put(this.gates, arms[0][0], 0, 1);
+    if (gate) return this.surround(land, piece);
     if (tower) {
       if (stone > 0.1) put(this.shafts, 0, 0, 1);
       if (wood > 0.1) put(this.platforms, 0, 0, 1);
@@ -284,16 +264,34 @@ export class Works {
     }
   }
 
-  /** The earth is dark and ridged under plants that somebody tends. */
-  till(view) {
-    const { now, land, camera } = view;
-    if (camera.distant) return;
-    now.plant.forEach((t, k) => {
-      if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
-      const [x, y] = land.centre(t);
-      const bare = snow(land.warmth[t], view.mean) < 0.4 ? 1 : 0;
-      if (bare > 0 && camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y) + 0.015, y, 1, 1, 1, 1, 0, bare, 0, 0, 1, 0, 0, 0, 0);
-    });
+  /** A fence or a wall around a tile, with its door. */
+  surround(land, { x, y, wood, stone, ring, jolt, open, door }) {
+    const low = wood + stone <= 1 + 1e-3 && wood >= stone;
+    const put = (kind, u, v, way, rise, long) =>
+      kind.rows.add(u, land.at(u, v), v, 1, 1, 1, 1, way, stone, wood, rise, long, jolt, open, door, 0);
+    const corners = new Set();
+    for (const { side: [dx, dy], door: opens } of ring) {
+      const [cx, cy] = [x + EDGE * dx, y + EDGE * dy];
+      const way = Math.atan2(-dy, dx) + Math.PI / 2;
+      if (opens && door > 0) put(this.gates, cx, cy, way, 0, 1);
+      for (const end of [-1, 1]) {
+        const [u, v] = [cx - EDGE * end * dy, cy + EDGE * end * dx];
+        const corner = `${u.toFixed(2)},${v.toFixed(2)}`;
+        const towards = Math.atan2(end * dx, end * dy); // along the side, to its middle
+        if (!low && !corners.has(corner)) {
+          if (stone > 0.1) put(this.piers, u, v, 0, 0, 1);
+          if (wood > 0.1) put(this.posts, u, v, 0, 0, 1);
+        }
+        corners.add(corner);
+        if (opens) continue;
+        const rise = land.at(cx, cy) - land.at(u, v);
+        if (low) put(this.fences, u, v, towards, rise, 2 * EDGE);
+        else {
+          if (stone > 0.1) put(this.stones, u, v, towards, rise, 2 * EDGE);
+          if (wood > 0.1) put(this.logs, u, v, towards, rise, 2 * EDGE);
+        }
+      }
+    }
   }
 
   draw(scene) {

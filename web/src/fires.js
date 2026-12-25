@@ -1,116 +1,240 @@
-// Fires: a few logs, flames that lick upwards and, in the dark, a glow around them.
+// Fires: charred wood on a bed of coals, tongues of flame that bend, break off and go out, sparks, and
+// the light around it all. How much wood is left decides how a fire looks: the engine counts it in ticks.
 
-import { COPY, STANDING, Solid, around, programs } from "./solids.js";
 import { Model, Program, Rows } from "./gl.js";
+import { HUT } from "./house.js";
+import { RIDGE } from "./plots.js";
+import { COPY, Solid, programs } from "./solids.js";
+import { chance, clamp } from "./theme.js";
 
-const SIZE = 0.5; // of a flame, in tiles
-const GLOW = 1.5; // reach of the glow around it
+const LOAD = 80; // ticks that a load of wood burns, as in the engine
+const FULL = 400; // and as much as a fire holds
+const DYING = 30; // ticks before the end from which flames sink into the coals
+const SIZES = [0.42, 0.84]; // height of the flames in tiles, over next to no wood and over all it holds
+const INDOORS = 0.42; // the most that fits under a roof
+const LEAST = 8; // pixels
+const GLOW = 3; // reach of the glow around a fire, in heights of its flames
+const [TONGUES, SPARKS, COALS] = [9, 20, 40]; // parts: tongues first, sparks from 20, coals 40
+const LOOSE = 6; // tongues from this one on break off and rise
+const SIMPLER = 24; // tiles across the screen from which on flames are drawn with fewer corners
 
+/** From 0 for the last embers to 1 for all the wood a fire holds; and how high its flames still stand. */
+export const heat = (left) => Math.sqrt(clamp(left / FULL));
+export const lives = (left) => clamp(left / DYING);
+
+/** Two logs for each load on a bed of ash, the first ones flat, the others leaning together. Part: which. */
 function logs() {
-  const solid = new Solid();
-  for (const [x, z] of around(4, 0.3, 0.4))
-    solid.rod([x, 0.05, z], [-x * 0.4, 0.13, -z * 0.4], [0.055, 0.05], "#5d4332", { sides: 5 });
+  const solid = new Solid().part(-1).ball([0, 0.004, 0], [0.4, 0.022, 0.36], "#6b625b", { sides: 11, rows: 1, to: 0.5 });
+  for (let k = 0; k < 10; k++) {
+    const turn = k * 2.4;
+    const [s, c] = [Math.sin(turn), Math.cos(turn)];
+    solid.part(k);
+    if (k < 4) solid.rod([0.36 * s, 0.05, 0.36 * c], [-0.3 * s, 0.06, -0.3 * c], [0.06, 0.055], k % 2 ? "#4a372c" : "#5d4332", { sides: 6 });
+    else solid.rod([0.36 * s, 0.03, 0.36 * c], [-0.04 * s, 0.44, -0.04 * c], [0.055, 0.04], k % 2 ? "#4a372c" : "#5d4332", { sides: 6 });
+  }
   return solid;
 }
 
-/** Three flames, one inside the other. Part: which. */
-function flames() {
+/** Outdoors and in, a log that is burnt is gone. */
+const BURNS = `
+uniform vec4 clearing;
+void main() {
+  vec3 p = part < dress.g ? point : vec3(0);
+  settle(p, facing, visible(spot.w, 6.0));
+  tone = paint.rgb * mix(vec3(1), vec3(0.4, 0.34, 0.33), smoothstep(0.42, 0.0, length(p.xz)));
+}`;
+
+/** One tongue: a drop drawn out upwards, from 0 to 1. */
+function tongue(solid, sides, rows) {
+  const at = (i, j) => {
+    const [round, up] = [(i / sides) * 2 * Math.PI, 1 - j / rows];
+    const wide = 0.17 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * up) ** 0.72) * (1 - 0.35 * up) + (up < 1 ? 0.012 : 0);
+    const n = [Math.sin(round), 0.35, Math.cos(round)];
+    return [[wide * n[0], up, wide * n[2]], n.map((c) => c / Math.hypot(...n))];
+  };
+  return solid.weave(sides, rows, at, "#ffffff");
+}
+
+function flames({ tongues, sides, rows, sparks }) {
   const solid = new Solid();
-  [["#ff7a2f", 0.3, 1], ["#ffb23a", 0.2, 0.74], ["#fff0b0", 0.11, 0.46]].forEach(([colour, wide, high], k) => {
-    solid.part(k).ball([0, 0.12, 0], [wide, 0.12, wide], colour, { sides: 7, rows: 2, from: 0.5 });
-    solid.rod([0, 0.12, 0], [0, high, 0], [wide, 0], colour, { sides: 7, caps: false });
-  });
+  solid.part(COALS).ball([0, 0.02, 0], [0.27, 0.1, 0.27], "#ffffff", { sides: 9, rows: 2, to: 0.5 });
+  for (let k = 0; k < tongues; k++) tongue(solid.part(k), sides, rows);
+  for (let k = 0; k < sparks; k++) solid.part(SPARKS + k).ball([0, 0, 0], [0.014, 0.022, 0.014], "#ffffff", { sides: 3, rows: 2 });
   return solid;
 }
 
+/** spot.w is how high the flames stand. dress: heat, loads of wood, how much they still live, a turn. */
 const LICKING = `
 layout(location = 0) in vec3 point;
-layout(location = 2) in vec4 paint;
+layout(location = 1) in vec3 facing;
 layout(location = 3) in float part;
 layout(location = 4) in vec4 spot;
+layout(location = 5) in vec4 dress;
 uniform mat4 view;
 uniform vec3 eye;
 uniform float time, pixel;
-out vec3 tone;
+out vec3 n, at;
+out float up, kind, heat, life;
 void main() {
-  float size = max(spot.w, 8.0 * pixel * distance(eye, spot.xyz));
-  float beat = time * 7.0 + spot.x * 3.0 + part;
+  float size = max(spot.w, ${LEAST}.0 * pixel * distance(eye, spot.xyz));
+  float seed = dress.w * 7.0, k = part;
   vec3 p = point;
-  p.y *= 0.85 + 0.15 * sin(beat) + 0.08 * sin(beat * 2.3);
-  p.xz += p.y * p.y * 0.22 * vec2(sin(beat * 0.9), cos(beat * 1.1));
-  // The inner flames stand a little nearer to the eye, so that they show.
-  vec3 at = spot.xyz + p * size + normalize(eye - spot.xyz) * part * 0.12 * size;
-  tone = paint.rgb;
+  up = p.y;
+  kind = 0.0;
+  life = dress.b;
+  heat = dress.r;
+  float angle = k * 2.4 + seed;
+  vec2 way = vec2(sin(angle), cos(angle));
+  if (part >= ${COALS}.0) {
+    kind = 2.0;
+    p.xz *= 0.8 + 0.35 * heat;
+  } else if (part >= ${SPARKS}.0) {
+    // Sparks rise, drift apart and go out. A small fire has few.
+    kind = 1.0;
+    float age = fract(time * (0.35 + 0.05 * mod(k, 5.0)) + k * 0.37 + seed);
+    up = age;
+    p *= (k - ${SPARKS}.0 < 2.0 + 10.0 * heat ? 1.0 : 0.0) * life * (1.0 - age) * 1.5;
+    p.y += 0.3 + 1.55 * age;
+    p.xz += way * (0.08 + 0.35 * age) + 0.09 * vec2(sin(time * 3.0 + k), cos(time * 2.6 + k * 2.0));
+  } else {
+    float first = k < 0.5 ? 1.0 : 0.0;
+    float beat = time * (4.6 + 0.7 * mod(k, 4.0)) + k * 1.9 + seed;
+    float high = mix(0.5 + 0.16 * sin(k * 3.1 + seed), 0.86, first) * (0.84 + 0.16 * sin(beat) + 0.07 * sin(beat * 2.7));
+    float wide = mix(0.8, 1.25, first), foot = 0.05, out_ = mix(0.17, 0.0, first);
+    // Some break off, rise and vanish.
+    if (k >= ${LOOSE}.0) {
+      float age = fract(time * 0.85 + k * 0.37 + seed);
+      high = 0.42 * sin(3.1416 * sqrt(age));
+      wide = 0.75 * sin(3.1416 * sqrt(age));
+      foot = 0.2 + 0.7 * age;
+      out_ = 0.08;
+    }
+    high *= life;
+    // The surface ripples upwards, the tip lags behind, and all lean together.
+    float ripple = 1.0 + 0.16 * sin(p.y * 9.0 - beat * 2.0 + atan(point.x, point.z) * 2.0);
+    float bend = p.y * p.y;
+    p.xz = p.xz * wide * ripple * (0.45 + 0.55 * life);
+    p.xz += way * out_ * (1.0 - 0.75 * p.y);
+    p.xz += bend * vec2(sin(beat * 1.3 - p.y * 3.0), cos(beat * 1.1 - p.y * 3.4)) * 0.1;
+    p.xz += bend * 0.06 * vec2(sin(time * 1.7 + spot.x), cos(time * 1.3 + spot.z));
+    p.y = foot + p.y * high;
+    up = p.y;
+  }
+  n = facing;
+  at = spot.xyz + p * size;
   gl_Position = view * vec4(at, 1);
 }`;
-const PLAIN = `
-in vec3 tone;
+
+/** Hot and pale where one looks through much of it, red and thin at the rim and the tip. */
+const FLAME = `
+in vec3 n, at;
+in float up, kind, heat, life;
+uniform vec3 eye;
+uniform float time;
 out vec4 colour;
-void main() { colour = vec4(tone, 1); }`;
+void main() {
+  float through = abs(dot(normalize(n), normalize(eye - at)));
+  if (kind > 1.5) {
+    float beat = 0.5 + 0.5 * sin(at.x * 31.0 + time * 1.3) * sin(at.z * 27.0 - time * 1.7);
+    colour = vec4(mix(vec3(0.3, 0.07, 0.03), vec3(1.0, 0.45, 0.1), beat * (0.45 + 0.55 * life)), 1);
+    return;
+  }
+  if (kind > 0.5) {
+    colour = vec4(mix(vec3(1.0, 0.85, 0.45), vec3(1.0, 0.35, 0.08), up), 1);
+    return;
+  }
+  float hot = through * through * (1.25 - 0.95 * up) + 0.12;
+  vec3 seen = mix(vec3(0.93, 0.24, 0.05), vec3(1.0, 0.56, 0.12), smoothstep(0.12, 0.45, hot));
+  seen = mix(seen, vec3(1.0, 0.9, 0.52), smoothstep(0.45, 0.95, hot));
+  float there = smoothstep(0.02, 0.5, through) * (1.0 - 0.45 * smoothstep(0.5, 1.1, up)) * 0.88;
+  colour = vec4(seen * there, there * 0.8);
+}`;
 
 const HALO = `
 layout(location = 0) in vec3 point;
 layout(location = 4) in vec4 spot;
+layout(location = 5) in vec4 dress;
 uniform mat4 view;
 uniform vec3 eye;
 out vec2 off;
+out float strong;
 void main() {
   vec3 way = normalize(eye - spot.xyz);
   vec3 right = normalize(vec3(way.z, 0, -way.x)), up = cross(way, right);
   off = point.xy;
-  vec3 at = spot.xyz + vec3(0, 0.25, 0) + way * 0.6;
-  gl_Position = view * vec4(at + (right * point.x + up * point.y) * ${GLOW}, 1);
+  strong = 0.4 + 0.6 * dress.b;
+  vec3 at = spot.xyz + way * spot.w * ${GLOW}.0; // before the ground, not cut by it
+  gl_Position = view * vec4(at + (right * point.x + up * point.y) * spot.w * ${GLOW}.0, 1);
 }`;
 const SOFT = `
 in vec2 off;
+in float strong;
 uniform float dark, time;
 out vec4 colour;
 void main() {
   float near = max(0.0, 1.0 - length(off));
-  colour = vec4(vec3(1.0, 0.55, 0.2) * near * near * dark * (0.12 + 0.01 * sin(time * 8.0)), 0);
+  colour = vec4(vec3(1.0, 0.55, 0.2) * near * near * dark * strong * (0.12 + 0.01 * sin(time * 8.0)), 0);
 }`;
 
 export class Fires {
   constructor(gl) {
     this.gl = gl;
-    this.programs = programs(gl, STANDING);
-    this.flame = new Program(gl, LICKING, PLAIN);
+    this.programs = programs(gl, BURNS);
+    this.flame = new Program(gl, LICKING, FLAME);
     this.halo = new Program(gl, HALO, SOFT);
     const square = [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]];
     this.logs = new Model(gl, logs(), COPY);
-    this.flames = new Model(gl, flames(), COPY);
+    this.near = new Model(gl, flames({ tongues: TONGUES, sides: 8, rows: 7, sparks: 12 }), COPY);
+    this.far = new Model(gl, flames({ tongues: 4, sides: 5, rows: 4, sparks: 0 }), COPY);
     this.glow = new Model(gl, new Solid().face(square, "#ffffff"), COPY);
     this.rows = new Rows(COPY);
   }
 
   gather(view) {
-    const { now, land } = view;
+    const { now, land, camera, past } = view;
     this.rows.clear();
     now.fire.forEach((left, t) => {
       if (left <= 0) return;
       const [x, y] = land.centre(t);
-      this.rows.add(x, land.at(x, y), y, SIZE, 1, 1, 1, t);
+      if (!camera.sees(x, y)) return;
+      const roof = now.home[t] >= 0 && now.strength[now.home[t]] >= HUT;
+      const high = SIZES[0] + (SIZES[1] - SIZES[0]) * heat(left);
+      const size = roof ? Math.min(INDOORS, high) : high;
+      this.rows.add(x, land.at(x, y) + (now.beds.has(t) ? RIDGE : 0), y, size, heat(left), 2 * Math.ceil(left / LOAD), lives(left), chance(t, 8));
     });
-    [this.logs, this.flames, this.glow].forEach((model) => model.load(this.rows));
+    this.burning = this.rows.length;
+    if (camera.spans < SIMPLER)
+      for (const { t, since, lasts } of past.ashes) {
+        const [x, y] = land.centre(t);
+        const left = clamp(3 * (1 - (now.tick - since) / lasts));
+        if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, 0.42 * left, 0, 1, 0, chance(t, 8));
+      }
+    this.flames = camera.spans > SIMPLER ? this.far : this.near;
+    this.logs.load(this.rows);
+    this.rows.length = this.burning;
+    [this.flames, this.glow].forEach((model) => model.load(this.rows));
   }
 
   draw(scene) {
-    if (scene.shading) return;
-    this.programs.lit.use({ ...scene, sway: 0, nearby: 1e4, clearing: [0, 0, 1, 0], snowy: 0 });
+    if (scene.shading || !this.logs.copies) return;
+    this.programs.lit.use(scene);
     this.logs.draw();
-    this.flame.use(scene);
-    this.flames.draw();
   }
 
-  /** Call after everything else: the glow lies over what is behind it. */
+  /** Call after everything that is solid and the water: one sees through flames. */
   shine(scene) {
-    if (scene.dark < 0.05) return;
+    if (!this.burning) return;
     const { gl } = this;
-    this.halo.use(scene);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
     gl.depthMask(false);
-    this.glow.draw();
+    this.flame.use(scene);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.flames.draw();
+    if (scene.dark > 0.05) {
+      this.halo.use(scene);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      this.glow.draw();
+    }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }

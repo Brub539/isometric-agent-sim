@@ -31,9 +31,16 @@ impl World {
         found.map(|(_, _, j)| j)
     }
 
-    /// Is i at home, where it can put food by?
+    /// Can i put down here what it holds? At home it can, and on open ground where nothing else lies.
     pub fn may_store(&self, i: usize, t: usize) -> bool {
-        self.home_on(t).is_some_and(|h| self.belongs(i, h))
+        let lies = self.tiles.pile_look[t];
+        match self.home_on(t) {
+            Some(h) => self.belongs(i, h),
+            None => {
+                let dry = self.map.kind[t] > FRESH;
+                self.set.has(HERDS) && dry && (lies < 0 || lies == self.agents.held_look[i])
+            }
+        }
     }
 
     /// Is i at home with free hands, wood within reach and room for more?

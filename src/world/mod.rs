@@ -3,6 +3,7 @@
 use crate::columns::table;
 
 pub mod animals;
+pub mod blaze;
 pub mod climate;
 pub mod doors;
 pub mod herds;
@@ -41,6 +42,14 @@ table! {
         work: i32 = -1,
         /// Ticks that a fire here still burns.
         fire: i32 = 0,
+        /// How hard it burns here, from 0 to 1, with a fire that nobody tends.
+        blaze: f64 = 0.0,
+        /// How wet everything here is from water that was poured over it, from 0 to 1.
+        doused: f64 = 0.0,
+        /// How much wood stands here, from 0 to 1.
+        trees: f64 = 0.0,
+        /// Nutrients in the dung that lies here, in the measure of `rich`.
+        dung: f64 = 0.0,
         /// The row of the weapons that lie here, or -1.
         arms: i32 = -1,
     }
@@ -156,6 +165,8 @@ pub enum Kind {
     Razed,
     /// A door in a wall gave way.
     Breached,
+    /// Fire took hold of a tile.
+    Ablaze,
 }
 
 table! {
@@ -181,7 +192,16 @@ table! {
         /// Whom it runs after or from: a forager's row, or -2 - the row of an animal.
         prey: i32 = -1,
         heading: u8 = 1,
-        /// The tile with something to eat that draws it, or -1.
+        /// How used to people it is, from 0 to 1.
+        calm: f64 = 0.0,
+        /// Ticks for which it still has milk.
+        milk: i32 = 0,
+        /// The middle of the range it keeps to.
+        range_x: f64 = 0.0,
+        range_y: f64 = 0.0,
+        /// The tile with feed that draws it, or -1.
         lure: i32 = -1,
+        /// Nutrients on their way through it.
+        waste: f64 = 0.0,
     }
 }

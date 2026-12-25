@@ -1,4 +1,4 @@
-// Forest: trees in groups wherever the ground is forest and nobody has built. Scenery, but it stands
+// Forest: trees in groups wherever the ground is forest and nobody has built or dug. Scenery, but it stands
 // for something real: wood to build with, and cover.
 
 import { Model, Rows } from "./gl.js";
@@ -11,6 +11,7 @@ const TWIG = "#7d6655";
 const COLD = 14; // C, yearly mean, below which firs grow
 const BARREN = 2; // place of the leafless among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
+const SAPLING = 0.2; // size of one that was just planted, next to a grown tree
 const EVERY = 40; // ticks after which their leaves are coloured anew
 const YARD = 1; // tiles around a home without trees
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
@@ -101,7 +102,12 @@ export class Trees {
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
-      if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn, year);
+      if (kind === FOREST && !now.beds.has(t) && !this.yard(t, built)) this.grow(t, autumn, year);
+    });
+    // Those that people planted: one on a tile, as large as it has grown.
+    now.trees?.tile.forEach((t, k) => {
+      const grown = now.trees.size[k];
+      if (grown > 0) this.stand(t, 0, land.centre(t), SAPLING + (1 - SAPLING) * Math.min(1, grown), autumn, year);
     });
   }
 
@@ -116,18 +122,23 @@ export class Trees {
 
   grow(t, autumn, year) {
     const { land } = this;
-    const kind = land.warmth[t] < COLD ? 1 : 0;
     const number = Math.round(EACH * chance((t % land.width) >> 1, (t / land.width) >> 1) ** 0.7);
     for (let k = 0; k < number; k++) {
       const [x, y] = land.centre(t).map((c, side) => c + chance(t, 10 + 2 * k + side) - 0.5);
-      const size = 0.75 + 0.5 * chance(t, 30 + k);
-      const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
-      const turns = kind ? 0 : autumn * (0.5 + 0.5 * chance(t, 50 + k));
-      const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
-      const shift = 0.05 * (chance(t, 80 + k) - 0.5); // not all on one day
-      const bare = !kind && year > BARE[0] + shift && year < BARE[1] + shift;
-      this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
+      this.stand(t, k, [x, y], 0.75 + 0.5 * chance(t, 30 + k), autumn, year);
     }
+  }
+
+  /** One tree, the k-th on its tile. */
+  stand(t, k, [x, y], size, autumn, year) {
+    const { land } = this;
+    const kind = land.warmth[t] < COLD ? 1 : 0;
+    const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
+    const turns = kind ? 0 : autumn * (0.5 + 0.5 * chance(t, 50 + k));
+    const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
+    const shift = 0.05 * (chance(t, 80 + k) - 0.5); // not all on one day
+    const bare = !kind && year > BARE[0] + shift && year < BARE[1] + shift;
+    this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
   }
 
   draw(scene) {

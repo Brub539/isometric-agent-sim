@@ -60,7 +60,12 @@ impl World {
     }
 
     /// The nearest forager, by distance and then by row. A hunter passes over the safe ones.
-    fn nearest_person_to(&self, a: usize, reach: f64, hunting: bool) -> Option<(f64, usize)> {
+    pub(super) fn nearest_person_to(
+        &self,
+        a: usize,
+        reach: f64,
+        hunting: bool,
+    ) -> Option<(f64, usize)> {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
         let desperate = self.animals.food[a] < DESPERATE;
         let mut found: Option<(f64, usize)> = None;
@@ -77,7 +82,8 @@ impl World {
 
     /// Whoever is nearest of the foragers and the animals that `fits` allows.
     fn nearest_body(&self, a: usize, reach: f64, hunting: bool, fits: impl Fn(u8) -> bool) -> i32 {
-        let person = self.nearest_person_to(a, reach, hunting);
+        let dares = if hunting { reach } else { self.shies_at(a) };
+        let person = self.nearest_person_to(a, dares, hunting);
         let reach2 = person.map_or(reach * reach, |(d2, _)| d2);
         match (self.nearest_wild(a, reach2, fits), person) {
             (Some((_, b)), _) => -2 - b as i32,

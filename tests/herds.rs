@@ -8,7 +8,7 @@ use isosim_engine::world::plants::{Seed, FIRST};
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 fn world(without: u32, seed: u64) -> World {
-    let set = Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING & !without };
+    let set = Settings { w: 64, h: 64, founders: 8, parts: EVERYTHING & !without };
     World::new(set, seed)
 }
 
@@ -91,4 +91,93 @@ fn a_hungry_grazer_is_drawn_to_a_garden_and_a_fence_stops_it() {
     };
     assert!(comes(0, false), "it comes");
     assert!(!comes(0, true), "a fence stops it");
+}
+
+/// Puts one grown person beside the grazer, and nobody else on the island.
+fn beside(w: &mut World, a: usize) -> usize {
+    let i = (0..w.agents.len()).find(|&i| w.agents.age[i] >= ADULT).unwrap();
+    for j in (0..w.agents.len()).filter(|&j| j != i) {
+        w.agents.energy[j] = 0.0;
+    }
+    w.agents.genes[i] = [0.5; N_GENES];
+    w.resize(i);
+    w.agents.energy[i] = 0.5 * w.agents.cap[i];
+    (w.agents.x[i], w.agents.y[i]) = (w.animals.x[a], w.animals.y[a]);
+    w.agents.held_look[i] = -1;
+    w.agents.held[i] = 0.0;
+    i
+}
+
+#[test]
+fn only_a_calm_one_in_milk_can_be_milked_and_it_costs_her() {
+    let (mut w, a, _) = garden(0, 0.0);
+    let i = beside(&mut w, a);
+    assert!(w.milch(i).is_none(), "she has no young");
+    w.animals.milk[a] = 100;
+    assert!(w.milch(i).is_none(), "she is wild");
+    w.animals.calm[a] = 1.0;
+    w.animals.food[a] = 50.0;
+    let mut fed = 0.0;
+    while w.milch(i).is_some() {
+        let before = (w.agents.broth[i], w.animals.food[a]);
+        w.milk(i);
+        fed += w.agents.broth[i] - before.0;
+        assert!(w.agents.broth[i] - before.0 < before.1 - w.animals.food[a], "nothing is free");
+    }
+    assert!(fed > 8.0 && w.animals.food[a] >= MILK_FLOOR);
+}
+
+#[test]
+fn a_grazer_gets_used_to_people_who_do_it_no_harm() {
+    let (mut w, a, _) = garden(0, 0.0);
+    let i = beside(&mut w, a);
+    // Near, but further off than it runs from.
+    w.agents.x[i] += 4.5;
+    for _ in 0..150 {
+        (w.agents.x[i], w.agents.y[i]) = (w.animals.x[a] + 4.5, w.animals.y[a]);
+        w.agents.energy[i] = 0.5 * w.agents.cap[i];
+        w.step(&vec![REST; w.agents.len()]);
+    }
+    let used = w.animals.calm[a];
+    assert!(used > 0.3, "{used}");
+    w.alarm(a);
+    assert_eq!(w.animals.calm[a], 0.0, "one blow undoes it");
+}
+
+/// Whatever grazers eat and drop, nothing is made out of nothing.
+#[test]
+fn dung_is_what_was_taken_from_the_ground_elsewhere() {
+    let (mut w, a, f) = garden(0, 0.0);
+    w.uproot(f);
+    let all = |w: &World| {
+        w.tiles.rich.iter().sum::<f64>()
+            + w.tiles.dung.iter().sum::<f64>()
+            + w.animals.waste.iter().sum::<f64>()
+    };
+    let before = all(&w);
+    for _ in 0..400 {
+        w.move_animals();
+    }
+    assert!((all(&w) - before).abs() < 1e-9);
+    assert!(w.tiles.dung.iter().sum::<f64>() > 0.005);
+    let t = (0..w.tiles.dung.len()).max_by(|&t, &u| w.tiles.dung[t].total_cmp(&w.tiles.dung[u]));
+    let (t, i) = (t.unwrap(), beside(&mut w, a));
+    w.tiles.dung[t] = 0.2;
+    let before = all(&w);
+    while w.finds_dung(i, t) {
+        w.gather_dung(i, t);
+    }
+    assert!((all(&w) + w.agents.dung[i] - before).abs() < 1e-9 && w.agents.dung[i] > 0.15);
+}
+
+#[test]
+fn dung_dug_into_a_garden_makes_its_soil_rich() {
+    let (mut w, a, f) = garden(0, 0.5);
+    let (i, t) = (beside(&mut w, a), w.plants.tile[f] as usize);
+    (w.agents.x[i], w.agents.y[i]) = w.map.grid.centre(t);
+    (w.agents.dung[i], w.tiles.rich[t], w.plants.biomass[f]) = (0.2, 0.3, 0.5);
+    for _ in 0..4 {
+        w.farm(i, t);
+    }
+    assert!(w.agents.dung[i] < 1e-9 && w.tiles.rich[t] > 0.35, "{}", w.tiles.rich[t]);
 }

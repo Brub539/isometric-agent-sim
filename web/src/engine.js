@@ -2,11 +2,12 @@
 
 export const HIDDEN = 32;
 export const MEMORY = 16;
-export const WAYS = 11; // places it can choose to go to
-export const OUT = 20; // acts done on the spot, rest among them
-export const PLACE = 47; // numbers a brain gets about one place
+export const WAYS = 12; // places it can choose to go to
+export const OUT = 28; // acts done on the spot, rest among them
+const JOBS = 3; // and what it can do to a wall near by
+export const PLACE = 65; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 53; // numbers it gets about its own body
+export const SELF = 66; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
@@ -27,6 +28,8 @@ const TABLES = [
   ["actBias", 1, OUT],
   ["step", 1, HIDDEN],
   ["memory", HIDDEN, MEMORY],
+  ["keep", 1, MEMORY],
+  ["jobs", JOBS, HIDDEN],
 ];
 
 const TYPES = {
@@ -123,6 +126,9 @@ export class Engine {
     const out = {};
     let at = 0;
     for (const [name, n] of THOUGHT) out[name] = all.subarray(at, (at += n));
+    // All that can be done to walls near by counts as one choice, the last: whatever is left.
+    out.probs = [...out.probs, Math.max(0, 1 - out.probs.reduce((a, b) => a + b))];
+    out.said[0] = Math.min(out.said[0], CHOICES);
     return out;
   }
 

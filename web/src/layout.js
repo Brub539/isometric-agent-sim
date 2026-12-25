@@ -50,6 +50,7 @@ export class Layout {
       const straight = arms.length === 2 && Math.abs(Math.cos(arms[0][0] - arms[1][0]) + 1) < 1e-3;
       const { swing = 0, blow = -9, passed = -9 } = (before.has(t) && kept.get(t)) || {};
       return {
+        ring: gate[row] ? this.ring(t, (n) => gate[this.by.get(n)]) : null,
         t, row, x, y, wood: wood[row], stone: stone[row], gate: gate[row], family: family[row], arms, straight,
         tower: !gate[row] && loads >= TOWER && loads >= ABOVE + Math.max(...beside.filter((v) => v)), swing, blow, passed,
       };
@@ -82,6 +83,20 @@ export class Layout {
     if (!arms.length) arms.push([this.land.outlook(t), 1]);
     if (arms.length === 1) arms.push([arms[0][0] + Math.PI, arms[0][1]]);
     return arms;
+  }
+
+  /**
+   * What has a door goes around its tile, on all four sides. In a line of walls it is a passage with a
+   * door at both ends, and on its own it has one, downhill. Between two such tiles one side is enough.
+   */
+  ring(t, gated) {
+    const beside = SIDES.map(([dx, dy]) => this.at(t, dx, dy));
+    const line = beside.findIndex((n) => this.by.has(n) && !gated(n));
+    const out = this.land.outlook(t);
+    const doors = line < 0 ? SIDES.map(([dx, dy]) => dx * Math.sin(out) + dy * Math.cos(out) > 0.9) : SIDES.map((_, k) => k % 2 !== line % 2);
+    return SIDES.map((side, k) => ({ side, door: doors[k] && !this.by.has(beside[k]), n: beside[k] })).filter(
+      ({ n }) => !(this.by.has(n) && gated(n) && n < t),
+    );
   }
 
   /** Somebody went through the gate on tile t. */

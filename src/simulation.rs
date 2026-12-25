@@ -44,6 +44,8 @@ pub struct World {
 
     // Helpers that hold no facts of their own.
     pub fires: Vec<u32>,
+    /// The tiles where something burns that nobody tends.
+    pub blazes: Vec<u32>,
     pub(crate) free_plants: Vec<u32>,
     pub(crate) arms_free: Vec<u32>,
     /// What there is to see on each tile, kept up to date by `mark`.
@@ -77,6 +79,7 @@ impl World {
             waters: vec![],
             looks: [0; LOOKS],
             fires: vec![],
+            blazes: vec![],
             free_plants: vec![],
             arms_free: vec![],
             things: vec![Thing::default(); set.w * set.h],
@@ -108,6 +111,7 @@ impl World {
                 "waters" => self.waters[..].column(),
                 "looks" => self.looks[..].column(),
                 "fires" => self.fires[..].column(),
+                "blazes" => self.blazes[..].column(),
                 _ => return None,
             });
         };
@@ -156,7 +160,7 @@ impl World {
             plant: if plant >= 0 { self.plants.look[plant as usize] } else { NOTHING },
             pile: if pile >= 0 { pile as u8 } else { NOTHING },
             water: self.water_shown(t),
-            fire: self.tiles.fire[t] > 0,
+            fire: self.tiles.fire[t] > 0 || self.tiles.blaze[t] > 0.0,
             home: (self.roof(t) / HOUSE) as f32,
         };
         self.marks.set(t % self.set.w, t / self.set.w, thing.any());
@@ -205,6 +209,7 @@ impl World {
         self.change_weather();
         self.renew_soil();
         self.burn_down();
+        self.burn_on();
         self.rot_piles();
         self.age_homes();
         self.wear_arms();
@@ -283,6 +288,9 @@ impl World {
         let t = self.tile(i);
         if let TAKE | HIT | HUNT | BREAK = a {
             self.agents.load[i] = 0.0; // they take both hands
+            if a != TAKE {
+                self.agents.pail[i] = 0.0;
+            }
         }
         match a {
             EAT => self.eat(i, t),
@@ -292,6 +300,11 @@ impl World {
             HIT => return self.hit(i),
             BREAK => return self.break_door(i),
             HUNT => return self.slay(i),
+            DRAW_MILK => return self.milk(i),
+            GATHER => return self.gather_dung(i, t),
+            HOLLOW => return self.hollow(i, t),
+            DIP => return self.dip(i, t),
+            POUR => return self.pour(i, t),
             MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
@@ -322,8 +335,8 @@ impl World {
             can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
         }
         can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        can[DRINK_UP as usize] =
-            self.agents.water[i] < 0.95 * WATER_FULL && self.drinks_from(i, t).is_some();
+        can[DRINK_UP as usize] = self.agents.water[i] < 0.95 * WATER_FULL
+            && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some());
         can[TAKE as usize] = food.is_some_and(|(from, food)| {
             let fits = holds < 0 || holds == food.look as i8;
             from != crate::agent::hands::Source::Hands
@@ -337,6 +350,12 @@ impl World {
         can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
         can[SLEEP as usize] = self.can_sleep(i, t);
         can[HUNT as usize] = self.game(i).is_some();
+        can[DRAW_MILK as usize] = self.milch(i).is_some();
+        can[GATHER as usize] = self.finds_dung(i, t);
+        can[HOLLOW as usize] = self.can_hollow(i, t);
+        can[DIP as usize] = self.can_dip(i, t);
+        can[POUR as usize] = self.can_pour(i);
+        can[GROVE as usize] = false;
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);

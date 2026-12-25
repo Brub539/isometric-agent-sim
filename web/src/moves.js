@@ -1,13 +1,15 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
+import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, POURS, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
 import { ADULT, EVENTS, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
 import { aimed } from "./weapons.js";
 
 const PACE = 1.6; // acts done in a second
 const HELD = 0.55; // seconds that a body stays in an act, however fast the clock runs
+const JOBS = ["Lay", "Hang", "Raze"].map((name) => act(name)); // on a wall near by
+const POUR = 0.9; // seconds that it takes to empty a bucket
 const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
 const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
@@ -36,7 +38,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, pours: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -74,6 +76,13 @@ export class Moves {
       }
       if (name === "robbed") this.pass(b, a, now.held_look[i]);
     }
+  }
+
+  /** Somebody empties a bucket at a point. */
+  pour(now, i, at) {
+    const body = this.body(now, i);
+    this.turn(body, at, body.act);
+    body.pours = this.time;
   }
 
   /** Turns a body to a point, to do something there. */
@@ -117,6 +126,7 @@ export class Moves {
     if (does > 8 && (does !== body.act || this.time - body.since > HELD)) {
       if (does !== body.act) body.faces = undefined;
       [body.act, body.since] = [does, this.time];
+      if (JOBS.includes(does) && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
     }
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
@@ -144,6 +154,7 @@ export class Moves {
 
   wanted(body, busy, stalks) {
     if (this.time - body.reels < REEL) return REELS;
+    if (this.time - body.pours < POUR) return POURS((this.time - body.pours) / POUR);
     if (!busy) return stalks ? STALKS : IDLE;
     return body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
   }

@@ -28,8 +28,13 @@ impl World {
         free
     }
 
-    fn stride(&self, i: usize, kind: u8) -> f64 {
-        let load = 1.0 - 0.2 * self.agents.held[i] / HANDS - self.burden(i, LOAD_SLOWS);
+    pub fn stride(&self, i: usize, kind: u8) -> f64 {
+        let dung = 0.2 * self.agents.dung[i] / ARMFUL;
+        let load = 1.0
+            - 0.2 * self.agents.held[i] / HANDS
+            - self.burden(i, LOAD_SLOWS)
+            - dung
+            - PAIL_SLOWS * self.agents.pail[i];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
         BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i)
@@ -70,7 +75,10 @@ impl World {
         self.agents.moved[i] = far;
         self.agents.worked[i] = true;
         self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
-        let load = self.agents.mass[i] + 0.2 * self.agents.held[i] + self.burden(i, LOAD_WEIGHT);
+        let load = self.agents.mass[i]
+            + 0.2 * self.agents.held[i]
+            + self.burden(i, LOAD_WEIGHT)
+            + PAIL_WEIGHT * self.agents.pail[i];
         WALK_COST * far * load * EFFORT[kind as usize] * hill
     }
 
