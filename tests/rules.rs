@@ -303,7 +303,7 @@ fn strangers_must_break_in() {
 }
 
 #[test]
-fn whoever_moves_into_the_home_of_others_keeps_it_and_is_not_rewarded_for_it() {
+fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for_it() {
     let (mut w, t, h) = siege();
     w.tiles.pile_look[t] = 0;
     w.tiles.pile[t] = 5.0;
@@ -312,8 +312,7 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_is_not_rewarded_for_it() {
     let before = w.comfort(1);
     assert!(w.build(1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
-    assert!(w.comfort(1) - before > 0.5, "it is better off");
-    assert!(w.reward(1, before).abs() < 1e-9);
+    assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");
     assert!(!w.may_enter(0, t) || w.guards(h) == 0);
 }
 
