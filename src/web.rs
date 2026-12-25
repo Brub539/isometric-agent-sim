@@ -13,6 +13,7 @@ use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
 use crate::simulation::World;
+use crate::training::island::{ROOM_FOR_ONE, SIZES};
 use crate::training::ppo::*;
 use crate::training::school::*;
 
@@ -88,6 +89,23 @@ pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *co
         p.island = Some(Population::new(set, seed as u64, stock, customs));
         p.tale = None;
         p.watcher = Watcher::default();
+    })
+}
+
+/// An island to compare brains on: everybody has the very same one, and nothing is changed at birth.
+///
+/// # Safety
+/// `brain` must point at GENES numbers.
+#[no_mangle]
+pub unsafe extern "C" fn examine(seed: f64, brain: *const f32) {
+    let brain = std::slice::from_raw_parts(brain, GENES).to_vec().into_boxed_slice();
+    let [w, h] = [SIZES[0]; 2];
+    let set = Settings { w, h, founders: w * h / ROOM_FOR_ONE, parts: ALL };
+    let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
+    let stock = vec![stock::one(&brain.try_into().unwrap())];
+    on(|p| {
+        p.island = Some(Population::new(set, seed as u64, stock, customs));
+        p.tale = None;
     })
 }
 
