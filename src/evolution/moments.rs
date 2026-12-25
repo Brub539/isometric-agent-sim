@@ -172,11 +172,11 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |w, i| grown(w, i) && w.within_reach(i, w.tile(i)).is_some(),
         before: |w, i| {
             feed(w, i, 0.95);
-            w.tick = YEAR / 4
+            w.tick = YEAR / 20
         },
         after: |w, i| {
             feed(w, i, 0.95);
-            w.tick = 3 * YEAR / 4 - DAY / 4
+            w.tick = YEAR / 2 - YEAR / 20
         },
         choices: &[act(TAKE), act(LAY_BY)],
     },

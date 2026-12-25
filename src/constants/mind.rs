@@ -193,7 +193,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 69;
+pub const SELF: usize = 70;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -214,6 +214,7 @@ pub const S_READY: usize = 16;
 pub const S_PREGNANT: usize = 17;
 pub const S_COMPANY: usize = 18;
 pub const S_LIGHT: usize = 19;
+/// How warm these days are, whatever the hour and the place.
 pub const S_SEASON: usize = 20;
 pub const S_STORM: usize = 21;
 pub const S_BLOCKED: usize = 22;
@@ -281,6 +282,8 @@ pub const S_BARE: usize = 52;
 pub const S_FACES_KNOWN: usize = 66;
 pub const S_FRIENDS: usize = 67;
 pub const S_STRANGERS: usize = 68;
+/// Whether the days grow warmer or colder.
+pub const S_TURNS: usize = 69;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

@@ -490,7 +490,7 @@ fn one_winter_in_five_is_hard() {
     let mut w = world(0, 0);
     let mut hard = 0;
     for _ in 0..300 {
-        w.tick = YEAR / 2;
+        w.tick = YEAR / 4;
         w.change_weather();
         hard += (w.winter > 1.0) as i32;
         w.tick = 0;
@@ -498,6 +498,23 @@ fn one_winter_in_five_is_hard() {
         assert_eq!(w.winter, 1.0, "it ends in spring");
     }
     assert!((40..=80).contains(&hard), "{hard} of 300");
+}
+
+/// The same warmth in spring and in autumn, and yet anybody can tell which it is, and that a hard
+/// winter lies ahead.
+#[test]
+fn the_days_tell_what_season_comes_next() {
+    let mut w = world(8, 0);
+    let mut feel = |tick, winter| {
+        (w.tick, w.winter) = (tick, winter);
+        let mut s = Senses::default();
+        w.sense(0, &mut s);
+        [s.me[S_SEASON], s.me[S_TURNS]]
+    };
+    let (spring, autumn, before_a_hard_one) =
+        (feel(100, 1.0), feel(YEAR / 2 - 100, 1.0), feel(YEAR / 2 - 100, HARD));
+    assert!((spring[0] - autumn[0]).abs() < 1e-6 && spring[1] > 0.5 && autumn[1] < -0.5);
+    assert!(before_a_hard_one[0] < autumn[0] - 0.1);
 }
 
 /// Every valley can feed people, also on the dry side of an island.

@@ -43,8 +43,9 @@ fn swing(phase: f64) -> f64 {
     }
 }
 
-/// When winter begins.
-const HALF_YEAR: i32 = YEAR / 2;
+/// The tick of a year in which it is settled how hard the next winter will be: midsummer. The late
+/// summer before a hard one is colder already.
+const SETTLED: i32 = YEAR / 4;
 
 impl World {
     /// 1 at midsummer, -1 at midwinter, and less far apart where the seasons are mild.
@@ -56,10 +57,26 @@ impl World {
         }
     }
 
+    /// The same with what this winter adds, as anybody notices from the days.
+    pub fn warm_days(&self) -> f64 {
+        self.season() - HARD_COLD * (self.winter - 1.0) / SEASON_SWING
+    }
+
+    /// Whether days grow longer and warmer, 1 when they do so fastest, in spring, or shorter and
+    /// colder, down to -1.
+    pub fn turning(&self) -> f64 {
+        if self.set.has(WEATHER) {
+            self.swing * swing(((self.tick + YEAR / 4) % YEAR) as f64 / YEAR as f64)
+        } else {
+            0.0
+        }
+    }
+
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
-        let v = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season()
-            - HARD_COLD * (self.winter - 1.0)
+        let v = self.map.warmth[t]
+            + self.climate[0]
+            + SEASON_SWING * self.warm_days()
             + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 {
             v - STORM_COOLING
@@ -101,7 +118,7 @@ impl World {
         }
         match self.tick % YEAR {
             0 => self.winter = 1.0,
-            HALF_YEAR if self.rng.unit() < HARD_ODDS => self.winter = HARD,
+            SETTLED if self.rng.unit() < HARD_ODDS => self.winter = HARD,
             _ => {}
         }
         for v in &mut self.weather {
