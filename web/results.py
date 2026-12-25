@@ -40,15 +40,15 @@ def mean(runs, measure, scale=1):
 def learning():
     """What comes of training: life, winters, what is picked up, and what people do to each other."""
     runs = [exam(r) for r in there("run1", "run2", "run3")]
-    unhinted = [exam(r) for r in there("plain1", "plain2", "plain3")]
     each = lambda measure, scale=1: [{"y": [scale * r[s][measure] for s in sorted(r)]} for r in runs]
 
     def compare(measure):
         yield from each(measure)
         yield {"name": "Trained", "tone": 0, "y": mean(runs, measure)}
-        if unhinted:
-            yield {"name": "No hints", "tone": 1, "y": mean(unhinted, measure)}
         yield from [{"name": "Random praise", "y": mean([exam(r)], measure)} for r in there("blind")]
+        for line in read("rules")[1:] if there("rules") else []:
+            life, _, people = map(float, re.findall(r"[\d.]+", line)[:3])
+            yield {"name": "Written rules", "tone": 1, "y": [{"life": life, "people": people}[measure]] * len(runs[0])}
 
     life, people = mean(runs, "life"), mean(runs, "people")
     yield over_training("Training", f"{life[-1] / life[0]:.1f}× longer lives", "Ticks lived", [*compare("life")], runs)
@@ -60,14 +60,8 @@ def learning():
     share = [{"name": name, "tone": k, "y": mean(runs, measure, 100)} for k, (name, measure) in enumerate(skills)]
     most = max(share, key=lambda s: s["y"][-1])
     yield over_training("What they pick up", f"{most['name']} {most['y'][-1]:.0f}%", "In use, %", share, runs, top=100)
-    if unhinted:
-        pair = [("With a hint", runs), ("Without", unhinted)]
-        homes = [{"name": name, "tone": k, "y": mean(some, "homes", 100)} for k, (name, some) in enumerate(pair)]
-        yield over_training("Homes need a hint", f"{homes[1]['y'][-1]:.0f}% without", "In use when cold, %", homes, runs)
     killed = mean(runs, "killed", 100)
     deaths = [*each("killed", 100), {"name": "Trained", "tone": 0, "y": killed}]
-    if unhinted:
-        deaths.append({"name": "No hints", "tone": 1, "y": mean(unhinted, "killed", 100)})
     yield over_training("Killed by others", f"{killed[0]:.0f}%, {min(killed):.0f}%, {killed[-1]:.0f}%", "Of all deaths, %", deaths, runs)
     deeds = [("Gifts", "gifts"), ("Robberies", "robbery"), ("Thefts", "thefts")]
     done = [{"name": name, "tone": k, "y": mean(runs, measure)} for k, (name, measure) in enumerate(deeds)]

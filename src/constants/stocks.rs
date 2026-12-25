@@ -8,8 +8,6 @@ pub const PAIL_WEAR: f64 = 0.01;
 pub const PAIL_SLOWS: f64 = 0.15;
 pub const PAIL_WEIGHT: f64 = 0.2;
 pub const PAIL_FILLS: f64 = 0.3;
-/// Share of a full pail that whoever carries it loses in a tick of walking.
-pub const SPILLS: f64 = 1.0 / 400.0;
 /// Units of drinking water in a full pail of a sound make.
 pub const PAILFUL: f64 = 30.0;
 /// What a full pail adds to the water in the soil of a tile, from 0 to 1.

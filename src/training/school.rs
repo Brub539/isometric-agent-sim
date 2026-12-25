@@ -445,16 +445,6 @@ fn study(teachers: &mut [Teacher], all: &Round) {
     }
 }
 
-/// One round of a teacher without islands: learns from decisions already weighed, wherever they were
-/// lived. See `delay`.
-pub fn learn_from(teacher: &mut Teacher, rows: Vec<Vec<Moment>>) {
-    teacher.rows = rows;
-    let mut all = teacher.weigh();
-    all.lived = teacher.rows.iter().flatten().map(|m| m.ticks as f64).sum();
-    study(std::slice::from_mut(teacher), &all);
-    teacher.go_on(&all, teacher.kept);
-}
-
 impl Story {
     /// All rounds whose brains it needs, each once.
     pub fn rounds(&self) -> Vec<u32> {

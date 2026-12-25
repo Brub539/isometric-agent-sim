@@ -103,9 +103,8 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
 pub const PLACE: usize = 69;
-/// Eight looks of plant.
+/// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
-pub const P_MEAT: usize = 8;
 /// From the notebook: is what grows here liked?
 pub const P_LIKED: usize = 9;
 /// People: that there is one, whether it gave to me or struck me, and what it is to me.

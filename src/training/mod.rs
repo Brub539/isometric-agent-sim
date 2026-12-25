@@ -4,11 +4,9 @@
 
 pub mod adam;
 pub mod critic;
-pub mod delay;
 pub mod gradient;
 pub mod island;
 pub mod lesson;
 pub mod ppo;
 pub mod school;
-pub mod tournament;
 pub mod truth;

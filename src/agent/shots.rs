@@ -131,18 +131,6 @@ impl World {
             || act == HIT && self.enemy(i).is_some_and(|(_, by_arrow)| by_arrow)
     }
 
-    /// The tiles in clear view of i that have anything on them.
-    pub fn each_seen(&self, i: usize) -> Vec<usize> {
-        let mut seen = vec![];
-        self.each_in_view(self.tile(i), |t| seen.push(t));
-        seen
-    }
-
-    /// Calls `f` with everyone who might be within reach of i.
-    pub fn crowd_near(&self, i: usize, reach: f64, f: impl FnMut(usize)) {
-        self.crowd.each(self.agents.x[i], self.agents.y[i], reach, f);
-    }
-
     pub fn gap2(&self, i: usize, a: usize) -> f64 {
         let ex = self.animals.x[a] - self.agents.x[i];
         let ey = self.animals.y[a] - self.agents.y[i];

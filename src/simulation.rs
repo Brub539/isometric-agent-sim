@@ -194,7 +194,7 @@ impl World {
     }
 
     /// Everything about one another that minds are told: who is near, who could be a partner.
-    pub(crate) fn look_around(&mut self) {
+    pub fn look_around(&mut self) {
         self.sort_crowd();
         self.game_near.sort(&self.animals.x, &self.animals.y, &self.animals.food);
         self.feel_company();
@@ -205,11 +205,6 @@ impl World {
     pub fn look_again(&mut self) {
         self.views = Views::new(self.map.grid, &self.map.level);
         self.paths = Paths::new(&self.map);
-        self.look_around();
-    }
-
-    /// The same, where only people were moved.
-    pub fn look_again_quick(&mut self) {
         self.look_around();
     }
 

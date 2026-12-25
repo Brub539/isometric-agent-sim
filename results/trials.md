@@ -1,38 +1,16 @@
-# Worlds that were tried
+# What was tried
 
-How hard may a world be before peoples cannot last in it? Each row is one world and one brain trained in it for 48 million steps. *Winter*: the share of a people that a winter takes on fresh islands, on average and in the worst tenth. *Lasting*: fresh islands of 32 with people after four years, for a brain with 2, 8 and 48 million steps. *25 years*: islands of 20 with people after 25 years of breeding.
+Each row is a question that was put to the island, and what came back. Numbers are people alive on average over four years for each who landed, on 32 islands of 96 tiles that nothing was trained on, unless something else is said. Two trainings of the same kind differ by some 10%, so one training against another shows only large differences, and it says so where that is all there is.
 
-| World | Winter | Lasting at 2M, 8M, 48M | 25 years |
-| --- | --- | --- | --- |
-| Hard frost everywhere (the first world, three runs) | 34 to 39%, 59 to 67% | 0, 3 to 13, 46 to 48 of 48 | nobody left on any after 760 days |
-| Mild frost (three runs) | 9 to 16%, 38 to 46% | 4 to 6, 31 to 32, 32 | 16 of 20 after 1,000 days |
-| Middling frost, one winter in five much harder | 20%, 52% | 2, 25, 32 | 17 |
-| Harder frost, the same | 27%, 60% | 0, 15, 32 | 15 |
-| Hard frost that spares 0.20 of a plant | 13%, 43% | 4, 32, 32 | 20 |
-| Hard frost that spares 0.10 | 25%, 58% | 2, 29, 31 | 18 |
-| ... and rivers that water their banks | 26%, 55% | 1, 23, 32 | 17; 19 with a fifth of the mutations |
-| ... on islands 128 tiles across | 26%, 54% | | 20, none ever below 19 people |
-
-The last one is the world of this repository.
-
-## Why nobody left home
-
-Twelve young grown-ups and their small children, on 18 pairs of twin islands: on one they stay, on the other they are set down in spring on the best empty land. How many of them and their descendants live two years later:
-
-| | Stayed | Set down elsewhere |
+| Question | What was done | What came of it |
 | --- | --- | --- |
-| Rain alone waters the land | 19 | 3 |
-| Rivers water their banks (9 pairs; plants also keep more through the winter) | 19 | 16 |
-
-Left alone in their old place, with everyone else gone, the same people became 34. So a small group manages, and the land was the reason: an island had one good side.
-
-On 12 islands 128 tiles across, over 25 years, 106 settlements began and 146 ended, counting those of the landing. 67 of the 106 stood where an old one had ended. An island keeps about three.
-
-## What wears out
-
-Thirty people, two years, 11 islands each. Nothing had worn out after 12 years:
-
-| | Fresh people | People bred for 12 years |
-| --- | --- | --- |
-| Fresh land | 31 | 47 (their brains and genes) |
-| Land lived on for 12 years | 39 | 56 (themselves) |
+| Do people need hints? | Small rewards for tools, homes and stores, and none | Taken out. With them people built homes that did nothing for them |
+| Why does nobody live through winter? | Winters as they are from the start, against mild ones that grow harsher as people come through | With harsh winters from the start nobody learned anything beyond them. Growing ones solved it |
+| Is the learning itself slow? | Whole batches of 16 islands lived to their end and looked at ten times, against rounds of 12,000 decisions looked at four times | 1.50 against 1.91 with as many steps, in 6 minutes instead of an hour. Two trainings against one, and the second also hunts better |
+| Why did gifts, fights and huts vanish then? | Asked what each brain would do in the same moment with one thing changed | They were chosen in 0.0% of cases, so nobody could find out any more when they pay |
+| Does more push for trying things bring them back? | .01, .03 and .06 | At .03 gifts, robbery and fights are back and as many people live (1.73 against 1.58, one training each). .06 is too much |
+| Why did nobody ever build? | A hut took five decisions in a row, each hardly ever made | One decision is now carried through until the hut stands |
+| Does a home pay? | The same brain with homes switched off | No: 1.51 with, 1.95 without. A home also killed the plant under it. That was a fault, and mended |
+| What saves people in winter? | Forced on half of the people of an island: a house, sleeping in it, food in it | A house alone saves nobody (34 of 68 reach spring either way), one with six armfuls of food does (59 of 68) |
+| Does a hunt pay? | Forced on hungry people beside a grazer: strike once, or go on until it is down and eat | One blow does nothing. The whole hunt with a spear raises the odds of living on from 36 to 68% |
+| Do people hold land? | Three trainings with and three without a sense for whose ground it is | No difference in people. They avoid strangers, but not the land of strangers |

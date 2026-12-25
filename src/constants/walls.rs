@@ -38,10 +38,8 @@ pub const UNTIES: f64 = 0.25;
 pub const HACKS: f64 = 0.03;
 pub const STONE_HOLDS: f64 = 5.0;
 pub const DOOR_HOLDS: f64 = 1.0;
-/// Pieces of firewood in a load: each feeds a fire once, or lies on the pile of a home. A load also
-/// lasts for so many ticks of building a home where no wood grows, a quarter of a hut.
+/// Pieces of firewood in a load: each feeds a fire once, or lies on the pile of a home.
 pub const LOGS: f64 = 4.0;
-pub const LOAD_BUILDS: f64 = 10.0;
 /// Share of a load of wood and of stone that the weather takes in a tick, and how many times that in
 /// a storm: some 5 years and 50.
 pub const WOOD_ROTS: f64 = 1.0 / 6000.0;

@@ -9,7 +9,8 @@ isosim train [OUT] [SEED] [blind | PART]
                                                train a brain on all cores, then open the page with it
 isosim page OUT                                open the page with the brains of a run
 isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live and breed
-isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands
+isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands;
+                                               `rules` instead of a brain: people who follow written rules
 isosim moments STOCK...                        what they do in the same moment when one thing is changed
 isosim surprises STOCK                         what they do in some circumstances and not in others
 isosim habits STOCK...                         how people walk, and what they do for nothing
