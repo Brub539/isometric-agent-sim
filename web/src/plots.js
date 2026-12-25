@@ -21,7 +21,7 @@ const TURF = own("#ffffff");
 const NEARBY = [85, 110]; // tiles from the eye between which beds sink into the colour of the ground
 const BANK = 100; // parts from 100: the bank on each side: right, far, left, near
 
-const WORKED = 0.1; // how loose the earth is from which on it is a plot
+export const WORKED = 0.1; // how loose the earth is from which on it is a plot
 const LOOSE = 0.5; // and from which on it is a bed in good order
 const TIRED = 0.35; // what is left in the soil below which it turns pale
 const PALE = rgb("#b9a27c");

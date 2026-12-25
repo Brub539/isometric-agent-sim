@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from results import played
+
 WEB = Path(__file__).resolve().parent
 WASM = WEB.parent / "target/wasm32-unknown-unknown/release/isosim_engine.wasm"
 LINE = re.compile(r'^import (?:\* as (\w+)|\{([^}]*)\}) from "\./(\w+)\.js";$', re.M)
@@ -51,6 +53,8 @@ def main(target):
     files = {"engine.wasm": WASM.read_bytes()}
     for name in ["data/school.bin", "data/results.json"]:
         files[name] = (WEB / name).read_bytes()
+    if json.loads(files["data/results.json"])["about"]["brain"] != played():
+        print("Careful: the results are of another brain than the one that the page plays, and the page will say so.")
     page = (WEB / "index.html").read_text()
     page = page.replace('<link rel="stylesheet" href="style.css" />', f"<style>\n{(WEB / 'style.css').read_text()}</style>")
     packed = "globalThis.PACKED = " + json.dumps({name: pack(data) for name, data in files.items()}) + ";"

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
-use isosim_engine::evolution::exam::{exam, exam_of_rules, Marks, LONG, MEASURES};
+use isosim_engine::evolution::exam::{exam, Marks, LONG, MEASURES};
 use isosim_engine::evolution::population::Creature;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::PARTS;
@@ -14,17 +14,11 @@ use super::{all, error, mean, Done};
 const ISLANDS: u64 = 48;
 const FRESH: u64 = 90_000;
 
-/// Which islands, and for how many days. The environment may ask for others.
-fn where_and_how_long() -> ((u64, u64), u64) {
+fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
     let given =
         |name: &str, usual| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
     let islands = (given("ISLANDS", ISLANDS), given("SEED", FRESH));
-    (islands, given("DAYS", LONG))
-}
-
-fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
-    let (islands, days) = where_and_how_long();
-    exam(stock, (mind, parts), islands, days)
+    exam(stock, (mind, parts), islands, given("DAYS", LONG))
 }
 
 pub fn run(paths: &[String]) -> Done {
@@ -35,12 +29,7 @@ pub fn run(paths: &[String]) -> Done {
     let world = PARTS.iter().position(|part| *part == paths[0]);
     let parts = all() & !world.map_or(0, |k| 1 << k);
     for path in &paths[(off.is_some() || world.is_some()) as usize..] {
-        let all = if path == "rules" {
-            let (islands, days) = where_and_how_long();
-            exam_of_rules(parts, islands, days)
-        } else {
-            sit(&stock::load(Path::new(path))?, mind, parts)
-        };
+        let all = sit(&stock::load(Path::new(path))?, mind, parts);
         let (lives, people) = columns(&all);
         let mut sum = Marks::default();
         all.iter().for_each(|m| sum.add(m));
