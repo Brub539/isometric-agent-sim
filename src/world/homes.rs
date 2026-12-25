@@ -93,7 +93,8 @@ impl World {
             self.move_into(i, h);
         }
         let work = BUILDING * (1.0 + self.agents.tool[i]);
-        let ease = if self.map.wood_at(t) { 1.0 } else { NO_WOOD };
+        let wood = self.map.wood_at(t) || self.use_wood(i, 1.0 / LOAD_BUILDS);
+        let ease = if wood { 1.0 } else { NO_WOOD };
         let before = self.homes.strength[h];
         if before >= HUT && self.homes.door[h] < self.sound_door(h) {
             self.homes.door[h] = (self.homes.door[h] + work * ease).min(self.sound_door(h));

@@ -59,14 +59,12 @@ impl World {
         }
     }
 
-    /// The ground near by. With a load in hand every tile up to two steps away is on offer, and
-    /// without one only the walls within reach, which could be taken down.
+    /// The ground near by. With a load in hand every tile up to two steps away is on offer.
     pub(super) fn look_near(&self, i: usize, here: usize, out: &mut Senses) {
-        let laden = self.agents.load[i] >= 1.0;
-        if !laden && !self.beside_wall(here) {
+        if self.agents.load[i] < 1.0 {
             return;
         }
-        let reach = if laden { 2 } else { 1 };
+        let reach = 2;
         let (x, y) = self.map.grid.place(here);
         for dy in -reach..=reach {
             for dx in -reach..=reach {
@@ -76,8 +74,8 @@ impl World {
                 if steps > 1 && !self.clear_view(here, t) {
                     continue;
                 }
-                let can = std::array::from_fn(|j| self.job_fits(i, LAY + j as u8, t));
-                if can == [false; JOBS] || steps < 2 && !self.at_hand(here, t) {
+                let can = [self.fits(i, t)];
+                if !can[0] || steps < 2 && !self.at_hand(here, t) {
                     continue;
                 }
                 let mut place = [0.0; PLACE];

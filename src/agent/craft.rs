@@ -19,17 +19,18 @@ impl World {
         WORK_COST
     }
 
-    /// A fire needs wood at hand, or by the wall of a home. Rain puts out any fire without a roof.
-    pub fn can_burn(&self, t: usize) -> bool {
+    /// A fire needs wood at hand or on the shoulder, or by the wall of a home. Rain puts out any fire without a roof.
+    pub fn can_burn(&self, i: usize, t: usize) -> bool {
         let sheltered = self.sheltered(t);
         let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
         let dry =
             self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
-        dry && (stacked || self.map.wood_at(t) || self.wooden_beside(t).is_some())
+        let brought = self.has_wood(i, 1.0 / LOGS);
+        dry && (stacked || brought || self.map.wood_at(t) || self.wooden_beside(t).is_some())
     }
 
     /// The tile where wood would go on a fire: that of a fire within arm's reach, or else this one.
-    pub fn hearth(&self, t: usize) -> Option<usize> {
+    pub fn hearth(&self, i: usize, t: usize) -> Option<usize> {
         let mut at = t;
         if self.tiles.fire[t] <= 0 {
             self.map.grid.sides(t, |n| {
@@ -38,12 +39,13 @@ impl World {
                 }
             });
         }
-        (self.can_burn(t) && self.tiles.fire[at] + FUEL <= FUEL_FULL).then_some(at)
+        (self.can_burn(i, t) && self.tiles.fire[at] + FUEL <= FUEL_FULL).then_some(at)
     }
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
-        let Some(at) = self.hearth(t) else { return 0.0 };
-        if !self.map.wood_at(t) {
+        let Some(at) = self.hearth(i, t) else { return 0.0 };
+        let brought = !self.map.wood_at(t) && self.has_wood(i, 1.0 / LOGS);
+        if !self.map.wood_at(t) && !brought {
             match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
                 Some(h) => self.homes.wood[h] -= 1.0,
                 None => self.burn_wall_beside(t),
@@ -58,6 +60,10 @@ impl World {
             self.fires.push(t as u32);
             self.mark(t);
             self.agents.worked[i] = true;
+        }
+        // What does not catch is not lost.
+        if brought && self.agents.worked[i] {
+            self.use_wood(i, 1.0 / LOGS);
         }
         WORK_COST
     }

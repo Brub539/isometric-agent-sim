@@ -60,25 +60,21 @@ export const ACTS = {
   Shoot: [30],
   "Lay down": [31],
   Hew: [32],
-  Quarry: [33],
-  Milk: [34],
-  Dung: [35],
-  "Make bucket": [36],
-  "Fill bucket": [37],
-  Pour: [38],
-  Tree: [39],
-  Mark: [40],
-  "Open door": [41],
-  Wall: [42], // any job on a wall near by, see JOBS
+  Milk: [33],
+  Dung: [34],
+  "Make bucket": [35],
+  "Fill bucket": [36],
+  Pour: [37],
+  Tree: [38],
+  Mark: [39],
+  "Open door": [40],
+  Wall: [41], // a load put down on a tile near by, which is an act after all others
 };
 
-/** What can be done to a wall. In the engine these acts come after all others. */
-const JOBS = ["Lay", "Hang", "Raze"];
 const EATS = 9; // the first act after the steps
 
 /** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a
  * world without it. Places to go to come first among the choices, and steps first among the acts. */
 export function act(name, k = 0) {
-  const last = ACTS.Wall[0];
-  return (JOBS.includes(name) ? last + JOBS.indexOf(name) : (ACTS[name]?.[k] ?? -9)) - ACTS.Eat[0] + EATS;
+  return (ACTS[name]?.[k] ?? -9) - ACTS.Eat[0] + EATS;
 }

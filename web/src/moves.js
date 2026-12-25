@@ -8,7 +8,7 @@ import { aimed } from "./weapons.js";
 
 const PACE = 1.6; // acts done in a second
 const HELD = 0.55; // seconds that a body stays in an act, however fast the clock runs
-const JOBS = ["Lay", "Hang", "Raze"].map((name) => act(name)); // on a wall near by
+const LAYS = act("Wall"); // a load, on a tile near by
 const POUR = 0.9; // seconds that it takes to empty a bucket
 const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
@@ -126,7 +126,7 @@ export class Moves {
     if (does > 8 && (does !== body.act || this.time - body.since > HELD)) {
       if (does !== body.act) body.faces = undefined;
       [body.act, body.since] = [does, this.time];
-      if (JOBS.includes(does) && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
+      if (does === LAYS && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
     }
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);

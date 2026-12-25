@@ -46,7 +46,7 @@ impl World {
     /// Is i at home with free hands, wood within reach and room for more?
     pub fn may_stack(&self, i: usize, t: usize) -> bool {
         self.in_hands(i).is_none()
-            && self.map.wood_at(t)
+            && (self.map.wood_at(t) || self.has_wood(i, 1.0 / LOGS))
             && self
                 .home_on(t)
                 .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
@@ -55,7 +55,15 @@ impl World {
     /// Puts a handful of food by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
         if self.may_stack(i, t) {
-            self.homes.wood[self.tiles.home[t] as usize] += 1.0;
+            // Wood brought along goes on the pile in one go, as far as there is room.
+            let h = self.tiles.home[t] as usize;
+            let room = (WOODPILE - self.homes.wood[h]).floor();
+            let brought = if self.has_wood(i, 0.0) { self.agents.load[i] * LOGS } else { 0.0 };
+            let some = brought.floor().min(room);
+            if some >= 1.0 {
+                self.use_wood(i, some / LOGS);
+            }
+            self.homes.wood[h] += some.max(1.0);
             self.agents.worked[i] = true;
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
@@ -145,6 +153,7 @@ impl World {
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
         let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
+        self.agents.load[i] = 0.0;
         self.batter(i, h, self.pounds(i));
         self.wear_tool(i)
     }

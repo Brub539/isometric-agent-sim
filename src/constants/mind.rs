@@ -27,7 +27,7 @@ pub const WOO: u8 = 18;
 pub const LAY_BY: u8 = 19;
 /// Strikes the nearest animal within reach.
 pub const HUNT: u8 = 20;
-/// Strikes the door of others.
+/// Strikes the door of others, or a wall; takes a piece of one's own apart.
 pub const BREAK: u8 = 21;
 /// Lies down to sleep.
 pub const SLEEP: u8 = 22;
@@ -40,31 +40,28 @@ pub const SHIELD: u8 = 25;
 pub const SHOOT: u8 = 26;
 /// Puts down all weapons.
 pub const LAY_DOWN: u8 = 27;
-/// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
+/// Wins a load to build with: wood where it grows, or else stone.
 pub const HEW: u8 = 28;
-pub const QUARRY: u8 = 29;
 /// Drinks from an animal that stands still for it.
-pub const DRAW_MILK: u8 = 30;
+pub const DRAW_MILK: u8 = 29;
 /// Takes up dung.
-pub const GATHER: u8 = 31;
+pub const GATHER: u8 = 30;
 /// Works on a pail, where there is wood.
-pub const HOLLOW: u8 = 32;
+pub const HOLLOW: u8 = 31;
 /// Fills the pail, and pours it out.
-pub const DIP: u8 = 33;
-pub const POUR: u8 = 34;
+pub const DIP: u8 = 32;
+pub const POUR: u8 = 33;
 /// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
-pub const GROVE: u8 = 35;
+pub const GROVE: u8 = 34;
 /// Puts up a mark, or works on one of a friend, or tears down that of a stranger.
-pub const MARK: u8 = 36;
+pub const MARK: u8 = 35;
 /// Opens one's own door for whoever stands in front of it.
-pub const OPEN: u8 = 37;
-pub const N_ACTIONS: usize = 38;
-/// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
-/// take down what stands there. These come after all acts that need no such choice.
+pub const OPEN: u8 = 36;
+pub const N_ACTIONS: usize = 37;
+/// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
+/// all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
-pub const HANG: u8 = LAY + 1;
-pub const RAZE: u8 = LAY + 2;
-pub const JOBS: usize = 3;
+pub const JOBS: usize = 1;
 
 /// What a choice stands for: something plain, or a job on one of the tiles near by.
 pub enum Choose {
@@ -82,7 +79,7 @@ pub fn chosen(c: usize) -> Choose {
     }
 }
 
-/// The choice of doing job j (0 to lay, 1 to hang, 2 to raze) on the k-th tile near by.
+/// The choice of doing job j on the k-th tile near by.
 #[inline(always)]
 pub fn job_choice(j: usize, k: usize) -> usize {
     PLAIN + j * NEAR_TILES + k
