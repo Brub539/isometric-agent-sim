@@ -117,6 +117,7 @@ impl World {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
+            me[S_FACES_ASLEEP] = flag(a.asleep[j]);
         }
         if let Some(h) = self.strange_home(i) {
             me[S_RAIDS] = (self.tiles.pile[self.homes.tile[h] as usize] / LARDER).min(1.0) as f32;
@@ -179,6 +180,7 @@ impl World {
             (P_HUNGRY, a.energy[j] < 0.4 * a.cap[j]),
             (P_LADEN, a.held[j] > 0.0),
             (P_SICK, a.sick[j] > 0),
+            (P_ASLEEP, a.asleep[j]),
         ];
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);
@@ -238,13 +240,14 @@ impl World {
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
-        o[S_SWIMS] = flag(self.map.kind[here] == SEA || self.tiles.wet[here]);
+        o[S_SWIMS] = flag(self.swims(here));
         o[S_HOLDS] = (a.held[i] / (HANDS * mass)) as f32;
         o[S_TOOL] = a.tool[i] as f32;
         o[S_HELPED] = flag(a.helped[i] >= 0);
         o[S_STRUCK] = flag(a.harmed[i] >= 0);
         o[S_ATE] = flag(a.ate[i] >= 0);
         o[S_WORKED] = flag(a.worked[i]);
+        o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
     }
 }

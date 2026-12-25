@@ -132,6 +132,7 @@ impl World {
     fn bite(&mut self, prey: i32, wound: f64) -> bool {
         if prey >= 0 {
             let i = prey as usize;
+            self.agents.asleep[i] = false;
             self.agents.hurt[i] += wound / (0.4 + 0.6 * self.agents.mass[i]);
             let dead = self.agents.hurt[i] >= 1.0;
             if dead {

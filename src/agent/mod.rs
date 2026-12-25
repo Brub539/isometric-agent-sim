@@ -40,6 +40,9 @@ table! {
         felt: f64 = 0.0,
         poison: f64 = 0.0,
         tired: f64 = 0.0,
+        /// How wet its skin is, from 0 to 1.
+        soaked: f64 = 0.0,
+        asleep: bool = false,
         /// Food in the hands: its look or -1, biomass, poison and bitterness.
         held_look: i8 = -1,
         held: f64 = 0.0,

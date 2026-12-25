@@ -49,6 +49,12 @@ fn alone(w: &World, act: u8) -> Vec<u8> {
     acts
 }
 
+fn act_for(w: &mut World, ticks: usize, acts: &[u8]) {
+    for _ in 0..ticks {
+        w.step(acts);
+    }
+}
+
 fn hold(w: &mut World, i: usize, amount: f64) {
     (w.agents.held_look[i], w.agents.held[i]) = (0, amount);
 }
@@ -217,6 +223,43 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
     assert!(w.events.iter().any(|e| e.kind == Kind::Inherited));
+}
+
+#[test]
+fn only_sleep_makes_up_for_being_awake() {
+    let mut w = world(2, AGEING | WEATHER | TEMPERATURE);
+    meet(&mut w, 2);
+    w.agents.tired.fill(0.5);
+    w.agents.hurt.fill(0.3);
+    let acts = alone(&w, SLEEP);
+    act_for(&mut w, 60, &acts);
+    assert!(w.agents.tired[0] < 0.3 && w.agents.tired[1] > 0.5);
+    assert!(w.agents.hurt[0] < 0.1 && w.agents.hurt[1] > 0.2, "sleep heals");
+    assert!(w.agents.asleep[0]);
+    let before = w.agents.hurt[1];
+    w.hit(1);
+    assert!(!w.agents.asleep[0] && w.agents.hurt[1] == before, "a sleeper can't strike back");
+    w.agents.tired[1] = 1.0;
+    w.step(&vec![REST; w.agents.len()]);
+    assert!(w.agents.asleep[1], "whoever is tired out falls asleep on the spot");
+}
+
+#[test]
+fn a_storm_soaks_whoever_has_no_roof() {
+    let mut w = world(2, AGEING);
+    let t = meet(&mut w, 2);
+    w.weather[0] = 100;
+    let rest = vec![REST; w.agents.len()];
+    act_for(&mut w, 40, &rest);
+    assert!(w.agents.soaked[0] == 1.0);
+    let wet = w.feels(0, t, 0.0);
+    house(&mut w, t);
+    w.weather[0] = 0;
+    act_for(&mut w, 160, &rest);
+    w.weather[0] = 100;
+    act_for(&mut w, 40, &rest);
+    assert!(w.agents.soaked[0] == 0.0, "a roof keeps dry");
+    assert!(w.feels(0, t, 0.0) - wet > HOME_WARMTH * HOUSE + WIND_CHILL);
 }
 
 /// Two strangers: the first at home in a house, the second before its door.

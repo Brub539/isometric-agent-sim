@@ -16,7 +16,7 @@ export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck
 export const SENSES = {
   Food: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   Water: [21],
-  People: [10, 11, 12, 13, 14, 15, 16, 17, 18],
+  People: [10, 11, 12, 13, 14, 15, 16, 17, 18, 40],
   Animals: [19, 20],
   Homes: [25, 26, 27, 38, 39],
   Fire: [22],
@@ -48,4 +48,5 @@ export const ACTS = {
   Store: [22],
   Hunt: [23],
   "Break in": [24],
+  Sleep: [25],
 };

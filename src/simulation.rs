@@ -215,6 +215,7 @@ impl World {
             self.die(i, why);
             return;
         }
+        let a = if self.agents.asleep[i] { SLEEP } else { a };
         self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
@@ -226,7 +227,7 @@ impl World {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
             cost = self.walk(i, t, a as usize);
-        } else {
+        } else if !self.set.has(SLEEPING) {
             self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
         if mother.is_none() {
@@ -261,6 +262,7 @@ impl World {
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
+            SLEEP => self.agents.asleep[i] = true,
             _ => {}
         }
         0.0
@@ -289,7 +291,9 @@ impl World {
         can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && someone;
-        can[BREAK as usize] = self.set.has(FIGHTING) && self.strange_home(i).is_some();
+        can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
+        can[SLEEP as usize] =
+            self.set.has(SLEEPING) && self.agents.tired[i] > 0.0 && !self.swims(t);
         can[HUNT as usize] = self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();

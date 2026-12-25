@@ -213,6 +213,10 @@ impl Population {
             if world.agents.energy[i] <= 0.0 {
                 continue;
             }
+            if world.agents.asleep[i] {
+                (actions[i], brain.busy) = (SLEEP, 0);
+                continue;
+            }
             // Pain, a wall, arriving and having enough end it early.
             let a = &world.agents;
             let calm = !a.blocked[i] && a.hurt[i] <= a.felt[i] + 1e-3 && !a.carried[i];

@@ -30,11 +30,71 @@ impl World {
     /// Air temperature as it feels to i on tile t.
     pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
-        let wet = self.map.kind[t] == SEA || self.tiles.wet[t];
+        let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
         self.air(t, lit)
             + HOME_WARMTH * self.roof(t)
             + if fire { FIRE_WARMTH + HEARTH * self.roof(t) } else { 0.0 }
-            - if wet { WET_CHILL } else { 0.0 }
+            - WET_CHILL * wet
+            - WIND_CHILL * self.pours_on(t)
+    }
+
+    pub fn swims(&self, t: usize) -> bool {
+        self.map.kind[t] == SEA || self.tiles.wet[t]
+    }
+
+    /// How much of a storm reaches tile t, from 0 to 1. Trees break half of it, a hut all.
+    pub fn pours_on(&self, t: usize) -> f64 {
+        if self.weather[0] <= 0 || !self.set.has(EXPOSED) {
+            return 0.0;
+        }
+        let trees = if self.map.kind[t] == FOREST { 0.5 } else { 0.0 };
+        1.0 - (self.roof(t) / HUT).clamp(trees, 1.0)
+    }
+
+    /// Swimming and rain wet the skin, and air and fire dry it.
+    fn get_wet(&mut self, i: usize, t: usize) {
+        if !self.set.has(EXPOSED) {
+            return;
+        }
+        let pours = self.pours_on(t);
+        let change = if self.swims(t) {
+            1.0
+        } else if pours > 0.0 {
+            pours / SOAKING
+        } else if self.fire_near(self.agents.x[i], self.agents.y[i]) {
+            -1.0 / DRYING_BY_FIRE
+        } else {
+            -1.0 / DRYING
+        };
+        self.agents.soaked[i] = (self.agents.soaked[i] + change).clamp(0.0, 1.0);
+    }
+
+    /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
+    /// one shivers. Whoever is tired out falls asleep on the spot. Cold, thirst, hunger, a
+    /// blow or one on the door wake up; so does having slept enough.
+    fn sleep(&mut self, i: usize, t: usize, extra: f64) {
+        if !self.set.has(SLEEPING) {
+            return;
+        }
+        if self.agents.carried[i] {
+            self.agents.tired[i] = 0.0;
+            return;
+        }
+        if !self.agents.asleep[i] {
+            self.agents.tired[i] = (self.agents.tired[i] + WEARYING).min(1.0);
+            self.agents.asleep[i] = self.agents.tired[i] >= 1.0 && !self.swims(t);
+            return;
+        }
+        let pours = self.pours_on(t);
+        let good = (1.0 - extra / SHIVER) * (1.0 - (1.0 - WET_SLEEP) * pours);
+        self.agents.tired[i] = (self.agents.tired[i] - SLEEPS_OFF * good).max(0.0);
+        let a = &self.agents;
+        let raided = self.home_on(t).is_some_and(|h| self.raided(h));
+        let needs = a.core[i] < 0.5 * (BODY_TEMPERATURE + COLD_CORE)
+            || a.water[i] <= 0.0
+            || a.energy[i] < 0.1 * a.cap[i]
+            || raided;
+        self.agents.asleep[i] = !needs && self.agents.tired[i] > 0.0;
     }
 
     /// Below this it has to make extra heat.
@@ -92,7 +152,10 @@ impl World {
             }
         }
         let rate = self.resting_rate(i);
-        let mut cost = rate * (1.0 + self.keep_warm(i, t, lit));
+        self.get_wet(i, t);
+        let extra = self.keep_warm(i, t, lit);
+        self.sleep(i, t, extra);
+        let mut cost = rate * (1.0 + extra);
         if self.agents.pregnant[i] > 0 {
             cost += MOTHER_COST / PREGNANCY as f64;
             self.agents.pregnant[i] = (self.agents.pregnant[i] - 1).max(1);
@@ -139,7 +202,12 @@ impl World {
             return why;
         }
         if harm == 0.0 && self.agents.energy[i] > 0.2 * self.agents.cap[i] {
-            self.agents.hurt[i] = (self.agents.hurt[i] - HEALING).max(0.0);
+            let speed = match self.agents.asleep[i] {
+                _ if !self.set.has(SLEEPING) => 1.0,
+                true => HEALS_ASLEEP,
+                false => HEALS_AWAKE,
+            };
+            self.agents.hurt[i] = (self.agents.hurt[i] - speed * HEALING).max(0.0);
         }
         LIVING
     }

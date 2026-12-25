@@ -27,7 +27,9 @@ pub const LAY_BY: u8 = 19;
 pub const HUNT: u8 = 20;
 /// Strikes the door of others.
 pub const BREAK: u8 = 21;
-pub const N_ACTIONS: usize = 22;
+/// Lies down to sleep.
+pub const SLEEP: u8 = 22;
+pub const N_ACTIONS: usize = 23;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -60,7 +62,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 40;
+pub const PLACE: usize = 41;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -104,9 +106,11 @@ pub const P_HARM_WAS: usize = 37;
 /// How many grown members of the household are in a home, and whether its door is being struck.
 pub const P_GUARDS: usize = 38;
 pub const P_RAIDED: usize = 39;
+/// Someone there is asleep.
+pub const P_ASLEEP: usize = 40;
 
 /// And what it feels of itself.
-pub const SELF: usize = 43;
+pub const SELF: usize = 45;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -155,6 +159,9 @@ pub const S_GUARDS: usize = 40;
 /// How much that door withstands, or one's own when at home, and how much wood is by the wall there.
 pub const S_DOOR: usize = 41;
 pub const S_WOOD: usize = 42;
+/// Whoever a blow would land on is asleep, and how wet one's own skin is.
+pub const S_FACES_ASLEEP: usize = 43;
+pub const S_SOAKED: usize = 44;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -183,7 +190,13 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-pub const PARTS: [&str; 20] = [
+/// Doors can be broken.
+pub const RAIDS: u32 = 1 << 20;
+/// Only sleep takes tiredness away.
+pub const SLEEPING: u32 = 1 << 21;
+/// Rain wets the skin, and wind blows away its warmth.
+pub const EXPOSED: u32 = 1 << 22;
+pub const PARTS: [&str; 23] = [
     "ageing",
     "night",
     "temperature",
@@ -204,4 +217,7 @@ pub const PARTS: [&str; 20] = [
     "fighting",
     "homes",
     "hints",
+    "raids",
+    "sleep",
+    "exposure",
 ];

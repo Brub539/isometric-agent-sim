@@ -80,7 +80,7 @@ export class Moves {
     const busy = this.time - body.since < HELD;
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
-    const sleeps = act === 0 && !walking && !busy && view.dark;
+    const sleeps = act === 22;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
     body.pose = between(body.pose, this.wanted(body, busy), ease(14, dt));
     this.sit(now, i, body, dt);
