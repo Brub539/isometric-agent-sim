@@ -70,6 +70,24 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
+/// The same moment is asked about twice, see `moments`.
+#[test]
+fn a_copy_goes_on_as_the_world_itself() {
+    let mut w = world(24, 0);
+    let walk = |w: &mut World| {
+        for t in 0..60 {
+            let acts: Vec<u8> = (0..w.agents.len()).map(|i| ((t + i) % 9) as u8).collect();
+            w.step(&acts);
+        }
+    };
+    walk(&mut w);
+    let mut copy = w.clone();
+    walk(&mut w);
+    walk(&mut copy);
+    assert_eq!((&w.agents.x, &w.agents.energy), (&copy.agents.x, &copy.agents.energy));
+    assert_eq!((&w.plants.biomass, &w.animals.x), (&copy.plants.biomass, &copy.animals.x));
+}
+
 #[test]
 fn the_same_seed_gives_the_same_history() {
     let live = |seed: u64| {

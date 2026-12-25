@@ -9,13 +9,13 @@ use crate::constants::*;
 use crate::simulation::World;
 
 /// Which place is what. The one underfoot comes first.
-const DRINK_AT: usize = 1;
-const EAT_AT: [usize; 3] = [2, 3, 4];
-const LIVE_AT: usize = 5;
+pub const DRINK_AT: usize = 1;
+pub const EAT_AT: [usize; 3] = [2, 3, 4];
+pub const LIVE_AT: usize = 5;
 pub const FAMILY: usize = 6;
 pub const MEET: usize = 7;
 pub const ANIMAL: usize = 8;
-const WARM_AT: usize = 9;
+pub const WARM_AT: usize = 9;
 pub(super) const BUILD_AT: usize = 10;
 const ONWARD: usize = 11;
 pub(super) const STONES_AT: usize = 12;

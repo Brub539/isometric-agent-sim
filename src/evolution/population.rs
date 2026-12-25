@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
 use crate::agent::places::{ANIMAL, FAMILY, MEET};
-use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
+use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
+use crate::brain::network;
 use crate::brain::notebook::Notebook;
 use crate::brain::{Brain, PLACES_KNOWN, TASTES};
 use crate::rng::Rng;
@@ -47,6 +48,19 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
     brain.senses = s;
+}
+
+/// Which of all choices i has, going by what it senses.
+fn offered(world: &World, i: usize, brain: &Brain) -> [bool; CHOICES] {
+    let hands = world.possible(i);
+    std::array::from_fn(|c| match chosen(c) {
+        Choose::Plain(0) => true,
+        Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
+        Choose::Plain(c) => hands[c + 8 - WAYS],
+        Choose::Job(job, k) => {
+            brain.senses.near.get(k).is_some_and(|n| n.can[(job - LAY) as usize])
+        }
+    })
 }
 
 /// Ticks for which one goes on with what was chosen before thinking again, be it a walk, a meal or
@@ -238,6 +252,18 @@ impl Population {
         Some(brain)
     }
 
+    /// The odds of each choice if i had to decide in a world that differs from its own, with its own
+    /// brain or with that of somebody who remembers nothing. Nothing comes of it.
+    pub fn leaning(&self, world: &World, i: usize, other: Option<&Genome>) -> [f32; CHOICES] {
+        let Some(mut brain) = self.brains[i].clone() else { return [0.0; CHOICES] };
+        if let Some(genome) = other {
+            (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
+        }
+        sense(world, i, &mut brain, self.customs.mind);
+        network::think(&brain.genome, &brain.senses, &brain.memory, &mut brain.thought);
+        network::odds(&brain.thought.logits, &offered(world, i, &brain))
+    }
+
     /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
         let Population { world, brains, actions, customs, dice, thought, .. } = self;
@@ -270,14 +296,7 @@ impl Population {
                 }
             }
             sense(world, i, brain, customs.mind);
-            let hands = world.possible(i);
-            let near = &brain.senses.near;
-            let can = std::array::from_fn(|c| match chosen(c) {
-                Choose::Plain(0) => true,
-                Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
-                Choose::Plain(c) => hands[c + 8 - WAYS],
-                Choose::Job(job, k) => near.get(k).is_some_and(|n| n.can[(job - LAY) as usize]),
-            });
+            let can = offered(world, i, brain);
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             thought[i] = true;
             brain.job = REST;

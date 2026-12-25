@@ -7,7 +7,7 @@ use crate::constants::*;
 use crate::simulation::World;
 
 /// How well everyone knows everyone, from 0 to 1, by rows of people. It is the same both ways.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Known {
     span: usize,
     how: Vec<f32>,

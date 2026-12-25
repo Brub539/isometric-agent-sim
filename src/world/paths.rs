@@ -31,6 +31,7 @@ const KEPT: usize = 20_000;
 type Trip = (u32, u64);
 
 /// For each tile around a goal, what the way there costs and which step to take.
+#[derive(Clone)]
 struct Ways {
     cost: [u16; CELLS],
     step: [u8; CELLS],
@@ -41,6 +42,7 @@ thread_local! {
     static LISTS: RefCell<Vec<Vec<(u16, u16)>>> = RefCell::default();
 }
 
+#[derive(Clone)]
 pub struct Paths {
     /// What each of the eight steps from each tile costs.
     steps: Vec<[u16; AROUND]>,
@@ -54,6 +56,7 @@ pub struct Paths {
 }
 
 /// Ways past walls, and where the doors stand that open to whoever they are for.
+#[derive(Clone)]
 struct Known {
     ways: Ways,
     doors: Vec<(i32, i32)>,

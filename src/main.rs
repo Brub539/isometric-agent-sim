@@ -10,6 +10,7 @@ isosim train [OUT] [SEED] [blind | PART]
 isosim page OUT                                open the page with the brains of a run
 isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live and breed
 isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands
+isosim moments STOCK...                        what they do in the same moment when one thing is changed
 isosim habits STOCK...                         how people walk, and what they do for nothing
 isosim parts STOCK [PART...]                   what each part of the mind and of the world is worth
 isosim skills                                  what each skill is worth to written rules
@@ -23,6 +24,7 @@ fn main() -> ExitCode {
         Some("page") if !rest.is_empty() => cli::page::run(rest[0].as_ref(), true),
         Some("breed") if rest.len() >= 4 => cli::breed::run(rest),
         Some("exam") if !rest.is_empty() => cli::exam::run(rest),
+        Some("moments") if !rest.is_empty() => cli::moments::run(rest),
         Some("habits") if !rest.is_empty() => cli::habits::run(rest),
         Some("parts") if !rest.is_empty() => cli::exam::parts(rest),
         Some("skills") => cli::skills::run(),

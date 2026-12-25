@@ -117,6 +117,7 @@ pub fn rivers(g: Grid, f: &[f64], sea: f64, rain: &[f64], level: &mut [i8]) -> R
 }
 
 /// Fresh water that rises and falls as one.
+#[derive(Clone)]
 pub struct Pool {
     /// Its tiles, the last to run dry first.
     pub tiles: Vec<u32>,

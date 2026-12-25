@@ -84,6 +84,7 @@ fn behind() -> &'static Vec<Vec<(i32, i32)>> {
     })
 }
 
+#[derive(Clone)]
 pub struct Views {
     pub rows: Vec<[u32; SPAN]>,
 }
@@ -186,6 +187,7 @@ impl Thing {
 }
 
 /// One bit per tile, with a margin on the left so that windows never start before a row.
+#[derive(Clone)]
 pub struct Marks {
     stride: usize,
     bits: Vec<u64>,
