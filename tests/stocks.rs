@@ -288,3 +288,22 @@ fn whoever_holds_food_chooses_whether_to_eat_that_or_what_is_here() {
     w.take(0, t);
     assert!((w.agents.held[0] - held).abs() < 1e-9 && w.tiles.pile[t] == 0.0);
 }
+
+#[test]
+fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
+    let (mut w, t) = meadow(0);
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    w.sprout(t, seed, 0.6, -2);
+    let meat =
+        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 };
+    w.lay(t, meat);
+    w.agents.gut[0] = 0.0;
+    w.eat(0, t);
+    assert_eq!(w.agents.ate[0], MEAT as i8);
+    w.shrink_pile(t, 1.2);
+    w.eat(0, t);
+    assert_eq!(w.agents.ate[0], 0);
+}

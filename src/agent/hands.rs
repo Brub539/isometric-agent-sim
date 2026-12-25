@@ -49,14 +49,17 @@ impl World {
     /// The nearest food: what grows on tile t, what lies there, or what is in the hands of i.
     #[inline]
     pub fn within_reach(&self, i: usize, t: usize) -> Option<(Source, Food)> {
+        let lies = (self.tiles.pile_look[t] >= 0).then(|| self.pile_on(t));
         let f = self.tiles.plant_at[t];
-        if f >= 0 && self.leaves(f as usize) > 0.0 {
+        // A plant doesn't hide the larger heap that lies under it, such as an animal brought down.
+        let grows = f >= 0 && self.leaves(f as usize) > lies.map_or(0.0, |food| food.amount);
+        if grows {
             let (f, seed) = (f as usize, self.seed_of(f as usize));
             let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
             return Some((Source::Plant(f), Food { look, amount: self.leaves(f), toxin, bitter }));
         }
-        if self.tiles.pile_look[t] >= 0 {
-            return Some((Source::Pile, self.pile_on(t)));
+        if let Some(food) = lies {
+            return Some((Source::Pile, food));
         }
         self.in_hands(i).map(|food| (Source::Hands, food))
     }
