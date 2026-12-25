@@ -13,7 +13,7 @@ impl Planner {
         let saves = self.knows(GIVING) || (self.knows(FIREMAKING) && !night);
         let keeps = from == Source::Hands && saves && full > 0.4 || stored && full > 0.6;
         if good && room && full < 1.0 && !keeps {
-            return Some(EAT);
+            return Some(if from == Source::Hands { EAT_HELD } else { EAT });
         }
         let holds = w.agents.held_look[i];
         let fits = holds < 0 || holds == food.look as i8;

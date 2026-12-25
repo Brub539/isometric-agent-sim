@@ -4,7 +4,7 @@ use super::walls::NEAR_TILES;
 
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
-/// Eats what is underfoot, or what is held where there is hardly anything.
+/// Eats what lies or grows underfoot.
 pub const EAT: u8 = 9;
 /// From water that is here, from an animal that stands still for it, or from its bucket.
 pub const DRINK_UP: u8 = 10;
@@ -38,7 +38,9 @@ pub const SLEEP: u8 = 22;
 pub const HEW: u8 = 23;
 /// Pours out the bucket: over what burns within reach, or else at its feet.
 pub const POUR: u8 = 24;
-pub const N_ACTIONS: usize = 25;
+/// Eats out of the hand.
+pub const EAT_HELD: u8 = 25;
+pub const N_ACTIONS: usize = 26;
 /// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
 /// all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;

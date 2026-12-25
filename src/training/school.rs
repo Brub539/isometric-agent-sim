@@ -523,6 +523,9 @@ mod tests {
         all
     }
 
+    /// Some of those who know nothing are still alive then.
+    const END: i32 = 350;
+
     #[test]
     fn a_teacher_steps_the_same_world_as_anyone_else() {
         let recipe = Recipe { epochs: 0, mild: 1.0, ..RECIPE };
@@ -533,15 +536,15 @@ mod tests {
             let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 1, 0.0);
             let tick = |t: &Teacher| t.grounds[0].island.people.world.tick;
             t.grounds[0].island.until = LASTS;
-            while tick(&t) < 700 {
-                let left = (700 - tick(&t)) as usize;
-                while t.live(slice.min(left)) < enough && tick(&t) < 700 {}
+            while tick(&t) < END {
+                let left = |t: &Teacher| (END - tick(t)) as usize;
+                while left(&t) > 0 && t.live(slice.min(left(&t))) < enough {}
                 let all = t.weigh();
                 t.go_on(&all, 0.0);
             }
             ends.push(all(&t.grounds[0].island.people));
         }
-        assert!(ends.iter().all(|end| *end == ends[0]));
+        assert!(ends[0].len() > 100 && ends.iter().all(|end| *end == ends[0]));
     }
 
     #[test]

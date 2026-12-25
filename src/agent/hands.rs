@@ -64,14 +64,6 @@ impl World {
         self.in_hands(i).map(|food| (Source::Hands, food))
     }
 
-    /// What i would eat here: what lies or grows here, and what it holds only where there is hardly
-    /// anything. So whoever finds food on the way comes home with full hands.
-    fn meal(&self, i: usize, t: usize) -> Option<(Source, Food)> {
-        let here = self.within_reach(i, t)?;
-        let held = self.in_hands(i).filter(|_| here.1.amount < SCRAPS);
-        Some(held.map_or(here, |held| (Source::Hands, held)))
-    }
-
     pub fn in_hands(&self, i: usize) -> Option<Food> {
         (self.agents.held[i] > 0.0).then(|| Food {
             look: self.agents.held_look[i] as u8,
@@ -131,8 +123,23 @@ impl World {
         self.agents.ate[i] = food.look as i8;
     }
 
+    /// Eats what lies or grows on tile t.
     pub fn eat(&mut self, i: usize, t: usize) {
-        let Some((from, food)) = self.meal(i, t) else { return };
+        if let Some((from, food)) =
+            self.within_reach(i, t).filter(|(from, _)| *from != Source::Hands)
+        {
+            self.eat_from(i, t, from, food);
+        }
+    }
+
+    /// Eats out of the hand.
+    pub fn eat_held(&mut self, i: usize) {
+        if let Some(food) = self.in_hands(i) {
+            self.eat_from(i, self.tile(i), Source::Hands, food);
+        }
+    }
+
+    fn eat_from(&mut self, i: usize, t: usize, from: Source, food: Food) {
         let room = GUT * self.agents.mass[i] - self.agents.gut[i];
         if room <= 0.0 {
             return;

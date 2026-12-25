@@ -42,7 +42,7 @@ export const ACTS = {
   "To stone": [12],
   Onward: [11],
   Rest: [0],
-  Eat: [13],
+  Eat: [13, 29],
   Drink: [14],
   Take: [15],
   Give: [16],
@@ -58,7 +58,7 @@ export const ACTS = {
   Sleep: [26],
   Hew: [27],
   Pour: [28],
-  "Put down": [29], // a load, on a tile near by: an act after all others
+  "Put down": [30], // a load, on a tile near by: an act after all others
 };
 
 /** The same in fewer rows, for a small screen. The act that is chosen shows by its own name. */
