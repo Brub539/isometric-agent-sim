@@ -13,6 +13,7 @@ pub mod crowd;
 pub mod dealings;
 pub mod genes;
 pub mod hands;
+pub mod known;
 pub mod movement;
 pub mod parents;
 pub mod places;

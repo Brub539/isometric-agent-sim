@@ -232,7 +232,9 @@ pub const WALLS: u32 = 1 << 23;
 pub const WEAPONS: u32 = 1 << 24;
 /// Grazers eat gardens.
 pub const HERDS: u32 = 1 << 25;
-pub const PARTS: [&str; 26] = [
+/// People know those they live beside, and see the signs that others leave on the ground.
+pub const GROUPS: u32 = 1 << 26;
+pub const PARTS: [&str; 27] = [
     "ageing",
     "night",
     "temperature",
@@ -259,4 +261,5 @@ pub const PARTS: [&str; 26] = [
     "walls",
     "weapons",
     "herds",
+    "groups",
 ];

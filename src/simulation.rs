@@ -5,12 +5,14 @@
 //! machine.
 
 use crate::agent::crowd::Crowd;
+use crate::agent::known::Known;
 use crate::agent::views::{Marks, Thing, Views, NOTHING};
 use crate::agent::Agents;
 use crate::columns::{find, AsColumn, Column};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
+use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
 
@@ -50,6 +52,8 @@ pub struct World {
     pub(crate) views: Views,
     pub crowd: Crowd,
     pub paths: Paths,
+    pub known: Known,
+    pub signs: Signs,
 }
 
 impl World {
@@ -81,6 +85,8 @@ impl World {
             views: Views::new(grid, &map.level),
             crowd: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),
+            known: Known::default(),
+            signs: Signs::new(set.w, set.h),
             set,
             map,
             rng,
@@ -90,6 +96,7 @@ impl World {
         world.begin_plants();
         world.begin_animals();
         world.land_families(set.founders);
+        world.introduce_bands();
         world.look_around();
         world
     }
@@ -195,6 +202,8 @@ impl World {
             }
         }
         self.sort_crowd();
+        self.get_acquainted();
+        self.leave_signs();
         self.move_animals();
         self.spread_illness();
         self.conceive();

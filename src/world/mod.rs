@@ -13,6 +13,7 @@ pub mod paths;
 pub mod plants;
 pub mod relief;
 pub mod rivers;
+pub mod signs;
 pub mod soil;
 pub mod sunlight;
 pub mod terrain;
