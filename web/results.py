@@ -92,14 +92,28 @@ def worth():
     return {"kind": "bars", "title": "What is it worth?", "key": key, "percent": True, "xName": "More people", "rows": rows}
 
 
+def generations(name):
+    """What `breed` printed: a list of (day, islands with people, people on each island)."""
+    rows = [line.split() for line in read(name)[1:] if line[0].isdigit()]
+    return [(int(row[0]), int(row[1]), [int(n) for n in row[-1].split(",")]) for row in rows]
+
+
 def lasting():
-    """How many people live on each island over a thousand days."""
-    rows = [line.split() for line in read("breed")[1:]]
-    days = [int(row[0]) for row in rows]
-    islands = zip(*([int(n) for n in row[-1].split(",")] for row in rows))
-    series = [{"y": people} for people in islands] + [{"name": "Mean", "tone": 0, "y": [int(row[2]) for row in rows]}]
-    key = f"{rows[-1][1]} of {len(series) - 1} islands"
-    return {"kind": "lines", "title": "Does life last?", "key": key, "xName": "Days", "yName": "People", "x": days, "series": series}
+    """Islands that still have people, and how many people live on each, over a thousand days."""
+    bred = generations("breed")
+    days = [day for day, *_ in bred]
+    series = []
+    for name, tone, file in [("Now", 0, "breed"), ("Lottery", 1, "lottery"), ("First try", None, "first_breed")]:
+        left = {day: islands for day, islands, _ in generations(file)}
+        # Each was counted on other days: the last count before each day, and none when nobody was left.
+        ended = "Nobody" in read(file)[-1]
+        y = [left[max((d for d in left if d <= day), default=min(left))] for day in days if day <= max(left)]
+        y += [0] * (len(days) - len(y)) if ended else []
+        series.append({"name": name, "y": y, **({} if tone is None else {"tone": tone})})
+    yield {"kind": "lines", "title": "Does life last?", "key": f"{bred[-1][1]} of 20 islands after {days[-1]:,} days", "xName": "Days", "yName": "Islands with people", "x": days, "series": series}
+    islands = [{"y": list(people)} for people in zip(*(each for *_, each in bred))]
+    mean_of = [round(sum(each) / len(each)) for *_, each in bred]
+    yield {"kind": "lines", "title": "Does it settle?", "key": f"{min(mean_of)} to {max(mean_of)} on average", "xName": "Days", "yName": "People on an island", "x": days, "series": [*islands, {"name": "Mean", "tone": 0, "y": mean_of}]}
 
 
 if __name__ == "__main__":
@@ -107,7 +121,7 @@ if __name__ == "__main__":
     if there("parts1"):
         cards.append(worth())
     if there("breed"):
-        cards.append(lasting())
+        cards.extend(lasting())
     (ROOT / "web/data/results.json").write_text(json.dumps({"note": RULE, "cards": cards}))
     for card in cards:
         print(f"{card['title']}: {card['key']}")

@@ -85,7 +85,7 @@ export function lines(g, w, h, theme, { x, series, xName, yName, change, top }) 
   return (px, py) => {
     if (px < f.x0 || px > f.x1 || py < f.y0 || py > f.y1) return null;
     const near = x.reduce((best, v, k) => (Math.abs(f.X(v) - px) < Math.abs(f.X(x[best]) - px) ? k : best), 0);
-    const said = series.filter((s) => s.name).map((s) => `${s.name} ${number(s.y[near])}`);
+    const said = series.filter((s) => s.name && near < s.y.length).map((s) => `${s.name} ${number(s.y[near])}`);
     return [`${number(x[near])} ${xName.toLowerCase()}`, ...said];
   };
 }
