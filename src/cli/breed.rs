@@ -1,7 +1,7 @@
 //! Peoples live, breed and die on their own, without newcomers and without any cap. Prints how they
 //! fare as time goes on, and saves some of them on the way. lottery: whose genes are passed on is chance.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use isosim_engine::brain::genome::Mutation;
@@ -9,6 +9,7 @@ use isosim_engine::brain::WHOLE;
 use isosim_engine::evolution::population::*;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::*;
+use isosim_engine::world::Kind;
 use rayon::prelude::*;
 
 use super::{mean, Done, ALL};
@@ -21,6 +22,7 @@ const MUTATION: Mutation = Mutation { odds: 0.02, size: 0.3 };
 const LINES: usize = 50;
 const SAVES: usize = 10;
 const SAVED: usize = 64;
+const BLOCK: usize = 8;
 
 /// One island over some time.
 #[derive(Default)]
@@ -33,6 +35,12 @@ struct Span {
     /// The largest family, and its share of everyone.
     leader: i32,
     leading: f64,
+    /// Gifts, robberies, and deaths that people dealt.
+    gifts: f64,
+    robberies: f64,
+    killed: f64,
+    /// Which parts of the island people live in, each BLOCK tiles wide.
+    places: BTreeSet<(usize, usize)>,
 }
 
 fn live(p: &mut Population, ticks: usize) -> Span {
@@ -40,13 +48,18 @@ fn live(p: &mut Population, ticks: usize) -> Span {
     for _ in 0..ticks {
         p.tick();
         s.lived += p.world.alive() as f64;
-        s.dead += p.world.agents.died.iter().filter(|&&why| why != LIVING).count() as f64;
+        let died = &p.world.agents.died;
+        s.dead += died.iter().filter(|&&why| why != LIVING).count() as f64;
+        s.killed += died.iter().filter(|&&why| why == FOUGHT).count() as f64;
+        s.gifts += p.world.events.iter().filter(|e| e.kind == Kind::Gave).count() as f64;
+        s.robberies += p.world.events.iter().filter(|e| e.kind == Kind::Robbed).count() as f64;
     }
     let a = &p.world.agents;
     let mut families = BTreeMap::new();
     for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
         s.alive += 1.0;
         s.generation += a.generation[i] as f64;
+        s.places.insert((a.x[i] as usize / BLOCK, a.y[i] as usize / BLOCK));
         (0..BODY_GENES).for_each(|g| s.genes[g] += a.genes[i][g]);
         *families.entry(a.line[i]).or_insert(0.0) += 1.0;
     }
@@ -72,8 +85,11 @@ pub fn run(args: &[String]) -> Done {
     let begin = |k: usize| Population::new(set, seed + k as u64, founders.clone(), customs);
     let mut islands: Vec<Population> = (0..ISLANDS).into_par_iter().map(begin).collect();
 
-    println!("day lasting alive least most generation life leading new_leaders genes");
-    let mut leaders = vec![-1; ISLANDS];
+    println!(
+        "day lasting alive least most generation life gifts robberies killed leading new_leaders \
+         new_places genes people_on_each"
+    );
+    let mut before: Vec<Span> = (0..ISLANDS).map(|_| Span::default()).collect();
     let lines = LINES.min(days);
     for line in 1..=lines {
         let ticks = days * DAY as usize / lines;
@@ -82,24 +98,34 @@ pub fn run(args: &[String]) -> Done {
         let there: Vec<&Span> = spans.iter().filter(|s| s.alive > 1.0).collect();
         let of = |f: &dyn Fn(&Span) -> f64| there.iter().map(|s| f(s)).collect::<Vec<f64>>();
         let alive = of(&|s| s.alive);
-        let life =
-            of(&|s| s.lived).iter().sum::<f64>() / of(&|s| s.dead).iter().sum::<f64>().max(1.0);
-        let changed =
-            spans.iter().zip(&leaders).filter(|(s, l)| s.alive > 1.0 && s.leader != **l).count();
-        leaders = spans.iter().map(|s| s.leader).collect();
+        let sum = |f: &dyn Fn(&Span) -> f64| of(f).iter().sum::<f64>();
+        let dead = sum(&|s| s.dead).max(1.0);
+        let pairs = || spans.iter().zip(&before).filter(|(s, _)| s.alive > 1.0);
+        let changed = pairs().filter(|(s, was)| s.leader != was.leader).count();
+        // The share of the places lived in where nobody lived the last time.
+        let new: Vec<f64> = pairs()
+            .map(|(s, was)| s.places.difference(&was.places).count() as f64 / s.places.len() as f64)
+            .collect();
         let genes: Vec<String> =
             (0..BODY_GENES).map(|g| format!("{:.2}", mean(&of(&|s| s.genes[g])))).collect();
         println!(
-            "{} {} {:.0} {:.0} {:.0} {:.1} {life:.0} {:.2} {changed} {}",
+            "{} {} {:.0} {:.0} {:.0} {:.1} {:.0} {:.2} {:.2} {:.2} {:.2} {changed} {:.2} {} {}",
             line * days / lines,
             there.len(),
             mean(&alive),
             alive.iter().copied().fold(f64::MAX, f64::min),
             alive.iter().copied().fold(0.0, f64::max),
             mean(&of(&|s| s.generation)),
+            sum(&|s| s.lived) / dead,
+            sum(&|s| s.gifts) / dead,
+            sum(&|s| s.robberies) / dead,
+            sum(&|s| s.killed) / dead,
             mean(&of(&|s| s.leading)),
-            genes.join(" ")
+            mean(&new),
+            genes.join(","),
+            spans.iter().map(|s| format!("{:.0}", s.alive)).collect::<Vec<_>>().join(",")
         );
+        before = spans;
         if line % (lines / SAVES).max(1) == 0 {
             let all: Vec<Creature> = islands.iter().flat_map(Population::creatures).collect();
             let every = (all.len() / SAVED).max(1);

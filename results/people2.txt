@@ -1,0 +1,3 @@
+worth, %                   life           people   (standard error)
+gifts                  +2 (  3)        +20 (  6)
+fighting              -10 (  2)        -23 (  4)
