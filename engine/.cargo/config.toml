@@ -1,8 +1,0 @@
-# The engine is compiled on the machine that runs it, so it may use everything that machine has. World
-# rules stay identical bit for bit all the same: Rust never fuses or reorders arithmetic.
-[target.'cfg(not(target_arch = "wasm32"))']
-rustflags = ["-C", "target-cpu=native"]
-
-# Every browser since 2023 can work on four numbers at a time.
-[target.wasm32-unknown-unknown]
-rustflags = ["-C", "target-feature=+simd128"]

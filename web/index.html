@@ -15,11 +15,18 @@
       <canvas id="world" aria-label="The island. Tap someone to see their brain."></canvas>
       <p id="clock"></p>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
+      <canvas id="curve" aria-label="How long a life lasts, as training goes on" hidden></canvas>
       <div id="controls">
         <button id="play" aria-label="Pause"></button>
         <div id="speeds" role="group" aria-label="Speed"></div>
         <button id="new">New island</button>
         <label id="training"><input type="range" min="0" step="1" /><output></output></label>
+        <button id="train">Train</button>
+        <div id="start" hidden>
+          <button value="nothing">From nothing</button>
+          <button value="here">From here</button>
+          <button value="mine">Yours</button>
+        </div>
       </div>
     </main>
     <aside id="brain">

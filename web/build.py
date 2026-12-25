@@ -12,8 +12,7 @@ import sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent
-ENGINE = WEB.parent / "engine"
-WASM = ENGINE / "target/wasm32-unknown-unknown/release/isosim_engine.wasm"
+WASM = WEB.parent / "target/wasm32-unknown-unknown/release/isosim_engine.wasm"
 LINE = re.compile(r'^import (?:\* as (\w+)|\{([^}]*)\}) from "\./(\w+)\.js";$', re.M)
 
 
@@ -48,7 +47,7 @@ def pack(data):
 
 
 def main(target):
-    subprocess.run(["cargo", "build", "--release", "--lib", "--target", "wasm32-unknown-unknown"], cwd=ENGINE, check=True)
+    subprocess.run(["cargo", "build", "--release", "--lib", "--target", "wasm32-unknown-unknown"], cwd=WEB.parent, check=True)
     files = {"engine.wasm": WASM.read_bytes()}
     for name in ["data/school.bin", "data/results.json"]:
         files[name] = (WEB / name).read_bytes()

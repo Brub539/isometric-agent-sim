@@ -57,14 +57,24 @@ export class Engine {
     return new TYPES[`${size},${kind}`](memory.buffer, at, n);
   }
 
+  /** Lends a list to the engine for one call. */
+  lend(numbers, use) {
+    const { take, give_back, memory } = this.calls;
+    const at = take(numbers.length * 4);
+    new Float32Array(memory.buffer, at, numbers.length).set(numbers);
+    use(at);
+    give_back(at, numbers.length * 4);
+  }
+
   /** Begins a square island. Its founders all have this brain, each with some changes of its own. */
   begin({ size, founders, seed }, brain) {
-    const c = this.calls;
-    const at = c.take(brain.length * 4);
-    new Float32Array(c.memory.buffer, at, brain.length).set(brain);
-    c.begin(size, founders, seed, at);
-    c.give_back(at, brain.length * 4);
+    this.lend(brain, (at) => this.calls.begin(size, founders, seed, at));
     this.width = this.height = size;
+  }
+
+  /** Gives everyone this brain, and keeps at least so many alive. With 0 they are on their own again. */
+  share(brain, least) {
+    this.lend(brain, (at) => this.calls.share(at, least));
   }
 
   /** Runs the world; returns how many are alive. */

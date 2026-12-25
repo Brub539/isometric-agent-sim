@@ -46,9 +46,10 @@ function door(x, y, w, wall) {
 
 /** The inside, cut open: `home` holds strength, stored, lit, owner and people [{ i, uid, age, colour, name }]. */
 export function inside(g, w, h, theme, home, time) {
-  const wide = Math.min(w * 0.46, h * 0.72);
-  const [cx, cy] = [w / 2, h * 0.6];
-  const wall = Math.min(h * 0.42, wide * 0.24 * (1 + home.strength));
+  const height = home.strength < 2 ? 0.3 : 0.3 + 0.2 * (home.strength - 1); // of the walls, next to the floor
+  const wide = Math.min(w * 0.47, (h - 24) / (1 + height));
+  const wall = wide * height;
+  const [cx, cy] = [w / 2, (h + wall) / 2];
   const spot = (u, v) => [cx + (u - v) * wide, cy + ((u + v - 1) * wide) / 2];
   const up = ([x, y], k = 1) => [x, y - wall * k];
   const [back, left, right, front] = [spot(0, 0), spot(0, 1), spot(1, 0), spot(1, 1)];
@@ -57,7 +58,8 @@ export function inside(g, w, h, theme, home, time) {
   polygon(g, mix(WOOD, SHADE, 0.34), back, right, up(right), up(back));
   logs(g, [left, back], up);
   logs(g, [back, right], up);
-  if (home.lit) glow(g, spot(0.5, 0.5), wide);
+  if (home.lit) glow(g, spot(0.5, 0.5), wide, [back, left, front, right]);
+  if (home.strength >= 2) roofEdge(g, home.colour, up(left), up(back), up(right), wide);
   const things = [{ depth: 0.3, draw: () => store(g, spot(0.22, 0.2), wide, home.stored) }];
   if (home.lit) things.push({ depth: 1, draw: () => sprites.flame(g, ...spot(0.5, 0.5), wide * 0.34, time) });
   const places = seats(home.people.length);
@@ -73,6 +75,16 @@ export function inside(g, w, h, theme, home, time) {
     write(g, "Owner", p.x, p.y - p.tall / 2 - 8, { colour: theme.ink, align: "center", font: "bold" });
   }
   return (px, py) => at.find((p) => Math.hypot(p.x - px, p.y - py) < Math.max(20, p.tall / 2))?.i ?? -1;
+}
+
+/** What is left of the roof when it is lifted off, in the colour of the family. */
+function roofEdge(g, colour, left, back, right, wide) {
+  g.strokeStyle = colour;
+  g.lineWidth = wide * 0.035;
+  g.lineJoin = g.lineCap = "round";
+  g.beginPath();
+  [left, back, right].forEach((p) => g.lineTo(...p));
+  g.stroke();
 }
 
 /** Where people stand: around the hearth, those at the back first. */
@@ -95,12 +107,14 @@ function logs(g, [a, b], up) {
   }
 }
 
-function glow(g, [x, y], wide) {
+function glow(g, [x, y], wide, floor) {
   const light = g.createRadialGradient(x, y, 0, x, y, wide * 0.8);
   light.addColorStop(0, "rgba(255,190,90,0.55)");
   light.addColorStop(1, "rgba(255,190,90,0)");
   g.fillStyle = light;
-  g.fillRect(x - wide, y - wide, 2 * wide, 2 * wide);
+  g.beginPath();
+  floor.forEach((p) => g.lineTo(...p));
+  g.fill();
 }
 
 /** Food put by: a heap of baskets, one for each quarter of a plant. */

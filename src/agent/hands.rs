@@ -1,0 +1,195 @@
+//! Eating, drinking, carrying, giving and hitting.
+
+use crate::constants::*;
+use crate::simulation::World;
+use crate::world::Kind;
+
+/// Food of one look, wherever it is.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Food {
+    pub look: u8,
+    pub amount: f64,
+    pub toxin: f64,
+    pub bitter: f64,
+}
+
+impl Food {
+    pub fn portion(self, amount: f64) -> Food {
+        Food { amount, ..self }
+    }
+
+    /// Both together. It goes by the look of the first.
+    pub fn with(self, o: Food) -> Food {
+        let amount = self.amount + o.amount;
+        let blend = |a: f64, b: f64| (a * self.amount + b * o.amount) / amount;
+        let (toxin, bitter) = (blend(self.toxin, o.toxin), blend(self.bitter, o.bitter));
+        Food { look: self.look, amount, toxin, bitter }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Source {
+    Plant(usize),
+    Pile,
+    Hands,
+}
+
+impl World {
+    /// The part of plant f that can be eaten.
+    #[inline]
+    pub fn leaves(&self, f: usize) -> f64 {
+        let v = self.plants.biomass[f] - ROOTS;
+        if v > WITHERED {
+            v
+        } else {
+            0.0
+        }
+    }
+
+    /// The nearest food: what grows on tile t, what lies there, or what is in the hands of i.
+    #[inline]
+    pub fn within_reach(&self, i: usize, t: usize) -> Option<(Source, Food)> {
+        let f = self.tiles.plant_at[t];
+        if f >= 0 && self.leaves(f as usize) > 0.0 {
+            let (f, seed) = (f as usize, self.seed_of(f as usize));
+            let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
+            return Some((Source::Plant(f), Food { look, amount: self.leaves(f), toxin, bitter }));
+        }
+        if self.tiles.pile_look[t] >= 0 {
+            return Some((Source::Pile, self.pile_on(t)));
+        }
+        self.in_hands(i).map(|food| (Source::Hands, food))
+    }
+
+    pub fn in_hands(&self, i: usize) -> Option<Food> {
+        (self.agents.held[i] > 0.0).then(|| Food {
+            look: self.agents.held_look[i] as u8,
+            amount: self.agents.held[i],
+            toxin: self.agents.held_toxin[i],
+            bitter: self.agents.held_bitter[i],
+        })
+    }
+
+    pub(super) fn hold(&mut self, i: usize, food: Food) {
+        self.agents.held_look[i] = food.look as i8;
+        self.agents.held[i] = food.amount;
+        self.agents.held_toxin[i] = food.toxin;
+        self.agents.held_bitter[i] = food.bitter;
+    }
+
+    /// Puts some harmless food into the hands of i: a share of what they can carry.
+    pub fn fill_hands(&mut self, i: usize, share: f64) {
+        let look = (0..self.plants.len())
+            .find(|&f| self.plants.biomass[f] > 0.0 && self.plants.toxin[f] < 0.1);
+        if let Some(f) = look {
+            let amount = share * HANDS * self.agents.mass[i];
+            let seed = self.seed_of(f);
+            self.hold(i, Food { look: seed.look, amount, toxin: seed.toxin, bitter: seed.bitter });
+        }
+    }
+
+    pub fn use_held(&mut self, i: usize, amount: f64) {
+        self.agents.held[i] -= amount;
+        if self.agents.held[i] < WITHERED {
+            self.agents.held[i] = 0.0;
+            self.agents.held_look[i] = -1;
+        }
+    }
+
+    fn remove(&mut self, i: usize, t: usize, from: Source, amount: f64) {
+        match from {
+            Source::Plant(f) => {
+                self.plants.biomass[f] -= amount;
+                self.mark(t);
+            }
+            Source::Pile => {
+                self.watch_store(i, t);
+                self.shrink_pile(t, amount);
+            }
+            Source::Hands => self.use_held(i, amount),
+        }
+    }
+
+    /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks everything.
+    pub fn swallow(&mut self, i: usize, food: Food) {
+        let cooked = self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
+        let mut worth = if food.look == MEAT { MEAT_ENERGY } else { 1.0 };
+        if food.look != MEAT && self.agents.tool[i] > 0.0 {
+            worth *= 1.0 + TOOL_FOOD * self.agents.tool[i];
+            self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        }
+        let mut toxin = food.toxin * food.toxin * TOXICITY;
+        if cooked {
+            worth *= 1.0 + COOKED;
+            toxin *= 1.0 - COOKED_SAFER;
+        }
+        self.agents.gut[i] += food.amount;
+        self.agents.broth[i] += food.amount * PLANT_ENERGY * worth;
+        self.agents.poison[i] += food.amount * toxin * (1.0 - DETOX * self.agents.genes[i][DIET]);
+        self.agents.bitter[i] = food.bitter;
+        self.agents.sweet[i] = 0.5 * worth;
+        self.agents.ate[i] = food.look as i8;
+    }
+
+    pub fn eat(&mut self, i: usize, t: usize) {
+        let Some((from, food)) = self.within_reach(i, t) else { return };
+        let room = GUT * self.agents.mass[i] - self.agents.gut[i];
+        if room <= 0.0 {
+            return;
+        }
+        let b = food.amount;
+        let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
+        let gathers = matches!(from, Source::Plant(_));
+        let skill = if gathers { CHILD_SKILL + (1.0 - CHILD_SKILL) * grown } else { 1.0 };
+        let bite = (skill * SEARCH_RATE * b / (1.0 + SEARCH_RATE * HANDLING * b)).min(room);
+        if let Source::Plant(f) = from {
+            self.agents.picked[i] += bite;
+            self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
+        }
+        self.remove(i, t, from, bite);
+        self.swallow(i, food.portion(bite));
+        self.agents.worked[i] = true;
+    }
+
+    /// Fresh water here or on one of the four sides.
+    pub fn can_drink(&self, t: usize) -> bool {
+        let mut found = self.tiles.wet[t];
+        self.map.grid.sides(t, |n| found |= self.tiles.wet[n]);
+        found
+    }
+
+    pub fn drink(&mut self, i: usize, t: usize) {
+        if self.can_drink(t) && self.agents.water[i] < WATER_FULL {
+            self.agents.water[i] = (self.agents.water[i] + DRINK).min(WATER_FULL);
+            self.agents.worked[i] = true;
+        }
+    }
+
+    pub fn take(&mut self, i: usize, t: usize) {
+        let Some((from, food)) = self.within_reach(i, t) else { return };
+        let room = HANDS * self.agents.mass[i] - self.agents.held[i];
+        let holds = self.agents.held_look[i];
+        if from == Source::Hands || room <= 0.0 || (holds >= 0 && holds != food.look as i8) {
+            return;
+        }
+        let some = food.portion(HANDFUL.min(food.amount).min(room));
+        self.remove(i, t, from, some.amount);
+        self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
+        self.agents.worked[i] = true;
+    }
+
+    pub fn drop_held(&mut self, i: usize) {
+        if let Some(food) = self.in_hands(i) {
+            self.lay(self.tile(i), food);
+            self.agents.held[i] = 0.0;
+            self.agents.held_look[i] = -1;
+        }
+    }
+
+    /// Notes it when i helps itself to a store that is not its own.
+    fn watch_store(&mut self, i: usize, t: usize) {
+        if let Some(h) = self.home_on(t).filter(|&h| !self.belongs(i, h)) {
+            self.note(Kind::Stole, self.agents.uid[i], self.homes.owner[h], t);
+        }
+    }
+}

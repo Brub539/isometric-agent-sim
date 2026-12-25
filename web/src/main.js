@@ -8,6 +8,7 @@ import { inside } from "./home.js";
 import { LIFE_YEAR, SEASONS, STAGES, YEAR } from "./names.js";
 import { results } from "./results.js";
 import { gestures } from "./gestures.js";
+import { Training } from "./training.js";
 import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
@@ -16,19 +17,20 @@ const ISLAND = { size: 80, founders: 160 };
 const FRAME = 13; // milliseconds a frame may spend on the simulation
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
-let engine, view, school; // school: the brain at some points of its training, { steps, brains }
+let engine, view, training;
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
   const packed = globalThis.PACKED?.[name];
   if (!packed) return new Uint8Array(await (await fetch(name)).arrayBuffer());
   const raw = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
   const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-function begin(seed) {
-  engine.begin({ ...ISLAND, seed }, school.brains[page.stage]);
+function begin(seed, brain = training.brain) {
+  engine.begin({ ...ISLAND, seed }, brain);
   view.begin();
   Object.assign(page, { seed, owed: 0, thoughts: [], map: null, fitted: false, over: false });
   visit(-1);
@@ -68,12 +70,6 @@ function tap(x, y) {
   const i = view.at(x, y);
   visit(i >= 0 ? -1 : view.homeAt(x, y));
   follow(i);
-}
-
-/** Another point of the training: the same island, with the brain as it was then. */
-function teach(stage) {
-  page.stage = stage;
-  $("training").lastChild.textContent = `${school.steps[stage]}M steps`;
 }
 
 function think() {
@@ -174,11 +170,6 @@ function wire() {
   $("close").onclick = () => follow(-1);
   $("home").querySelector("button").onclick = () => visit(-1);
   $("home").querySelector("canvas").onclick = (e) => follow(page.guestAt?.(e.offsetX, e.offsetY) ?? -1);
-  const slider = $("training").firstChild;
-  Object.assign(slider, { max: school.steps.length - 1, value: school.steps.length - 1 });
-  slider.oninput = () => teach(+slider.value);
-  slider.onchange = () => begin(page.seed);
-  teach(school.steps.length - 1);
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (name) => {
     page.speed = SPEEDS[name];
@@ -216,10 +207,13 @@ async function main() {
     ["engine.wasm", "data/school.bin", "data/results.json"].map(load),
   );
   engine = await Engine.load(wasm);
-  school = open(brains.buffer, engine.calls.genes_each());
   view = new WorldView(engine);
   results($("results"), JSON.parse(new TextDecoder().decode(found)), tip);
   wire();
+  training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
+    teach: (brain, least) => ((page.over = false), engine.share(brain, least)),
+    restart: (brain) => begin(page.seed, brain),
+  });
   begin(page.seed);
   show("island");
   requestAnimationFrame(frame);

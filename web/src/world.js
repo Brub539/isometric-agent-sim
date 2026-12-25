@@ -257,7 +257,7 @@ export class WorldView {
       const y = ((t / w) | 0) + 0.5;
       const at = this.spot(x, y);
       if (!camera.sees(...at)) continue;
-      if (fire) this.put(x, y, () => sprites.flame(g, ...at, size * 0.9, this.time));
+      if (fire) this.put(x, y, () => sprites.flame(g, ...at, size * 0.7, this.time));
       else this.put(x, y, () => sprites.meat(g, ...at, size));
     }
     for (let a = 0; a < now.ax.length; a++) {
