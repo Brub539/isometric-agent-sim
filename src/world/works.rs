@@ -10,7 +10,7 @@ impl World {
     /// Puts loads of wood and stone on tile t, for whoever `owner` is (a row), or takes them away with
     /// numbers below 0. With nothing left the tile is free again.
     pub fn pile_up(&mut self, t: usize, wood: f64, stone: f64, gate: bool, owner: Option<usize>) {
-        let k = self.work_on(t).unwrap_or_else(|| self.found_work(t));
+        let k = self.work_on(t).unwrap_or_else(|| self.found_work(t, gate));
         let before = (self.rise(t), self.works.gate[k]);
         self.works.wood[k] = (self.works.wood[k] + wood).clamp(0.0, MOST_WOOD);
         let most = MOST_LOADS - self.works.wood[k];
@@ -32,8 +32,10 @@ impl World {
         }
     }
 
-    fn found_work(&mut self, t: usize) -> usize {
-        if self.tiles.plant_at[t] >= 0 {
+    /// Walls take the ground they stand on. A fence with a door goes around it, and what grows there
+    /// goes on growing.
+    fn found_work(&mut self, t: usize, gate: bool) -> usize {
+        if self.tiles.plant_at[t] >= 0 && !gate {
             self.uproot(self.tiles.plant_at[t] as usize);
         }
         let empty =
