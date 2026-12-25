@@ -36,7 +36,7 @@ impl Signs {
         }
     }
 
-    fn tread(&mut self, b: usize, uid: i32, row: u32) {
+    fn tread(&mut self, b: usize, uid: i32, row: u32, ticks: i32) {
         let trails = &mut self.trails[b];
         let known = trails.iter().position(|t| t.uid == uid);
         let k = known.unwrap_or_else(|| {
@@ -46,7 +46,7 @@ impl Signs {
             trails[least] = Trail { uid, row, fresh: 0.0 };
             least
         });
-        trails[k].fresh += TREADS * (1.0 - trails[k].fresh);
+        trails[k].fresh += ticks as f32 * TREADS * (1.0 - trails[k].fresh);
     }
 }
 
@@ -57,17 +57,18 @@ impl World {
     }
 
     pub(crate) fn leave_signs(&mut self) {
-        if self.tick % MEET_EVERY == 0 {
+        let (meet, wear) = (self.every(MEET_EVERY), self.every(WEAR_EVERY));
+        if self.tick % meet == 0 {
             for i in 0..self.agents.len() {
                 if self.agents.energy[i] > 0.0 && !self.agents.carried[i] {
                     let b = self.block_of(self.tile(i));
-                    self.signs.tread(b, self.agents.uid[i], i as u32);
+                    self.signs.tread(b, self.agents.uid[i], i as u32, meet);
                 }
             }
         }
-        if self.tick % WEAR_EVERY == 0 {
+        if self.tick % wear == 0 {
             let rains = self.weather[0] > 0;
-            let left = if rains { TRACKS_IN_RAIN } else { TRACKS_LAST };
+            let left = 1.0 - wear as f32 * if rains { TRACKS_IN_RAIN } else { TRACKS_FADE };
             self.signs.trails.iter_mut().flatten().for_each(|t| t.fresh *= left);
             self.note_what_stands();
         }

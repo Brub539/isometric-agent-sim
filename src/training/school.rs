@@ -534,8 +534,8 @@ mod tests {
             let tick = |t: &Teacher| t.grounds[0].island.people.world.tick;
             t.grounds[0].island.until = LASTS;
             while tick(&t) < 700 {
-                let left = (700 - tick(&t)) as usize;
-                while t.live(slice.min(left)) < enough && tick(&t) < 700 {}
+                let left = |t: &Teacher| (700 - tick(t)) as usize;
+                while left(&t) > 0 && t.live(slice.min(left(&t))) < enough {}
                 let all = t.weigh();
                 t.go_on(&all, 0.0);
             }

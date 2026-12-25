@@ -42,6 +42,8 @@ pub struct World {
     pub winter: f64,
     /// How far summer and winter lie apart, 1 as far as on most islands.
     pub swing: f64,
+    /// How many times as often as usual the slow things are looked after: 1, or more in a test.
+    pub often: i32,
     /// What each pool of fresh water holds, 1 for each of its tiles when full.
     pub waters: Vec<f64>,
     /// How many plants there are of each look.
@@ -89,6 +91,7 @@ impl World {
             climate: [0.0; 2],
             winter: 1.0,
             swing: 1.0,
+            often: 1,
             waters: vec![],
             looks: [0; LOOKS],
             fires: vec![],
@@ -207,6 +210,13 @@ impl World {
     /// The same, where only people were moved.
     pub fn look_again_quick(&mut self) {
         self.look_around();
+    }
+
+    /// Slow things are not looked after in every tick but once in `ticks`, for so many at once.
+    /// Rates are always given for one tick, so how often this is makes hardly any difference.
+    #[inline(always)]
+    pub(crate) fn every(&self, ticks: i32) -> i32 {
+        ticks / self.often
     }
 
     /// One tick, in which forager i does actions[i].

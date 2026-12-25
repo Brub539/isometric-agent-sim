@@ -77,6 +77,24 @@ fn people_get_to_know_whom_they_live_beside_and_forget_whom_they_never_meet() {
     assert!((w.knows(0, 1) / before - 0.5).abs() < 0.05, "half is left after 600 ticks");
 }
 
+/// See `World::every`.
+#[test]
+fn friends_and_tracks_do_not_depend_on_how_often_one_looks() {
+    let [usual, twice] = [1, 2].map(|often| {
+        let (mut w, t) = people(3, 0, 0);
+        w.often = often;
+        w.agents.x[2] += 12.0;
+        go(&mut w, 160, &[REST; 3]);
+        let met = w.knows(0, 1);
+        (0..2).for_each(|i| w.agents.x[i] += 12.0 * (i + 1) as f64);
+        go(&mut w, 320, &[REST; 3]);
+        [met, w.knows(0, 1), w.signs_for(2, t).1]
+    });
+    for k in 0..3 {
+        assert!((twice[k] / usual[k] - 1.0).abs() < 0.05, "{usual:?} and {twice:?}");
+    }
+}
+
 #[test]
 fn a_newborn_knows_its_parents_and_nobody_else() {
     let (mut w, _) = people(3, 0, 0);

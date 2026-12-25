@@ -160,11 +160,11 @@ impl World {
                 }
             }
         }
-        if self.tick % SOIL_EVERY != 0 {
+        if self.tick % self.every(SOIL_EVERY) != 0 {
             return;
         }
         let storm = if self.weather[0] > 0 { STORM_WEAR } else { 1.0 };
-        let ticks = SOIL_EVERY as f64 * storm;
+        let ticks = self.every(SOIL_EVERY) as f64 * storm;
         for k in 0..self.works.len() {
             let (wood, stone) = (self.works.wood[k], self.works.stone[k]);
             if wood + stone > 0.0 {
@@ -276,7 +276,8 @@ impl World {
     }
 
     /// Sets the load down on the tile that i has chosen. Returns the energy it took.
-    /// Whoever builds where it stands itself builds around itself, and leaves a door to get out by.
+    /// It goes around whatever is there, a plant or the builder itself, and then it has a door. On bare
+    /// ground it is a plain piece.
     pub fn work_near(&mut self, i: usize) -> f64 {
         let Ok(n) = usize::try_from(self.agents.aims[i]) else { return 0.0 };
         let here = self.tile(i);
@@ -290,7 +291,8 @@ impl World {
         }
         (self.agents.laid[i], self.agents.load[i]) = (0.0, 0.0);
         let old = self.work_on(n);
-        let door = old.map_or(n == here, |k| self.works.gate[k]);
+        let around = n == here || self.tiles.plant_at[n] >= 0;
+        let door = old.map_or(around, |k| self.works.gate[k]);
         let (wood, stone) = if self.agents.rock[i] { (0.0, 1.0) } else { (1.0, 0.0) };
         self.pile_up(n, wood, stone, door, Some(i).filter(|_| old.is_none()));
         self.note(Kind::Raised, self.agents.uid[i], -1, n);

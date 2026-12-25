@@ -93,7 +93,7 @@ impl World {
     }
 
     pub fn change_weather(&mut self) {
-        if self.set.has(CLIMATE) && self.tick % SOIL_EVERY == 0 {
+        if self.set.has(CLIMATE) && self.tick % self.every(SOIL_EVERY) == 0 {
             self.wander();
         }
         if !self.set.has(WEATHER) {
@@ -118,7 +118,7 @@ impl World {
     /// The climate takes a small step at random, and is drawn back a little to its mean (an
     /// Ornstein-Uhlenbeck process). It has no cycle that could be learned once and for all.
     fn wander(&mut self) {
-        let pull = SOIL_EVERY as f64 / CLIMATE_MEMORY;
+        let pull = self.every(SOIL_EVERY) as f64 / CLIMATE_MEMORY;
         let kick = (2.0 * pull).sqrt();
         for (v, size) in [(0, WARMTH_WANDERS), (1, RAIN_WANDERS)] {
             self.climate[v] += size * kick * self.rng.normal() - pull * self.climate[v];

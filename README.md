@@ -60,6 +60,15 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 - **Life.** Everything alive has a parent or was there on the first day. Hunters live off herds of grazers. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
 - **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. They can give, steal, rob and break in. There is no limit to how many live, only what the land feeds.
 
+### One clock
+
+Everything lives through the same ticks, in the order that `World::step` lays down: people, animals, illness, births, weather, soil, fire, food, homes, tools, walls, plants. [tests/clock.rs](tests/clock.rs) guards it:
+
+- Every rate is given for one tick. Soil, plants and tracks are looked after once in several ticks, for all of those at once, and twice as often comes to the same.
+- A year lived one tick at a time ends exactly like one lived in larger steps. The page and the training run the same code.
+- Nothing in the world reads another clock. The page's time moves only the picture between two ticks.
+- Three lengths belong together: a day of 400 ticks, a year of seasons of three days, and a year of a body's life of 60 ticks. Whoever changes one has to go through all rates.
+
 ## Where things are
 
 | | |

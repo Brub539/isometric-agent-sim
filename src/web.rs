@@ -1,4 +1,5 @@
-//! The door to the browser: one island at a time, for web/src/engine.js, and a school for web/src/school.js. Plain functions over one
+//! The door to the browser: one island at a time, for web/src/engine.js, and a school, for
+//! web/src/school.js. Plain functions over one
 //! memory, no glue code. Whatever is large stays here, and the page reads it in place.
 
 use std::cell::RefCell;

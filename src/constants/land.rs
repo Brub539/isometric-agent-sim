@@ -37,27 +37,29 @@ pub const STORM_COOLING: f64 = 5.0;
 /// Per tick [chosen].
 pub const STORM_ODDS: f64 = 1.0 / 1400.0;
 pub const DROUGHT_ODDS: f64 = 1.0 / 7000.0;
-/// Fresh water, counted in tiles that are full. Lost to heat from each in SOIL_EVERY ticks, at 25 C;
-/// gained in that time for each tile of land that drains into it.
-pub const EVAPORATION: f64 = 0.08;
-pub const RAINFED: f64 = 0.005;
+/// Fresh water, counted in tiles that are full. Lost to heat from each in a tick, at 25 C;
+/// gained in a tick for each tile of land that drains into it.
+pub const EVAPORATION: f64 = 0.002;
+pub const RAINFED: f64 = 0.000125;
 /// Draughts of a body (100 fill it) in one full tile, and in what a garden gets in a tick.
 pub const POOLFUL: f64 = 3000.0;
 pub const BUCKET: f64 = 10.0;
 /// Mean C of the days below which still water freezes, and the sharpness of a tool that opens it.
 pub const FREEZING: f64 = 5.0;
 pub const ICE_PICK: f64 = 0.3;
-/// Nutrients that high water leaves on each tile of its banks.
-pub const SILT: f64 = 0.03;
+/// Nutrients that a tick of high water leaves on each tile of its banks.
+pub const SILT: f64 = 0.00075;
 /// Share of the rain that stays in the ground, and how wet the ground is at one, two, three and four
 /// tiles from fresh water [real idea: floodplains and gallery forest].
 pub const UPLAND: f64 = 0.60;
 pub const BANKS: [f64; 4] = [0.80, 0.72, 0.60, 0.45];
 /// Ticks between updates of the soil.
 pub const SOIL_EVERY: i32 = 40;
-/// Share of the missing nutrients that comes back at each update [chosen: fallow land recovers in
+/// Share of what is missing that rain makes up for in a tick.
+pub const SOAKS: f64 = 0.003;
+/// Share of the missing nutrients that comes back in a tick [chosen: fallow land recovers in
 /// 12 days].
-pub const RENEWAL: f64 = 0.008;
+pub const RENEWAL: f64 = 0.0002;
 
 /// Ticks over which the climate forgets what it was: 60 days, or 20 years of seasons [scaled].
 pub const CLIMATE_MEMORY: f64 = 24_000.0;
