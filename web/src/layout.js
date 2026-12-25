@@ -117,6 +117,11 @@ export class Layout {
     return this.all;
   }
 
+  /** How high a wall on tile t reaches, or 0. */
+  top(t) {
+    return ((this.high?.get(t) ?? 0) / 2) * RISE;
+  }
+
   /** How high above the ground somebody on tile t stands, in tiles. */
   deck(t) {
     const row = this.by.get(t);

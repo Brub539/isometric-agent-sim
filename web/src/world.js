@@ -11,6 +11,7 @@ import { Moves, stature } from "./moves.js";
 import { Past } from "./past.js";
 import { Fields } from "./plots.js";
 import { Arrows } from "./weapons.js";
+import { Burns } from "./wildfire.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
 const SEES_IN = 6; // tiles across the screen from which on the home in the middle opens
@@ -32,9 +33,11 @@ const FOLLOWED = Object.entries({
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims"));
+const PERHAPS = Object.entries({
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims shoot"),
+  ...table("tiles", "blaze doused trees"),
+});
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
-const TREES = ["tile", "size"]; // that people planted
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
@@ -60,6 +63,7 @@ export class WorldView {
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.fields = new Fields();
+    this.burns = new Burns();
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
@@ -70,11 +74,12 @@ export class WorldView {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
     for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
-    for (const [name, columns] of [["works", WORKS], ["arms", ARMS], ["trees", TREES]]) {
+    for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
     this.fields.read(now);
+    this.burns.read(now);
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;

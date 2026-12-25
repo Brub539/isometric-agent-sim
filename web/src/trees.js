@@ -11,7 +11,10 @@ const TWIG = "#7d6655";
 const COLD = 14; // C, yearly mean, below which firs grow
 const BARREN = 2; // place of the leafless among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
-const SAPLING = 0.2; // size of one that was just planted, next to a grown tree
+const SAPLING = 0.2; // size of the youngest, next to a grown tree
+const SMOULDERS = 4; // ticks after which trees are looked at anew while something burns
+const BROWN = rgb(TWIG).map((c) => c / 255);
+const BLACK = [0.13, 0.11, 0.1]; // what fire leaves of them
 const EVERY = 40; // ticks after which their leaves are coloured anew
 const YARD = 1; // tiles around a home without trees
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
@@ -40,21 +43,21 @@ const BOUGHS = [[0.32, 1.02, 0.12], [-0.3, 1.08, 0.18], [-0.1, 0.98, -0.32], [0.
 
 /** Leafless, with twigs for whoever is near. */
 function barren() {
-  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.085, 0.055], TWIG, { sides: 5, caps: false });
+  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.085, 0.055], own(), { sides: 5, caps: false });
   BOUGHS.forEach(([x, y, z], k) => {
     const [foot, thin] = [0.42 + 0.06 * k, { sides: 4, caps: false }];
-    solid.rod([0, foot, 0], [x, y, z], [0.042, 0.01], TWIG, thin);
+    solid.rod([0, foot, 0], [x, y, z], [0.042, 0.01], own(), thin);
     const fork = [x * 0.5, (foot + y) / 2, z * 0.5];
-    solid.rod(fork, [x * 0.55 - z * 0.6, y + 0.04, z * 0.55 + x * 0.6], [0.026, 0.006], TWIG, thin);
-    solid.rod(fork, [x * 1.25 + z * 0.3, y - 0.22, z * 1.25 - x * 0.3], [0.022, 0.006], TWIG, thin);
+    solid.rod(fork, [x * 0.55 - z * 0.6, y + 0.04, z * 0.55 + x * 0.6], [0.026, 0.006], own(), thin);
+    solid.rod(fork, [x * 1.25 + z * 0.3, y - 0.22, z * 1.25 - x * 0.3], [0.022, 0.006], own(), thin);
   });
   return solid;
 }
 
 function barrenFar() {
   const thin = { sides: 3, caps: false };
-  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.09, 0.07], TWIG, thin);
-  for (const [x, y, z] of BOUGHS) solid.rod([0, 0.48, 0], [x, y, z], [0.06, 0.015], TWIG, thin);
+  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.09, 0.07], own(), thin);
+  for (const [x, y, z] of BOUGHS) solid.rod([0, 0.48, 0], [x, y, z], [0.06, 0.015], own(), thin);
   return solid;
 }
 
@@ -67,6 +70,18 @@ function shapes() {
     fir.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 5, caps: false });
   return [far, fir, barrenFar()];
 }
+
+/** The trees on a tile of forest: each has its place, and the more wood there is the more have grown. */
+export function stands(land, t, wood = 1) {
+  const number = Math.round(EACH * chance((t % land.width) >> 1, (t / land.width) >> 1) ** 0.7);
+  return Array.from({ length: number }, (_, k) => ({
+    at: land.centre(t).map((c, side) => c + chance(t, 10 + 2 * k + side) - 0.5),
+    size: Math.min(1, Math.max(0, wood * number - k)),
+  }));
+}
+
+/** The one that people planted on a tile. */
+export const planted = (land, t, wood) => ({ at: land.centre(t), size: Math.min(1, wood) });
 
 export class Trees {
   constructor(gl) {
@@ -96,18 +111,26 @@ export class Trees {
   plant({ now, land, year }) {
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
     const known = this.land === land && this.homes === homes;
-    if (known && Math.abs(now.tick - this.tick) < EVERY) return;
+    if (known && Math.abs(now.tick - this.tick) < (now.blaze?.some((heat) => heat > 0) ? SMOULDERS : EVERY)) return;
     Object.assign(this, { land, homes, tick: now.tick });
     const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
-      if (kind === FOREST && !now.beds.has(t) && !this.yard(t, built)) this.grow(t, autumn, year);
-    });
-    // Those that people planted: one on a tile, as large as it has grown.
-    now.trees?.tile.forEach((t, k) => {
-      const grown = now.trees.size[k];
-      if (grown > 0) this.stand(t, 0, land.centre(t), SAPLING + (1 - SAPLING) * Math.min(1, grown), autumn, year);
+      const wood = now.trees?.[t] ?? 1;
+      if (now.beds.has(t) || this.yard(t, built)) return;
+      const [dark, burnt] = [0.8 * (now.char.get(t) ?? 0), now.char.has(t)];
+      if (kind === FOREST)
+        stands(land, t, wood).forEach(({ at, size }, k) => {
+          const large = 0.75 + 0.5 * chance(t, 30 + k);
+          if (size > SAPLING) this.stand(t, k, at, large * size, autumn, year, dark);
+          else if (burnt) this.snag(t, k, at, large);
+          else if (size > 0) this.stand(t, k, at, large * SAPLING, autumn, year);
+        });
+      else if (now.trees?.[t] > 0) {
+        const { at, size } = planted(land, t, wood);
+        this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
+      }
     });
   }
 
@@ -120,17 +143,13 @@ export class Trees {
     return false;
   }
 
-  grow(t, autumn, year) {
-    const { land } = this;
-    const number = Math.round(EACH * chance((t % land.width) >> 1, (t / land.width) >> 1) ** 0.7);
-    for (let k = 0; k < number; k++) {
-      const [x, y] = land.centre(t).map((c, side) => c + chance(t, 10 + 2 * k + side) - 0.5);
-      this.stand(t, k, [x, y], 0.75 + 0.5 * chance(t, 30 + k), autumn, year);
-    }
+  /** What a fire leaves of a tree. */
+  snag(t, k, [x, y], size) {
+    this.kinds[BARREN].all.push([x, this.land.at(x, y) - 0.03, y, size * 0.85, ...BLACK, chance(t, 70 + k) * 6]);
   }
 
-  /** One tree, the k-th on its tile. */
-  stand(t, k, [x, y], size, autumn, year) {
+  /** One tree, the k-th on its tile. `dark`: how much soot is on it. */
+  stand(t, k, [x, y], size, autumn, year, dark = 0) {
     const { land } = this;
     const kind = land.warmth[t] < COLD ? 1 : 0;
     const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
@@ -138,7 +157,7 @@ export class Trees {
     const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
     const shift = 0.05 * (chance(t, 80 + k) - 0.5); // not all on one day
     const bare = !kind && year > BARE[0] + shift && year < BARE[1] + shift;
-    this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
+    this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...mix(bare ? BROWN : colour, BLACK, dark), chance(t, 70 + k) * 6]);
   }
 
   draw(scene) {

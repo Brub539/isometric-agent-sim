@@ -54,6 +54,8 @@ void main() {
   vec3 stone = STONE * (0.9 + 0.12 * noise(vec2(at.y * 9.0, (at.x + at.z) * 0.7)));
   seen = mix(seen, stone, steep * 0.85);
   seen = mix(seen, WHITE, cover.a * smoothstep(0.62, 0.86, up.y + 0.1 * grain));
+  // Where water was poured it is dark until that dries.
+  seen *= 1.0 - 0.45 * smoothstep(0.15, 0.55, texture(state, at.xz / size).a + 0.3 * (grain - 0.5));
   seen = shine(seen, at, up, open);
   float edge = abs(distance(at.xz, ring.xy) - ring.z) - ring.w;
   colour = vec4(mix(seen, vec3(1), 1.0 - smoothstep(0.0, ring.w * 0.5, edge)), 1);

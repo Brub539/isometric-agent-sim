@@ -32,7 +32,6 @@ export class Fields {
 
   read(now) {
     now.plant.forEach((t, k) => kept(now, k) && this.last.set(t, now.tick));
-    now.trees?.tile.forEach((t, k) => now.trees.size[k] > 0 && this.last.set(t, now.tick));
     now.beds = new Map();
     for (const [t, tick] of this.last) {
       const left = 1 - (now.tick - tick) / BARE;
@@ -105,7 +104,7 @@ export class Plots {
       for (const [t, left] of now.beds) {
         const [x, y] = land.centre(t);
         if (!camera.sees(x, y)) continue;
-        const earth = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3)).map((c) => c / 255);
+        const earth = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3 + (now.doused?.[t] ?? 0))).map((c) => c / 255);
         const ends = [t + 1, t - w, t - 1, t + w].reduce((sum, n, k) => sum + (now.beds.has(n) ? 0 : 1 << k), 0);
         this.rows.add(x, land.at(x, y), y, 1, ...earth, 0, ends, left, 0, 0);
       }

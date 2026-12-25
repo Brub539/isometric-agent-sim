@@ -12,7 +12,7 @@ const FEW = 40; // clouds of dust
 export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
-const KILLED = ["animals", "people"];
+const KILLED = ["animals", "people", "fire"];
 const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
 const SERIOUS = 3;
 const SAME = 10; // tiles within which two raids are told of as one
@@ -25,13 +25,12 @@ const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
 const DROP = [0.45, 0.72, 0.85];
 const STEAM = [1.25, 1.27, 1.3]; // brighter than anything lit
-export const DRIES = DAY / 5; // ticks that ground stays dark where water was poured
 const ASHES = 40; // cold fires at any time
 const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {
-    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], stains: [], poured: [], seed: 0 });
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], poured: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -84,30 +83,26 @@ export class Past {
     if (before === now) return;
     const burnt = now.tick - before.tick;
     this.poured = [];
+    now.doused?.forEach((wet, t) => wet > before.doused[t] + 0.02 && this.pour(t, before, now, time));
     before.fire.forEach((left, t) => {
       if (left <= 0) return;
       if (now.fire[t] <= 0) this.ashes.push({ t, since: now.tick, lasts: DAY / 3 });
       const drowned = (left - now.fire[t] - burnt) / left;
-      if (drowned <= 0.05) return;
-      this.douse(t, drowned, now, time);
-      this.pour(t, before, now, time);
+      if (drowned > 0.05) this.hiss(t, drowned, time);
     });
     this.ashes = this.ashes.filter((a) => now.tick - a.since < a.lasts && now.fire[a.t] <= 0).slice(-ASHES);
-    this.stains = this.stains.filter((s) => now.tick - s.since < DRIES).slice(-ASHES);
   }
 
-  /** Water on a fire, from the sky or a bucket: steam, by how much of the fire it took, and wet ground. */
-  douse(t, share, now, time) {
+  /** Water on a fire, from the sky or a bucket: steam, by how much of the fire it took. */
+  hiss(t, share, time) {
     const [x, y] = this.land.centre(t);
     for (let k = 0; k < 1 + 2 * share; k++)
       this.dust.push({ x: x + 0.3 * (this.random() - 0.5), y: y + 0.3 * (this.random() - 0.5), up: 0.15 + 0.2 * k, size: 0.22 + 0.12 * share, shows: false, born: time + 0.18 * k, turn: k, colour: STEAM });
-    if (now.weather[0] > 0) return; // everything is wet
-    this.stains = this.stains.filter((s) => s.t !== t);
-    this.stains.push({ t, since: now.tick });
   }
 
-  /** The water flies from the bucket of whoever has just emptied some of it beside a fire. */
-  pour(t, { pail: had }, now, time) {
+  /** Water was poured over a tile: it flies from the bucket of whoever has just emptied one beside it. */
+  pour(t, { pail: had, blaze }, now, time) {
+    if (blaze?.[t] > 0) this.hiss(t, blaze[t], time);
     const [x, y] = this.land.centre(t);
     now.pail?.forEach((left, i) => {
       const [dx, dy] = [x - now.px[i], y - now.py[i]];
