@@ -7,6 +7,7 @@ pub mod moments;
 pub mod page;
 pub mod skills;
 pub mod speed;
+pub mod surprises;
 pub mod train;
 
 use isosim_engine::settings::*;

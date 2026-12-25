@@ -5,3 +5,4 @@ pub mod groups;
 pub mod moments;
 pub mod population;
 pub mod stock;
+pub mod surprises;
