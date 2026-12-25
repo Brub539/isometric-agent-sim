@@ -7,6 +7,7 @@ import { COPY, STANDING, Solid, around, own, programs } from "./solids.js";
 import { chance, clamp, mix } from "./theme.js";
 
 const NEARBY = 26; // tiles from the eye within which plants are drawn
+export const TENDED = 0.08; // care from which a plant is part of a garden
 const FIRST = 0.2; // biomass of the smallest one that is drawn
 const GREEN = own();
 const DARK = [0.36, 0.55, 0.33];
@@ -86,11 +87,25 @@ export class Plants {
       const t = now.plant[f];
       const [x, y] = land.centre(t).map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
       if (!camera.sees(x, y)) continue;
+      if (now.care[f] > TENDED) {
+        this.crop(land, t, now.biomass[f], this.kinds[now.look[f]].rows);
+        continue;
+      }
       const size = 0.28 + 0.34 * clamp((now.biomass[f] - FIRST) / 0.8, 0, 1.6);
       const green = mix(DARK, PALE, chance(t, 3));
       this.kinds[now.look[f]].rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28);
     }
     this.kinds.forEach(({ model, rows }) => model.load(rows));
+  }
+
+  /** Whatever somebody tends stands in rows, on the ridges that works.js draws, and is seen from afar. */
+  crop(land, t, biomass, rows) {
+    const [cx, cy] = land.centre(t);
+    const size = 0.2 + 0.16 * clamp((biomass - FIRST) / 0.8, 0, 2.2);
+    for (let k = 0; k < 8; k++) {
+      const [x, y] = [cx + (k % 2) * 0.5 - 0.25 + 0.06 * chance(t, k), cy + (k >> 1) * 0.25 - 0.375];
+      rows.add(x, land.at(x, y) + 0.04, y, -size, ...DARK.map((c, j) => (c + PALE[j]) / 2), chance(t, 20 + k) * 6.28);
+    }
   }
 
   draw(scene) {

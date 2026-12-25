@@ -5,7 +5,7 @@ import { FRESH, SEA } from "./names.js";
 import { chance, clamp } from "./theme.js";
 
 export const FINE = 4; // heights along the side of a tile
-const RISE = 0.54; // of one level, in tiles
+export const RISE = 0.54; // of one level, in tiles
 export const SEA_LEVEL = 0.17;
 const SLOPE = 0.55; // of a tile: the part of the way between two levels that climbs
 const SOFT = 0.35; // how much of an even slope is left in the terraces

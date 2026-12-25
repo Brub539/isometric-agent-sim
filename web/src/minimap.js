@@ -1,10 +1,13 @@
 // The whole island in a corner, from straight above and turned like the large picture: a dot for each
-// settlement, in the colour of its largest family, and a frame around what is in view there.
+// settlement, in the colour of its largest family, a ring where a home is attacked, and a frame around what is in view there.
 
 import { light } from "./light.js";
+import { RAID_SHOWS } from "./past.js";
 import { Settlements } from "./settlements.js";
 
 const EDGE = 7; // pixels around the land
+const ALARM = "#d9342b"; // the ring around a raid
+const CLOSE = 5.5; // tiles across the screen around a raid, close enough for its roof to open
 const FINGER = 18; // pixels from a settlement within which a tap means it
 
 export class MiniMap {
@@ -15,7 +18,7 @@ export class MiniMap {
     const { x, y } = land.middle();
     const reach = Math.max(...land.rim().map(([a, b]) => Math.hypot(a - x, b - y)));
     this.middle = [x, y];
-    this.settlements = new Settlements();
+    Object.assign(this, { settlements: new Settlements(), attacked: [] });
     this.size = (wide / 2 - EDGE) / reach; // pixels for a tile
     const picture = document.createElement("canvas");
     this.picture = Object.assign(picture, { width: land.width, height: land.height });
@@ -69,8 +72,28 @@ export class MiniMap {
     g.stroke();
     for (const { x, y, count, line } of this.settlements.of(view.now))
       this.dot(g, x, y, 2 + Math.sqrt(count) / 2, view.families.colour(view.now, line));
+    this.pulse(g);
     const i = view.selected;
     if (i >= 0) this.dot(g, ...view.moves.place(i), 4, view.families.of(view.now, i, i));
+  }
+
+  /** Where a home is under attack a slow ring goes out. */
+  pulse(g) {
+    const { moves, past, land } = this.view;
+    this.attacked = [];
+    for (const [t, since] of past.raids) {
+      const age = (moves.time - since) / RAID_SHOWS;
+      const [x, y] = land.centre(t);
+      this.attacked.push({ x, y, far: this.view.camera.span(CLOSE) });
+      g.globalAlpha = Math.max(0, 1 - age);
+      for (const [colour, wide] of [["#ffffff", 4], [ALARM, 2]]) {
+        Object.assign(g, { strokeStyle: colour, lineWidth: wide });
+        g.beginPath();
+        g.arc(...this.place(x, y), 5 + 11 * age, 0, 7);
+        g.stroke();
+      }
+    }
+    Object.assign(g, { globalAlpha: 1, strokeStyle: "#ffffff", lineWidth: 1.5 });
   }
 
   dot(g, x, y, radius, colour) {
@@ -87,11 +110,13 @@ export class MiniMap {
     return camera.now.far < camera.farthest * 0.6;
   }
 
-  /** Where a tap on this map leads: to the settlement under it, or else to that point of the island. */
+  /** Where a tap on this map leads: to a raid or the settlement under it, or else to that point of the island. */
   under(px, py) {
     const far = ({ x, y }) => Math.hypot(...this.place(x, y).map((p, k) => p - [px, py][k]));
-    const [nearest] = this.settlements.all.toSorted((a, b) => far(a) - far(b));
-    if (nearest && far(nearest) < FINGER) return { x: nearest.x, y: nearest.y };
+    for (const places of [this.attacked, this.settlements.all]) {
+      const [nearest] = places.toSorted((a, b) => far(a) - far(b));
+      if (nearest && far(nearest) < FINGER) return nearest.far ? nearest : { x: nearest.x, y: nearest.y };
+    }
     const [sin, cos] = this.angle;
     const [a, b] = [px, py].map((p) => (p - this.wide / 2) / this.size);
     return { x: this.middle[0] + a * cos + b * sin, y: this.middle[1] + b * cos - a * sin };

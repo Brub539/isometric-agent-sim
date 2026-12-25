@@ -9,6 +9,7 @@ const LOWEST = 0.4; // radians above the ground
 const HIGHEST = 1.4;
 const CLOSEST = 1.7; // tiles across the smaller side of the screen
 const BESIDE = 5; // tiles outside the picture from which a shadow can still fall into it
+const FAR_OFF = 85; // tiles of distance
 const EASE = 9; // how fast the eye follows where it should be; more is faster
 
 export class Camera {
@@ -102,6 +103,11 @@ export class Camera {
   screen(x, height, y) {
     const [a, b, far] = project(this.view, x, height, y);
     return [((a + 1) / 2) * this.wide, ((1 - b) / 2) * this.high, far];
+  }
+
+  /** Whether the eye is so far off that small things would only be specks. */
+  get distant() {
+    return this.now.far > FAR_OFF;
   }
 
   /** Whether something that stands there could show, or its shadow. Errs on the side of yes. */

@@ -194,6 +194,16 @@ pub extern "C" fn events() -> bool {
     })
 }
 
+/// Where each forager is going, as a tile, or -1: one number for each row.
+#[no_mangle]
+pub extern "C" fn goals() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers = island.brains.iter().map(|b| b.as_ref().map_or(-1.0, |b| b.goal as f32)).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
 /// One tick of one brain, layer by layer, in the order of `THOUGHT` in web/src/engine.js.
 #[no_mangle]
 pub extern "C" fn thought(i: usize) -> bool {
