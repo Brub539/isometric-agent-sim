@@ -4,9 +4,9 @@ use super::terrain::Grid;
 use crate::constants::{DX, DY};
 use crate::rng::Rng;
 
-/// Share of the map under water, and ground added everywhere, by shape.
-pub const SEA_SHARE: [f64; 4] = [0.42, 0.60, 0.46, 0.50];
-const BASE: [f64; 4] = [0.30, 0.10, 0.18, 0.12];
+/// Share of the map under water, and ground added everywhere.
+pub const SEA_SHARE: f64 = 0.42;
+const BASE: f64 = 0.30;
 
 fn smooth(t: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
@@ -66,36 +66,13 @@ pub fn blur(g: Grid, f: &[f64]) -> Vec<f64> {
     (0..f.len()).map(mean).collect()
 }
 
-/// Where the hills of each shape stand: centre as a share of the map, radius as a share of its
-/// shorter side, and height.
-fn hills(shape: usize, crowd: usize, rng: &mut Rng) -> Vec<((f64, f64), f64, f64)> {
-    let count = [4 + rng.below(4) + crowd / 2, 6 + crowd / 2, 16, 7 + crowd / 3][shape];
-    let lean = 0.6 * rng.unit() - 0.3;
-    let hill = |k: usize| {
+/// Where the hills stand: centre as a share of the map, radius as a share of its shorter side, and
+/// height.
+fn hills(crowd: usize, rng: &mut Rng) -> Vec<((f64, f64), f64, f64)> {
+    let count = 4 + rng.below(4) + crowd / 2;
+    let hill = |_| {
         let (a, b, c, d) = (rng.unit(), rng.unit(), rng.unit(), rng.unit());
-        match shape {
-            0 => ((0.2 + 0.6 * a, 0.2 + 0.6 * b), 0.13 + 0.25 * c, 0.4 + 0.6 * d),
-            // Two or three isles, each a cluster of hills.
-            1 => {
-                let (x, y) = [(0.27, 0.30), (0.73, 0.37), (0.45, 0.77)][k % 3];
-                ((x + 0.22 * (a - 0.5), y + 0.22 * (b - 0.5)), 0.12 + 0.08 * c, 0.4 + 0.6 * d)
-            }
-            2 => {
-                let (n, m) = (1 + k / 2, 1 + (k / 2 + 1) % 8);
-                let (x, y) = if k % 2 == 1 {
-                    ((DX[n] + DX[m]) * 0.54, (DY[n] + DY[m]) * 0.54)
-                } else {
-                    (DX[n], DY[n])
-                };
-                let r = 0.30 + 0.04 * a;
-                ((0.5 + r * x, 0.5 + r * y), 0.13 + 0.05 * c, 0.5 + 0.5 * d)
-            }
-            _ => {
-                let t = 0.12 + 0.76 * a;
-                let off = 0.5 + lean * (t - 0.5) * 2.0 + 0.10 * (b - 0.5);
-                ((t, off), 0.12 + 0.14 * c, 0.5 + 0.6 * d)
-            }
-        }
+        ((0.2 + 0.6 * a, 0.2 + 0.6 * b), 0.13 + 0.25 * c, 0.4 + 0.6 * d)
     };
     (0..count).map(hill).collect()
 }
@@ -115,11 +92,11 @@ fn cliffs(g: Grid, f: &mut [f64], crowd: usize, rng: &mut Rng) {
     }
 }
 
-pub fn heights(g: Grid, shape: usize, rng: &mut Rng) -> Vec<f64> {
+pub fn heights(g: Grid, rng: &mut Rng) -> Vec<f64> {
     let (wide, deep, m) = (g.w as f64, g.h as f64, g.w.min(g.h) as f64);
     let crowd = g.w * g.h / 1024;
     let mut f = vec![0.0; g.w * g.h];
-    for ((x, y), r, high) in hills(shape, crowd, rng) {
+    for ((x, y), r, high) in hills(crowd, rng) {
         cone(g, &mut f, (x * wide, y * deep), r * m, high);
     }
     noise(g, &mut f, rng, m / 3.7, 0.55);
@@ -128,7 +105,7 @@ pub fn heights(g: Grid, shape: usize, rng: &mut Rng) -> Vec<f64> {
         let u = ((t % g.w) as f64 + 0.5) / wide * 2.0 - 1.0;
         let w = ((t / g.w) as f64 + 0.5) / deep * 2.0 - 1.0;
         let q = u * u + w * w - 0.6 * u * u * w * w;
-        *v = (*v + BASE[shape]) * if q < 1.0 { 1.0 - q * q } else { 0.0 };
+        *v = (*v + BASE) * if q < 1.0 { 1.0 - q * q } else { 0.0 };
     }
     let mut f = blur(g, &f);
     cliffs(g, &mut f, crowd, rng);

@@ -126,7 +126,7 @@ impl Planner {
         }
         if a.mate[i] >= 0 {
             let j = a.mate[i] as usize;
-            return if w.apart2(i, j) < 1.0 { REST } else { self.go(w, i, a.x[j], a.y[j]) };
+            return if w.could_conceive(i) { WOO } else { self.go(w, i, a.x[j], a.y[j]) };
         }
         if let Some(act) = self.keep_house(w, i, t, full) {
             return act;

@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
-use crate::brain::{Brain, LEARNS, PLACES_KNOWN, TASTES, WATCHES};
+use crate::brain::notebook::Notebook;
+use crate::brain::{Brain, PLACES_KNOWN, TASTES, WATCHES};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
@@ -23,34 +24,32 @@ pub struct Customs {
     /// The parts of a mind that are switched on.
     pub mind: u32,
     pub mutation: Mutation,
-    /// Newcomers are drawn from the stock instead of being children of the living: evolution stands
-    /// still.
+    /// Children get a brain from the stock instead of their parents': evolution stands still.
     pub frozen: bool,
     /// A control: children get the genes of two of the living drawn by lot, and not those of their
     /// parents. Whoever does well leaves no more behind than anyone else.
     pub lottery: bool,
-    /// With fewer alive than this, someone new comes from outside.
-    pub least: usize,
-    /// Newcomers sometimes arrive with a tool, food or a home, so that a learner finds out what
-    /// those are worth before it can make them (exploring starts). Never in an exam.
-    pub head_start: bool,
 }
 
 /// What i senses, with what it remembers of places, plants and people.
 fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
     let mut s = std::mem::take(&mut brain.senses);
     world.sense(i, &mut s);
-    world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
+    if mind & PLACES_KNOWN == 0 {
+        world.sense_places(i, &Notebook::default(), &mut brain.heading, &mut s);
+    } else {
+        world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
+        brain.notebook.spot_food(world, &s);
+    }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
     brain.senses = s;
 }
 
-/// Ticks for which one goes on towards a goal before thinking again.
-fn stride() -> u8 {
-    static S: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *S.get_or_init(|| std::env::var("STRIDE").map_or(8, |v| v.parse().unwrap()))
-}
-
+/// Ticks for which one goes on with what was chosen before thinking again, be it a walk, a meal or
+/// a rest.
+const STINT: u8 = 8;
+/// What is done once and then thought about again.
+const BRIEF: [u8; 4] = [GIVE, HIT, KINDLE, WOO];
 /// Tiles from which one can make out what someone is eating.
 const WATCHING: f64 = 3.0;
 
@@ -85,11 +84,45 @@ impl Population {
             unborn: vec![],
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
         };
-        for i in 0..set.founders {
-            p.make_room();
-            p.arrive(i);
-        }
+        p.make_room();
+        p.land();
         p
+    }
+
+    /// Gives everyone who has just landed a brain, and the body that goes with it if there is one:
+    /// from the stock, or from their parents if those came along.
+    fn land(&mut self) {
+        let has_mother = |w: &World, i: usize| w.agents.mother_row[i] >= 0;
+        for i in 0..self.brains.len() {
+            if self.customs.frozen || !has_mother(&self.world, i) {
+                let brain = self.from_stock(i);
+                self.begin(i, brain);
+            }
+        }
+        for i in 0..self.brains.len() {
+            if self.brains[i].is_some() {
+                continue;
+            }
+            let mother = self.world.agents.mother_row[i] as usize;
+            let father = usize::try_from(self.world.agents.father_row[i]).unwrap_or(mother);
+            let brain = self.child_of(mother, father).unwrap();
+            let (hers, his) = (self.world.agents.genes[mother], self.world.agents.genes[father]);
+            let genes = self.world.mix(&hers, &his);
+            self.world.reshape(i, genes);
+            self.begin(i, brain);
+        }
+    }
+
+    fn from_stock(&mut self, i: usize) -> Genome {
+        if self.stock.is_empty() {
+            return random(&mut self.dice);
+        }
+        let c = self.stock[self.dice.below(self.stock.len())].clone();
+        if let Some(body) = c.body {
+            self.world.reshape(i, body);
+        }
+        self.world.agents.generation[i] += c.generation;
+        c.brain
     }
 
     fn make_room(&mut self) {
@@ -108,39 +141,6 @@ impl Population {
         self.rewards[i] = 0.0;
     }
 
-    /// Someone from outside takes row i.
-    fn arrive(&mut self, i: usize) {
-        let brain = if self.stock.is_empty() {
-            random(&mut self.dice)
-        } else {
-            let c = self.stock[self.dice.below(self.stock.len())].clone();
-            if let Some(body) = c.body {
-                self.world.embody(i, body);
-            }
-            self.world.agents.generation[i] = c.generation;
-            c.brain
-        };
-        if self.customs.head_start {
-            self.help(i);
-        }
-        self.begin(i, brain);
-    }
-
-    /// Each kind of help comes to one newcomer in three.
-    fn help(&mut self, i: usize) {
-        let mut lucky = || self.dice.unit() < 1.0 / 3.0;
-        let (tool, food, home) = (lucky(), lucky(), lucky());
-        if tool {
-            self.world.agents.tool[i] = self.dice.unit();
-        }
-        if food {
-            self.world.fill_hands(i, self.dice.unit());
-        }
-        if home {
-            self.world.shelter(i, HOUSE * self.dice.unit());
-        }
-    }
-
     fn child_of(&mut self, a: usize, b: usize) -> Option<Genome> {
         let (mother, father) = (self.brains[a].as_ref()?, self.brains[b].as_ref()?);
         let mut genome = cross(&mother.genome, &father.genome, &mut self.dice);
@@ -156,8 +156,7 @@ impl Population {
         let genes = self
             .world
             .mix(&self.world.agents.genes[a].clone(), &self.world.agents.genes[b].clone());
-        self.world.agents.genes[i] = genes;
-        self.world.resize(i);
+        self.world.reshape(i, genes);
         let genome = self.child_of(a, b).unwrap();
         self.begin(i, genome);
     }
@@ -179,7 +178,6 @@ impl Population {
         }
         self.care();
         self.births();
-        self.refill();
         self.look_back();
     }
 
@@ -197,14 +195,6 @@ impl Population {
         }
     }
 
-    fn refill(&mut self) {
-        for _ in self.world.alive()..self.customs.least {
-            let i = self.world.settle();
-            self.make_room();
-            self.arrive(i);
-        }
-    }
-
     /// Senses for a brain that does not act on them.
     pub fn senses(&mut self, i: usize) -> Option<&Brain> {
         let Population { world, brains, customs, .. } = self;
@@ -213,22 +203,26 @@ impl Population {
         Some(brain)
     }
 
-    /// Everyone who is not on their way somewhere decides what to do. `thought` says who did.
+    /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
-        let Population { world, brains, actions, rewards, customs, dice, thought, .. } = self;
+        let Population { world, brains, actions, customs, dice, thought, .. } = self;
         for (i, slot) in brains.iter_mut().enumerate() {
             thought[i] = false;
             let Some(brain) = slot else { continue };
             if world.agents.energy[i] <= 0.0 {
                 continue;
             }
-            // Pain, a wall and arriving end a walk early.
+            // Pain, a wall, arriving and having enough end it early.
             let a = &world.agents;
             let calm = !a.blocked[i] && a.hurt[i] <= a.felt[i] + 1e-3 && !a.carried[i];
-            if brain.walks > 0 && calm {
-                if let Some(step) = world.step_towards(i, brain.goal as usize) {
-                    brain.walks -= 1;
-                    actions[i] = step;
+            if brain.busy > 0 && calm {
+                let next = match usize::try_from(brain.goal) {
+                    Ok(goal) => world.step_towards(i, goal),
+                    _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
+                };
+                if let Some(act) = next {
+                    brain.busy -= 1;
+                    actions[i] = act;
                     continue;
                 }
             }
@@ -239,24 +233,18 @@ impl Population {
                 1..=WAYS => brain.senses.goals[c] >= 0,
                 _ => hands[c + 8 - WAYS],
             });
-            let choice = brain.decide(rewards[i], &can, customs.mind, dice) as usize;
+            let choice = brain.decide(&can, customs.mind, dice) as usize;
             thought[i] = true;
-            brain.walks = 0;
-            actions[i] = match choice {
-                0 => REST,
+            (actions[i], brain.goal) = match choice {
+                0 => (REST, -1),
                 1..=WAYS => {
-                    brain.goal = brain.senses.goals[choice];
-                    brain.walks = stride() - 1;
-                    world.step_towards(i, brain.goal as usize).unwrap_or(REST)
+                    let goal = brain.senses.goals[choice];
+                    (world.step_towards(i, goal as usize).unwrap_or(REST), goal)
                 }
-                _ => (choice + 8 - WAYS) as u8,
+                _ => ((choice + 8 - WAYS) as u8, -1),
             };
+            brain.busy = if BRIEF.contains(&actions[i]) { 0 } else { STINT - 1 };
         }
-    }
-
-    /// Everyone thinks afresh in the next tick.
-    pub fn stop(&mut self) {
-        self.brains.iter_mut().flatten().for_each(|b| b.walks = 0);
     }
 
     fn births(&mut self) {
@@ -304,10 +292,6 @@ impl Population {
                 continue;
             }
             let Some(mut young) = self.brains[i].take() else { continue };
-            if self.customs.mind & LEARNS != 0 && self.world.agents.carried[i] {
-                let mother = self.world.mother_near(i).and_then(|m| self.brains[m].as_ref());
-                mother.inspect(|m| young.watch(m));
-            }
             self.world.each_near(i, WATCHING, |j| {
                 let look = self.world.agents.ate[j];
                 let older = self.world.agents.age[j] > self.world.agents.age[i];
@@ -319,14 +303,6 @@ impl Population {
             });
             self.brains[i] = Some(young);
         }
-    }
-
-    /// Gives everyone the same inborn network, newcomers too. What each remembers stays.
-    pub fn share(&mut self, genome: &Genome) {
-        for brain in self.brains.iter_mut().flatten() {
-            brain.genome.copy_from_slice(&genome[..]);
-        }
-        self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
     }
 
     pub fn creatures(&self) -> Vec<Creature> {

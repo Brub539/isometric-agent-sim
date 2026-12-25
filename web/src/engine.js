@@ -2,16 +2,17 @@
 
 export const HIDDEN = 32;
 export const MEMORY = 16;
-export const OUT = 10; // acts that are not steps
-export const PLACE = 36; // numbers a brain gets about one place
-export const PLACES = 9; // the tile underfoot and the eight around it
+export const WAYS = 11; // places it can choose to go to
+export const OUT = 12; // acts done on the spot, rest among them
+export const PLACE = 40; // numbers a brain gets about one place
+export const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
 export const SELF = 32; // numbers it gets about its own body
-const ACTIONS = 18;
+const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
 const THOUGHT = [
   ["said", 1],
-  ["probs", ACTIONS],
+  ["probs", CHOICES],
   ["places", PLACES * PLACE],
   ["me", SELF],
   ["hidden", PLACES * HIDDEN],
@@ -66,15 +67,16 @@ export class Engine {
     give_back(at, numbers.length * 4);
   }
 
-  /** Begins a square island. Its founders all have this brain, each with some changes of its own. */
-  begin({ size, founders, seed }, brain) {
-    this.lend(brain, (at) => this.calls.begin(size, founders, seed, at));
-    this.width = this.height = size;
+  /** Begins a square island where about so many people land, all with much the same brain. */
+  begin({ size, people, seed }, brain) {
+    this.lend(brain, (at) => this.calls.begin(size, people, seed, at, false));
+    this.width = this.height = this.get("map.level").length ** 0.5;
   }
 
-  /** Gives everyone this brain, and keeps at least so many alive. With 0 they are on their own again. */
-  share(brain, least) {
-    this.lend(brain, (at) => this.calls.share(at, least));
+  /** Begins the first island of a batch just as the batch lives it: the same seed, the same story. */
+  beginBatch({ seed, brain }) {
+    this.lend(brain, (at) => this.calls.begin(0, 0, seed, at, true));
+    this.width = this.height = this.get("map.level").length ** 0.5;
   }
 
   /** Runs the world; returns how many are alive. */

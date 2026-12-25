@@ -57,7 +57,9 @@ pub const NOTHING: u8 = u8::MAX;
 /// Everything on a tile that can be seen, close together in memory.
 #[derive(Clone, Copy)]
 pub struct Thing {
+    /// What could be eaten of the plant and of the food that lies here, and their looks.
     pub leaves: f32,
+    pub heap: f32,
     pub plant: u8,
     pub pile: u8,
     /// Fresh water, from 0 for none to 1.
@@ -68,10 +70,16 @@ pub struct Thing {
     pub cave: bool,
 }
 
+/// How food looks from afar: there at all, and how much.
+pub fn shown(amount: f32) -> f32 {
+    0.2 + 0.8 * amount.min(1.0)
+}
+
 impl Default for Thing {
     fn default() -> Self {
         Thing {
             leaves: 0.0,
+            heap: 0.0,
             plant: NOTHING,
             pile: NOTHING,
             water: 0.0,

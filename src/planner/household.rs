@@ -45,7 +45,7 @@ impl Planner {
             let weak = w.roof(t) < 0.9 * HOUSE && full > 0.5 && w.can_build(i, t);
             let stay = harsh && full > 0.3;
             return if spare {
-                Some(GIVE)
+                Some(LAY_BY)
             } else if weak {
                 Some(BUILD)
             } else {

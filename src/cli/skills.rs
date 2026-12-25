@@ -22,7 +22,7 @@ struct Island {
 
 impl Island {
     fn new(seed: u64, skills: [u32; 2], share: f64) -> Self {
-        let set = Settings { w: 64, h: 64, shape: 0, founders: 160, parts: ALL };
+        let set = Settings { w: 64, h: 64, founders: 160, parts: ALL };
         Island {
             world: World::new(set, 300 + seed),
             planner: Planner::new(seed, skills, share),

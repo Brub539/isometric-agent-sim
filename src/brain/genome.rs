@@ -1,5 +1,4 @@
-//! The genes of a brain. Each is the strength of one connection at birth, or sets how it learns.
-//! What a brain learns in its life never comes back here.
+//! The genes of a brain: each is the strength of one connection.
 
 use crate::constants::*;
 use crate::rng::Rng;
@@ -18,10 +17,7 @@ pub const ACT_BIAS: usize = ACT + HIDDEN * SPOT;
 pub const STEP: usize = ACT_BIAS + SPOT;
 pub const STORE: usize = STEP + HIDDEN;
 pub const KEEP: usize = STORE + HIDDEN * MEMORY;
-pub const RATE: usize = KEEP + MEMORY;
-pub const GAIN: usize = RATE + 1;
-pub const NOVELTY: usize = GAIN + 1;
-pub const GENES: usize = NOVELTY + 1;
+pub const GENES: usize = KEEP + MEMORY;
 
 pub type Genome = Box<[f32; GENES]>;
 

@@ -30,6 +30,7 @@ pub fn run(args: &[String]) -> Done {
     let turned = FACULTIES.iter().position(|part| asked(part)).map_or(0, |k| 1 << k);
     let recipe = Recipe { blind: asked("blind"), ..RECIPE };
     let mut trainer = Trainer::untrained(seed, recipe, parts, WHOLE ^ turned);
+    let mut batches = fs::read_to_string(out.join("log.txt")).map_or(0, |log| log.lines().count());
     let saved = out.join("state.f32");
     if let Ok(state) = stock::load_numbers(&saved) {
         trainer.resume(&state);
@@ -40,8 +41,7 @@ pub fn run(args: &[String]) -> Done {
     let done = trainer.steps as f64 / 1e6;
     let mut saves = SAVES.iter().filter(|&&at| at == 0.0 || at > done).peekable();
     let mut log = fs::File::options().create(true).append(true).open(out.join("log.txt"))?;
-    let (mut clock, mut before) = (Instant::now(), trainer.steps);
-    println!("  steps   life  people  foresight  steps/s");
+    println!("batch   steps   life  days  people left  foresight  steps/s");
     loop {
         let steps = trainer.steps as f64 / 1e6;
         while let Some(at) = saves.next_if(|&&at| steps >= at) {
@@ -55,17 +55,19 @@ pub fn run(args: &[String]) -> Done {
         }
         // Smaller steps towards the end.
         trainer.recipe.rate = RECIPE.rate * (1.0 - 0.8 * (steps / end) as f32);
-        let p = trainer.update();
-        if trainer.steps as f64 / 1e6 >= steps.floor() + 1.0 {
-            let speed = (trainer.steps - before) as f64 / clock.elapsed().as_secs_f64() / 1e3;
-            (clock, before) = (Instant::now(), trainer.steps);
-            let (at, life, people, sure) = (steps.floor() + 1.0, p.life, p.people, p.foresight);
-            let line =
-                format!("{at:4.0}M/{end:.0} {life:5.0} {people:7.1} {sure:10.2} {speed:7.0}k");
-            println!("{line}");
-            writeln!(log, "{line}")?;
-            stock::save_numbers(&saved, &trainer.state())?;
-        }
+        let clock = Instant::now();
+        let b = trainer.update();
+        batches += 1;
+        let speed = b.lived / clock.elapsed().as_secs_f64() / 1e3;
+        let (at, life) = (trainer.steps as f64 / 1e6, b.lived / b.deaths.max(1.0));
+        let (days, left) = (b.lasted / DAY as f64, b.left);
+        let sure = b.foresight;
+        let line = format!(
+            "{batches:5} {at:6.2}M {life:6.0} {days:5.1} {left:12.1} {sure:10.2} {speed:7.0}k"
+        );
+        println!("{line}");
+        writeln!(log, "{line}")?;
+        stock::save_numbers(&saved, &trainer.state())?;
     }
     page::run(out, true)
 }

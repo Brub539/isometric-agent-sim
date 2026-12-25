@@ -10,6 +10,7 @@ use crate::columns::{AsColumn, Column};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
+use crate::training::batch::island;
 use crate::training::ppo::*;
 
 const ALL: u32 = (1 << PARTS.len()) - 1;
@@ -62,33 +63,30 @@ pub extern "C" fn answer() -> *const usize {
     on(|p| p.answer.as_ptr())
 }
 
-/// A new island whose founders all have one brain, each with some changes of its own.
+/// A new island. Its people all have one brain, each with some changes of its own, and pass them on;
+/// or they are the first island of a batch, and all exactly alike.
 ///
 /// # Safety
 /// `brain` must point at GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn begin(size: usize, founders: usize, seed: f64, brain: *const f32) {
+pub unsafe extern "C" fn begin(
+    size: usize,
+    people: usize,
+    seed: f64,
+    brain: *const f32,
+    batch: bool,
+) {
     let brain = std::slice::from_raw_parts(brain, GENES);
-    let set = Settings { w: size, h: size, shape: 0, founders, parts: ALL };
+    let mut set = Settings { w: size, h: size, founders: people, parts: ALL };
     let mutation = Mutation { odds: 0.01, size: 0.3 };
-    let customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
-    let stock = stock::varied(brain, 48, mutation, seed as u64);
+    let mut customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
+    let mut stock = stock::varied(brain, 48, mutation, seed as u64);
+    if batch {
+        (set, customs.frozen) = (island(0, ALL), true);
+        let brain = brain.to_vec().into_boxed_slice().try_into().unwrap();
+        stock = vec![stock::one(&brain)];
+    }
     on(|p| p.island = Some(Population::new(set, seed as u64, stock, customs)))
-}
-
-/// Gives everyone on the island this brain, and keeps at least so many alive with newcomers. With
-/// none to keep, the people are on their own again.
-///
-/// # Safety
-/// `brain` must point at GENES numbers.
-#[no_mangle]
-pub unsafe extern "C" fn share(brain: *const f32, least: usize) {
-    let brain = std::slice::from_raw_parts(brain, GENES).to_vec().into_boxed_slice();
-    on(|p| {
-        let Some(island) = &mut p.island else { return };
-        island.customs = Customs { least, frozen: least > 0, ..island.customs };
-        island.share(&brain.try_into().unwrap());
-    })
 }
 
 /// Opens a school of so many islands. `from` holds nothing for an untrained brain, GENES numbers for
@@ -99,7 +97,8 @@ pub unsafe extern "C" fn share(brain: *const f32, least: usize) {
 #[no_mangle]
 pub unsafe extern "C" fn open_school(seed: f64, islands: usize, from: *const f32, n: usize) {
     let from = std::slice::from_raw_parts(from, n);
-    let recipe = Recipe { islands, ..RECIPE };
+    let kept = RECIPE.kept / 2 * islands / RECIPE.islands;
+    let recipe = Recipe { islands, kept, ..RECIPE };
     let mut trainer = Trainer::untrained(seed as u64, recipe, ALL, WHOLE);
     match n {
         GENES => trainer.go_on_from(from),
@@ -109,16 +108,26 @@ pub unsafe extern "C" fn open_school(seed: f64, islands: usize, from: *const f32
     on(|p| p.trainer = Some(trainer))
 }
 
-/// One update. Answers with the steps it took, the mean life, the number on an island and the share
-/// of what comes that the critic foresaw.
+/// Lands the people of the next batch. Returns the seed of its first island.
 #[no_mangle]
-pub extern "C" fn train() -> bool {
+pub extern "C" fn begin_batch() -> f64 {
+    on(|p| p.trainer.as_mut().map_or(0.0, |t| t.begin_batch() as f64))
+}
+
+/// Lets the batch live on for so many ticks. Says whether it is over.
+#[no_mangle]
+pub extern "C" fn live(ticks: usize) -> bool {
+    on(|p| p.trainer.as_mut().is_none_or(|t| t.live(ticks)))
+}
+
+/// Learns from the batch. Answers with the ticks lived in it, the lives that ended, how long its
+/// islands lasted and how many people were left on each.
+#[no_mangle]
+pub extern "C" fn learn() -> bool {
     on(|p| {
         let Some(trainer) = &mut p.trainer else { return false };
-        let before = trainer.steps;
-        let did = trainer.update();
-        let steps = (trainer.steps - before) as f32;
-        p.numbers = vec![steps, did.life as f32, did.people as f32, did.foresight as f32];
+        let b = trainer.learn();
+        p.numbers = [b.lived, b.deaths, b.lasted, b.left].map(|v| v as f32).to_vec();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }
@@ -190,9 +199,11 @@ pub extern "C" fn events() -> bool {
 pub extern "C" fn thought(i: usize) -> bool {
     on(|p| {
         let Some(Some(b)) = p.island.as_ref().and_then(|c| c.brains.get(i)) else { return false };
-        let logits = std::array::from_fn(|a| b.thought.logits[a] + b.choice.learned[a]);
-        let chances =
-            if b.choice.chance > 0.0 { odds(&logits, &b.choice.can) } else { [0.0; CHOICES] };
+        let chances = if b.choice.chance > 0.0 {
+            odds(&b.thought.logits, &b.choice.can)
+        } else {
+            [0.0; CHOICES]
+        };
         let out = &mut p.numbers;
         out.clear();
         out.push(b.choice.act as f32);

@@ -61,6 +61,13 @@ impl World {
         self.in_hands(i).map(|food| (Source::Hands, food))
     }
 
+    /// What i would eat here: what it holds if that is more than what lies or grows here.
+    fn meal(&self, i: usize, t: usize) -> Option<(Source, Food)> {
+        let here = self.within_reach(i, t)?;
+        let held = self.in_hands(i).filter(|held| held.amount > here.1.amount);
+        Some(held.map_or(here, |held| (Source::Hands, held)))
+    }
+
     pub fn in_hands(&self, i: usize) -> Option<Food> {
         (self.agents.held[i] > 0.0).then(|| Food {
             look: self.agents.held_look[i] as u8,
@@ -132,7 +139,7 @@ impl World {
     }
 
     pub fn eat(&mut self, i: usize, t: usize) {
-        let Some((from, food)) = self.within_reach(i, t) else { return };
+        let Some((from, food)) = self.meal(i, t) else { return };
         let room = GUT * self.agents.mass[i] - self.agents.gut[i];
         if room <= 0.0 {
             return;

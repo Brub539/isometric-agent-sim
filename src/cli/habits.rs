@@ -111,8 +111,8 @@ fn watch(p: &mut Population, tracks: &mut Vec<Track>, sums: &mut Sums) {
 pub fn run(paths: &[String]) -> Done {
     for path in paths {
         let brains = stock::load(Path::new(path))?;
-        let set = Settings { w: 48, h: 48, shape: 0, founders: 30, parts: ALL };
-        let customs = Customs { mind: WHOLE, least: 20, frozen: true, ..Customs::default() };
+        let set = Settings { w: 48, h: 48, founders: 30, parts: ALL };
+        let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
         let live = |k: u64| {
             let mut p = Population::new(set, 60_000 + k, brains.clone(), customs);
             let (mut tracks, mut sums) = (vec![], Sums::default());

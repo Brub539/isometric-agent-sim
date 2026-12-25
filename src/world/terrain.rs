@@ -53,7 +53,6 @@ pub struct Land {
     /// -1.
     pub land: Vec<u32>,
     pub isle: Vec<i8>,
-    pub isles: usize,
     pub rain: Vec<f64>,
     pub warmth: Vec<f64>,
     /// Steepness of the skyline towards the rising and the setting sun.
@@ -80,11 +79,11 @@ impl Land {
         (self.level[there] as i32 - self.level[here] as i32).abs() <= MAX_STEP
     }
 
-    pub fn generate(grid: Grid, shape: usize, rng: &mut Rng) -> Land {
-        let mut f = heights(grid, shape, rng);
+    pub fn generate(grid: Grid, rng: &mut Rng) -> Land {
+        let mut f = heights(grid, rng);
         let mut ranked = f.clone();
         ranked.sort_by(f64::total_cmp);
-        let sea = ranked[(f.len() as f64 * SEA_SHARE[shape]) as usize];
+        let sea = ranked[(f.len() as f64 * SEA_SHARE) as usize];
         let wind = rng.below(4);
         let rain = rainfall(grid, &f, sea, wind);
         for _ in 0..2 {
@@ -130,7 +129,7 @@ impl Land {
             found && self.isle[t] >= 0
         };
         let mut feet: Vec<u32> = self.land.iter().copied().filter(foot).collect();
-        for _ in 0..if super::water::knob("CV",1.0)==0.0 {0} else {self.land.len().div_ceil(LAND_EACH_CAVE)} {
+        for _ in 0..self.land.len().div_ceil(LAND_EACH_CAVE) {
             if feet.is_empty() {
                 return;
             }
@@ -144,7 +143,7 @@ impl Land {
         }
     }
 
-    fn find_wood(&mut self) {
+    pub fn find_wood(&mut self) {
         let all = 0..self.kind.len();
         let good: Vec<bool> =
             all.clone().map(|t| self.kind[t] > FRESH && self.wood_at(t)).collect();
@@ -214,7 +213,6 @@ impl Land {
         for (k, tiles) in lived.iter().enumerate() {
             tiles.iter().for_each(|&t| self.isle[t as usize] = k as i8);
         }
-        self.isles = lived.len();
         self.land = lived.concat();
         self.land.sort_unstable();
     }

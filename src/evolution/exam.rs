@@ -18,10 +18,9 @@ const ROBS: usize = 6;
 
 /// Days that an exam lasts: four years of seasons.
 const LONG: i32 = 12;
-/// Tiles across a small island, where newcomers keep at least so many alive, and a large one
-/// without newcomers.
-const SMALL: (usize, usize) = (32, 8);
-const LARGE: (usize, usize) = (64, 100);
+/// Tiles across an island, and people who land there.
+const SIZE: usize = 64;
+const PEOPLE: usize = 45;
 
 /// Counts over everyone who lived on some islands.
 #[derive(Clone, Default, Debug)]
@@ -31,7 +30,7 @@ pub struct Marks {
     /// For each skill, how often it was called for, and how often it was there.
     asked: [f64; SKILLS.len()],
     met: [f64; SKILLS.len()],
-    /// How many are alive at the end on an island without newcomers.
+    /// How many are alive at the end.
     pub people: usize,
 }
 
@@ -92,21 +91,15 @@ impl Marks {
 /// Marks for each of so many islands. The same seed gives the same islands to every brain.
 pub fn exam(stock: &[Creature], mind: u32, parts: u32, islands: u64, seed: u64) -> Vec<Marks> {
     let customs = Customs { mind, frozen: true, ..Customs::default() };
-    let begin = |(size, founders), least, seed: u64| {
-        let set = Settings { w: size, h: size, shape: 0, founders, parts };
-        Population::new(set, seed, stock.to_vec(), Customs { least, ..customs })
-    };
+    let set = Settings { w: SIZE, h: SIZE, founders: PEOPLE, parts };
     let sit = |k: u64| {
+        let mut p = Population::new(set, seed + k, stock.to_vec(), customs);
         let mut marks = Marks::default();
-        let mut small = begin(SMALL, SMALL.1, seed + k);
-        small.world.tick = (k * YEAR as u64 / islands) as i32;
-        let mut large = begin(LARGE, 0, seed + 1000 + k);
         for _ in 0..LONG * DAY {
-            small.tick();
-            marks.look(&small);
-            large.tick();
+            p.tick();
+            marks.look(&p);
         }
-        marks.people = large.world.alive();
+        marks.people = p.world.alive();
         marks
     };
     (0..islands).into_par_iter().map(sit).collect()

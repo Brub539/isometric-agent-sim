@@ -14,9 +14,6 @@ use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Event, Homes, Plants, Tiles};
 
-/// How a plant with nothing but its roots looks, next to 0.5 for one with a first leaf.
-const BARE: f32 = 0.2;
-
 pub struct World {
     pub set: Settings,
     pub map: Land,
@@ -54,7 +51,10 @@ impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
-        let map = Land::generate(grid, set.shape, &mut rng);
+        let mut map = Land::generate(grid, &mut rng);
+        if !set.has(CAVERNS) {
+            map.cave.fill(false);
+        }
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
@@ -83,9 +83,7 @@ impl World {
         world.begin_soil();
         world.begin_plants();
         world.begin_animals();
-        for _ in 0..set.founders {
-            world.settle();
-        }
+        world.land_families(set.founders);
         world.look_around();
         world
     }
@@ -142,7 +140,8 @@ impl World {
         let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
         let pile = self.tiles.pile_look[t];
         let thing = Thing {
-            leaves: if leaves > 0.0 { (0.5 + 0.5 * leaves) as f32 } else { BARE },
+            leaves: leaves as f32,
+            heap: if pile >= 0 { self.tiles.pile[t] as f32 } else { 0.0 },
             plant: if plant >= 0 { self.plants.look[plant as usize] } else { NOTHING },
             pile: if pile >= 0 { pile as u8 } else { NOTHING },
             water: self.water_shown(t),
@@ -181,7 +180,6 @@ impl World {
         self.spread_illness();
         self.conceive();
         self.deliver();
-        self.travel();
         self.change_weather();
         self.renew_soil();
         self.burn_down();
@@ -219,6 +217,7 @@ impl World {
             return;
         }
         self.agents.last_action[i] = a;
+        self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
         let mother = self.mother_near(i).filter(|_| self.agents.age[i] < CARRIED);
@@ -259,6 +258,8 @@ impl World {
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
+            WOO => self.woo(i),
+            LAY_BY => self.store(i, t),
             _ => {}
         }
         0.0
@@ -277,19 +278,21 @@ impl World {
             can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
         }
         can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        can[DRINK_UP as usize] = self.drinks_from(i, t).is_some();
+        can[DRINK_UP as usize] =
+            self.agents.water[i] < 0.95 * WATER_FULL && self.drinks_from(i, t).is_some();
         can[TAKE as usize] = food.is_some_and(|(from, food)| {
             let fits = holds < 0 || holds == food.look as i8;
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
         });
         let someone = self.neighbour(i).is_some();
-        can[GIVE as usize] = holds >= 0 && (self.neediest(i).is_some() || self.may_store(i, t));
+        can[GIVE as usize] = holds >= 0 && self.neediest(i).is_some();
+        can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t);
         can[HIT as usize] = (self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some()))
             || self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
-        can[KINDLE as usize] =
-            self.set.has(FIRE) && self.can_burn(t) && self.tiles.fire[t] + FUEL <= FUEL_FULL;
+        can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);
+        can[WOO as usize] = self.could_conceive(i);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && garden;

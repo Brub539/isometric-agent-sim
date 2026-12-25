@@ -1,47 +1,51 @@
 //! Proximal policy optimisation (Schulman et al. 2017) on living islands, where everyone shares one
-//! network.
+//! network. A batch of them is lived to its end; then the network learns from all of it, and the
+//! next batch begins on new islands.
 
 use rayon::prelude::*;
 
 use super::adam::Adam;
+use super::batch::{Batch, Moment, Outcome, Terms};
 use super::critic;
-use super::experience::{roll, weigh, Moment, Roll};
 use super::lesson::relive;
 use crate::brain::genome::*;
-use crate::evolution::population::{Customs, Population};
 use crate::rng::Rng;
-use crate::settings::*;
 
 #[derive(Clone, Copy)]
 pub struct Recipe {
+    /// Islands in a batch.
     pub islands: usize,
-    /// Ticks between two updates, a multiple of STRETCH.
-    pub ticks: usize,
+    /// Decisions of a batch that are learned from, drawn by lot if there are more.
+    pub kept: usize,
+    /// Decisions that one step of learning looks at, and times that each is looked at.
+    pub look: usize,
+    pub epochs: usize,
     pub rate: f32,
     pub gamma: f32,
     pub lambda: f32,
     pub clip: f32,
     pub entropy: f32,
-    pub epochs: usize,
-    /// Parts that each epoch is cut into.
-    pub batches: usize,
+    /// Learning from a batch ends early when choices have become this different from those in it
+    /// (the Kullback-Leibler divergence).
+    pub drift: f32,
     /// A control: praise and blame are dealt out at random, so nothing can be learned from them.
     pub blind: bool,
 }
 
 pub const RECIPE: Recipe = Recipe {
-    islands: 64,
-    ticks: 64,
+    islands: 16,
+    kept: 100_000,
+    look: 4_000,
+    epochs: 3,
     rate: 1e-3,
     gamma: 0.998,
     lambda: 0.95,
     clip: 0.2,
     entropy: 0.01,
-    epochs: 3,
-    batches: 8,
+    drift: 0.03,
     blind: false,
 };
-/// Ticks that memory is trained through.
+/// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
 /// Numbers in the state of a trainer.
 pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 1;
@@ -49,112 +53,148 @@ pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved
 pub struct Trainer {
     pub recipe: Recipe,
     pub genome: Genome,
-    islands: Vec<Population>,
+    parts: u32,
+    mind: u32,
+    batch: Option<Batch>,
+    /// Decisions in the last batch, to guess how many the next will hold.
+    before: f64,
     critic: Vec<f32>,
     policy_steps: Adam,
     critic_steps: Adam,
     dice: Rng,
+    /// Ticks lived by everyone so far.
     pub steps: u64,
-    /// Updates in which only the critic learns, so that a brain from elsewhere is not judged by one
-    /// that knows nothing yet.
-    pub listening: u32,
+    /// Batches from which only the critic learns, so that a brain from elsewhere is not judged by
+    /// one that knows nothing yet.
+    listening: u32,
 }
-
-/// What one update did.
-#[derive(Clone, Copy, Default, Debug)]
-pub struct Progress {
-    /// Mean number alive on an island.
-    pub people: f64,
-    pub life: f64,
-    pub reward: f64,
-    /// Share of the variance of the returns that the critic foresaw.
-    pub foresight: f64,
-    pub entropy: f64,
-    /// Share of the time spent on each act, and deaths by cause.
-    pub acts: [f64; CHOICES],
-    pub deaths: [f64; CAUSES],
-}
-
-/// With fewer than this many on an island newcomers arrive, or untrained peoples would be gone at
-/// once.
-const LEAST: usize = 8;
 
 impl Trainer {
-    /// An untrained brain on small islands with families. It holds no strong views, so that it tries
-    /// everything.
+    /// An untrained brain. It holds no strong views, so that it tries everything.
     pub fn untrained(seed: u64, recipe: Recipe, parts: u32, mind: u32) -> Self {
-        let mut brain = random(&mut Rng::from_seed(seed));
-        brain[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
-        let set = Settings { w: 32, h: 32, shape: 0, founders: LEAST, parts };
-        let customs = Customs { mind, least: LEAST, head_start: true, ..Customs::default() };
-        Trainer::new(set, seed, brain, customs, recipe)
+        let mut dice = Rng::from_seed(seed);
+        let mut genome = random(&mut dice);
+        genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        Trainer {
+            critic: critic::begin(&mut dice),
+            policy_steps: Adam::new(GENES),
+            critic_steps: Adam::new(critic::SIZE),
+            batch: None,
+            before: 0.0,
+            steps: 0,
+            listening: 0,
+            recipe,
+            genome,
+            parts,
+            mind,
+            dice,
+        }
     }
 
     /// Goes on from a brain whose critic is lost.
     pub fn go_on_from(&mut self, brain: &[f32]) {
         self.genome.copy_from_slice(brain);
-        self.listening = 20;
-        self.share();
+        self.listening = 1;
     }
 
-    pub fn new(set: Settings, seed: u64, genome: Genome, customs: Customs, recipe: Recipe) -> Self {
-        let mut dice = Rng::from_seed(seed ^ 0x9909);
-        let customs = Customs { frozen: true, ..customs };
-        let seeds: Vec<u64> = (0..recipe.islands).map(|_| (dice.unit() * 4e18) as u64).collect();
-        let grow = |s: u64| {
-            let mut p = Population::new(set, s, vec![], customs);
-            // Each island is at another time of the year, so that every update has seen all
-            // seasons.
-            p.world.tick = (s % YEAR as u64) as i32;
-            p.share(&genome);
-            p
-        };
-        Trainer {
-            islands: seeds.into_par_iter().map(grow).collect(),
-            critic: critic::begin(&mut dice),
-            policy_steps: Adam::new(GENES),
-            critic_steps: Adam::new(critic::SIZE),
-            recipe,
-            genome,
-            dice,
-            steps: 0,
-            listening: 0,
+    /// Lands the people of the next batch, on islands that nobody has seen. Returns the seed of the
+    /// first island; the others count on from it.
+    pub fn begin_batch(&mut self) -> u64 {
+        let seed = (self.dice.unit() * 4e9) as u64 * 64;
+        let r = &self.recipe;
+        let share = (r.kept as f64 / (1.2 * self.before).max(1.0)).min(1.0);
+        let terms = Terms { parts: self.parts, mind: self.mind, gamma: r.gamma, share };
+        self.batch = Some(Batch::new(r.islands, seed, &self.genome, terms));
+        seed
+    }
+
+    /// Lets the batch live on. Says whether it is over.
+    pub fn live(&mut self, ticks: usize) -> bool {
+        self.batch.as_mut().is_none_or(|b| b.live(ticks, &self.critic))
+    }
+
+    /// Learns from the batch, now that it is over.
+    pub fn learn(&mut self) -> Outcome {
+        let Some(batch) = self.batch.take() else { return Outcome::default() };
+        let (mut rows, outcome) = batch.close(&self.critic, self.recipe.lambda);
+        self.steps += outcome.lived as u64;
+        self.before = rows.iter().map(Vec::len).sum::<usize>() as f64;
+        if self.recipe.blind {
+            self.deal_out(&mut rows);
         }
+        self.study(&rows);
+        self.listening = self.listening.saturating_sub(1);
+        outcome
     }
 
-    pub fn update(&mut self) -> Progress {
-        let (ticks, gamma, critic) = (self.recipe.ticks, self.recipe.gamma, &self.critic);
-        let rolls: Vec<Roll> = self
-            .islands
-            .par_iter_mut()
-            .with_max_len(1)
-            .map(|p| roll(p, ticks, critic, gamma))
-            .collect();
-        let deaths = std::array::from_fn(|c| rolls.iter().map(|r| r.deaths[c]).sum());
-        let mut lives: Vec<Vec<Moment>> = vec![];
-        for roll in rolls {
-            for (mut row, after) in roll.rows.into_iter().zip(roll.after) {
-                weigh(&mut row, after, &self.recipe);
-                if !row.is_empty() {
-                    lives.push(row);
-                }
+    /// One whole batch.
+    pub fn update(&mut self) -> Outcome {
+        self.begin_batch();
+        while !self.live(100) {}
+        self.learn()
+    }
+
+    fn deal_out(&mut self, rows: &mut [Vec<Moment>]) {
+        let mut all: Vec<f32> = rows.iter().flatten().map(|m| m.advantage).collect();
+        for k in (1..all.len()).rev() {
+            all.swap(k, self.dice.below(k + 1));
+        }
+        rows.iter_mut().flatten().zip(all).for_each(|(m, a)| m.advantage = a);
+    }
+
+    fn study(&mut self, rows: &[Vec<Moment>]) {
+        let kept = |s: &&[Moment]| s[0].scene.is_some();
+        let mut stretches: Vec<&[Moment]> =
+            rows.iter().flat_map(|row| row.chunks(STRETCH)).filter(kept).collect();
+        stretches.truncate(3 * self.recipe.kept / STRETCH);
+        let n = stretches.iter().map(|s| s.len()).sum::<usize>() as f32;
+        let all = || stretches.iter().copied().flatten().map(|m| m.advantage);
+        let mean = all().sum::<f32>() / n;
+        let spread = (all().map(|a| (a - mean).powi(2)).sum::<f32>() / n).sqrt() + 1e-6;
+        let looks = (n as usize / self.recipe.look).max(1);
+        for _ in 0..self.recipe.epochs {
+            for k in (1..stretches.len()).rev() {
+                stretches.swap(k, self.dice.below(k + 1));
+            }
+            let mut drift = 0.0;
+            for some in stretches.chunks(stretches.len().div_ceil(looks)) {
+                drift += self.step(some, mean, spread) / looks as f32;
+            }
+            if drift > self.recipe.drift {
+                return;
             }
         }
-        let count = lives.iter().flatten().map(|m| m.ticks as usize).sum();
-        self.steps += count as u64;
-        if self.recipe.blind {
-            self.deal_out(&mut lives);
-        }
-        let progress = self.look_at(&lives, count, deaths);
-        self.learn(&lives);
-        self.listening = self.listening.saturating_sub(1);
-        self.share();
-        progress
     }
 
-    fn share(&mut self) {
-        let genome = &self.genome;
-        self.islands.iter_mut().for_each(|p| p.share(genome));
+    /// One step of learning. Returns how different the choices have become.
+    fn step(&mut self, some: &[&[Moment]], mean: f32, spread: f32) -> f32 {
+        let share = 1.0 / some.iter().map(|s| s.len()).sum::<usize>() as f32;
+        let (genome, critic, recipe) = (&self.genome, &self.critic, &self.recipe);
+        let blank = || (vec![0.0; GENES], vec![0.0; critic::SIZE], 0.0);
+        let part = |some: &[&[Moment]]| {
+            let (mut g, mut c, mut drift) = blank();
+            for stretch in some {
+                drift += relive(genome, stretch, recipe, (mean, spread, share), &mut g);
+                for m in *stretch {
+                    let scene = m.scene.as_ref().unwrap();
+                    let view = critic::view(&scene.senses, &scene.choice.memory);
+                    critic::learn(critic, &view, m.aim, share, &mut c);
+                }
+            }
+            (g, c, drift)
+        };
+        let add = |mut a: (Vec<f32>, Vec<f32>, f32), b: (Vec<f32>, Vec<f32>, f32)| {
+            a.0.iter_mut().zip(&b.0).for_each(|(x, y)| *x += y);
+            a.1.iter_mut().zip(&b.1).for_each(|(x, y)| *x += y);
+            a.2 += b.2;
+            a
+        };
+        let (g, c, drift) = some.par_chunks(8).map(part).reduce(blank, add);
+        if self.listening == 0 {
+            self.policy_steps.step(&mut self.genome[..], &g, self.recipe.rate);
+        }
+        self.critic_steps.step(&mut self.critic, &c, 2.0 * self.recipe.rate);
+        drift * share
     }
 
     /// All that has been learned so far, to go on from later or elsewhere. The islands are not in
@@ -180,82 +220,5 @@ impl Trainer {
         self.policy_steps.load(policy_steps);
         self.critic_steps.load(critic_steps);
         self.steps = rest[0] as u64;
-        self.share();
-    }
-
-    fn deal_out(&mut self, lives: &mut [Vec<Moment>]) {
-        let mut all: Vec<f32> = lives.iter().flatten().map(|m| m.advantage).collect();
-        for k in (1..all.len()).rev() {
-            all.swap(k, self.dice.below(k + 1));
-        }
-        lives.iter_mut().flatten().zip(all).for_each(|(m, a)| m.advantage = a);
-    }
-
-    fn look_at(&self, lives: &[Vec<Moment>], count: usize, deaths: [f64; CAUSES]) -> Progress {
-        let all = || lives.iter().flatten();
-        let lived = count as f64;
-        let n = all().count() as f64;
-        let mut acts = [0.0; CHOICES];
-        all().for_each(|m| acts[m.choice.act as usize] += 1.0 / n);
-        let mean = all().map(|m| m.aim as f64).sum::<f64>() / n;
-        let spread = all().map(|m| (m.aim as f64 - mean).powi(2)).sum::<f64>() / n;
-        let miss = all().map(|m| (m.aim as f64 - m.value as f64).powi(2)).sum::<f64>() / n;
-        Progress {
-            people: lived / (self.recipe.ticks * self.islands.len()) as f64,
-            life: lived / deaths.iter().sum::<f64>().max(1.0),
-            reward: all().map(|m| m.reward as f64).sum::<f64>() / n,
-            foresight: 1.0 - miss / spread.max(1e-9),
-            entropy: -all().map(|m| m.choice.chance.ln() as f64).sum::<f64>() / n,
-            acts,
-            deaths,
-        }
-    }
-
-    fn learn(&mut self, lives: &[Vec<Moment>]) {
-        let mut stretches: Vec<&[Moment]> = lives.iter().flat_map(|l| l.chunks(STRETCH)).collect();
-        let n = lives.iter().map(Vec::len).sum::<usize>() as f32;
-        let all = || lives.iter().flatten().map(|m| m.advantage);
-        let mean = all().sum::<f32>() / n;
-        let spread = (all().map(|a| (a - mean).powi(2)).sum::<f32>() / n).sqrt() + 1e-6;
-        for _ in 0..self.recipe.epochs {
-            for k in (1..stretches.len()).rev() {
-                stretches.swap(k, self.dice.below(k + 1));
-            }
-            for batch in stretches.chunks(stretches.len().div_ceil(self.recipe.batches)) {
-                self.step(batch, mean, spread);
-            }
-        }
-    }
-
-    fn step(&mut self, batch: &[&[Moment]], mean: f32, spread: f32) {
-        let share = 1.0 / batch.iter().map(|s| s.len()).sum::<usize>() as f32;
-        let (genome, critic, recipe) = (&self.genome, &self.critic, &self.recipe);
-        let part = |some: &[&[Moment]]| {
-            let (mut g, mut c) = (vec![0.0; GENES], vec![0.0; critic::SIZE]);
-            for stretch in some {
-                relive(genome, stretch, recipe, (mean, spread, share), &mut g);
-                for m in *stretch {
-                    critic::learn(
-                        critic,
-                        &critic::view(&m.senses, &m.choice.memory),
-                        m.aim,
-                        share,
-                        &mut c,
-                    );
-                }
-            }
-            (g, c)
-        };
-        let add = |mut a: (Vec<f32>, Vec<f32>), b: (Vec<f32>, Vec<f32>)| {
-            a.0.iter_mut().zip(&b.0).for_each(|(x, y)| *x += y);
-            a.1.iter_mut().zip(&b.1).for_each(|(x, y)| *x += y);
-            a
-        };
-        let blank = || (vec![0.0; GENES], vec![0.0; critic::SIZE]);
-        let (g, c) = batch.par_chunks(16).map(part).reduce(blank, add);
-        if self.listening == 0 {
-            self.policy_steps.step(&mut self.genome[..], &g, self.recipe.rate);
-        }
-        self.critic_steps.step(&mut self.critic, &c, 2.0 * self.recipe.rate);
     }
 }

@@ -3,8 +3,8 @@
 //! can be compared, or combined.
 
 pub mod adam;
+pub mod batch;
 pub mod critic;
-pub mod experience;
 pub mod gradient;
 pub mod lesson;
 pub mod ppo;

@@ -1,6 +1,6 @@
 // One brain as it runs: what it senses, its hidden units, its memory and what it is about to do.
 
-import { HIDDEN, MEMORY, OUT, PLACE, SELF } from "./engine.js";
+import { HIDDEN, MEMORY, OUT, PLACE, SELF, WAYS } from "./engine.js";
 import { ACTS, SENSES } from "./names.js";
 import { write } from "./charts.js";
 import { clamp, css, mix, rgb } from "./theme.js";
@@ -13,9 +13,9 @@ const ROWS = HIDDEN / 2; // hidden units stand in two columns
 const LINKS = { sense: 14, act: 8, recall: 6, store: 6 };
 const FOCUSED = 3; // times as many for the unit that was tapped
 
-const isStep = (act) => act >= 1 && act <= 8;
-/** The place whose hidden units decided: the tile it steps to, or the one underfoot. */
-const chosenPlace = (tick) => (isStep(tick.said[0]) ? tick.said[0] : 0);
+const goes = (act) => act >= 1 && act <= WAYS;
+/** The place whose hidden units decided: the one it sets out for, or the one underfoot. */
+const chosenPlace = (tick) => (goes(tick.said[0]) ? tick.said[0] : 0);
 
 /** Every signal of one tick: what a unit sends times the weight it is sent through. */
 function signals(tick, weights) {
@@ -39,9 +39,9 @@ function signals(tick, weights) {
       out.store.push({ from: `hidden${k}`, to: `memory${m}`, sum: store });
     }
     ACT.forEach(([, acts], a) => {
-      const sum = isStep(acts[0])
+      const sum = goes(acts[0])
         ? sends[k] * weights.step[k]
-        : acts.reduce((n, act) => n + tick.hidden[k] * weights.acts[k * OUT + (act && act - 8)], 0) / acts.length;
+        : acts.reduce((n, act) => n + tick.hidden[k] * weights.acts[k * OUT + (act && act - WAYS)], 0) / acts.length;
       out.act.push({ from: `hidden${k}`, to: `act${a}`, sum });
     });
   }
@@ -151,8 +151,8 @@ function drawActs(g, w, theme, at, tick, unit) {
 }
 
 const EVENTS = [
-  ["Ate", "#f4b400", (tick) => tick.said[0] === 9],
-  ["Drank", "#15b8b0", (tick) => tick.said[0] === 10],
+  ["Ate", "#f4b400", (tick) => tick.said[0] === ACTS.Eat[0]],
+  ["Drank", "#15b8b0", (tick) => tick.said[0] === ACTS.Drink[0]],
   ["Hurt", "#e5484d", (tick) => tick.me[7] > 0.05],
 ];
 export const KEPT = 120; // ticks of thought to look back on

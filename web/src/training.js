@@ -3,9 +3,8 @@
 import { ready } from "./dom.js";
 import { School } from "./school.js";
 
-const KEY = "isosim";
-const NEWCOMERS = 40; // that keep the island on show peopled while its brain still learns
-const SMOOTH = 0.15;
+const KEY = "isosim batches";
+const LINE = "#ffd166";
 const $ = (id) => document.getElementById(id);
 
 /** The brain trained here before: { steps, life, state }. A page without storage just forgets it. */
@@ -31,14 +30,21 @@ function keep({ steps, life, state }) {
 }
 
 export class Training {
-  /** `saved`: { steps, brains } from the page. `teach(brain, least)` changes the brain on the island, `restart()` begins anew. */
-  constructor(engine, wasm, saved, { teach, restart }) {
-    Object.assign(this, { saved, teach, restart, curve: [], life: 0, steps: 0 });
+  /**
+   * `saved`: { steps, brains } from the page. `restart()` begins a new island with the brain of the
+   * slider; `show(batch)` the first island of a batch, and `goes(tick)` says how far that is.
+   */
+  constructor(engine, wasm, saved, { restart, show, goes }) {
+    Object.assign(this, { saved, restart, curve: [], steps: 0, batch: 0 });
     this.genes = engine.calls.genes_each();
-    this.school = new School(wasm, (update) => this.learn(update));
+    this.school = new School(wasm, {
+      begins: (batch) => show(batch, (this.batch += 1)),
+      goes,
+      ends: (result) => this.learn(result),
+    });
     this.mine = recall();
     this.slider = $("training").firstChild;
-    this.slider.oninput = () => this.show();
+    this.slider.oninput = () => this.label();
     this.slider.onchange = () => restart();
     $("train").onclick = () => (this.school.open ? this.stop() : this.choose());
     $("start").onclick = (e) => e.target.value && this.start(e.target.value);
@@ -49,7 +55,7 @@ export class Training {
   fill(at) {
     this.slider.max = this.saved.brains.length - 1 + (this.mine ? 1 : 0);
     this.slider.value = at;
-    this.show();
+    this.label();
   }
 
   get stage() {
@@ -60,7 +66,7 @@ export class Training {
     return this.saved.brains[this.stage] ?? this.mine.state.subarray(0, this.genes);
   }
 
-  show() {
+  label() {
     const steps = this.saved.steps[this.stage] ?? this.mine.steps / 1e6;
     this.write(steps, this.stage >= this.saved.steps.length ? "steps, yours" : "steps");
   }
@@ -78,61 +84,56 @@ export class Training {
     $("start").hidden = true;
     const own = from === "mine" || (from === "here" && this.stage >= this.saved.steps.length);
     this.steps = own ? this.mine.steps : from === "here" ? this.saved.steps[this.stage] * 1e6 : 0;
-    [this.curve, this.life, this.best] = [[], 0, 0];
-    this.fresh = true;
+    [this.curve, this.batch] = [[], 0];
     this.slider.disabled = true;
     $("train").textContent = "Stop";
-    $("curve").hidden = false;
     this.school.begin(own ? this.mine.state : from === "here" ? this.brain : undefined);
   }
 
-  /** One update later. */
+  /** A batch is over, and something was learned from it. */
   learn({ state, steps, life }) {
     this.steps += steps;
-    this.life += (this.life ? SMOOTH : 1) * (life - this.life);
-    this.curve.push([this.steps, this.life]);
-    this.mine = { steps: this.steps, life: this.life, state };
-    if (this.fresh) this.restart(state.subarray(0, this.genes));
-    this.fresh = false;
-    this.teach(state.subarray(0, this.genes), NEWCOMERS);
+    this.curve.push([this.batch, life]);
+    this.mine = { steps: this.steps, life, state };
     this.write(this.steps / 1e6, "steps");
+    $("curve").hidden = false;
     this.draw();
-    if (this.curve.length % 10 === 0) keep(this.mine);
+    keep(this.mine);
   }
 
   stop() {
     this.school.close();
     $("train").textContent = "Train";
     this.slider.disabled = false;
-    if (!this.curve.length) return;
-    keep(this.mine);
-    this.teach(this.mine.state.subarray(0, this.genes), 0);
-    this.fill(this.saved.brains.length);
+    if (this.curve.length) this.fill(this.saved.brains.length);
+    this.restart();
   }
 
-  /** How long a life lasts, over the steps taken here. */
+  /** How long a life lasted in each batch. */
   draw() {
     const [g, wide, high] = ready($("curve"));
-    const [first, last] = [this.curve[0][0], this.curve.at(-1)[0]];
+    const last = this.curve.at(-1);
     const top = Math.max(600, ...this.curve.map((p) => p[1])) * 1.1;
-    const x = (s) => 10 + ((s - first) / Math.max(1, last - first)) * (wide - 24);
-    const y = (v) => high - 10 - (v / top) * (high - 44);
+    const x = (batch) => 14 + ((batch - 1) / Math.max(1, last[0] - 1)) * (wide - 28);
+    const y = (life) => high - 10 - (life / top) * (high - 44);
     g.clearRect(0, 0, wide, high);
     g.fillStyle = "#ffffff";
     g.font = "600 13px Inter, system-ui, sans-serif";
-    g.fillText(`Life ${Math.round(this.life)} ticks`, 10, 20);
+    g.fillText(`Life ${Math.round(last[1])} ticks`, 10, 20);
     g.strokeStyle = "rgb(255 255 255 / 0.3)";
     g.beginPath();
     g.moveTo(10, y(0));
     g.lineTo(wide - 10, y(0));
     g.stroke();
-    Object.assign(g, { strokeStyle: "#ffd166", fillStyle: "#ffd166", lineWidth: 2, lineJoin: "round" });
+    Object.assign(g, { strokeStyle: LINE, fillStyle: LINE, lineWidth: 2, lineJoin: "round" });
     g.beginPath();
-    const every = Math.ceil(this.curve.length / 300);
-    this.curve.forEach(([s, v], k) => (k % every === 0 || k === this.curve.length - 1) && g.lineTo(x(s), y(v)));
+    for (const [batch, life] of this.curve) g.lineTo(x(batch), y(life));
     g.stroke();
-    g.beginPath();
-    g.arc(x(last), y(this.life), 4, 0, 7);
-    g.fill();
+    const size = this.curve.length < 25 ? 3 : 0;
+    for (const p of this.curve) {
+      g.beginPath();
+      g.arc(x(p[0]), y(p[1]), p === last ? 4 : size, 0, 7);
+      g.fill();
+    }
   }
 }

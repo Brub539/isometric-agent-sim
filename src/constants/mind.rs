@@ -2,12 +2,12 @@
 
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
-/// Eats what is underfoot, or failing that what is held.
+/// Eats what is underfoot or what is held, whichever is more.
 pub const EAT: u8 = 9;
 pub const DRINK_UP: u8 = 10;
 /// Gathers food into the hands.
 pub const TAKE: u8 = 11;
-/// Hands food to whoever is nearest.
+/// Hands food to the hungriest of the family within reach, or else to whoever is nearest.
 pub const GIVE: u8 = 12;
 /// Strikes the nearest animal, or failing that the nearest forager.
 pub const HIT: u8 = 13;
@@ -19,7 +19,11 @@ pub const KINDLE: u8 = 15;
 pub const FARM: u8 = 16;
 /// Builds a home here, or mends the one that stands here.
 pub const BUILD: u8 = 17;
-pub const N_ACTIONS: usize = 18;
+/// Shows that it wants a child.
+pub const WOO: u8 = 18;
+/// Puts food by at home.
+pub const LAY_BY: u8 = 19;
+pub const N_ACTIONS: usize = 20;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -53,7 +57,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 39;
+pub const PLACE: usize = 40;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -80,6 +84,8 @@ pub const P_ONWARD: usize = 36;
 /// Wood or reeds to build with.
 pub const P_WOOD: usize = 37;
 pub const P_CAVE: usize = 38;
+/// How long ago a place that is only remembered was seen, from 0 to 1.
+pub const P_AGO: usize = 39;
 // The next four come from the notebook, not from the eyes: is what grows here liked, and what was
 // here?
 pub const P_LIKED: usize = 28;
@@ -148,17 +154,20 @@ pub const ARMS_RACE: u32 = 1 << 10;
 pub const RARITY: u32 = 1 << 11;
 /// The climate wanders.
 pub const CLIMATE: u32 = 1 << 12;
-pub const TRAVEL: u32 = 1 << 13;
 /// The things hands can do, each with all that follows from it.
-pub const TOOLS: u32 = 1 << 14;
-pub const FIRE: u32 = 1 << 15;
-pub const FARMING: u32 = 1 << 16;
-pub const GIFTS: u32 = 1 << 17;
-pub const FIGHTING: u32 = 1 << 18;
-pub const HOMES: u32 = 1 << 19;
+pub const TOOLS: u32 = 1 << 13;
+pub const FIRE: u32 = 1 << 14;
+pub const FARMING: u32 = 1 << 15;
+pub const GIFTS: u32 = 1 << 16;
+pub const FIGHTING: u32 = 1 << 17;
+pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
-pub const HINTS: u32 = 1 << 20;
-pub const PARTS: [&str; 21] = [
+pub const HINTS: u32 = 1 << 19;
+/// Walls that nobody can reach through, stone to build with, and caverns.
+pub const WALLS: u32 = 1 << 20;
+pub const STONE: u32 = 1 << 21;
+pub const CAVERNS: u32 = 1 << 22;
+pub const PARTS: [&str; 23] = [
     "ageing",
     "night",
     "temperature",
@@ -172,7 +181,6 @@ pub const PARTS: [&str; 21] = [
     "arms_race",
     "rarity",
     "climate",
-    "travel",
     "tools",
     "fire",
     "farming",
@@ -180,5 +188,7 @@ pub const PARTS: [&str; 21] = [
     "fighting",
     "homes",
     "hints",
+    "walls",
+    "stone",
+    "caverns",
 ];
-pub const SHAPES: [&str; 4] = ["island", "archipelago", "ring", "ridge"];

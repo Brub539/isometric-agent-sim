@@ -30,5 +30,5 @@ pub const FATHER_REST: i32 = 30;
 /// Per gene of the body.
 pub const MUTATION_RATE: f64 = 0.3;
 pub const MUTATION_SIZE: f64 = 0.08;
-/// Per tick, someone is carried off by the sea and washes up on another isle.
-pub const TRAVEL_ODDS: f64 = 1.0 / 1200.0;
+/// Ticks for which someone who wants a child goes on wanting it.
+pub const WOOING: i32 = 8;

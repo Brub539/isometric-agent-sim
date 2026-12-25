@@ -42,6 +42,8 @@ table! {
     /// One row for every plant. An empty one has no biomass.
     Plants {
         tile: u32 = 0,
+        /// The tile of its parent, or one of FIRST and SOWN.
+        from: i32 = -1,
         look: u8 = 0,
         biomass: f64 = 0.0,
         /// How well it has been tended of late, from 0 to 1. A tended plant grows larger.
@@ -101,6 +103,11 @@ table! {
         x: f64 = 0.0,
         y: f64 = 0.0,
         kind: u8 = 0,
+        uid: i32 = -1,
+        /// Its mother: her uid and her row, or -1 for the first animals.
+        mother: i32 = -1,
+        mother_row: i32 = -1,
+        age: i32 = 0,
         food: f64 = 0.0,
         hurt: f64 = 0.0,
         /// Next to an average animal of its kind; both are inherited.
