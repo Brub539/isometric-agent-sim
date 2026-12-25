@@ -193,6 +193,7 @@ aside h1::before {
   margin-right: 9px;
   border-radius: 7px;
   background: var(--group);
+  box-shadow: 0 0 0 1px rgb(127 145 152 / 0.6); /* somebody without a group is pale */
 }
 #network {
   width: 100%;

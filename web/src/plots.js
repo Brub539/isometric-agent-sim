@@ -18,7 +18,7 @@ export const RIDGE = 0.085; // tiles above the ground
 const FURROW = 0.02;
 const [DRY, WET] = ["#9c7a55", "#6b4e36"].map(rgb);
 const TURF = own("#ffffff");
-const NEARBY = [50, 75]; // tiles from the eye between which beds sink into the colour of the ground
+const NEARBY = [85, 110]; // tiles from the eye between which beds sink into the colour of the ground
 const BANK = 100; // parts from 100: the bank on each side: right, far, left, near
 
 const WORKED = 0.1; // how loose the earth is from which on it is a plot
@@ -83,6 +83,8 @@ function bed() {
 /** The bed lies on the ground wherever that goes. A bank stands only where the field ends. */
 const LIES = `
 layout(location = 6) in vec4 more; // on which sides the field ends, how much is left
+uniform sampler2D ground;
+uniform vec2 size;
 ${HEIGHTS}
 /** The ground as terrain.js draws it, in two triangles for each of its squares. */
 float below(vec2 place) {
@@ -98,11 +100,15 @@ void main() {
   if (side >= 0 && (int(more.x) >> side) % 2 == 0) p.y = -0.2;
   p.y = p.y * (1.0 - far) * (0.35 + 0.65 * more.y) - 0.12 * far - 0.09 * (1.0 - more.y);
   vec2 here = spot.xz + p.xz;
-  float ground = below(here);
-  p.y += ground - spot.y;
-  vec2 rises = vec2(below(here + vec2(0.1, 0)), below(here + vec2(0, 0.1))) - ground;
+  float floor_ = below(here);
+  p.y += floor_ - spot.y;
+  vec2 rises = vec2(below(here + vec2(0.1, 0)), below(here + vec2(0, 0.1))) - floor_;
   settle(p, normalize(facing - vec3(rises.x, 0, rises.y) * 10.0), 1.0);
   if (side >= 0) tone = mix(dress.rgb, vec3(0.66, 0.66, 0.42), 0.6);
+  // Snow lies in patches on worked earth, so that a field still shows as one.
+  float patches = sin(here.x * 5.3 + 1.7 * sin(here.y * 3.1)) * sin(here.y * 4.7 + 1.9 * sin(here.x * 2.3));
+  float snow = texture(ground, here / size).a * smoothstep(-0.75, 0.35, patches + 9.0 * (${RIDGE} - point.y));
+  tone = mix(tone, vec3(0.95, 0.965, 0.98), snow * (side >= 0 ? 0.95 : 0.85));
 }`;
 
 export class Plots {
@@ -115,7 +121,7 @@ export class Plots {
   gather({ now, land, camera }) {
     this.rows.clear();
     const w = land.width;
-    if (!camera.distant)
+    if (camera.now.far < NEARBY[1])
       for (const [t, left] of now.beds) {
         const [x, y] = land.centre(t);
         if (!camera.sees(x, y)) continue;
@@ -129,7 +135,7 @@ export class Plots {
 
   draw(scene) {
     if (!this.model.copies) return;
-    (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 1 });
+    (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 0 });
     this.model.draw();
   }
 }

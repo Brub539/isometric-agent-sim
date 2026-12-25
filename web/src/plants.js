@@ -10,6 +10,8 @@ import { chance, clamp, mix } from "./theme.js";
 
 const WIDE = 12;
 const NEARBY = 26; // tiles from the eye within which plants are drawn
+const CROPS = 95; // and crops
+const FEWER = 55; // tiles from which on a bed is drawn with five plants for nine
 const FIRST = 0.2; // biomass of the smallest one that is drawn
 const GREEN = own();
 const DARK = [0.36, 0.55, 0.33];
@@ -87,7 +89,7 @@ function shoot() {
 const GROWS = `
 layout(location = 6) in vec4 stage; // how ripe its fruit is, whether it is a crop
 void main() {
-  float reach = stage.y > 0.5 ? 60.0 : ${NEARBY}.0;
+  float reach = stage.y > 0.5 ? ${CROPS}.0 : ${NEARBY}.0;
   float size = spot.w * (1.0 - smoothstep(reach * 0.75, reach, distance(eye, spot.xyz)));
   vec3 p = point;
   p.xz += 0.012 * p.y * p.y * sin(time * 1.4 + spot.xz * 0.7);
@@ -108,7 +110,8 @@ export class Plants {
   }
 
   gather({ now, land, camera }) {
-    this.near = camera.now.far < NEARBY * 2.3;
+    this.near = camera.now.far < CROPS;
+    this.sparse = camera.now.far > FEWER;
     if (!this.near) return;
     this.kinds.forEach(({ rows }) => rows.clear());
     now.plant.forEach((t, f) => {
@@ -130,9 +133,9 @@ export class Plants {
   /** Whatever somebody looks after stands in rows on the ridges of its bed, see plots.js. */
   crop(land, t, biomass, bears, rows) {
     const [cx, cy] = land.centre(t);
-    const size = 0.16 + 0.32 * clamp(biomass / FULL) ** 0.7;
+    const size = (this.sparse ? 1.25 : 1) * (0.16 + 0.32 * clamp(biomass / FULL) ** 0.7);
     const green = mix(PALE, DARK, clamp(biomass / 0.9) * 0.8);
-    for (let k = 0; k < 9; k++) {
+    for (let k = 0; k < 9; k += this.sparse ? 2 : 1) {
       const [x, y] = [cx + ((k % 3) - 1) / 3 + 0.05 * (chance(t, k) - 0.5), cy + RIDGES[(k / 3) | 0]];
       rows.add(x, land.at(x, y) + RIDGE, y, size * (0.88 + 0.24 * chance(t, 40 + k)), ...green, chance(t, 20 + k) * 6.28, bears, 1, 0, 0);
     }

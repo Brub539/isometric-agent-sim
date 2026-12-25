@@ -61,6 +61,24 @@ export const ACTS = {
   "Put down": [29], // a load, on a tile near by: an act after all others
 };
 
+/** The same in fewer rows, for a small screen. The act that is chosen shows by its own name. */
+export const ACTS_SHORT = {
+  Go: Object.keys(ACTS).filter((name) => ACTS[name].every((n) => n >= 1 && n <= 12)).flatMap((name) => ACTS[name]),
+  Rest: [...ACTS.Rest, ...ACTS.Sleep],
+  Eat: ACTS.Eat,
+  Drink: ACTS.Drink,
+  Take: ACTS.Take,
+  Store: ACTS.Store,
+  Farm: ACTS.Farm,
+  Make: [...ACTS.Make, ...ACTS.Hew],
+  Build: [...ACTS.Build, ...ACTS["Put down"]],
+  Fire: [...ACTS.Fire, ...ACTS.Pour],
+  Hunt: ACTS.Hunt,
+  Fight: [...ACTS.Hit, ...ACTS["Break in"]],
+  Give: ACTS.Give,
+  Child: ACTS.Child,
+};
+
 const EATS = 9; // the first act after the steps
 
 /** The number of an act in `agents.last_action`, by its name above. Places to go to come first among the choices, and steps first among the acts. */
