@@ -40,11 +40,7 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
 }
 
 /// Ticks for which one goes on towards a goal before thinking again.
-fn stride() -> u8 {
-    static S: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *S.get_or_init(|| std::env::var("STRIDE").map_or(8, |v| v.parse().unwrap()))
-}
-
+const STRIDE: u8 = 8;
 /// Tiles from which one can make out what someone is eating.
 const WATCHING: f64 = 3.0;
 
@@ -231,7 +227,7 @@ impl Population {
                 0 => REST,
                 1..=WAYS => {
                     brain.goal = brain.senses.goals[choice];
-                    brain.walks = stride() - 1;
+                    brain.walks = STRIDE - 1;
                     world.step_towards(i, brain.goal as usize).unwrap_or(REST)
                 }
                 _ => (choice + 8 - WAYS) as u8,

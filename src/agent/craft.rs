@@ -29,10 +29,21 @@ impl World {
         dry && (sheltered || self.map.wood_at(t))
     }
 
-    pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
-        if !self.can_burn(t) || self.tiles.fire[t] + FUEL > FUEL_FULL {
-            return 0.0;
+    /// The tile where wood would go on a fire: that of a fire within arm's reach, or else this one.
+    pub fn hearth(&self, t: usize) -> Option<usize> {
+        let mut at = t;
+        if self.tiles.fire[t] <= 0 {
+            self.map.grid.sides(t, |n| {
+                if self.tiles.fire[n] > self.tiles.fire[at] && !self.walled(t, n) {
+                    at = n;
+                }
+            });
         }
+        (self.can_burn(t) && self.tiles.fire[at] + FUEL <= FUEL_FULL).then_some(at)
+    }
+
+    pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
+        let Some(t) = self.hearth(t) else { return 0.0 };
         if self.tiles.fire[t] > 0 {
             self.tiles.fire[t] += FUEL;
             self.agents.worked[i] = true;

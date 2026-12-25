@@ -129,11 +129,7 @@ impl Land {
             found && self.isle[t] >= 0
         };
         let mut feet: Vec<u32> = self.land.iter().copied().filter(foot).collect();
-        for _ in 0..if super::water::knob("CV", 1.0) == 0.0 {
-            0
-        } else {
-            self.land.len().div_ceil(LAND_EACH_CAVE)
-        } {
+        for _ in 0..self.land.len().div_ceil(LAND_EACH_CAVE) {
             if feet.is_empty() {
                 return;
             }

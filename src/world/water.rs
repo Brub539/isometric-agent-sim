@@ -4,9 +4,6 @@
 use crate::constants::*;
 use crate::simulation::World;
 
-pub fn knob(n: &str, v: f64) -> f64 {
-    std::env::var(n).map_or(v, |x| x.parse().unwrap())
-}
 impl World {
     pub fn begin_water(&mut self) {
         self.waters = self.map.pools.iter().map(|p| p.tiles.len() as f64).collect();
@@ -20,9 +17,8 @@ impl World {
             let pool = &self.map.pools[k];
             let (tiles, down) = (pool.tiles.len() as f64, pool.down);
             let heat = self.growing_warmth(pool.tiles[0] as usize);
-            let dries = knob("EV", EVAPORATION) * (0.2 + heat) * self.waters[k].min(tiles);
-            let level =
-                self.waters[k] + arrives[k] + knob("RF", RAINFED) * pool.rain * wetness - dries;
+            let dries = EVAPORATION * (0.2 + heat) * self.waters[k].min(tiles);
+            let level = self.waters[k] + arrives[k] + RAINFED * pool.rain * wetness - dries;
             let over = (level - tiles).max(0.0);
             if let Some(n) = down {
                 arrives[n] += over;
@@ -37,12 +33,11 @@ impl World {
 
     /// A pool shrinks to its lowest tiles, and may freeze over.
     fn show_water(&mut self, k: usize) {
-        let fz = knob("FZ", FREEZING);
         let left = self.waters[k].ceil() as usize;
         for j in 0..self.map.pools[k].tiles.len() {
             let t = self.map.pools[k].tiles[j] as usize;
             let cold = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season();
-            let ice = self.map.pools[k].still && cold < fz && self.set.has(TEMPERATURE);
+            let ice = self.map.pools[k].still && cold < FREEZING && self.set.has(TEMPERATURE);
             let state = (j < left && !ice, j < left && ice);
             if state != (self.tiles.wet[t], self.tiles.ice[t]) {
                 (self.tiles.wet[t], self.tiles.ice[t]) = state;

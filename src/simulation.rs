@@ -54,7 +54,10 @@ impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
-        let map = Land::generate(grid, &mut rng);
+        let mut map = Land::generate(grid, &mut rng);
+        if !set.has(CAVERNS) {
+            map.cave.fill(false);
+        }
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
@@ -286,8 +289,7 @@ impl World {
         can[HIT as usize] = (self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some()))
             || self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
-        can[KINDLE as usize] =
-            self.set.has(FIRE) && self.can_burn(t) && self.tiles.fire[t] + FUEL <= FUEL_FULL;
+        can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);
         can[WOO as usize] = self.could_conceive(i);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
