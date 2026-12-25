@@ -129,9 +129,10 @@ fn arrows_hit_less_often_from_further_off_and_run_out() {
         }
         hits as f64 / 300.0
     };
+    let odds = |far: f64| AIM / (1.0 + (far / AIM_HALF).powi(2));
     let (near, far) = (hits(1.0), hits(4.5));
-    assert!((near - 0.81).abs() < 0.08, "{near}");
-    assert!((far - 0.28).abs() < 0.08, "{far}");
+    assert!((near - odds(1.0)).abs() < 0.08, "{near}");
+    assert!((far - odds(4.5)).abs() < 0.08, "{far}");
     let (mut w, _) = field(2, 0);
     archer(&mut w, 0);
     place(&mut w, 1, 15.6, 10.5);
@@ -267,7 +268,7 @@ fn a_grazer_kicks_whoever_is_close_and_not_a_spear() {
     let (mut w, _) = field(1, 0);
     beast(&mut w, 11.5, 10.5);
     w.step(&acts(&w, &[HUNT]));
-    assert!(w.agents.hurt[0] > 0.05, "kicked");
+    assert!(w.agents.hurt[0] > 0.5 * FIGHTS_BACK[1], "kicked");
     w.agents.hurt[0] = 0.0;
     w.agents.spear[0] = 1.0;
     beast(&mut w, 12.6, 10.5);

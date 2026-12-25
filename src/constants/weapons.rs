@@ -14,7 +14,7 @@ pub const POOR_BOW: f64 = 0.5;
 /// Odds that an arrow hits someone who stands beside the archer, and tiles at which half are left
 /// [chosen: trained people hit with 58% of thrown spears at 5 m and 17% at 20 m, Milks et al. 2019].
 pub const AIM: f64 = 0.9;
-pub const AIM_HALF: f64 = 3.0;
+pub const AIM_HALF: f64 = 4.0;
 /// What is left of the odds when the target moves, stands among trees or reeds, or a storm blows.
 pub const MOVING: f64 = 0.7;
 pub const SCREENED: f64 = 0.5;
@@ -25,8 +25,8 @@ pub const HIGH_GROUND: f64 = 0.5;
 pub const NOCK: i32 = 3;
 /// Wounds an arrow from a sound bow deals a reference body [real: 30% of 191 people who were hit
 /// died of it, Milner 2005] and an animal.
-pub const ARROW: f64 = 0.35;
-pub const ARROW_IN_ANIMAL: f64 = 0.75;
+pub const ARROW: f64 = 0.30;
+pub const ARROW_IN_ANIMAL: f64 = 1.5;
 /// Energy that a shot costs.
 pub const SHOT_COST: f64 = 0.15;
 
@@ -57,5 +57,5 @@ pub const FILLS: [f64; 3] = [0.25, 0.15, 0.35];
 
 /// Wound that a hunter and a grazer deal, by teeth and hooves, whoever strikes them from within
 /// their reach, and that reach in tiles.
-pub const FIGHTS_BACK: [f64; 2] = [0.15, 0.06];
+pub const FIGHTS_BACK: [f64; 2] = [0.15, 0.05];
 pub const KICK_REACH: f64 = 1.5;

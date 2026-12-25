@@ -105,6 +105,11 @@ impl World {
         act == HUNT && self.game(i).is_some_and(|(_, by_arrow)| by_arrow)
     }
 
+    /// Calls `f` with everyone who might be within reach of i.
+    pub fn crowd_near(&self, i: usize, reach: f64, f: impl FnMut(usize)) {
+        self.crowd.each(self.agents.x[i], self.agents.y[i], reach, f);
+    }
+
     pub fn gap2(&self, i: usize, a: usize) -> f64 {
         let ex = self.animals.x[a] - self.agents.x[i];
         let ey = self.animals.y[a] - self.agents.y[i];
