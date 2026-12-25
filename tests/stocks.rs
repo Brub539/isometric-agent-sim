@@ -262,6 +262,35 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
     assert!(own - w.tiles.rich[t] < 0.6 * took);
 }
 
+/// The same soil makes far more food of a crop than of a wild plant, and only care and worked ground
+/// together make it a crop. What a grazer drops never holds more than its food took from the soil.
+#[test]
+fn a_crop_makes_more_food_of_the_same_soil() {
+    let food = |care: f64, tilled: f64| {
+        let (mut w, t) = meadow(0);
+        if w.tiles.plant_at[t] >= 0 {
+            w.uproot(w.tiles.plant_at[t] as usize);
+        }
+        let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+        w.sprout(t, seed, 0.3, -2);
+        let f = w.tiles.plant_at[t] as usize;
+        (w.plants.care[f], w.tiles.tilled[t]) = (care, tilled);
+        let (before, had) = (w.tiles.rich.iter().sum::<f64>(), w.plants.biomass[f]);
+        w.grow(f, 20.0);
+        let took = before - w.tiles.rich.iter().sum::<f64>();
+        let made = w.plants.biomass[f] - had;
+        assert!(made > 0.0 && (took - w.nutrients_in(f) * made).abs() < 1e-9);
+        made / took
+    };
+    let wild = food(0.0, 0.0);
+    assert!((wild * HARVEST_NUTRIENT - 1.0).abs() < 1e-6);
+    assert!((food(1.0, 1.0) / wild - CROP_FOOD).abs() < 1e-6);
+    assert!((food(1.0, 0.0) / wild - 1.0).abs() < 1e-6);
+    assert!((food(0.0, 1.0) / wild - 1.0).abs() < 1e-6);
+    let half = food(0.5, 1.0) / wild;
+    assert!(half > 1.0 && half < CROP_FOOD);
+}
+
 #[test]
 fn whoever_holds_food_chooses_whether_to_eat_that_or_what_is_here() {
     let (mut w, t) = meadow(0);

@@ -54,6 +54,12 @@ pub const FROSTPROOF: f64 = 0.10;
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
 pub const HARVEST_NUTRIENT: f64 = 0.10;
+/// How many times as much food a plant that is fully cared for in fully worked ground makes from the
+/// same nutrients: a crop puts far more of itself into what people eat [real: early grain gave some
+/// 700 kg a hectare without dung, enough for 1 to 2 people a year, where gatherers live on far less
+/// than one; a tile is about a hectare. With 4, a sown and tended tile gives about 9 biomass a year,
+/// 1.7 people's food before seed and losses, and wild ground 1.7 biomass, a third of one's].
+pub const CROP_FOOD: f64 = 4.0;
 /// Seeds per tick from a full-grown plant in average light [chosen]. There is no most of plants:
 /// they fill the land until seeds find no room.
 pub const SEEDS: f64 = 0.004;

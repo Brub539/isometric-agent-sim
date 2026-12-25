@@ -99,8 +99,16 @@ impl World {
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
         let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
-        self.draw_nutrients(t, HARVEST_NUTRIENT * more);
+        self.draw_nutrients(t, self.nutrients_in(f) * more);
         self.mark(t);
+    }
+
+    /// Nutrients bound in one unit of plant f's food. The better the care and the working of the
+    /// ground, the fewer it takes.
+    pub fn nutrients_in(&self, f: usize) -> f64 {
+        let t = self.plants.tile[f] as usize;
+        let crop = self.plants.care[f] * self.tiles.tilled[t];
+        HARVEST_NUTRIENT / (1.0 + (CROP_FOOD - 1.0) * crop)
     }
 
     fn cast_seed(&mut self, f: usize) {
