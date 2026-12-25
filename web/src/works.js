@@ -3,8 +3,7 @@
 // fence, a palisade, a stone wall, a gate or a tower. What a blow has taken from it is missing.
 
 import { Model, Rows } from "./gl.js";
-import { RISE, snow } from "./land.js";
-import { TENDED } from "./plants.js";
+import { RISE } from "./land.js";
 import { Solid, own, programs } from "./solids.js";
 
 const WORK = 16; // numbers for each part
@@ -131,16 +130,6 @@ function flag() {
   return solid;
 }
 
-/** Rows of banked-up earth, a little darker than a trodden path. */
-function furrows() {
-  const solid = new Solid();
-  for (let k = 0; k < 4; k++) {
-    const [z, long] = [-0.375 + 0.25 * k, 0.47 - 0.05 * ((k * 3) % 4) / 3];
-    solid.ball([0.015 * (k % 2), -0.012, z], [long, 0.062, 0.105], ["#ab9067", "#b1976d"][k % 2], { sides: 14, rows: 3, to: 0.5 });
-  }
-  return solid;
-}
-
 const JOIN = `
 layout(location = 6) in vec4 loads; // stone and wood, how far the ground rises to the far end, and length
 layout(location = 7) in vec4 more; // a jolt, how far a door is open, how much of it is left, spare
@@ -225,14 +214,6 @@ void main() {
   settle(p, facing, 1.0);
 }`;
 
-/** Rows of earth are nothing but unrest from afar: there the colour of the ground says it. */
-const LIES = `
-layout(location = 6) in vec4 loads; // how much of them the snow leaves to be seen
-void main() {
-  float far = 1.0 - loads.x * (1.0 - smoothstep(20.0, 34.0, distance(eye, spot.xyz)));
-  settle(point * vec3(1, 1.0 - far, 1) - vec3(0, 0.1 * far, 0), facing, spot.w);
-}`;
-
 export class Works {
   constructor(gl) {
     const kind = (solid, shape) => ({ programs: programs(gl, shape), model: new Model(gl, solid, WORK), rows: new Rows(WORK) });
@@ -245,14 +226,12 @@ export class Works {
     this.shafts = kind(shaft(), MASONRY);
     this.platforms = kind(platform(), LEGS);
     this.flags = kind(flag(), PENNANT);
-    this.fields = kind(furrows(), LIES);
     this.kinds = Object.values(this).filter((k) => k.rows);
   }
 
   gather(view, dt) {
     this.kinds.forEach(({ rows }) => rows.clear());
     for (const piece of view.layout.look(view, dt)) if (view.camera.sees(piece.x, piece.y)) this.add(view, piece);
-    this.till(view);
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
@@ -282,18 +261,6 @@ export class Works {
         if (wood > 0.1) put(this.logs, way, rise, long);
       }
     }
-  }
-
-  /** The earth is dark and ridged under plants that somebody tends. */
-  till(view) {
-    const { now, land, camera } = view;
-    if (camera.distant) return;
-    now.plant.forEach((t, k) => {
-      if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
-      const [x, y] = land.centre(t);
-      const bare = snow(land.warmth[t], view.mean) < 0.4 ? 1 : 0;
-      if (bare > 0 && camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y) + 0.015, y, 1, 1, 1, 1, 0, bare, 0, 0, 1, 0, 0, 0, 0);
-    });
   }
 
   draw(scene) {

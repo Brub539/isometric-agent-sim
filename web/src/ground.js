@@ -5,7 +5,6 @@ import { heat, lives } from "./fires.js";
 import { Picture } from "./gl.js";
 import { snow } from "./land.js";
 import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
-import { TENDED } from "./plants.js";
 import { clamp, rgb } from "./theme.js";
 
 const COLOURS = {
@@ -22,6 +21,7 @@ const DRY = rgb("#d6cb93");
 const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
 const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles away the home is
+const TILLED = rgb("#8a6a4a"); // and of a plot
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
@@ -55,10 +55,8 @@ export class Ground {
   paint(now, mean) {
     const { land, bare, pixels } = this;
     const growth = new Float32Array(bare.length);
-    const tilled = new Set();
     now.plant.forEach((t, k) => {
       growth[t] = clamp(now.biomass[k] - 0.12);
-      if (now.biomass[k] > 0 && now.care[k] > TENDED) tilled.add(t);
     });
     const worn = this.worn(now);
     const own = [0, 1, 2].map(() => new Float32Array(bare.length));
@@ -71,11 +69,13 @@ export class Ground {
     const green = this.blur(growth);
     bare.forEach((_, t) => {
       const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * green[t]) : 0;
-      const trodden = Math.max(worn[t], tilled.has(t) ? 0.6 : 0);
+      const trodden = worn[t];
+      const tilled = 0.75 * (now.beds.get(t) ?? 0);
       for (let k = 0; k < 3; k++) {
         let c = own[k][t] * 0.4 + around[k][t] * 0.6;
         c += (LUSH[k] - c) * lush;
-        pixels[t * 4 + k] = c + (TRODDEN[k] - c) * trodden;
+        c += (TRODDEN[k] - c) * trodden;
+        pixels[t * 4 + k] = c + (TILLED[k] - c) * tilled;
       }
       pixels[t * 4 + 3] = land.kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
     });

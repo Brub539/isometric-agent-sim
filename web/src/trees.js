@@ -1,4 +1,4 @@
-// Forest: trees in groups wherever the ground is forest and nobody has built. Scenery, but it stands
+// Forest: trees in groups wherever the ground is forest and nobody has built or dug. Scenery, but it stands
 // for something real: wood to build with, and cover.
 
 import { Model, Rows } from "./gl.js";
@@ -101,7 +101,7 @@ export class Trees {
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
-      if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn, year);
+      if (kind === FOREST && !now.beds.has(t) && !this.yard(t, built)) this.grow(t, autumn, year);
     });
   }
 

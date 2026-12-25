@@ -1,18 +1,24 @@
-// What grows. The eight looks of plant are small green things that differ by what they bear. From afar
-// they only make the ground greener, see ground.js.
+// What grows. The eight looks of plant are small green things that differ by what they bear. How far each
+// has grown shows: a shoot, green leaves, and only in the end what it bears. From afar they only make the
+// ground greener, see ground.js.
 
 import { FRUIT } from "./food.js";
 import { Model, Rows } from "./gl.js";
-import { COPY, STANDING, Solid, around, own, programs } from "./solids.js";
+import { RIDGE, RIDGES, kept } from "./plots.js";
+import { Solid, around, own, programs } from "./solids.js";
 import { chance, clamp, mix } from "./theme.js";
 
+const WIDE = 12;
 const NEARBY = 26; // tiles from the eye within which plants are drawn
-export const TENDED = 0.08; // care from which a plant is part of a garden
 const FIRST = 0.2; // biomass of the smallest one that is drawn
 const GREEN = own();
 const DARK = [0.36, 0.55, 0.33];
 const PALE = [0.5, 0.66, 0.38];
 
+const [SHOOT, RIPE] = [0.3, [0.55, 0.95]]; // biomass up to which it is a shoot, and between which fruit takes on its colour
+const FULL = 1.6; // and of the largest one that was tended well
+const SHOOTS = 8; // the place of shoots among the models
+const BEARS = 1; // the part that is fruit
 const small = { sides: 5, rows: 3 };
 const leaf = (solid, x, z, high, wide, colour = GREEN) =>
   solid.rod([x * 0.2, 0, z * 0.2], [x, high, z], [wide, 0.01], colour, { sides: 3, caps: false });
@@ -68,50 +74,73 @@ const LOOKS = [
   },
 ];
 
+/** Two leaves that have just come up. */
+function shoot() {
+  const solid = new Solid().rod([0, 0, 0], [0, 0.3, 0], [0.05, 0.03], GREEN, { sides: 4, caps: false });
+  for (const side of [-1, 1]) {
+    solid.rod([0, 0.26, 0], [side * 0.26, 0.46, 0.05 * side], [0.075, 0.01], GREEN, { sides: 4, caps: false });
+  }
+  return solid;
+}
+
+/** Plants sway a little, the higher the more. A crop does not go away in the distance as wild ones do. */
+const GROWS = `
+layout(location = 6) in vec4 stage; // how ripe its fruit is, whether it is a crop
+void main() {
+  float reach = stage.y > 0.5 ? 60.0 : ${NEARBY}.0;
+  float size = spot.w * (1.0 - smoothstep(reach * 0.75, reach, distance(eye, spot.xyz)));
+  vec3 p = point;
+  p.xz += 0.012 * p.y * p.y * sin(time * 1.4 + spot.xz * 0.7);
+  settle(p, facing, size);
+  if (part == ${BEARS}.0) tone = mix(dress.rgb * 1.12, tone, stage.x);
+}`;
+
 export class Plants {
   constructor(gl) {
-    this.programs = programs(gl, STANDING);
-    this.kinds = LOOKS.map((grow, k) => {
+    this.programs = programs(gl, GROWS);
+    this.kinds = [...LOOKS, shoot].map((grow, k) => {
+      if (k === SHOOTS) return { model: new Model(gl, shoot(), WIDE), rows: new Rows(WIDE) };
       const solid = new Solid();
       grow(solid, FRUIT[k]);
-      return { model: new Model(gl, solid, COPY), rows: new Rows(COPY) };
+      solid.mark(FRUIT[k], BEARS);
+      return { model: new Model(gl, solid, WIDE), rows: new Rows(WIDE) };
     });
   }
 
   gather({ now, land, camera }) {
-    this.near = camera.now.far < NEARBY * 1.3;
+    this.near = camera.now.far < NEARBY * 2.3;
     if (!this.near) return;
     this.kinds.forEach(({ rows }) => rows.clear());
-    for (let f = 0; f < now.plant.length; f++) {
-      if (now.biomass[f] < FIRST) continue;
-      const t = now.plant[f];
-      const [x, y] = land.centre(t).map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
-      if (!camera.sees(x, y)) continue;
-      if (now.care[f] > TENDED) {
-        this.crop(land, t, now.biomass[f], this.kinds[now.look[f]].rows);
-        continue;
-      }
+    now.plant.forEach((t, f) => {
+      const [cx, cy] = land.centre(t);
+      if (now.biomass[f] <= 0 || !camera.sees(cx, cy)) return;
+      const young = now.biomass[f] < SHOOT;
+      const { rows } = this.kinds[young ? SHOOTS : now.look[f]];
+      const bears = clamp((now.biomass[f] - RIPE[0]) / (RIPE[1] - RIPE[0]));
+      if (kept(now, f)) return this.crop(land, t, now.biomass[f], bears, rows);
+      if (now.biomass[f] < FIRST) return;
+      const [x, y] = [cx, cy].map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
       const size = 0.28 + 0.34 * clamp((now.biomass[f] - FIRST) / 0.8, 0, 1.6);
       const green = mix(DARK, PALE, chance(t, 3));
-      this.kinds[now.look[f]].rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28);
-    }
+      rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28, bears, 0, 0, 0);
+    });
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
-  /** Whatever somebody tends stands in rows, on the ridges that works.js draws, and is seen from afar. */
-  crop(land, t, biomass, rows) {
+  /** Whatever somebody looks after stands in rows on the ridges of its bed, see plots.js. */
+  crop(land, t, biomass, bears, rows) {
     const [cx, cy] = land.centre(t);
-    const size = 0.2 + 0.16 * clamp((biomass - FIRST) / 0.8, 0, 2.2);
-    for (let k = 0; k < 8; k++) {
-      const [x, y] = [cx + (k % 2) * 0.5 - 0.25 + 0.06 * chance(t, k), cy + (k >> 1) * 0.25 - 0.375];
-      rows.add(x, land.at(x, y) + 0.04, y, -size, ...DARK.map((c, j) => (c + PALE[j]) / 2), chance(t, 20 + k) * 6.28);
+    const size = 0.16 + 0.32 * clamp(biomass / FULL) ** 0.7;
+    const green = mix(PALE, DARK, clamp(biomass / 0.9) * 0.8);
+    for (let k = 0; k < 9; k++) {
+      const [x, y] = [cx + ((k % 3) - 1) / 3 + 0.05 * (chance(t, k) - 0.5), cy + RIDGES[(k / 3) | 0]];
+      rows.add(x, land.at(x, y) + RIDGE, y, size * (0.88 + 0.24 * chance(t, 40 + k)), ...green, chance(t, 20 + k) * 6.28, bears, 1, 0, 0);
     }
   }
 
   draw(scene) {
     if (!this.near) return;
-    const program = scene.shading ? this.programs.shade : this.programs.lit;
-    program.use({ ...scene, sway: 0.4, nearby: NEARBY, clearing: [0, 0, 1, 0] });
+    (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
     this.kinds.forEach(({ model }) => model.draw());
   }
 }

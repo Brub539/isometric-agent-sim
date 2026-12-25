@@ -11,6 +11,7 @@ import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
 import { People } from "./people.js";
 import { Plants } from "./plants.js";
+import { Plots } from "./plots.js";
 import { Rain } from "./rain.js";
 import { Terrain } from "./terrain.js";
 import { Trees } from "./trees.js";
@@ -33,7 +34,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Food, Trees, People, Animals, Plants, Weapons].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
