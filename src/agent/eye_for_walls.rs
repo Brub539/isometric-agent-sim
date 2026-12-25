@@ -9,7 +9,7 @@ use crate::world::terrain::SIDES;
 
 /// Height that is told as 1, in levels, and warmth, C.
 const TOP: f64 = 2.0;
-const SNUG: f64 = 6.0;
+const SNUG: f64 = LEE + 3.0 * LEE_ASIDE;
 
 impl World {
     /// What people raised on tile `there` and around it, as seen from tile `here`.
