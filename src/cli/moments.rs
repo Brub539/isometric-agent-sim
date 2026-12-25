@@ -11,6 +11,8 @@ const ISLANDS: usize = 32;
 const FRESH: u64 = 70_000;
 /// Standard errors that make a difference clear.
 const SURE: f64 = 3.0;
+/// And times as often: as before the change, and as by lot. The page asks for the same.
+const CLEARLY: f64 = 1.25;
 
 /// The first brain is the one that lives on the islands. The others are asked what they would do
 /// there.
@@ -31,16 +33,19 @@ pub fn run(paths: &[String]) -> Done {
                 answers[m].iter().map(|a| 100.0 * f(a)).collect()
             };
             let (gaps, over) = (of(|a| a[1] - a[0]), of(|a| a[1] - a[2]));
-            let clear = |all: &[f64]| mean(all) > SURE * error(all);
+            let [was, is, lot] = [0, 1, 2]
+                .map(|k| mean(&answers[m].iter().map(|a| 100.0 * a[k]).collect::<Vec<_>>()));
+            let sure = |all: &[f64]| mean(all) > SURE * error(all);
+            let learned = sure(&gaps) && sure(&over) && is > CLEARLY * was.max(lot);
             println!(
                 "  {path:28} {:5.1} {:5.1} {:5.1}  {:+6.1} ({:4.1})  {} islands{}",
-                mean(&of(|a| a[0])),
-                mean(&of(|a| a[1])),
-                mean(&of(|a| a[2])),
+                was,
+                is,
+                lot,
                 mean(&gaps),
                 error(&gaps),
                 gaps.len(),
-                if clear(&gaps) && clear(&over) { "  LEARNED" } else { "" }
+                if learned { "  LEARNED" } else { "" }
             );
         }
     }
