@@ -2,7 +2,8 @@
 // how its pose passes from one act into the next.
 
 import { CLIMBS, CLINGS, DIPS, DRAWS, IDLE, MILKS, POSES, POURS, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
-import { ADULT, EVENTS, act } from "./names.js";
+import { makeRoom } from "./apart.js";
+import { ADULT, EVENTS, FRESH, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
 import { aimed } from "./weapons.js";
 
@@ -16,6 +17,8 @@ const STRIDE = 5.5; // steps to a tile
 const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
 const BREATHS = 0.28; // of somebody asleep, in a second
 const SHIVER = 0.05; // radians, of somebody soaked
+const ROOM = 0.4; // tiles that each of a crowd takes up
+const ASIDE = 0.7; // tiles from where someone is to where they are drawn, at most
 const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
@@ -114,7 +117,24 @@ export class Moves {
       if (now.energy[i] > 0) this.go(view, i, this.body(now, i), dt);
       else this.bodies[i] = null;
     }
+    // From afar nobody sees who stands on whom.
+    if (!view.camera.distant) this.crowd(view, dt);
     for (let i = 0; i < now.px.length; i++) if (now.carried[i]) this.ride(now, this.bodies[i], i);
+  }
+
+  /** Those who stand on one spot are drawn beside each other. */
+  crowd(view, dt) {
+    const { now, camera, land } = view;
+    const standing = [];
+    for (let i = 0; i < now.px.length; i++) {
+      const body = this.bodies[i];
+      if (body && !now.carried[i] && !this.guests.has(land.tile(body.x, body.y)) && camera.sees(body.x, body.y)) standing.push(body);
+    }
+    const wet = (t) => land.kind[t] <= FRESH;
+    // Not in the walls of a home, nor in the water for who stands beside it.
+    const bars = (body, x, y) => view.shelter(land.tile(x, y)) || wet(land.tile(x, y)) !== wet(land.tile(body.x, body.y));
+    makeRoom(standing, dt, { room: ROOM, most: ASIDE, bars });
+    for (const body of standing) body.aside = body.apart;
   }
 
   go(view, i, body, dt) {
@@ -183,6 +203,7 @@ export class Moves {
     }
     const k = ease(5, dt);
     body.aside = body.aside.map((v, n) => v + (to[n] - v) * k);
+    if (inside) body.apart = body.aside; // to go on from there on the way out
   }
 
   /** A child on its parent's back. */
