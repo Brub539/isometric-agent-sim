@@ -23,8 +23,6 @@ use crate::simulation::World;
 /// Numbers in what a teacher finds in one step: for the brain, for the critic, how different choices
 /// have become, and from how many decisions.
 pub const FOUND: usize = GENES + critic::SIZE + 2;
-/// Times that everything decided in a round is looked at.
-pub const EPOCHS: usize = 4;
 /// Of the islands that land, the share that has the seasons which all will have in the end.
 const GOALS: f64 = 0.25;
 /// And the share that people have lived on for a while, if any.

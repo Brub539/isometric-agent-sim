@@ -45,7 +45,10 @@ export class Training {
     this.school = new School(wasm, {
       ends: (round) => this.round(round),
       glance: (k, list) => this.islands.hear(k, list),
-      hired: () => this.islands.cells.clear(),
+      hired: () => {
+        this.islands.cells.clear();
+        if (this.asking) this.pause((this.asking = false)); // nobody is left to answer
+      },
       trouble: (left) => this.say(left ? `One core stopped. Going on with ${left}.` : "Going on more slowly, on one core."),
     });
     this.islands = new Islands((k, n) =>
@@ -261,10 +264,10 @@ export class Training {
   async visit(e) {
     const cell = this.islands.under(e.offsetX, e.offsetY, this.layout);
     if (!cell) return;
-    this.school.pause(true);
-    this.school.ask(cell.k, "story", cell.number, (told) => {
-      if (told.story) this.enter(told, () => this.go("live"));
-      else this.pause(false);
+    this.school.pause((this.asking = true));
+    this.school.ask(cell.k, "story", cell.slot, (told) => {
+      this.asking = false;
+      this.enter(told, () => this.go("live"));
     });
   }
 

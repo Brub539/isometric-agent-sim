@@ -106,7 +106,8 @@ pub unsafe extern "C" fn begin(
 /// Opens a school: one of several teachers of the same brain, with so many islands. `from` holds
 /// nothing for an untrained brain, GENES numbers for a brain, or STATE numbers to go on where a
 /// school stopped. `winters`: how far summer and winter lie apart at first, 1 for as far as in the
-/// end. `again`: the share of islands that begin some time before everyone died on another one.
+/// end. `again`: the share of islands that begin some time before everyone died on another one. `look`: decisions
+/// that one step of learning looks at, and `rate`: how large that step is.
 ///
 /// # Safety
 /// `from` must point at `n` numbers.
@@ -118,9 +119,11 @@ pub unsafe extern "C" fn open_school(
     n: usize,
     winters: f64,
     again: f64,
+    look: usize,
+    rate: f32,
 ) {
     let from = std::slice::from_raw_parts(from, n);
-    let recipe = Recipe { mild: winters, epochs: EPOCHS, ..RECIPE };
+    let recipe = Recipe { mild: winters, look, rate, ..RECIPE };
     let mut trainer = Trainer::untrained(seed as u64, recipe, ALL, WHOLE);
     match n {
         GENES => trainer.go_on_from(from),
@@ -159,7 +162,8 @@ pub unsafe extern "C" fn together(all: *const f32) -> usize {
     on(|p| {
         let told = std::array::from_fn(|k| all[k] as f64);
         (p.all, p.kept) = (Round::from_told(told), all[Round::TOLD] as f64);
-        (p.all.decided as usize / RECIPE.look).max(1)
+        let look = p.teacher.as_ref().map_or(1, |t| t.trainer.recipe.look);
+        (p.all.decided as usize / look).max(1)
     })
 }
 
@@ -280,12 +284,12 @@ pub extern "C" fn ground(number: i32) -> bool {
     })
 }
 
-/// The story of an island until now, for `open_story` on another engine.
+/// The story of the k-th island until now, for `open_story` on another engine.
 #[no_mangle]
-pub extern "C" fn story(number: i32) -> bool {
+pub extern "C" fn story(k: usize) -> bool {
     on(|p| {
         let Some(t) = &p.teacher else { return false };
-        let Some(g) = t.grounds().iter().find(|g| g.number as i32 == number) else { return false };
+        let Some(g) = t.grounds().get(k) else { return false };
         p.story = g.story.write(g.world().tick);
         tell(&mut p.answer, p.story[..].column())
     })

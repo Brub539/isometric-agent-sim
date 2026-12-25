@@ -63,6 +63,7 @@ async function enter(told, back) {
   for (page.telling = true; behind(); await once()) {
     const start = performance.now();
     while (behind() && performance.now() - start < HASTE) engine.tick();
+    $("clock").textContent = `Going there\n${Math.round((100 * engine.get("tick")[0]) / until)}%`;
   }
   page.telling = false;
   engine.events();

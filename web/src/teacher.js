@@ -4,13 +4,13 @@
 /**
  * It hears, and answers with the same name:
  * open: { wasm }                                      the engine is there
- * teach: { seed, islands, from, winters, again, slice, enough, looks, drift }   has islands now
+ * teach: { seed, islands, from, winters, again, part, rate, slice, enough, looks, drift }   has islands now
  * meet: [ports] or lead: port                         begins. The first of all leads, and has a port to each of
  *                                                     the others; only the leader tells the page of each round
  * pause: on or off
  * glance: true                                        all its islands, small
  * ground: number                                      the ground of one of them
- * story: number                                       all it takes to live that one again
+ * story: which                                        all it takes to live its first, second, ... island again
  * habits: brain                                       how often each choice is made with it
  * and lost: why, when something went wrong and it can't go on
  * exam: { brain, seed, ticks }                        lives an island to its end, telling of it as it goes
@@ -155,8 +155,8 @@ export function teacher(port, breathe) {
     },
     teach(told) {
       ways = told;
-      const { seed, islands, from: brain, winters, again } = ways;
-      lend(brain, (at) => calls.open_school(seed, islands, at, brain.length, winters, again));
+      const { seed, islands, from: brain, winters, again, part, rate } = ways;
+      lend(brain, (at) => calls.open_school(seed, islands, at, brain.length, winters, again, part, rate));
       say({ teach: true });
     },
     meet(ports) {
@@ -182,11 +182,11 @@ export function teacher(port, breathe) {
       const ground = calls.ground(number) ? answer() : null;
       say({ ground, number }, ground);
     },
-    story(number) {
-      if (!calls.story(number)) return say({ story: null, number });
+    story(which) {
+      calls.story(which);
       const story = answer(Float64Array);
       calls.brains();
-      say({ story, brains: answer(), number });
+      say({ story, brains: answer() });
     },
     habits(brain) {
       lend(brain, (at) => calls.habits(at));

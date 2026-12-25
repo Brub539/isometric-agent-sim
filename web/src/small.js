@@ -94,14 +94,15 @@ export class Islands {
       const [number, landed, again, before] = list.subarray(at, at + 4);
       const glance = readGlance(list, at + 4);
       at = glance.end;
-      const place = `${k} ${slot++}`;
+      const place = `${k} ${slot}`;
       const was = this.cells.get(place);
       if (was?.number === number) {
-        Object.assign(was, { glance });
+        was.glance = glance;
+        slot++;
         continue;
       }
       const gone = was?.land && before >= 0 ? { land: was.land, glance: was.glance, left: before, since: performance.now() } : null;
-      this.cells.set(place, { k, number, landed, again, glance, gone, land: null });
+      this.cells.set(place, { k, slot: slot++, number, landed, again, glance, gone, land: null });
       this.askGround(k, number);
     }
   }
