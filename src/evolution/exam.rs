@@ -8,7 +8,7 @@ use crate::simulation::World;
 use crate::world::Kind;
 
 /// What an exam measures. The first SKILLS of them are the skills that a people can pick up.
-pub const MEASURES: [&str; 16] = [
+pub const MEASURES: [&str; 17] = [
     "safe food",
     "tools",
     "fire",
@@ -25,6 +25,7 @@ pub const MEASURES: [&str; 16] = [
     "blows",
     "killed",
     "winters",
+    "prey",
 ];
 pub const SKILLS: usize = 7;
 const SAFE: usize = 0;
@@ -43,6 +44,7 @@ const GROWN: usize = 12;
 const BLOWS: usize = 13;
 const KILLS: usize = 14;
 const WINTERS: usize = 15;
+const HUNTS: usize = 16;
 
 /// Ticks without a blow after which whoever tried to break in has given up.
 const GIVEN_UP: i32 = 40;
@@ -83,8 +85,8 @@ impl Marks {
     /// overhead when it is cold; the share of plant food that somebody tended; gifts, robberies,
     /// gifts to other families, thefts from stores and homes attacked in a life; the share of those
     /// homes that held; days of food at home for each person as winter begins; children who grew up
-    /// on an island; blows in a life; the share of deaths that people dealt; and the
-    /// share of a people that a winter takes.
+    /// on an island; blows in a life; the share of deaths that people dealt; the share of a people
+    /// that a winter takes; and animals brought down in a life.
     pub fn measures(&self) -> [f64; MEASURES.len()] {
         std::array::from_fn(|k| self.met[k] / self.asked[k].max(1.0))
     }
@@ -135,10 +137,11 @@ impl Marks {
                 Kind::Robbed => self.met[ROBS] += 1.0,
                 Kind::Struck => self.met[BLOWS] += 1.0,
                 Kind::Stole => self.met[STEALS] += 1.0,
+                Kind::Hunted => self.met[HUNTS] += 1.0,
                 _ => {}
             }
         }
-        for what in [GIVES, ROBS, KIND, STEALS, BREAKS_IN, BLOWS] {
+        for what in [GIVES, ROBS, KIND, STEALS, BREAKS_IN, BLOWS, HUNTS] {
             self.asked[what] = self.lives;
         }
         if w.tick % YEAR == YEAR / 2 {

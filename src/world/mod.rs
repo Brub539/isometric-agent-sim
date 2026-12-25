@@ -93,6 +93,8 @@ pub enum Kind {
     Raided,
     DrivenOut,
     Gave,
+    /// Someone brought down an animal.
+    Hunted,
 }
 
 table! {

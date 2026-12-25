@@ -141,6 +141,7 @@ impl World {
             let meat =
                 Food { look: MEAT, amount: MEAT_ON[kind] * self.grown(a), toxin: 0.0, bitter: 0.0 };
             self.lay(self.animal_tile(a), meat);
+            self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
         }
         self.wear_blow(i)
     }
