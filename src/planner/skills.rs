@@ -88,7 +88,7 @@ impl Planner {
         }
         let b = best.1?;
         if best.0 < REACH * REACH {
-            return Some(HIT);
+            return Some(HUNT);
         }
         Some(self.go(w, i, w.animals.x[b], w.animals.y[b]))
     }

@@ -98,18 +98,22 @@ impl World {
         self.drop_held(j);
     }
 
-    /// Strikes the nearest animal, or failing that the nearest forager, who loses what it holds and
-    /// strikes back. Returns the energy it took.
+    /// How hard j strikes, next to a rested reference body with bare hands.
+    fn power(&self, j: usize) -> f64 {
+        let a = &self.agents;
+        let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
+        a.mass[j] * (1.0 - 0.5 * a.tired[j]) * tool
+    }
+
+    /// Strikes the nearest forager, who loses what it holds and strikes back, or failing that the
+    /// home of others. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
-        let strength = |w: &World, j: usize| {
-            let tool = if w.set.has(TOOLS) { 1.0 + TOOL_BLOW * w.agents.tool[j] } else { 1.0 };
-            w.agents.mass[j] * (1.0 - 0.5 * w.agents.tired[j]) * tool
-        };
-        let power = strength(self, i);
-        if let Some(a) = self.wild_neighbour(i) {
-            self.strike_animal(a, power);
-        } else if let Some(j) = self.neighbour(i).filter(|_| self.set.has(FIGHTING)) {
-            self.agents.hurt[i] += STRUCK_BACK * BLOW * strength(self, j);
+        if !self.set.has(FIGHTING) {
+            return 0.0;
+        }
+        let power = self.power(i);
+        if let Some(j) = self.neighbour(i) {
+            self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
             self.agents.hurt[j] += BLOW * power;
             self.agents.harmed[j] = self.agents.uid[i];
             self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
@@ -119,24 +123,32 @@ impl World {
             } else {
                 self.drive_out(i, j);
             }
-        } else if let Some(h) = self.strange_home(i).filter(|_| self.set.has(FIGHTING)) {
+        } else if let Some(h) = self.strange_home(i) {
             self.batter(i, h, power);
         } else {
             return 0.0;
         }
-        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
-        self.agents.worked[i] = true;
-        STRIKE_COST
+        self.wear_blow(i)
     }
 
-    fn strike_animal(&mut self, a: usize, power: f64) {
+    /// Strikes the nearest animal. Returns the energy it took.
+    pub fn slay(&mut self, i: usize) -> f64 {
+        let Some(a) = self.wild_neighbour(i) else { return 0.0 };
         let kind = self.animals.kind[a] as usize;
-        self.animals.hurt[a] += STRIKE * power;
+        self.animals.hurt[a] += STRIKE * self.power(i);
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
             self.animals.food[a] = 0.0;
             let meat =
                 Food { look: MEAT, amount: MEAT_ON[kind] * self.grown(a), toxin: 0.0, bitter: 0.0 };
             self.lay(self.animal_tile(a), meat);
         }
+        self.wear_blow(i)
+    }
+
+    /// What a blow costs whoever deals it: the edge of the tool, and energy.
+    fn wear_blow(&mut self, i: usize) -> f64 {
+        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        self.agents.worked[i] = true;
+        STRIKE_COST
     }
 }

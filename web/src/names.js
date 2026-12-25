@@ -46,4 +46,5 @@ export const ACTS = {
   Build: [20],
   Child: [21],
   Store: [22],
+  Hunt: [23],
 };

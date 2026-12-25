@@ -113,9 +113,6 @@ impl World {
             me[S_FEEDS_CHILD] = flag(self.parent_of(i, j) && a.age[j] < ADULT);
             me[S_FEEDS_KIN] = flag(a.line[i] == a.line[j]);
         }
-        if self.wild_neighbour(i).is_some() {
-            return;
-        }
         if let Some(j) = self.neighbour(i) {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;

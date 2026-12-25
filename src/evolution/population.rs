@@ -52,7 +52,7 @@ const STINT: u8 = 8;
 /// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
 const CHASE: u8 = 40;
 /// What is done once and then thought about again.
-const BRIEF: [u8; 4] = [GIVE, HIT, KINDLE, WOO];
+const BRIEF: [u8; 5] = [GIVE, HIT, HUNT, KINDLE, WOO];
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
