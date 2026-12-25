@@ -46,7 +46,7 @@ pub const PLENTY: f64 = 20.0;
 /// last into the winter, so that a small people finds enough and a large one eats the land bare
 /// [chosen: with frost that kills everything at once, few people starve as surely as many, and
 /// sooner or later every people dies out].
-pub const FROST_BITES: f64 = 0.004;
+pub const FROST_BITES: f64 = 0.006;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
