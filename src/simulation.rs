@@ -56,6 +56,8 @@ pub struct World {
     pub(crate) things: Vec<Thing>,
     pub(crate) marks: Marks,
     pub(crate) views: Views,
+    /// The rows of hunters, while the animals move.
+    pub(crate) hunters: Vec<u32>,
     pub crowd: Crowd,
     /// Where the animals are.
     pub game_near: Crowd,
@@ -94,6 +96,7 @@ impl World {
             things: vec![Thing::default(); set.w * set.h],
             marks: Marks::new(set.w, set.h),
             views: Views::new(grid, &map.level),
+            hunters: vec![],
             crowd: Crowd::new(set.w, set.h),
             game_near: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),
@@ -340,39 +343,53 @@ impl World {
     /// What i could do right now. A body knows that it cannot walk through a cliff, drink without
     /// water or give with empty hands; whether any of it is wise is not said here.
     pub fn possible(&self, i: usize) -> [bool; N_ACTIONS] {
+        std::array::from_fn(|act| self.can(i, act as u8))
+    }
+
+    /// The same for one act.
+    pub fn can(&self, i: usize, act: u8) -> bool {
         let t = self.tile(i);
-        let (x, y) = self.map.grid.place(t);
-        let food = self.within_reach(i, t);
         let holds = self.agents.held_look[i];
-        let mass = self.agents.mass[i];
-        let mut can = [true; N_ACTIONS];
-        for a in 1..9 {
-            can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
+        match act {
+            1..=8 => {
+                let ((x, y), a) = (self.map.grid.place(t), act as usize);
+                self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a])
+            }
+            EAT => {
+                self.agents.gut[i] < GUT * self.agents.mass[i] && self.within_reach(i, t).is_some()
+            }
+            DRINK_UP => {
+                let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
+                thirsty && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some())
+                    || self.milch(i).is_some()
+            }
+            TAKE => self.takes_food(i, self.within_reach(i, t)) || self.takes_else(i, t),
+            GIVE => holds >= 0 && self.takes_from(i).is_some(),
+            LAY_BY => {
+                holds >= 0 && self.may_store(i, t)
+                    || self.may_stack(i, t)
+                    || self.may_lay_arms(i, t)
+            }
+            HIT => self.set.has(FIGHTING) && self.enemy(i).is_some(),
+            BREAK => {
+                let there = self.strange_home(i).is_some() || self.piece_at_hand(i).is_some();
+                self.set.has(RAIDS) && there
+            }
+            SLEEP => self.can_sleep(i, t),
+            HUNT => self.game(i).is_some(),
+            POUR => self.can_pour(i),
+            MAKE => self.set.has(TOOLS) && self.craft(i, t).is_some(),
+            KINDLE => self.set.has(FIRE) && self.hearth(i, t).is_some(),
+            BUILD => self.can_build(i, t),
+            WOO => self.could_conceive(i),
+            FARM => {
+                let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
+                let garden = self.tiles.plant_at[t] >= 0 || seeds && self.vacant(t);
+                self.set.has(FARMING) && (garden || self.raises_trees(i, t))
+            }
+            HEW => self.can_win(i, t, !self.map.wood_at(t)),
+            _ => true,
         }
-        can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
-        can[DRINK_UP as usize] = thirsty
-            && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some())
-            || self.milch(i).is_some();
-        can[TAKE as usize] = self.takes_food(i, food) || self.takes_else(i, t);
-        can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
-        can[LAY_BY as usize] =
-            holds >= 0 && self.may_store(i, t) || self.may_stack(i, t) || self.may_lay_arms(i, t);
-        can[HIT as usize] = self.set.has(FIGHTING) && self.enemy(i).is_some();
-        can[BREAK as usize] = self.set.has(RAIDS)
-            && (self.strange_home(i).is_some() || self.piece_at_hand(i).is_some());
-        can[SLEEP as usize] = self.can_sleep(i, t);
-        can[HUNT as usize] = self.game(i).is_some();
-        can[POUR as usize] = self.can_pour(i);
-        can[MAKE as usize] = self.set.has(TOOLS) && self.craft(i, t).is_some();
-        can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(i, t).is_some();
-        can[BUILD as usize] = self.can_build(i, t);
-        can[WOO as usize] = self.could_conceive(i);
-        let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
-        let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
-        can[FARM as usize] = self.set.has(FARMING) && (garden || self.raises_trees(i, t));
-        can[HEW as usize] = self.can_win(i, t, !self.map.wood_at(t));
-        can
     }
 
     pub fn die(&mut self, i: usize, why: u8) {

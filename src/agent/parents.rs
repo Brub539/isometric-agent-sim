@@ -40,13 +40,12 @@ impl World {
             }
             let mut best = (true, COURTING * COURTING, usize::MAX);
             self.crowd.each(self.agents.x[i], self.agents.y[i], COURTING, |j| {
+                if !self.agents.ready[j] {
+                    return;
+                }
                 let met = self.agents.uid[j] == self.agents.meets[i];
                 let near = (!met, self.apart2(i, j), j);
-                if self.agents.ready[j]
-                    && near < best
-                    && near.1 < COURTING * COURTING
-                    && self.suited(i, j)
-                {
+                if near < best && near.1 < COURTING * COURTING && self.suited(i, j) {
                     best = near;
                 }
             });

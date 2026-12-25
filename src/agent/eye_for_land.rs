@@ -32,7 +32,7 @@ impl World {
         (1.0 - no_ours, 1.0 - no_theirs)
     }
 
-    /// Adds to every place on offer whose signs are there, and to the body who is around.
+    /// Adds to every place on offer whose signs are there.
     pub fn sense_land(&self, i: usize, book: &Notebook, out: &mut Senses) {
         if !self.set.has(GROUPS) {
             return;
@@ -50,18 +50,6 @@ impl World {
         }
         let known = |j: i32| usize::try_from(j).map_or(0.0, |j| self.knows(i, j));
         out.me[S_FACES_KNOWN] = known(out.faces);
-        let (mut friends, mut strangers) = (0.0, 0.0);
-        let a = &self.agents;
-        let reach = self.sight();
-        self.crowd.each(a.x[i], a.y[i], reach, |j| {
-            let grown = j != i && a.energy[j] > 0.0 && a.age[j] >= ADULT;
-            if grown && self.sees(i, a.x[j], a.y[j], reach).is_some() {
-                let how = self.knows(i, j);
-                (friends, strangers) = (friends + how, strangers + 1.0 - how);
-            }
-        });
-        out.me[S_FRIENDS] = (friends / CROWD).min(1.0);
-        out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
     }
 
     /// How well i knows the one it looks at, shown with everything else about that one.

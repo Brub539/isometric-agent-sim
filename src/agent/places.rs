@@ -248,13 +248,23 @@ impl World {
         let a = &self.agents;
         let mut family = (f64::MAX, None);
         let mut other = (f64::MAX, None);
+        let groups = self.set.has(GROUPS);
+        // How many grown people are in view that one knows, and that one doesn't.
+        let (mut friends, mut strangers) = (0.0, 0.0);
         self.crowd.each(a.x[i], a.y[i], reach, |j| {
-            if j == i || a.energy[j] <= 0.0 || a.carried[j] || self.tile(j) == here {
+            if j == i || a.energy[j] <= 0.0 {
                 return;
             }
             let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
+            if groups && a.age[j] >= ADULT {
+                let how = self.knows(i, j);
+                (friends, strangers) = (friends + how, strangers + 1.0 - how);
+            }
+            if a.carried[j] || self.tile(j) == here {
+                return;
+            }
             let kin = self.ours(i, j);
-            let strikes = self.set.has(GROUPS) && self.knows(i, j) < KNOWN;
+            let strikes = groups && self.knows(i, j) < KNOWN;
             let d2 = if strikes { d2 / (STRIKING * STRIKING) } else { d2 };
             let full = a.energy[j] / a.cap[j];
             if kin && full < family.0 {
@@ -263,6 +273,8 @@ impl World {
                 other = (d2, Some(j));
             }
         });
+        out.me[S_FRIENDS] = (friends / CROWD).min(1.0);
+        out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
         // A partner is noticed from further than one can see.
         let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
         for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1)] {
@@ -321,8 +333,11 @@ impl World {
         let best = turns.into_iter().filter_map(|way| ahead(way).map(|(k, to)| (k, way, to)));
         let mut found: Option<(i32, u8, (i32, i32))> = None;
         for (k, way, to) in best {
-            if found.is_none() || (found.unwrap().0 < 2 && k > found.unwrap().0) {
+            if found.is_none_or(|best| k > best.0) {
                 found = Some((k, way, to));
+            }
+            if k >= 2 {
+                break;
             }
         }
         if let Some((_, way, (gx, gy))) = found {
