@@ -252,12 +252,16 @@ impl World {
         me[S_SHOT] = flag(a.pierced[i]);
         let (mut bows, mut foes, mut bare) = (0, 0, false);
         self.crowd.each(a.x[i], a.y[i], BOW_REACH, |j| {
-            if j == i || a.energy[j] <= 0.0 || a.age[j] < ADULT || self.akin(i, j) {
+            let d2 = self.apart2(i, j);
+            let near = d2 < SPEAR_REACH * SPEAR_REACH;
+            let bow = d2 <= BOW_REACH * BOW_REACH && self.is_archer(j);
+            let there = (near || bow) && j != i && a.energy[j] > 0.0;
+            if !there || a.age[j] < ADULT || self.akin(i, j) {
                 return;
             }
-            let bow = self.is_archer(j) && self.odds_at_person(j, i) > 0.0;
             let reach = self.blow_reach(j);
-            let foe = self.apart2(i, j) < reach * reach && self.reaches(j, i);
+            let foe = near && d2 < reach * reach && self.reaches(j, i);
+            let bow = bow && self.odds_at_person(j, i) > 0.0;
             bows += bow as usize;
             foes += foe as usize;
             bare |= (bow || foe) && !self.covered(i, (a.x[j], a.y[j]));

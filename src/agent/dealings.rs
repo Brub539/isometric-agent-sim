@@ -21,9 +21,9 @@ impl World {
         self.crowd.each(self.agents.x[i], self.agents.y[i], reach, |j| {
             let d2 = self.apart2(i, j);
             let met = self.agents.uid[j] == self.agents.meets[i];
-            if j != i && d2 < reach * reach && self.agents.energy[j] > 0.0 && self.reaches(i, j) {
+            if j != i && d2 < reach * reach && self.agents.energy[j] > 0.0 {
                 let best = (!met, d2, j);
-                if found.is_none_or(|f| best < f) {
+                if found.is_none_or(|f| best < f) && self.reaches(i, j) {
                     found = Some(best);
                 }
             }
