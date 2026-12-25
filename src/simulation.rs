@@ -5,6 +5,7 @@
 //! machine.
 
 use crate::agent::crowd::Crowd;
+use crate::agent::hands::Source;
 use crate::agent::known::Known;
 use crate::agent::views::{Marks, Thing, Views, NOTHING};
 use crate::agent::Agents;
@@ -313,6 +314,7 @@ impl World {
         }
         match a {
             EAT => self.eat(i, t),
+            EAT_HELD => self.eat_held(i),
             DRINK_UP => return self.drink(i, t),
             TAKE => return self.take_up(i, t),
             GIVE => self.give(i),
@@ -356,8 +358,10 @@ impl World {
                 self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a])
             }
             EAT => {
-                self.agents.gut[i] < GUT * self.agents.mass[i] && self.within_reach(i, t).is_some()
+                let here = self.within_reach(i, t).filter(|(from, _)| *from != Source::Hands);
+                self.agents.gut[i] < GUT * self.agents.mass[i] && here.is_some()
             }
+            EAT_HELD => self.agents.gut[i] < GUT * self.agents.mass[i] && holds >= 0,
             DRINK_UP => {
                 let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
                 thirsty && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some())
