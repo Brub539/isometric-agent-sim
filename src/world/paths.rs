@@ -67,17 +67,18 @@ pub fn effort(land: &Land, from: usize, to: usize, diagonal: bool) -> f64 {
 }
 
 impl Paths {
+    fn step(land: &Land, t: usize, a: usize) -> u16 {
+        let (x, y) = land.grid.place(t);
+        let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
+        if a == 0 || !land.passable(x, y, nx, ny) {
+            return NO_WAY;
+        }
+        let to = land.grid.tile(nx, ny).unwrap();
+        (FINE * effort(land, t, to, a % 2 == 0)).round().max(1.0) as u16
+    }
+
     pub fn new(land: &Land) -> Self {
-        let step = |t: usize, a: usize| {
-            let (x, y) = land.grid.place(t);
-            let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
-            if a == 0 || !land.passable(x, y, nx, ny) {
-                return NO_WAY;
-            }
-            let to = land.grid.tile(nx, ny).unwrap();
-            (FINE * effort(land, t, to, a % 2 == 0)).round().max(1.0) as u16
-        };
-        let all = |t: usize| std::array::from_fn(|a| step(t, a));
+        let all = |t: usize| std::array::from_fn(|a| Paths::step(land, t, a));
         let tiles = land.kind.len();
         let to = RefCell::new((0..tiles).map(|_| None).collect());
         Paths {
@@ -106,6 +107,21 @@ impl Paths {
             for gx in (x - REACH).max(0)..=(x + REACH).min(grid.w as i32 - 1) {
                 let n = &mut self.walls[gy as usize * grid.w + gx as usize];
                 *n = if there { *n + 1 } else { *n - 1 };
+            }
+        }
+    }
+
+    /// Trees came up on tile t, or were cut, so walking there is not what it was.
+    fn soften(&mut self, land: &Land, t: usize) {
+        let (x, y) = land.grid.place(t);
+        for a in 0..AROUND {
+            let Some(n) = land.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
+            self.steps[n] = std::array::from_fn(|a| Paths::step(land, n, a));
+        }
+        let kept = self.to.get_mut();
+        for gy in (y - REACH).max(0)..=(y + REACH).min(land.grid.h as i32 - 1) {
+            for gx in (x - REACH).max(0)..=(x + REACH).min(land.grid.w as i32 - 1) {
+                kept[gy as usize * land.grid.w + gx as usize] = None;
             }
         }
     }
@@ -204,6 +220,13 @@ impl World {
     }
 
     /// Finds all ways anew, because the ground has changed.
+    pub(super) fn soften_ways(&mut self, t: usize) {
+        self.paths.soften(&self.map, t);
+        if !self.paths.past.is_empty() {
+            self.find_ways_past(t);
+        }
+    }
+
     pub(super) fn renew_ways(&mut self) {
         self.paths = Paths::new(&self.map);
         for t in 0..self.tiles.work.len() {

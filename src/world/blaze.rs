@@ -101,7 +101,7 @@ impl World {
     /// What a tick of fire so hot takes from tile t, and from whoever is there.
     fn consume(&mut self, t: usize, heat: f64) {
         self.singe(t, heat);
-        self.tiles.trees[t] = (self.tiles.trees[t] - BURNS_TREES * heat).max(0.0);
+        self.set_trees(t, (self.tiles.trees[t] - BURNS_TREES * heat).max(0.0));
         let some = BURNS_GRASS * heat;
         if self.tiles.pile_look[t] >= 0 {
             self.shrink_pile(t, some * self.tiles.pile[t]);

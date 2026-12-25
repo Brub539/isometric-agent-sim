@@ -57,7 +57,8 @@ impl World {
         let light = if self.sunlit(t) { lit } else { 0.3 * lit } / MEAN_LIGHT;
         let soil =
             if self.set.has(SOIL) { self.tiles.moist[t].min(self.tiles.rich[t]) } else { 0.6 };
-        light * self.growing_warmth(t) * PLENTY * soil * soil
+        let loose = 1.0 + LOOSE * self.tiles.tilled[t];
+        light * self.growing_warmth(t) * PLENTY * soil * soil * loose
     }
 
     pub fn tend_plants(&mut self) {
@@ -97,7 +98,7 @@ impl World {
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
         let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
-        self.tiles.rich[t] = (self.tiles.rich[t] - HARVEST_NUTRIENT * more).max(0.0);
+        self.draw_nutrients(t, HARVEST_NUTRIENT * more);
         self.mark(t);
     }
 

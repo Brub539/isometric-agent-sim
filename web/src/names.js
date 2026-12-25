@@ -61,15 +61,10 @@ export const ACTS = {
   "Lay down": [31],
   Hew: [32],
   Quarry: [33],
-  Milk: [34],
-  Dung: [35],
-  "Make bucket": [36],
-  "Fill bucket": [37],
-  Pour: [38],
-  Tree: [39],
-  Mark: [40],
-  "Open door": [41],
-  Wall: [42], // any job on a wall near by, see JOBS
+  Pour: [34],
+  Mark: [35],
+  "Open door": [36],
+  Wall: [37], // any job on a wall near by, see JOBS
 };
 
 /** What can be done to a wall. In the engine these acts come after all others. */

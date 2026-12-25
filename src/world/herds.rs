@@ -135,6 +135,10 @@ impl World {
     /// been tended the more tender it is.
     fn browse(&mut self, a: usize) {
         let t = self.animal_tile(a);
+        let young = self.tiles.trees[t];
+        if young > 0.0 && young < CLEARED && self.map.kind[t] != MARSH {
+            self.set_trees(t, (young - NIBBLES * self.grown(a)).max(0.0));
+        }
         let Ok(f) = usize::try_from(self.tiles.plant_at[t]) else { return };
         let bite = (BROWSING * self.plants.care[f] * self.grown(a)).min(self.leaves(f));
         if bite <= 0.0 || self.animals.food[a] >= ANIMAL_FULL {
