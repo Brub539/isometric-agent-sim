@@ -1,5 +1,4 @@
-//! A pail: making it, filling it, and pouring it out, on whatever is there. And beating out flames
-//! with bare hands.
+//! A pail: making it, filling it, and pouring it out, on whatever is there.
 
 use super::senses::Senses;
 use crate::constants::*;
@@ -72,7 +71,7 @@ impl World {
     }
 
     pub fn can_pour(&self, i: usize) -> bool {
-        self.agents.pail[i] > 0.0 || self.set.has(STOCKS) && self.heat_around(self.tile(i)) > 0.0
+        self.agents.pail[i] > 0.0
     }
 
     pub fn pour(&mut self, i: usize, t: usize) -> f64 {
@@ -80,11 +79,6 @@ impl World {
             return 0.0;
         }
         let at = self.pours_at(t);
-        if self.agents.pail[i] <= 0.0 {
-            self.tiles.blaze[at] = (self.tiles.blaze[at] - BEATS_DOWN).max(0.0);
-            self.agents.worked[i] = true;
-            return WORK_COST;
-        }
         let some = std::mem::take(&mut self.agents.pail[i]);
         let ground = &mut self.tiles;
         ground.doused[at] = (ground.doused[at] + some).min(1.0);
