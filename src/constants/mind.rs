@@ -9,7 +9,7 @@ pub const DRINK_UP: u8 = 10;
 pub const TAKE: u8 = 11;
 /// Hands food to the hungriest of the family within reach, or else to whoever is nearest.
 pub const GIVE: u8 = 12;
-/// Strikes the nearest forager within reach, or failing that the home of others.
+/// Strikes the nearest forager within reach, or failing that the door of others.
 pub const HIT: u8 = 13;
 /// Works on a stone tool, where there are stones.
 pub const MAKE: u8 = 14;
@@ -17,11 +17,11 @@ pub const MAKE: u8 = 14;
 pub const KINDLE: u8 = 15;
 /// Plants a seed out of the hand, or tends the plant that is here.
 pub const FARM: u8 = 16;
-/// Builds a home here, or mends the one that stands here.
+/// Builds a home here, or mends the one that stands here, or bars its door.
 pub const BUILD: u8 = 17;
 /// Shows that it wants a child.
 pub const WOO: u8 = 18;
-/// Puts food by at home.
+/// Puts by at home: food, or with free hands wood.
 pub const LAY_BY: u8 = 19;
 /// Strikes the nearest animal within reach.
 pub const HUNT: u8 = 20;
@@ -58,7 +58,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 38;
+pub const PLACE: usize = 40;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -99,9 +99,12 @@ pub const P_AGO: usize = 34;
 pub const P_FOOD_WAS: usize = 35;
 pub const P_WATER_WAS: usize = 36;
 pub const P_HARM_WAS: usize = 37;
+/// How many grown members of the household are in a home, and whether its door is being struck.
+pub const P_GUARDS: usize = 38;
+pub const P_RAIDED: usize = 39;
 
 /// And what it feels of itself.
-pub const SELF: usize = 40;
+pub const SELF: usize = 43;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -144,8 +147,12 @@ pub const S_FEEDS_TRUST: usize = 35;
 pub const S_FACES: usize = 36;
 pub const S_FACES_KIN: usize = 37;
 pub const S_FACES_TRUST: usize = 38;
-/// What is in the store of the strangers whose wall is within reach.
+/// What is in the store of the strangers whose door is within reach, and how many are in there.
 pub const S_RAIDS: usize = 39;
+pub const S_GUARDS: usize = 40;
+/// How much that door withstands, or one's own when at home, and how much wood is by the wall there.
+pub const S_DOOR: usize = 41;
+pub const S_WOOD: usize = 42;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

@@ -166,15 +166,14 @@ impl Marks {
             let Some(home) = w.home_on(e.tile as usize) else { continue };
             match sieges.iter_mut().find(|s| s.home == home) {
                 Some(siege) => siege.last = w.tick,
-                None if w.homes.strength[home] >= HUT => {
+                None => {
                     sieges.push(Siege { home, last: w.tick });
                     self.met[BREAKS_IN] += 1.0;
                 }
-                None => {}
             }
         }
         sieges.retain(|s| {
-            let stands = w.homes.strength[s.home] >= HUT;
+            let stands = w.shut(s.home);
             let goes_on = stands && w.tick - s.last < GIVEN_UP;
             if !goes_on {
                 self.see(HOLDS, stands);

@@ -192,7 +192,7 @@ impl World {
     fn forget_tick(&mut self) {
         self.events.clear();
         let a = &mut self.agents;
-        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet] {
+        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet, &mut a.windfall] {
             column.fill(0.0);
         }
         for column in [&mut a.born, &mut a.conceived] {
@@ -286,7 +286,7 @@ impl World {
         });
         let someone = self.neighbour(i).is_some();
         can[GIVE as usize] = holds >= 0 && self.neediest(i).is_some();
-        can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t);
+        can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some());
         can[HUNT as usize] = self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);

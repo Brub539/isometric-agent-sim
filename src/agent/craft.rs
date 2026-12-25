@@ -21,12 +21,13 @@ impl World {
         WORK_COST
     }
 
-    /// A fire needs wood at hand, or the hearth of a home. Rain puts out any fire without a roof.
+    /// A fire needs wood at hand, or by the wall of a home. Rain puts out any fire without a roof.
     pub fn can_burn(&self, t: usize) -> bool {
         let sheltered = self.sheltered(t);
+        let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
         let dry =
             self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
-        dry && (sheltered || self.map.wood_at(t))
+        dry && (stacked || self.map.wood_at(t))
     }
 
     /// The tile where wood would go on a fire: that of a fire within arm's reach, or else this one.
@@ -43,7 +44,11 @@ impl World {
     }
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
-        let Some(t) = self.hearth(t) else { return 0.0 };
+        let Some(at) = self.hearth(t) else { return 0.0 };
+        if !self.map.wood_at(t) {
+            self.homes.wood[self.tiles.home[t] as usize] -= 1.0;
+        }
+        let t = at;
         if self.tiles.fire[t] > 0 {
             self.tiles.fire[t] += FUEL;
             self.agents.worked[i] = true;

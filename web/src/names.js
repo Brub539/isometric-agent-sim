@@ -10,7 +10,7 @@ export const YEAR = 1200; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred"];
 
 /** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
@@ -18,7 +18,7 @@ export const SENSES = {
   Water: [21],
   People: [10, 11, 12, 13, 14, 15, 16, 17, 18],
   Animals: [19, 20],
-  Homes: [25, 26, 27],
+  Homes: [25, 26, 27, 38, 39],
   Fire: [22],
   Land: [23, 24, 28, 29, 30],
   Near: [31, 32],

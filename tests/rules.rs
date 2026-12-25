@@ -219,19 +219,84 @@ fn a_home_is_built_warms_shelters_and_passes_to_a_child() {
     assert!(w.events.iter().any(|e| e.kind == Kind::Inherited));
 }
 
-#[test]
-fn strangers_must_break_in() {
+/// Two strangers: the first at home in a house, the second before its door.
+fn siege() -> (World, usize, usize) {
     let mut w = world(2, AGEING);
     let t = meet(&mut w, 2);
     house(&mut w, t);
-    assert!(w.may_enter(0, t) && !w.may_enter(1, t));
     w.agents.x[1] += 1.0;
-    let h = w.strange_home(1).unwrap();
-    while w.homes.strength[h] >= HUT {
+    w.step(&vec![REST; w.agents.len()]);
+    let h = w.home_on(t).unwrap();
+    (w, t, h)
+}
+
+fn break_in(w: &mut World, h: usize) {
+    let blows = (0..100).take_while(|_| {
         w.batter(1, h, 1.0);
-    }
-    w.agents.energy[0] = 0.0;
+        w.shut(h)
+    });
+    assert!(blows.count() > 10, "a sound door holds for a while");
+}
+
+#[test]
+fn strangers_must_break_in() {
+    let (mut w, t, h) = siege();
+    assert!(w.may_enter(0, t) && !w.may_enter(1, t));
+    assert_eq!(w.strange_home(1), Some(h));
+    break_in(&mut w, h);
+    assert!(!w.may_enter(1, t), "whoever is at home stands in the way");
+    w.agents.x[0] += 5.0;
     assert!(w.may_enter(1, t), "a broken home without a guard is open");
+}
+
+#[test]
+fn whoever_moves_into_the_home_of_others_keeps_it_and_is_not_rewarded_for_it() {
+    let (mut w, t, h) = siege();
+    w.tiles.pile_look[t] = 0;
+    w.tiles.pile[t] = 5.0;
+    break_in(&mut w, h);
+    w.agents.x[0] += 5.0;
+    let before = w.comfort(1);
+    assert!(w.build(1, t) > 0.0);
+    assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
+    assert!(w.comfort(1) - before > 0.5, "it is better off");
+    assert!(w.reward(1, before).abs() < 1e-9);
+    assert!(!w.may_enter(0, t) || w.guards(h) == 0);
+}
+
+#[test]
+fn a_bar_takes_wood_and_somebody_inside() {
+    let (mut w, t, h) = siege();
+    let sound = w.homes.door[h];
+    w.build(0, t);
+    assert_eq!(w.homes.door[h], sound, "no wood, no bar");
+    w.homes.wood[h] = WOODPILE;
+    for _ in 0..100 {
+        w.build(0, t);
+    }
+    assert!(near(w.homes.door[h], sound + BAR) && near(w.homes.wood[h], WOODPILE - BAR * BAR_WOOD));
+    w.step(&vec![REST; w.agents.len()]);
+    assert!(w.homes.door[h] > sound);
+    w.agents.x[0] += 5.0;
+    w.step(&vec![REST; w.agents.len()]);
+    assert!(w.homes.door[h] <= sound, "nobody holds it");
+}
+
+#[test]
+fn a_blow_out_of_the_door_is_not_returned() {
+    let (mut w, _, _) = siege();
+    assert!(w.reaches(0, 1) && !w.reaches(1, 0));
+    w.hit(0);
+    assert!(w.agents.hurt[1] > 0.0 && w.agents.hurt[0] == 0.0);
+}
+
+#[test]
+fn a_home_that_nobody_owns_stands_open() {
+    let (mut w, t, h) = siege();
+    w.agents.line[1] += 1;
+    w.die(0, STARVED);
+    assert_eq!(w.homes.owner[h], -1);
+    assert!(w.may_enter(1, t) && w.can_build(1, t));
 }
 
 #[test]

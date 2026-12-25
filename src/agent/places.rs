@@ -72,6 +72,10 @@ impl World {
             place[P_HOME] = near * (0.5 + 0.5 * thing.home);
             place[P_STORE] = near * thing.heap.min(1.0);
         }
+        if let Some(h) = self.home_on(there) {
+            place[P_GUARDS] = near * self.guarded(h);
+            place[P_RAIDED] = near * self.raided(h) as u8 as f32;
+        }
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(there) as u8 as f32;
         place[P_STONE] = near * self.stones_at(there) as u8 as f32;
@@ -170,7 +174,27 @@ impl World {
         }
     }
 
-    /// Home, or for whoever has none the nearest place with wood.
+    /// The nearest home in sight that nobody owns any more.
+    fn empty_home(&self, here: usize) -> Option<usize> {
+        let (x, y) = self.map.grid.centre(here);
+        let empty = |&h: &usize| self.homes.strength[h] > 0.0 && self.homes.owner[h] < 0;
+        let far = |h: usize| {
+            let (hx, hy) = self.map.grid.centre(self.homes.tile[h] as usize);
+            (hx - x).hypot(hy - y)
+        };
+        let near = (0..self.homes.len()).filter(empty).map(|h| (far(h), h));
+        let (_, h) = near.filter(|n| n.0 <= self.sight()).min_by(|a, b| a.0.total_cmp(&b.0))?;
+        Some(self.homes.tile[h] as usize).filter(|&t| t != here)
+    }
+
+    /// Is someone at the door of the home on tile t, and near enough to be heard from here?
+    fn hears_raid(&self, here: usize, t: usize) -> bool {
+        let ((x, y), (hx, hy)) = (self.map.grid.centre(here), self.map.grid.centre(t));
+        let near = (hx - x).hypot(hy - y) <= EARSHOT;
+        near && self.home_on(t).is_some_and(|h| self.raided(h))
+    }
+
+    /// Home, or for whoever has none an empty one, and the nearest place with wood.
     fn offer_home(&self, i: usize, here: usize, book: &Notebook, out: &mut Senses) {
         let home = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
         if let Some(t) = home {
@@ -178,11 +202,15 @@ impl World {
                 let near = self.offer(out, LIVE_AT, here, t, false);
                 let place = &mut out.places[LIVE_AT];
                 (place[P_MINE], place[P_HOME]) = (near, near);
+                place[P_RAIDED] = self.hears_raid(here, t) as u8 as f32;
                 if let Some(store) = book.store(self, t) {
                     (place[P_FOOD_WAS], place[P_AGO]) = (near * store.much, store.ago);
                 }
             }
             return;
+        }
+        if let Some(t) = self.empty_home(here) {
+            self.offer(out, LIVE_AT, here, t, true);
         }
         let wood = usize::try_from(self.map.wood[here]).ok().filter(|&t| t != here);
         if let Some(t) = wood {

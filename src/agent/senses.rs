@@ -118,7 +118,13 @@ impl World {
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
         } else if let Some(h) = self.strange_home(i) {
-            me[S_RAIDS] = self.tiles.pile[self.homes.tile[h] as usize].min(1.0) as f32;
+            me[S_RAIDS] = (self.tiles.pile[self.homes.tile[h] as usize] / LARDER).min(1.0) as f32;
+            me[S_GUARDS] = self.guarded(h);
+            me[S_DOOR] = 0.5 * self.homes.door[h] as f32;
+        }
+        if let Some(h) = self.home_on(self.tile(i)).filter(|&h| self.belongs(i, h)) {
+            me[S_DOOR] = 0.5 * self.homes.door[h] as f32;
+            me[S_WOOD] = (self.homes.wood[h] / WOODPILE) as f32;
         }
     }
 
@@ -147,10 +153,17 @@ impl World {
         spot[P_UNDERFOOT] = 1.0;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
-        if self.home_on(here).is_some() {
+        if let Some(h) = self.home_on(here) {
+            spot[P_GUARDS] = self.guarded(h);
+            spot[P_RAIDED] = self.raided(h) as u8 as f32;
             spot[P_STORE] = self.tiles.pile[here].min(1.0) as f32;
             spot[P_MINE] = (self.agents.home[i] == here as i32) as u8 as f32;
         }
+    }
+
+    /// How well a home is guarded, from 0 to 1.
+    pub(super) fn guarded(&self, h: usize) -> f32 {
+        (self.guards(h) as f32 / 3.0).min(1.0)
     }
 
     /// What i knows of forager j at a glance.

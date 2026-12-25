@@ -6,14 +6,20 @@ use crate::simulation::World;
 use crate::world::Kind;
 
 impl World {
-    /// The nearest other forager within a hand's reach.
+    /// The nearest other forager within a hand's reach, but for those who are breaking into the same
+    /// home.
     pub fn neighbour(&self, i: usize) -> Option<usize> {
         let mut found: Option<(f64, usize)> = None;
+        let door = self.strange_home(i);
         self.crowd.each(self.agents.x[i], self.agents.y[i], REACH, |j| {
             let d2 = self.apart2(i, j);
             let closer = d2 < REACH * REACH && found.is_none_or(|best| (d2, j) < best);
-            let walled = self.walled(self.tile(i), self.tile(j));
-            if j != i && self.agents.energy[j] > 0.0 && closer && !walled {
+            if j != i
+                && closer
+                && self.agents.energy[j] > 0.0
+                && self.reaches(i, j)
+                && !door.is_some_and(|h| self.side_by_side(i, j, h))
+            {
                 found = Some((d2, j));
             }
         });
@@ -25,8 +31,21 @@ impl World {
         self.home_on(t).is_some_and(|h| self.belongs(i, h))
     }
 
-    /// Puts a handful by for later.
+    /// Is i at home with free hands, wood within reach and room for more?
+    pub fn may_stack(&self, i: usize, t: usize) -> bool {
+        self.in_hands(i).is_none()
+            && self.map.wood_at(t)
+            && self.home_on(t).is_some_and(|h| {
+                self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE
+            })
+    }
+
+    /// Puts a handful of food by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
+        if self.may_stack(i, t) {
+            self.homes.wood[self.tiles.home[t] as usize] += 1.0;
+            self.agents.worked[i] = true;
+        }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
         let amount = HANDFUL.min(food.amount);
         self.use_held(i, amount);
@@ -106,18 +125,23 @@ impl World {
     }
 
     /// Strikes the nearest forager, who loses what it holds and strikes back, or failing that the
-    /// home of others. Returns the energy it took.
+    /// door of others. Nobody can strike back at a blow out of a door. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
         if !self.set.has(FIGHTING) {
             return 0.0;
         }
         let power = self.power(i);
         if let Some(j) = self.neighbour(i) {
-            self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
+            let out_of_door = self.walled(self.tile(i), self.tile(j));
+            if !out_of_door {
+                self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
+            }
             self.agents.hurt[j] += BLOW * power;
             self.agents.harmed[j] = self.agents.uid[i];
             self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
-            self.rob(i, j);
+            if !out_of_door {
+                self.rob(i, j);
+            }
             if self.agents.hurt[j] >= 1.0 {
                 self.die(j, FOUGHT);
             } else {

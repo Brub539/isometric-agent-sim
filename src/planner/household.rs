@@ -9,9 +9,6 @@ use crate::world::sunlight::brightness;
 const HARSH: f64 = 8.0;
 /// Tiles from which it still goes home.
 const NEAR_HOME: f64 = 12.0;
-/// Biomass that is enough for a winter.
-const LARDER: f64 = 10.0;
-
 impl Planner {
     /// Builds where there is wood, and water in sight but not at the door. Fills the store when
     /// full, and is home at night, in the cold and when hungry with food at home.

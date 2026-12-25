@@ -92,6 +92,9 @@ table! {
         sick: i32 = 0,
         immune: i32 = 0,
         carried: bool = false,
+        /// What it gained this tick by moving into a home that others built and filled. It is never
+        /// rewarded for that.
+        windfall: f64 = 0.0,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

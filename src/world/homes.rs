@@ -1,4 +1,4 @@
-//! Homes: building, wear, who may come in, and who owns them.
+//! Homes: building, wear, and who owns them. For what happens at the door, see doors.rs.
 
 use super::{Event, Kind};
 use crate::constants::*;
@@ -21,11 +21,6 @@ impl World {
     /// Is there a roof over tile t that keeps the weather out?
     pub fn sheltered(&self, t: usize) -> bool {
         self.roof(t) >= 1.0
-    }
-
-    /// Is there a wall between two tiles that nobody can reach through?
-    pub fn walled(&self, t: usize, u: usize) -> bool {
-        t != u && (self.roof(t) >= HUT || self.roof(u) >= HUT)
     }
 
     pub fn note(&mut self, kind: Kind, who: i32, whom: i32, t: usize) {
@@ -56,32 +51,21 @@ impl World {
             || self.agents.home[i] == self.homes.tile[h] as i32
     }
 
-    /// Nobody comes in when it is full. Strangers find a hut or a house shut, and a windbreak
-    /// guarded while a grown member of the household who can stand is there.
-    pub fn may_enter(&self, i: usize, t: usize) -> bool {
-        let Some(h) = self.home_on(t) else { return true };
-        let (mut inside, mut guarded) = (0.0, false);
-        self.each_inside(h, |j| {
-            let grown = self.agents.age[j] >= ADULT && self.agents.hurt[j] < DRIVEN_OUT;
-            inside += (j != i && !self.agents.carried[j]) as u8 as f64;
-            guarded |= j != i && grown && self.belongs(j, h);
-        });
-        inside < ROOM + ROOM_EACH * self.homes.strength[h]
-            && (self.belongs(i, h) || !guarded && self.homes.strength[h] < HUT)
-    }
-
-    /// Whoever has a home can only work on that one. Others may begin one where there is a yard's
-    /// room around it, or move into one that is not defended.
+    /// Whoever has a home can only work on that one, or move into a better one that is not defended.
+    /// Others may begin one where there is a yard's room around it.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
         if !self.set.has(HOMES) || !dry {
             return false;
         }
-        let housed =
-            usize::try_from(self.agents.home[i]).is_ok_and(|own| own != t && self.roof(own) > 0.0);
+        let own = usize::try_from(self.agents.home[i]).ok().filter(|&own| own != t);
+        let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
-            Some(h) => !housed && self.homes.strength[h] < HOUSE && self.may_enter(i, t),
-            None => !housed && !self.home_within(t, YARD),
+            Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
+                housed <= 0.0 && self.needs_work(h)
+            }
+            Some(h) => housed < self.homes.strength[h] && self.may_enter(i, t),
+            None => housed <= 0.0 && !self.home_within(t, YARD),
         }
     }
 
@@ -93,26 +77,32 @@ impl World {
         })
     }
 
-    /// Begins a home, or makes the one that stands here stronger. One without anybody at home
-    /// changes hands.
+    /// Begins a home, or makes the one that stands here stronger: the door comes first, then the
+    /// walls, and then a bar across the door. One without anybody at home changes hands.
     pub fn build(&mut self, i: usize, t: usize) -> f64 {
         if !self.can_build(i, t) {
             return 0.0;
         }
         let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
         if !self.belongs(i, h) || self.homes.owner[h] < 0 {
-            if self.homes.owner[h] >= 0 {
-                self.note(Kind::Taken, self.agents.uid[i], self.homes.owner[h], t);
-            }
-            self.homes.owner[h] = self.agents.uid[i];
-            self.homes.family[h] = self.agents.line[i];
+            self.move_into(i, h);
         }
+        let work = BUILDING * (1.0 + self.agents.tool[i]);
         let ease = if self.map.wood_at(t) { 1.0 } else { NO_WOOD };
         let before = self.homes.strength[h];
-        let after = (before + BUILDING * ease * (1.0 + self.agents.tool[i])).min(HOUSE);
-        self.homes.strength[h] = after;
-        if after.floor() > before.floor() {
-            self.note(Kind::Built, self.agents.uid[i], -1, t);
+        if before >= HUT && self.homes.door[h] < self.sound_door(h) {
+            self.homes.door[h] = (self.homes.door[h] + work * ease).min(self.sound_door(h));
+        } else if before < HOUSE && !(self.raided(h) && self.homes.wood[h] > 0.0) {
+            let after = (before + work * ease).min(HOUSE);
+            self.homes.strength[h] = after;
+            if after >= HUT && before < HUT {
+                self.homes.door[h] = self.sound_door(h);
+            }
+            if after.floor() > before.floor() {
+                self.note(Kind::Built, self.agents.uid[i], -1, t);
+            }
+        } else {
+            self.bar(i, h, work);
         }
         self.agents.home[i] = t as i32;
         self.mark(t);
@@ -150,6 +140,7 @@ impl World {
             }
             self.homes.strength[h] -= WEAR * storm.max(if low { flood } else { 1.0 });
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
+            self.wear_door(h);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
                 self.tiles.home[t] = -1;
@@ -179,34 +170,5 @@ impl World {
                 self.note(Kind::Inherited, self.agents.uid[j], uid, self.homes.tile[h] as usize);
             }
         }
-    }
-
-    /// A home of others, on a tile next to i.
-    pub fn strange_home(&self, i: usize) -> Option<usize> {
-        let mut found = None;
-        self.map.grid.sides(self.tile(i), |n| found = found.or(self.home_on(n)));
-        found.filter(|&h| self.homes.owner[h] >= 0 && !self.belongs(i, h))
-    }
-
-    /// Breaks into a home, blow by blow.
-    pub fn batter(&mut self, i: usize, h: usize, power: f64) {
-        let t = self.homes.tile[h] as usize;
-        self.homes.strength[h] = (self.homes.strength[h] - BREAKS * power).max(0.01);
-        self.note(Kind::Raided, self.agents.uid[i], self.homes.owner[h], t);
-        self.mark(t);
-    }
-
-    /// Whoever is beaten at home finds itself outside.
-    pub fn drive_out(&mut self, i: usize, j: usize) {
-        let t = self.tile(j);
-        if self.home_on(t).is_none() || self.agents.hurt[j] < DRIVEN_OUT {
-            return;
-        }
-        let (x, y) = self.map.grid.place(t);
-        let out = (1..AROUND).find(|&a| self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]));
-        let Some(a) = out else { return };
-        self.agents.x[j] += STEP_X[a] as f64;
-        self.agents.y[j] += STEP_Y[a] as f64;
-        self.note(Kind::DrivenOut, self.agents.uid[i], self.agents.uid[j], t);
     }
 }

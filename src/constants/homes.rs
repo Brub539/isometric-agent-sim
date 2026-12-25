@@ -26,7 +26,18 @@ pub const ROOM_EACH: f64 = 2.0;
 pub const KEEPS: f64 = 0.32;
 /// Whoever is struck at home and is this badly wounded is out of the door.
 pub const DRIVEN_OUT: f64 = 0.4;
-/// Strength that a blow of a reference body takes from a home.
-pub const BREAKS: f64 = 0.05;
+/// What a blow of a reference body with bare hands takes from a door. A sound one withstands 1 in a
+/// hut and 1.5 in a house.
+pub const BREAKS: f64 = 0.08;
+/// What a bar adds to a door, and the loads of wood that takes.
+pub const BAR: f64 = 1.0;
+pub const BAR_WOOD: f64 = 4.0;
+/// Ticks for which a blow on a door is news, and tiles from which the household hears it.
+pub const ALARM: i32 = 20;
+pub const EARSHOT: f64 = 20.0;
+/// Loads of wood that fit by the wall. Each feeds a fire once.
+pub const WOODPILE: f64 = 10.0;
 /// Strength that a fire beside it burns off a home in a tick.
 pub const WALLS_BURN: f64 = 0.02;
+/// Biomass that is enough for a winter.
+pub const LARDER: f64 = 10.0;

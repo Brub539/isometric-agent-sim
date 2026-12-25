@@ -4,6 +4,7 @@ use crate::columns::table;
 
 pub mod animals;
 pub mod climate;
+pub mod doors;
 pub mod homes;
 pub mod hunting;
 pub mod paths;
@@ -63,6 +64,12 @@ table! {
         owner: i32 = -1,
         family: i32 = -1,
         since: i32 = 0,
+        /// What the door still withstands: above what is sound for these walls it is barred.
+        door: f64 = 0.0,
+        /// Firewood by the wall, in loads.
+        wood: f64 = 0.0,
+        /// The tick of the last blow on the door.
+        struck: i32 = -1000,
     }
 }
 
@@ -95,6 +102,10 @@ pub enum Kind {
     Gave,
     /// Someone brought down an animal.
     Hunted,
+    /// The door of a home gave way.
+    BrokenIn,
+    /// A door was barred from inside.
+    Barred,
 }
 
 table! {

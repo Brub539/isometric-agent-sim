@@ -57,7 +57,7 @@ impl World {
         if self.agents.died[i] != LIVING {
             return -1.0;
         }
-        let mut r = self.comfort(i) - before;
+        let mut r = self.comfort(i) - before - self.agents.windfall[i];
         if self.agents.conceived[i] > 0 {
             r += LOVE;
         }
