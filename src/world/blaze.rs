@@ -76,6 +76,9 @@ impl World {
         for k in 0..self.blazes.len() {
             let t = self.blazes[k] as usize;
             let heat = self.tiles.blaze[t];
+            if heat <= 0.0 {
+                continue; // somebody put it out
+            }
             self.pass_on(t, PASSES_ON * heat);
             self.consume(t, heat);
             let aim = self.fuel(t) * self.dryness(t);
