@@ -136,7 +136,7 @@ export class Homes {
       if (strength < HUT) return this.screens.rows.add(...place, strength, 0, open, tilt, 0, 0, 0, 0);
       const layers = LAYERS * (0.6 + 0.4 * (strength - HUT));
       this.walls.rows.add(...place, layers, 0, open, tilt, 0, 0, 0, 0);
-      this.doors.add(past.front(h, now, time, dt), place, layers, open, tilt);
+      this.doors.add(past.front(h, now, time, dt), place, layers, open, tilt, view.camera.distant);
       if (open > 0.97) return;
       this.roofs.rows.add(...place, layers * LAYER, 5 * (HOUSE - strength), open, tilt, ...old, strips);
     });

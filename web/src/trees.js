@@ -10,7 +10,6 @@ const WOOD = "#6b4f3a";
 const COLD = 14; // C, yearly mean, below which firs grow
 const EACH = 3; // trees on a tile of forest, at most
 const EVERY = 40; // ticks after which their leaves are coloured anew
-const FAR = 62; // tiles of distance from which simple trees will do
 const YARD = 1; // tiles around a home without trees
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
 const LEAVES = [["#6f9f56", "#8fb35f"], ["#4a7a63", "#5b8a6c"]].map((pair) => pair.map(rgb));
@@ -59,7 +58,7 @@ export class Trees {
     this.plant(view);
     for (const kind of this.kinds) {
       const { rows, all } = kind;
-      kind.model = view.camera.now.far > FAR ? kind.far : kind.near;
+      kind.model = view.camera.distant ? kind.far : kind.near;
       rows.clear();
       for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
       kind.model.load(rows);

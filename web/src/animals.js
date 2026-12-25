@@ -76,11 +76,20 @@ function grazer() {
   return eyes(solid, 0.06, 0.865, 0.53, "#22201a");
 }
 
+/** What is left of a beast from afar: a body, a neck or a tail, and legs in pairs. */
+function speck(hide, neck) {
+  const solid = new Solid().part(BODY).ball([0, 0.46, 0], [0.16, 0.17, 0.43], hide, { sides: 6, rows: 3 });
+  for (const z of [0.27, -0.27]) solid.rod([0, 0.4, z], [0, 0, z], [0.09, 0.05], hide, { sides: 3, caps: false });
+  return solid.part(HEAD).rod([0, 0.48, 0.3], [0, neck, 0.46], [0.09, 0.07], hide, { sides: 4 });
+}
+
 export class Animals {
   constructor(gl) {
     this.programs = programs(gl, SHAPE);
-    this.kinds = [hunter(), grazer()].map((solid) => ({
-      model: new Model(gl, solid, WIDE),
+    const specks = [speck("#777d88", 0.62), speck("#b98a58", 0.95)];
+    this.kinds = [hunter(), grazer()].map((solid, k) => ({
+      near: new Model(gl, solid, WIDE),
+      far: new Model(gl, specks[k], WIDE),
       rows: new Rows(WIDE),
     }));
     this.bodies = [];
@@ -93,7 +102,10 @@ export class Animals {
       if (now.afood[a] <= 0) this.bodies[a] = null;
       else if (view.camera.sees(now.ax[a], now.ay[a])) this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
     }
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    for (const kind of this.kinds) {
+      kind.model = view.camera.distant ? kind.far : kind.near;
+      kind.model.load(kind.rows);
+    }
   }
 
   /** Where animal a is at this moment, and what its legs and head do there. */

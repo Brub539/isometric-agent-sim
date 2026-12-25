@@ -113,10 +113,11 @@ export class Doors {
   }
 
   /** One home: `place` is its spot and dress, `layers` the logs in its walls. */
-  add(home, place, layers, open, tilt) {
+  add(home, place, layers, open, tilt, distant) {
     const { sound, opens, planks, jolt, wood, food, look } = home;
     const swing = opens * WIDE_OPEN;
     this.leaves.rows.add(...place, layers, 0, open, tilt, sound * BOARDS, swing, planks * PLANKS, jolt);
+    if (distant) return;
     if (wood >= 0.5) this.wood.rows.add(...place, Math.min(LOGS, wood), 0, open, tilt, 0, 0, 0, 0);
     if (food < BUNDLE * 0.05 || open > 0.97) return;
     const hung = [...place.slice(0, 4), ...FOOD[look], place[7]];

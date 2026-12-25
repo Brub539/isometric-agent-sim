@@ -95,6 +95,7 @@ export class Scene {
       ...sky,
       eye: camera.eye,
       far,
+      distant: camera.distant,
       pixel: camera.pixel,
       middle: [x, camera.level, y],
       span: Math.min(far * 0.4, 30),

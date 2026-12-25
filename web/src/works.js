@@ -287,6 +287,7 @@ export class Works {
   /** The earth is dark and ridged under plants that somebody tends. */
   till(view) {
     const { now, land, camera } = view;
+    if (camera.distant) return;
     now.plant.forEach((t, k) => {
       if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
       const [x, y] = land.centre(t);
