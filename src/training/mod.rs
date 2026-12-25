@@ -10,4 +10,5 @@ pub mod gradient;
 pub mod lesson;
 pub mod ppo;
 pub mod school;
+pub mod tournament;
 pub mod truth;

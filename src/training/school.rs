@@ -341,6 +341,19 @@ impl Teacher {
         self.kept = kept;
         self.rows.clear();
         self.round = Round::default();
+        self.teach();
+    }
+
+    /// Goes on from what another teacher has learned so far, on its own islands.
+    pub fn follow(&mut self, state: &[f32], recipe: Recipe) {
+        self.trainer.resume(state);
+        self.trainer.recipe = recipe;
+        self.teach();
+    }
+
+    /// Everyone on the islands gets the brain as it is now.
+    fn teach(&mut self) {
+        let t = &self.trainer;
         self.rounds += 1;
         self.brains.insert(self.rounds, t.genome.clone());
         for Ground { island, story, .. } in &mut self.grounds {
