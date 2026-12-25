@@ -210,13 +210,14 @@ impl World {
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
         let t = self.tile(i);
+        // A sleeper does nothing, not even in the tick in which it surfaces.
+        let a = if self.agents.asleep[i] > 0 { REST } else { a };
+        self.agents.last_action[i] = if self.agents.asleep[i] > 0 { SLEEP } else { a };
         let why = self.live(i, t, lit);
         if why != LIVING {
             self.die(i, why);
             return;
         }
-        let a = if self.agents.asleep[i] > 0 { SLEEP } else { a };
-        self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
@@ -292,8 +293,7 @@ impl World {
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && someone;
         can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
-        can[SLEEP as usize] =
-            self.set.has(SLEEPING) && self.agents.tired[i] > 0.0 && !self.swims(t);
+        can[SLEEP as usize] = self.can_sleep(i, t);
         can[HUNT as usize] = self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();

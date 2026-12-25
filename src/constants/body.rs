@@ -37,6 +37,8 @@ pub const SLEEPS_OFF: f64 = 1.0 / 130.0;
 pub const HEALING: f64 = 1.0 / 500.0;
 pub const HEALS_ASLEEP: f64 = 2.0;
 pub const HEALS_AWAKE: f64 = 0.5;
+/// Nobody can fall asleep who is less tired than this.
+pub const DROWSY: f64 = 0.35;
 /// Ticks until a sleeper surfaces and can get up or sleep on [real: cycles of about 90 minutes].
 pub const SLEEP_CYCLE: i32 = 25;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.

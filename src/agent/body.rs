@@ -75,6 +75,12 @@ impl World {
         self.agents.soaked[i] = (self.agents.soaked[i] + change).clamp(0.0, 1.0);
     }
 
+    /// Whoever is tired enough falls asleep, and whoever just surfaced can sleep on.
+    pub fn can_sleep(&self, i: usize, t: usize) -> bool {
+        let slept = self.agents.last_action[i] == SLEEP && self.agents.tired[i] > 0.0;
+        self.set.has(SLEEPING) && !self.swims(t) && (slept || self.agents.tired[i] >= DROWSY)
+    }
+
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
     /// one shivers. Whoever is tired out falls asleep on the spot. Cold, thirst, hunger, a
     /// blow or one on the door wake up; so does having slept enough. Between
