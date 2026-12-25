@@ -11,7 +11,6 @@ pub const SNOW: u8 = 7;
 
 /// Land terraces above the sea.
 pub const LEVELS: i32 = 10;
-pub const MIN_SIZE: usize = 16;
 /// One level at a time; two or more is a cliff.
 pub const MAX_STEP: i32 = 1;
 /// A piece of land with less than this share of all dry land, or no fresh water, is not lived on.

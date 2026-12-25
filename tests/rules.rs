@@ -53,6 +53,13 @@ fn hold(w: &mut World, i: usize, amount: f64) {
     (w.agents.held_look[i], w.agents.held[i]) = (0, amount);
 }
 
+/// The first forager builds until a house stands on tile t.
+fn house(w: &mut World, t: usize) {
+    while w.roof(t) < HOUSE {
+        assert!(w.build(0, t) > 0.0);
+    }
+}
+
 fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
@@ -216,7 +223,7 @@ fn a_home_is_built_warms_shelters_and_passes_to_a_child() {
 fn strangers_must_break_in() {
     let mut w = world(2, AGEING);
     let t = meet(&mut w, 2);
-    w.shelter(0, HOUSE);
+    house(&mut w, t);
     assert!(w.may_enter(0, t) && !w.may_enter(1, t));
     w.agents.x[1] += 1.0;
     let h = w.strange_home(1).unwrap();
@@ -255,7 +262,7 @@ fn a_store_keeps_food_longer_than_the_ground() {
         let mut w = world(1, AGEING | WEATHER);
         let t = meet(&mut w, 1);
         if home {
-            w.shelter(0, HOUSE);
+            house(&mut w, t);
         }
         hold(&mut w, 0, 1.0);
         w.drop_held(0);

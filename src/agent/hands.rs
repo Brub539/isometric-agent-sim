@@ -84,17 +84,6 @@ impl World {
         self.agents.held_bitter[i] = food.bitter;
     }
 
-    /// Puts some harmless food into the hands of i: a share of what they can carry.
-    pub fn fill_hands(&mut self, i: usize, share: f64) {
-        let look = (0..self.plants.len())
-            .find(|&f| self.plants.biomass[f] > 0.0 && self.plants.toxin[f] < 0.1);
-        if let Some(f) = look {
-            let amount = share * HANDS * self.agents.mass[i];
-            let seed = self.seed_of(f);
-            self.hold(i, Food { look: seed.look, amount, toxin: seed.toxin, bitter: seed.bitter });
-        }
-    }
-
     pub fn use_held(&mut self, i: usize, amount: f64) {
         self.agents.held[i] -= amount;
         if self.agents.held[i] < WITHERED {

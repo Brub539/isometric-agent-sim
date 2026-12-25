@@ -48,7 +48,6 @@ pub const KILLED: u8 = 5;
 pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
-pub const CAUSES: usize = 9;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;
@@ -145,7 +144,6 @@ pub const S_FACES_KIN: usize = 37;
 pub const S_FACES_TRUST: usize = 38;
 /// What is in the store of the strangers whose wall is within reach.
 pub const S_RAIDS: usize = 39;
-pub const SENSES: usize = PLACES * PLACE + SELF;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

@@ -33,8 +33,6 @@ export function along(ramp, t) {
   return mix(rgb(ramp[k]), rgb(ramp[k + 1]), v - k);
 }
 
-/** From -1 to 1 through a neutral middle. */
-export const diverge = (theme, v) => mix(rgb(theme.middle), rgb(v < 0 ? theme.hot : theme.cold), Math.min(1, Math.abs(v)) ** 0.8);
 
 /** Always the same number from 0 to 1 for the same whole numbers. */
 export function chance(a, b = 0) {

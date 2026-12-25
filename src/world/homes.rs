@@ -120,19 +120,6 @@ impl World {
         WORK_COST
     }
 
-    /// Gives i a home where it stands, if one can stand there.
-    pub fn shelter(&mut self, i: usize, strength: f64) {
-        let t = self.tile(i);
-        if self.home_on(t).is_none() && self.can_build(i, t) {
-            let h = self.found_home(t);
-            self.homes.strength[h] = strength;
-            self.homes.owner[h] = self.agents.uid[i];
-            self.homes.family[h] = self.agents.line[i];
-            self.agents.home[i] = t as i32;
-            self.mark(t);
-        }
-    }
-
     fn found_home(&mut self, t: usize) -> usize {
         if self.tiles.plant_at[t] >= 0 {
             self.uproot(self.tiles.plant_at[t] as usize);
