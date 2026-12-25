@@ -117,6 +117,9 @@ pub struct Teacher {
     stretches: Vec<(u32, u32)>,
     /// Share of people left on islands that ended lately.
     pub kept: f64,
+    /// People over two years with full winters, as a share of those who landed, on each such island
+    /// that ended since somebody asked.
+    pub fared: Vec<f64>,
     pub round: Round,
 }
 
@@ -166,6 +169,7 @@ impl Teacher {
             rows: vec![],
             stretches: vec![],
             kept: (ENOUGH + FEW) / 2.0,
+            fared: vec![],
             round: Round::default(),
         };
         for k in 0..islands {
@@ -289,6 +293,12 @@ impl Teacher {
             && (left == 0.0 || island.until == LASTS)
         {
             self.kept += NEWS * (left / island.landed - self.kept);
+        }
+        if !ground.again
+            && (ground.story.stage, ground.story.swing) == (Stage::Landing, 1.0)
+            && island.until == LASTS
+        {
+            self.fared.push(island.lived / island.landed / LASTS as f64);
         }
     }
 
