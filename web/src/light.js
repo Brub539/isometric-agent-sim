@@ -6,9 +6,9 @@ import { clamp, mix } from "./theme.js";
 
 const NOON = [0.95, 0.87, 0.74];
 const LOW = [0.95, 0.6, 0.36]; // the sun near the horizon
-const MOON = [0.17, 0.21, 0.34];
+const MOON = [0.22, 0.27, 0.42];
 const DAY_SKY = [0.3, 0.36, 0.45];
-const NIGHT_SKY = [0.085, 0.12, 0.23];
+const NIGHT_SKY = [0.115, 0.155, 0.28];
 const STORM = [0.25, 0.28, 0.32];
 const MOON_WAY = [-0.45, 0.75, 0.48];
 const LOWEST = 0.16; // the sun is never drawn lower: shadows would be longer than they are of use
@@ -27,7 +27,7 @@ export function light(tick, season, storm) {
   const night = at < 1 ? 0 : clamp(Math.min(at - 1, 1 / DAWN_TO_DUSK - at) * 12);
   const clear = 1 - 0.75 * storm;
   const sun = mix(LOW, NOON, clamp(up * 1.5)).map((c) => c * day * clear);
-  const sky = mix(mix(NIGHT_SKY, DAY_SKY, day), STORM.map((c) => c * (0.35 + day)), storm * 0.6);
+  const sky = mix(mix(NIGHT_SKY, DAY_SKY, day), STORM.map((c) => c * (0.55 + 0.8 * day)), storm * 0.6);
   return {
     sunWay: unit(at < 1 ? way : MOON_WAY),
     sunLight: at < 1 ? sun : MOON.map((c) => c * night * clear),

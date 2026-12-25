@@ -35,7 +35,8 @@ pub const STANDS_FOR: f32 = 0.8;
 pub const CROWD: f32 = 5.0;
 /// An unknown face catches the eye from this many times as far as a known one.
 pub const STRIKING: f64 = 2.0;
-/// Ticks for which a door stands open after somebody of the household went through it.
-pub const AJAR: i32 = 6;
+/// Ticks for which a door stands open when somebody of the household goes through it: long enough for
+/// whoever is right behind.
+pub const AJAR: i32 = 1;
 /// What is left of knowing each other, as one's own, after a blow.
 pub const AFTER_BLOWS: f32 = 0.5;

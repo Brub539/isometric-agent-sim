@@ -3,7 +3,7 @@
 
 import { el, ready, theme } from "./dom.js";
 import { Keepsake } from "./keepsake.js";
-import { ACTS, LIFE_YEAR } from "./names.js";
+import { LIFE_YEAR, MOMENTS } from "./names.js";
 import { Contest, School } from "./school.js";
 import { Islands, drawSmall, picture, readGlance } from "./small.js";
 import { number } from "./theme.js";
@@ -13,9 +13,12 @@ const $ = (id) => document.getElementById(id);
 const PHASES = { setup: "Set up", live: "Live", learn: "Learn", compare: "Compare" };
 const GLANCE = 250; // milliseconds between two looks at all islands
 const SAVES = 8000; // and between two times that the state is stored
+const SETTLES = 8; // rounds before the length of a life says anything, since all have just landed
+const FLAT = 480; // pixels of height up to which the islands stand beside the rest, as in style.css
 const LEFT = 150; // pixels below the islands, at least
 const READS = 5000; // for which a phase is shown before the next one comes by itself
-const HABITS = 6; // that are shown at most
+const SHOWN = 5; // moments, at most
+const ASKED = 6; // people who have to be asked before an answer counts
 
 /** What can be set, what each choice means, and what it is at first. */
 const SETTINGS = {
@@ -131,15 +134,15 @@ export class Training {
     clearTimeout(this.timer);
     const at = (steps) => `${+(steps / 1e6).toFixed(1)}M steps`;
     const from = {
-      nothing: ["Nothing", "Knows nothing yet"],
-      open: this.open && ["Where it stopped", at(this.open.steps)],
+      nothing: ["Nothing", "Untrained"],
+      open: this.open && ["Unfinished", at(this.open.steps)],
       mine: this.mine && ["Yours", at(this.mine.steps)],
-      before: this.before && ["The one before", at(this.before.steps)],
-      saved: ["From the computer", at(this.saved.steps.at(-1) * 1e6)],
+      before: this.before && ["One before", at(this.before.steps)],
+      saved: ["Computer's", at(this.saved.steps.at(-1) * 1e6)],
     };
     if (!from[this.from]) this.from = "nothing";
     const pick = (title, choices, chosen, choose) =>
-      el("fieldset", {}, el("legend", {}, title), el("div", { style: `--across: ${choices.length === 4 ? 2 : choices.length}` }, ...choices.map(([key, name, more]) => {
+      el("fieldset", {}, el("legend", {}, title), el("div", { style: `--across: ${choices.length === 4 ? 2 : Math.min(3, choices.length)}` }, ...choices.map(([key, name, more]) => {
         const b = button(name, () => (choose(key), this.setup()));
         b.setAttribute("aria-pressed", String(key === chosen));
         if (more) b.append(el("small", {}, more));
@@ -163,14 +166,13 @@ export class Training {
     const begun = from === "nothing" ? null : from === "saved" ? { state: this.saved.brains.at(-1), steps: this.saved.steps.at(-1) * 1e6 } : this[from];
     this.last = { state: begun?.state, steps: begun?.steps ?? 0 }; // what the next brain is compared with
     this.now = { ...this.last };
-    this.curve = [];
     this.begin();
   }
 
   /** Islands for the brain of now, and a new stretch of training. */
   begin() {
     const { islands, winters } = this.settings;
-    Object.assign(this, { taught: 0, life: null, pace: null });
+    Object.assign(this, { taught: 0, rounds: 0, deaths: null, life: null, pace: null, curve: [] });
     this.school.begin({ from: this.now.state, islands: +islands, winters: +winters });
     this.stayAwake();
     this.go("live");
@@ -201,7 +203,7 @@ export class Training {
     this.pace = calm(this.pace, (lived / took) * 1000, 0.2);
     this.deaths = calm(this.deaths, deaths / lived, 0.1);
     this.life = 1 / this.deaths / LIFE_YEAR;
-    this.curve.push(this.life);
+    if (++this.rounds > SETTLES) this.curve.push(this.life);
     this.teachers = teachers;
     if (performance.now() - (this.stored ?? 0) > SAVES) this.store();
     if (this.phase !== "live") return;
@@ -216,7 +218,7 @@ export class Training {
     const hard = now.state?.length > this.genes ? now.state.at(-1) : +this.settings.winters;
     $("stats").replaceChildren(
       say(`${(now.steps / 1e6).toFixed(1)}M`, "steps"),
-      say(pace ? number(pace) : "…", `a second, ${teachers ?? "…"} core${teachers === 1 ? "" : "s"}`),
+      say(pace ? `${number(pace)}/s` : "…", `on ${teachers ?? "…"} core${teachers === 1 ? "" : "s"}`),
       say(life ? life.toFixed(0) : "…", "years in a life"),
       say(`${Math.round(hard * 100)}%`, "of a full winter"),
     );
@@ -230,7 +232,7 @@ export class Training {
         this.school.glance();
       }
       const box = $("islands");
-      const room = Math.max(120, box.parentElement.clientHeight - LEFT);
+      const room = Math.max(120, box.parentElement.clientHeight - (innerHeight > FLAT ? LEFT : 16));
       if (!box.clientWidth) return;
       this.layout = this.islands.layout(box.clientWidth, room);
       box.style.height = `${this.layout.high}px`;
@@ -278,38 +280,33 @@ export class Training {
     this.school.pause(true);
     this.store();
     this.acts(button("Train on", () => this.go("live")), button("Compare", () => this.go("compare"), "main"));
-    this.byItself(() => this.go("compare"));
-    const list = $("habits");
-    list.replaceChildren();
-    const was = this.last.state;
-    if (!was) this.say("They began with nothing, so all of it is learned.");
-    this.habits(was?.slice(0, this.genes));
-  }
-
-  /** How often they choose what, before and now, in the same moments of their lives. */
-  habits(was) {
-    const { school, genes } = this;
-    const sums = (odds) => Object.entries(ACTS).map(([name, all]) => [name, all.reduce((sum, k) => sum + odds[k], 0)]);
-    school.ask(0, "habits", this.now.state.slice(0, genes), ({ habits }) => {
-      const now = sums(habits);
-      if (!was) return this.changes(now.map(([name, share]) => [name, null, share]));
-      school.ask(0, "habits", was, ({ habits }) => {
-        const then = sums(habits);
-        this.changes(now.map(([name, share], k) => [name, then[k][1], share]));
-      });
+    $("moments").replaceChildren(el("li", {}, "Asking them…"));
+    const both = new Float32Array(2 * this.genes);
+    both.set(this.earlier);
+    both.set(this.now.state.subarray(0, this.genes), this.genes);
+    this.school.answers(both, (sums) => {
+      if (this.phase !== "learn") return;
+      this.answers(sums);
+      this.byItself(() => this.go("compare"));
     });
   }
 
-  changes(all) {
-    const size = ([, was, is]) => Math.abs(is - (was ?? 0));
-    const most = all.toSorted((a, b) => size(b) - size(a)).slice(0, HABITS);
-    const top = Math.max(...most.flatMap(([, was, is]) => [was ?? 0, is]));
-    const percent = (v) => `${(v * 100).toFixed(v < 0.1 ? 1 : 0)}%`;
-    const bar = (share, kind) => el("i", { class: kind, style: `width: ${(100 * share) / top}%` });
-    $("habits").replaceChildren(
-      ...most.map(([name, was, is]) =>
-        el("li", {}, el("b", {}, was === null ? percent(is) : `${percent(was)} → ${percent(is)}`), el("span", {}, name), was !== null && bar(was, "was"), bar(is, "is")),
-      ),
+  /** The genes of the brain that this stretch began with. */
+  get earlier() {
+    return this.last.state?.subarray(0, this.genes) ?? this.saved.brains[0];
+  }
+
+  /** What they do in moments that ask for something, before and now. What changed most comes first. */
+  answers(sums) {
+    const all = MOMENTS.map(([when, what], k) => {
+      const [, was, , is, asked] = sums.slice(k * 5, k * 5 + 5);
+      return { when, what, was: was / asked, is: is / asked, asked };
+    });
+    const most = all.filter((m) => m.asked >= ASKED).toSorted((a, b) => Math.abs(b.is - b.was) - Math.abs(a.is - a.was)).slice(0, SHOWN);
+    const percent = (v) => `${Math.round(v * 100)}%`;
+    const bar = (share, kind) => el("i", { class: kind, style: `width: ${100 * share}%` });
+    $("moments").replaceChildren(
+      ...most.map(({ when, what, was, is }) => el("li", {}, el("b", {}, `${percent(was)} → ${percent(is)}`), el("span", {}, when), el("p", {}, what), bar(was, "was"), bar(is, "is"))),
     );
   }
 
@@ -319,10 +316,9 @@ export class Training {
     clearTimeout(this.timer);
     const { teachers } = this;
     this.school.close(); // a phone may not have the room for both
-    const was = this.last.state?.slice(0, this.genes) ?? this.saved.brains[0];
     this.pairs = Array.from({ length: 8 }, () => [{}, {}]);
     this.result = null;
-    this.verdict("Both live on the same 8 new islands, for two years with full winters. Left the brain before, right the new one.");
+    this.verdict("Both live on the same 8 new islands, for two years with full winters. The brain before is on the left, the new one on the right.");
     this.acts(button("Skip", () => this.settle(true)));
     const seen = ({ island, side, ground, glance, share }) => {
       const one = this.pairs[island][side];
@@ -331,7 +327,7 @@ export class Training {
       if (share !== undefined) one.share = share;
     };
     const lost = () => (this.settle(true), this.say("There was no room to compare. The new brain is kept."));
-    this.contest = new Contest(this.wasm, [was, this.now.state.slice(0, this.genes)], { seen, over: (lived) => this.judge(lived), lost }, Math.max(1, teachers ?? 1));
+    this.contest = new Contest(this.wasm, [this.earlier.slice(), this.now.state.slice(0, this.genes)], { seen, over: (lived) => this.judge(lived), lost }, Math.max(1, teachers ?? 1));
   }
 
   verdict(text, value) {
@@ -346,10 +342,10 @@ export class Training {
     const gain = mean(gains);
     const error = Math.sqrt(mean(gains.map((v) => (v - gain) ** 2)) / (gains.length - 1));
     const sure = Math.abs(gain) > 2 * error;
-    const percent = (v) => `${Math.round(v * 100)}%`;
+    const of = (v) => Math.round(v * 100);
     const text = !sure ? "Too close to call." : gain > 0 ? "The new brain keeps more people alive." : "The new brain does worse.";
     this.result = { worse: sure && gain < 0 };
-    this.verdict(`${text} The numbers say how much of two years they lived.`, `${percent(was)} → ${percent(is)}`);
+    this.verdict(`${text} So many are alive on average over two years, for every 100 who landed.`, `${of(was)} → ${of(is)}`);
     const [go, back] = [() => this.settle(true), () => this.settle(false)];
     this.acts(button("Go back", back, this.result.worse && "main"), button("Keep it, go on", go, !this.result.worse && "main"));
     this.byItself(this.result.worse ? back : go);
@@ -369,7 +365,6 @@ export class Training {
       this.from = "mine";
     } else {
       this.now = { ...this.last };
-      this.curve = [];
       this.from = this.mine ? "mine" : "nothing";
     }
     this.keepsake.write("open", null);
@@ -391,7 +386,7 @@ export class Training {
         const left = x + k * (side + 6);
         drawSmall(g, left, y, side, { ...one, dim: one.glance?.alive === 0 ? 1 : 0 });
         const better = pair[k].share > pair[1 - k].share;
-        const text = one.share === undefined ? `${one.glance?.alive ?? ""}` : `${Math.round(one.share * 100)}%`;
+        const text = one.share === undefined ? `${one.glance?.alive ?? ""}` : `${Math.round(one.share * 100)}`;
         write(g, text, left + side / 2, y + side + 13, { colour: better ? colours.ink : colours.soft, font: better ? "bold" : "", align: "center" });
       });
     });

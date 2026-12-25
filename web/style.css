@@ -181,6 +181,7 @@ aside h1::before {
   margin-right: 9px;
   border-radius: 7px;
   background: var(--group);
+  box-shadow: 0 0 0 1px rgb(127 145 152 / 0.6); /* somebody without a group is pale */
 }
 #network {
   width: 100%;
@@ -325,22 +326,25 @@ body[data-view="island"].watching #brain {
   font-size: 20px;
   margin-bottom: 14px;
 }
-#habits {
+#moments {
   display: grid;
   gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
-#habits span {
+#moments span {
   font-weight: 600;
 }
-#habits b {
+#moments b {
   float: right;
-  font-weight: 400;
-  color: var(--soft);
+  margin-left: 12px;
 }
-#habits i {
+#moments p {
+  color: var(--soft);
+  margin-bottom: 4px;
+}
+#moments i {
   display: block;
   height: 8px;
   min-width: 2px;
@@ -348,7 +352,7 @@ body[data-view="island"].watching #brain {
   border-radius: 4px;
   background: var(--press);
 }
-#habits .was {
+#moments .was {
   background: var(--line);
 }
 #verdict {
@@ -375,6 +379,32 @@ body[data-view="island"].watching #brain {
 }
 #acts button:not(.main) {
   background: var(--wash);
+}
+
+@media (max-height: 480px) {
+  #live-phase {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 3fr) minmax(0, 2fr);
+  }
+  #islands {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  #curve {
+    grid-area: 2 / 2;
+  }
+  #stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  #compare-phase {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+  }
+  #pairs {
+    height: 100%;
+  }
+  #acts button {
+    min-height: 44px;
+  }
 }
 
 /* What was found. */

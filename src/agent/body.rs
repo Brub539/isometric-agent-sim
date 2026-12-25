@@ -80,16 +80,14 @@ impl World {
         self.agents.soaked[i] = (self.agents.soaked[i] + change).clamp(0.0, 1.0);
     }
 
-    /// Whoever is tired enough falls asleep, and whoever just surfaced can sleep on.
+    /// Whoever is tired enough falls asleep.
     pub fn can_sleep(&self, i: usize, t: usize) -> bool {
-        let slept = self.agents.last_action[i] == SLEEP && self.agents.tired[i] > 0.0;
-        self.set.has(SLEEPING) && !self.swims(t) && (slept || self.agents.tired[i] >= DROWSY)
+        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= DROWSY
     }
 
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
     /// one shivers. Whoever is tired out falls asleep on the spot. Cold, thirst, hunger, a
-    /// blow or one on the door wake up; so does having slept enough. Between
-    /// two cycles of sleep one can choose to get up.
+    /// blow or one on the door wake up; so does having slept enough.
     fn sleep(&mut self, i: usize, t: usize, extra: f64) {
         if !self.set.has(SLEEPING) {
             return;
@@ -114,13 +112,14 @@ impl World {
             || a.water[i] <= 0.0
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
-        let rested = self.agents.tired[i] <= 0.0;
-        let left = if needs || rested { 0 } else { a.asleep[i] - 1 };
-        // A whole cycle has gone by.
-        if a.asleep[i] == 1 {
+        let rested = a.tired[i] <= 0.0;
+        // A whole cycle has gone by, and the next one begins.
+        let whole = a.asleep[i] == 1;
+        let left = if whole { SLEEP_CYCLE } else { a.asleep[i] - 1 };
+        self.agents.asleep[i] = if needs || rested { 0 } else { left };
+        if whole {
             self.settle(i, t);
         }
-        self.agents.asleep[i] = left;
     }
 
     /// Below this it has to make extra heat.

@@ -209,16 +209,19 @@ pub extern "C" fn learned() -> bool {
     })
 }
 
-/// How often each choice is made with a brain, in moments of the last round: the mean of its odds.
+/// What the people of this teacher would do in moments that differ in one thing, with two brains:
+/// five numbers for each moment, see `Teacher::answers`.
 ///
 /// # Safety
-/// `brain` must point at GENES numbers.
+/// `brains` must point at twice GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn habits(brain: *const f32) -> bool {
-    let brain = std::slice::from_raw_parts(brain, GENES);
+pub unsafe extern "C" fn answers(brains: *const f32) -> bool {
+    let brains = std::slice::from_raw_parts(brains, 2 * GENES);
+    let brain = |k: usize| brains[k * GENES..][..GENES].to_vec().into_boxed_slice();
+    let both = [0, 1].map(|k| brain(k).try_into().unwrap());
     on(|p| {
         let Some(t) = &p.teacher else { return false };
-        p.numbers = t.habits(brain.try_into().unwrap()).to_vec();
+        p.numbers = t.answers(&both).as_flattened().iter().map(|&v| v as f32).collect();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

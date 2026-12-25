@@ -1,12 +1,14 @@
 // One brain as it runs: what it senses, its hidden units, its memory and what it is about to do.
 
 import { HIDDEN, MEMORY, OUT, PLACE, SELF, WAYS } from "./engine.js";
-import { ACTS, SENSES } from "./names.js";
+import { ACTS, ACTS_SHORT, SENSES } from "./names.js";
 import { write } from "./charts.js";
 import { clamp, css, mix, rgb } from "./theme.js";
 
 const SENSE = Object.entries(SENSES);
 const ACT = Object.entries(ACTS);
+const FEWER = Object.entries(ACTS_SHORT);
+const ROW = 15; // pixels that a row of the acts needs to be read
 const INPUTS = [...SENSE.map(([name]) => name), "Body"];
 const ROWS = HIDDEN / 2; // hidden units stand in two columns
 /** How many of the strongest links are drawn, by layer. */
@@ -18,7 +20,7 @@ const goes = (act) => act >= 1 && act <= WAYS;
 const chosenPlace = (tick) => (goes(tick.said[0]) ? tick.said[0] : 0);
 
 /** Every signal of one tick: what a unit sends times the weight it is sent through. */
-function signals(tick, weights) {
+function signals(tick, weights, rows) {
   const q = chosenPlace(tick);
   const out = { sense: [], act: [], recall: [], store: [] };
   const sends = tick.hidden.subarray(q * HIDDEN, (q + 1) * HIDDEN);
@@ -38,8 +40,9 @@ function signals(tick, weights) {
       const store = tick.hidden[k] * weights.memory[k * MEMORY + m];
       out.store.push({ from: `hidden${k}`, to: `memory${m}`, sum: store });
     }
-    ACT.forEach(([, acts], a) => {
-      if (acts[0] >= WAYS + OUT) return; // walls: decided for each tile near by
+    rows.forEach(([, all], a) => {
+      const acts = all.filter((act) => act < WAYS + OUT); // the last is decided for each tile near by
+      if (!acts.length) return;
       const sum = goes(acts[0])
         ? sends[k] * weights.step[k]
         : acts.reduce((n, act) => n + tick.hidden[k] * weights.acts[k * OUT + (act && act - WAYS)], 0) / acts.length;
@@ -51,22 +54,23 @@ function signals(tick, weights) {
 
 /** Where every unit stands in a picture of w by h. */
 function layout(w, h) {
+  const rows = (h - 72) / ACT.length < ROW ? FEWER : ACT;
   const at = {};
   const top = 14;
   const low = h - 58; // memory lies below this line
-  const left = 62;
+  const left = 72;
   const right = w - Math.max(96, w * 0.26);
   const middle = (left + right) / 2;
   const row = (k, n) => top + ((k + 0.5) * (low - top)) / n;
   INPUTS.forEach((_, k) => (at[`in${k}`] = [left, row(k, INPUTS.length)]));
-  ACT.forEach((_, k) => (at[`act${k}`] = [right, row(k, ACT.length)]));
+  rows.forEach((_, k) => (at[`act${k}`] = [right, row(k, rows.length)]));
   for (let k = 0; k < HIDDEN; k++) {
     const x = middle + (k < ROWS ? -20 : 20);
     at[`hidden${k}`] = [x, row((k % ROWS) + (k < ROWS ? 0 : 0.5), ROWS + 0.5)];
   }
   const step = (right - left) / (MEMORY - 1);
   for (let m = 0; m < MEMORY; m++) at[`memory${m}`] = [left + m * step, h - 16];
-  return { at, step };
+  return { at, step, rows };
 }
 
 /** Blue for what excites, orange for what holds back. */
@@ -96,10 +100,10 @@ function drawLinks(g, theme, at, links, most, focus, time) {
 
 /** The network at one tick. Returns a function that names the unit under a point. */
 export function network(g, w, h, theme, { tick, weights, focus, time }) {
-  const { at, step } = layout(w, h);
+  const { at, step, rows } = layout(w, h);
   const q = chosenPlace(tick);
   g.setLineDash([5, 4]);
-  for (const [layer, links] of Object.entries(signals(tick, weights))) {
+  for (const [layer, links] of Object.entries(signals(tick, weights, rows))) {
     drawLinks(g, theme, at, links, LINKS[layer] * (focus ? FOCUSED : 1), focus, time);
   }
   g.setLineDash([]);
@@ -127,7 +131,7 @@ export function network(g, w, h, theme, { tick, weights, focus, time }) {
   const fullest = Math.max(0.2, ...tick.memory.map(Math.abs));
   tick.memory.forEach((v, m) => unit(`memory${m}`, Math.min(7, step * 0.42), v / fullest));
   write(g, "Memory", at.memory0[0] - 14, h - 16, { colour: theme.ink, align: "right", base: "middle" });
-  drawActs(g, w, theme, at, tick, unit);
+  drawActs(g, w, theme, at, tick, unit, rows);
   return (px, py) => {
     const near = Object.entries(at).map(([name, [x, y]]) => [Math.hypot(x - px, y - py), name]);
     const [far, name] = near.reduce((a, b) => (b[0] < a[0] ? b : a));
@@ -136,13 +140,24 @@ export function network(g, w, h, theme, { tick, weights, focus, time }) {
 }
 
 /** What it is about to do: a bar for how likely each act is, the one it chose in full colour. */
-function drawActs(g, w, theme, at, tick, unit) {
-  ACT.forEach(([name, acts], a) => {
+function drawActs(g, w, theme, at, tick, unit, rows) {
+  rows.forEach(([row, acts], a) => {
     const chance = acts.reduce((sum, act) => sum + tick.probs[act], 0);
     const chosen = acts.includes(tick.said[0]);
+    const name = chosen && rows === FEWER ? ACT.find(([, own]) => own.includes(tick.said[0]))[0] : row;
     const [x, y] = at[`act${a}`];
     unit(`act${a}`, 7, chance);
     const font = chosen ? "bold" : undefined;
+    if (rows === FEWER) {
+      // No room for a bar below the name: it lies behind it.
+      const [wide, high] = [w - x - 12, at.act1[1] - at.act0[1] - 3];
+      g.globalAlpha = chosen ? 0.45 : 0.6;
+      g.fillStyle = chosen ? theme.series[0] : theme.rest;
+      g.fillRect(x + 12, y - high / 2, wide * chance, high);
+      g.globalAlpha = 1;
+      write(g, name, x + 17, y, { colour: chosen ? theme.ink : theme.soft, base: "middle", font });
+      return;
+    }
     write(g, name, x + 14, y - 5, { colour: chosen ? theme.ink : theme.soft, base: "middle", font });
     g.fillStyle = theme.line;
     g.fillRect(x + 14, y + 5, w - x - 16, 4);

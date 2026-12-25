@@ -10,6 +10,7 @@ import { Pace } from "./pace.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
 import { gestures } from "./gestures.js";
+import { outdoors } from "./settlements.js";
 import { Training } from "./training.js";
 import { WorldView } from "./world.js";
 
@@ -20,10 +21,11 @@ const FRAME = 10; // milliseconds a frame may spend on the simulation
 const HASTE = 28; // and while a story is told again
 const NEAR = 9; // tiles across the screen around someone who is followed, at most
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
-const LANDING = 17; // and around a band when it lands
+const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by the shape of the screen
+const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
 const MAP = 140; // pixels along the side of the small map
 
-const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
+const page = { playing: true, speed: 20, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
 let engine, view, scene, training;
 const pace = new Pace();
 
@@ -159,19 +161,20 @@ function frame(ms) {
   if (ms - told > 300) tell((told = ms));
 }
 
-/** Begins close to the first of the bands that have just landed. */
+/** Begins close to some of those who have just landed. */
 function greet() {
-  const { camera, now } = view;
+  const { camera, land, now } = view;
   camera.fit();
-  const first = now.energy.findIndex((energy) => energy > 0);
-  if (first >= 0) camera.leap({ x: now.px[first], y: now.py[first], far: camera.span(LANDING) });
+  const place = outdoors(now, land);
+  const spans = LANDING[camera.high > camera.wide ? "tall" : "wide"];
+  if (place) camera.leap({ ...place, far: camera.span(spans) });
   page.fitted = true;
 }
 
 function drawMap() {
   const canvas = $("map");
   page.map ||= new MiniMap(view, scene.ground, MAP);
-  canvas.hidden = !page.map.needed;
+  canvas.hidden = !page.map.needed || (view.selected >= 0 && view.camera.high < CROWDED);
   if (!canvas.hidden) page.map.draw(ready(canvas)[0]);
 }
 

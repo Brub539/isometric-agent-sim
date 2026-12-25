@@ -8,13 +8,12 @@
 
 use std::collections::BTreeMap;
 
-use super::batch::{Island, Moment, Scene, Terms, LASTS, ROOM_FOR_ONE, SIZES};
+use super::batch::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::critic;
 use super::lesson::relive;
 use super::ppo::*;
 use crate::brain::genome::{Genome, GENES};
-use crate::brain::network::{odds, think, Thought};
-use crate::constants::CHOICES;
+use crate::evolution::moments::{put, MOMENTS};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
@@ -37,14 +36,10 @@ const SAVE: i32 = 200;
 const SAVED: usize = 3;
 /// How many such moments a teacher keeps.
 const BANK: usize = 6;
-/// Moments that show how habits change, at most.
-const MOMENTS: usize = 256;
 
 /// Something that was done to an island from outside, and the tick after which it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Turn {
-    /// What people had decided was weighed. For that they look around, which they may remember.
-    Weighed,
     /// They got the brain of this round.
     Taught(u32),
     /// Chance went another way from here on, because it is lived again.
@@ -99,8 +94,6 @@ pub struct Teacher {
     grounds: Vec<Ground>,
     bank: Vec<Saved>,
     count: u32,
-    /// Some moments of the last round, to see how habits change.
-    moments: Vec<Box<Scene>>,
     /// The brains of the rounds that some story still needs.
     pub brains: BTreeMap<u32, Genome>,
     pub rounds: u32,
@@ -155,7 +148,6 @@ impl Teacher {
             grounds: vec![],
             bank: vec![],
             count: 0,
-            moments: vec![],
             turn: 0,
             rows: vec![],
             stretches: vec![],
@@ -270,9 +262,8 @@ impl Teacher {
     /// Ends the round: weighs all that was decided in it.
     pub fn weigh(&mut self) -> Round {
         let terms = self.terms();
-        for Ground { island, story, .. } in &mut self.grounds {
+        for Ground { island, .. } in &mut self.grounds {
             self.rows.extend(island.weigh(&self.trainer.critic, &terms.credit, terms.truth));
-            story.turns.push((island.people.world.tick, Turn::Weighed));
         }
         self.stretches.clear();
         for (r, row) in self.rows.iter().enumerate() {
@@ -344,10 +335,6 @@ impl Teacher {
             t.swing = (t.swing + step * all.ended / 12.0).clamp(t.recipe.mild, 1.0);
         }
         self.kept = kept;
-        let few = self.stretches.len() / MOMENTS + 1;
-        let some = self.stretches.iter().step_by(few);
-        self.moments =
-            some.filter_map(|&(r, at)| self.rows[r as usize][at as usize].scene.take()).collect();
         self.rows.clear();
         self.round = Round::default();
         self.rounds += 1;
@@ -371,17 +358,20 @@ impl Teacher {
         &self.grounds
     }
 
-    /// How often each choice is made with a brain, in the same moments of the last round: the mean of
-    /// its odds.
-    pub fn habits(&self, brain: &[f32; GENES]) -> [f32; CHOICES] {
-        let mut mean = [0.0; CHOICES];
-        let mut thought = Thought::default();
-        for m in &self.moments {
-            think(brain, &m.told, &m.choice.memory, &mut thought);
-            let p = odds(&thought.logits, &m.choice.can);
-            mean.iter_mut().zip(p).for_each(|(sum, p)| *sum += p / self.moments.len() as f32);
-        }
-        mean
+    /// What people on these islands would do in each of `MOMENTS`, with each of two brains: the sums of
+    /// the odds before and after the change with the first, the same with the second, and how many
+    /// were asked.
+    pub fn answers(&self, brains: &[Genome; 2]) -> Vec<[f64; 5]> {
+        let ask = |moment| {
+            let mut sums = [[0.0; 3]; 2];
+            let [a, b] = &mut sums;
+            for g in &self.grounds {
+                put(&g.island.people, moment, brains, &mut [&mut *a, &mut *b]);
+            }
+            let [[a0, a1, n], [b0, b1, _]] = sums;
+            [a0, a1, b0, b1, n]
+        };
+        MOMENTS.iter().map(ask).collect()
     }
 
     /// A whole round of one teacher alone. `enough`: decisions after which it learns.
@@ -426,7 +416,6 @@ impl Story {
         all.extend([self.lived_in as u8 as f64, self.seed as f64, self.round as f64]);
         for &(tick, turn) in &self.turns {
             let (kind, what) = match turn {
-                Turn::Weighed => (0.0, 0.0),
                 Turn::Taught(round) => (1.0, round as f64),
                 Turn::Stirred(seed) => (2.0, seed as f64),
             };
@@ -440,7 +429,6 @@ impl Story {
             all.split_first_chunk()?;
         let turn = |t: &[f64]| {
             let turn = match t[1] as u8 {
-                0 => Turn::Weighed,
                 1 => Turn::Taught(t[2] as u32),
                 _ => Turn::Stirred(t[2] as u64),
             };
@@ -493,9 +481,6 @@ impl Tale {
             }
             self.taken += 1;
             match turn {
-                Turn::Weighed => (0..people.brains.len()).for_each(|i| {
-                    people.senses(i);
-                }),
                 Turn::Taught(round) => people.teach(&self.brains[&round]),
                 Turn::Stirred(seed) => people.stir(seed),
             }
@@ -517,6 +502,27 @@ mod tests {
         all.extend(minds.map(|m| m.to_bits() as u64));
         all.extend([p.world.rng.0 as u64, p.world.rng.1 as u64]);
         all
+    }
+
+    #[test]
+    fn a_teacher_steps_the_same_world_as_anyone_else() {
+        let recipe = Recipe { epochs: 0, mild: 1.0, ..RECIPE };
+        let parts = (1 << PARTS.len()) - 1;
+        let mut ends = vec![];
+        for (enough, slice) in [(300, 1), (2_000, 25), (900, 7)] {
+            // With nothing learned the brain stays, and only how ticks and rounds are cut differs.
+            let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 1, 0.0);
+            let tick = |t: &Teacher| t.grounds[0].island.people.world.tick;
+            t.grounds[0].island.until = LASTS;
+            while tick(&t) < 700 {
+                let left = (700 - tick(&t)) as usize;
+                while t.live(slice.min(left)) < enough && tick(&t) < 700 {}
+                let all = t.weigh();
+                t.go_on(&all, 0.0);
+            }
+            ends.push(all(&t.grounds[0].island.people));
+        }
+        assert!(ends.iter().all(|end| *end == ends[0]));
     }
 
     #[test]

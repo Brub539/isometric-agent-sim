@@ -70,6 +70,24 @@ fn near(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
 
+/// The same moment is asked about twice, see `moments`.
+#[test]
+fn a_copy_goes_on_as_the_world_itself() {
+    let mut w = world(24, 0);
+    let walk = |w: &mut World| {
+        for t in 0..60 {
+            let acts: Vec<u8> = (0..w.agents.len()).map(|i| ((t + i) % 9) as u8).collect();
+            w.step(&acts);
+        }
+    };
+    walk(&mut w);
+    let mut copy = w.clone();
+    walk(&mut w);
+    walk(&mut copy);
+    assert_eq!((&w.agents.x, &w.agents.energy), (&copy.agents.x, &copy.agents.energy));
+    assert_eq!((&w.plants.biomass, &w.animals.x), (&copy.plants.biomass, &copy.animals.x));
+}
+
 #[test]
 fn the_same_seed_gives_the_same_history() {
     let live = |seed: u64| {
@@ -234,25 +252,19 @@ fn only_sleep_makes_up_for_being_awake() {
     let acts = alone(&w, SLEEP);
     act_for(&mut w, 1, &acts);
     let rest = vec![REST; w.agents.len()];
-    act_for(&mut w, SLEEP_CYCLE as usize - 1, &rest);
-    assert!(w.agents.asleep[0] > 0);
-    act_for(&mut w, 1, &rest);
-    assert_eq!(w.agents.asleep[0], 0, "a sleeper surfaces and can get up");
-    act_for(&mut w, 34, &acts);
-    let tired = w.agents.tired[0];
-    w.agents.tired[0] = 0.01;
-    act_for(&mut w, 2, &acts);
-    assert_eq!(w.agents.asleep[0], 0, "nobody sleeps on who is rested");
-    (w.agents.tired[0], w.agents.asleep[0]) = (tired, SLEEP_CYCLE);
+    act_for(&mut w, 2 * SLEEP_CYCLE as usize, &rest);
+    assert!(w.agents.asleep[0] > 0, "one sleeps on until one has slept enough");
     assert!(w.agents.tired[0] < 0.3 && w.agents.tired[1] > 0.5);
     assert!(w.agents.hurt[0] < 0.1 && w.agents.hurt[1] > 0.2, "sleep heals");
-    assert!(w.agents.asleep[0] > 0);
     let before = w.agents.hurt[1];
     w.hit(1);
     assert!(w.agents.asleep[0] == 0 && w.agents.hurt[1] == before, "a sleeper can't strike back");
     w.agents.tired[1] = 1.0;
     w.step(&vec![REST; w.agents.len()]);
     assert!(w.agents.asleep[1] > 0, "whoever is tired out falls asleep on the spot");
+    w.agents.tired[1] = 0.001;
+    act_for(&mut w, 1, &rest);
+    assert_eq!(w.agents.asleep[1], 0, "nobody sleeps on who is rested");
 }
 
 #[test]

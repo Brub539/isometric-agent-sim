@@ -58,7 +58,8 @@ def learning():
     yield over_training("What a winter takes", f"{toll[0]:.0f}% to {toll[-1]:.0f}%", "Of all people, %", lost, runs, top=100)
     skills = [("Tools", "tools"), ("Fire", "fire"), ("Farming", "farming"), ("Homes", "homes")]
     share = [{"name": name, "tone": k, "y": mean(runs, measure, 100)} for k, (name, measure) in enumerate(skills)]
-    yield over_training("What they pick up", f"Homes {share[3]['y'][-1]:.0f}%", "In use, %", share, runs, top=100)
+    most = max(share, key=lambda s: s["y"][-1])
+    yield over_training("What they pick up", f"{most['name']} {most['y'][-1]:.0f}%", "In use, %", share, runs, top=100)
     if unhinted:
         pair = [("With a hint", runs), ("Without", unhinted)]
         homes = [{"name": name, "tone": k, "y": mean(some, "homes", 100)} for k, (name, some) in enumerate(pair)]

@@ -149,7 +149,7 @@ export class School {
     if (message.teach && ++this.ready === this.teachers) this.meet();
     if (message.round) this.end(message);
     if (message.glance) this.on.glance?.(k, message.glance);
-    for (const kind of ["ground", "story", "habits"]) if (kind in message) this.asked[kind + k]?.shift()?.(message);
+    for (const kind of ["ground", "story", "answers"]) if (kind in message) this.asked[kind + k]?.shift()?.(message);
   }
 
   /** Everyone is there. The first leads, and gets a line to each of the others. */
@@ -192,6 +192,17 @@ export class School {
     if (!this.crew || this.ready < this.teachers) return;
     (this.asked[kind + k] ??= []).push(go);
     this.crew.tell({ [kind]: what }, k);
+  }
+
+  /** What the people of all teachers would do in some moments, with each of two brains, added up. */
+  answers(brains, go) {
+    let left = this.teachers;
+    const sum = [];
+    const add = ({ answers }) => {
+      answers.forEach((v, k) => (sum[k] = (sum[k] ?? 0) + v));
+      if (!--left) go(sum);
+    };
+    this.crew.all.forEach((_, k) => this.ask(k, "answers", brains, add));
   }
 
   glance() {

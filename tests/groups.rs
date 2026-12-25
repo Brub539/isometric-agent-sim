@@ -147,13 +147,23 @@ fn go_out(w: &mut World, t: usize) {
 }
 
 #[test]
-fn a_door_is_open_to_all_while_somebody_of_the_house_goes_through() {
+fn whoever_is_right_behind_slips_in_when_somebody_of_the_house_opens_the_door() {
     let (mut w, t) = at_home();
     assert!(!w.may_enter(1, t) && w.may_enter(0, t));
     go_out(&mut w, t);
-    assert!(w.may_enter(1, t) && w.may_enter(2, t));
-    go(&mut w, AJAR as usize, &[REST; 3]);
-    assert!(!w.may_enter(1, t) && w.may_enter(0, t));
+    assert!(!w.may_enter(1, t) && w.may_enter(0, t), "it falls shut");
+    // All three stand on the doorstep, and the first to act is the one who lives there.
+    let (home, out) = (w.map.grid.centre(t), w.map.grid.centre(w.tile(0)));
+    let step = isosim_engine::agent::senses::direction(home.0 - out.0, home.1 - out.1) as u8;
+    let sill = |home: f64, out: f64| home + 0.51 * (out - home);
+    for i in 0..3 {
+        (w.agents.x[i], w.agents.y[i]) = (sill(home.0, out.0), sill(home.1, out.1));
+    }
+    w.tick = 100 * w.agents.len() as i32;
+    go(&mut w, 1, &[step, step, REST]);
+    assert_eq!((w.tile(0), w.tile(1)), (t, t));
+    go(&mut w, 1, &[REST, REST, step]);
+    assert_ne!(w.tile(2), t, "too late");
 }
 
 #[test]

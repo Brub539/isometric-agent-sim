@@ -11,7 +11,7 @@
  * glance: true                                        all its islands, small
  * ground: number                                      the ground of one of them
  * story: which                                        all it takes to live its first, second, ... island again
- * habits: brain                                       how often each choice is made with it
+ * answers: two brains in one list                     what its people would do in some moments, with each
  * and lost: why, when something went wrong and it can't go on
  * exam: { brain, seed, ticks }                        lives an island to its end, telling of it as it goes
  *
@@ -188,9 +188,9 @@ export function teacher(port, breathe) {
       calls.brains();
       say({ story, brains: answer() });
     },
-    habits(brain) {
-      lend(brain, (at) => calls.habits(at));
-      say({ habits: answer() });
+    answers(brains) {
+      lend(brains, (at) => calls.answers(at));
+      say({ answers: answer() });
     },
     async exam({ brain, seed, ticks, key }) {
       lend(brain, (at) => calls.begin(0, 0, seed, at, true));
