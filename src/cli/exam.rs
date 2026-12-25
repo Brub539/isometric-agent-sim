@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
-use isosim_engine::evolution::exam::{exam, Marks, LONG, SKILLS};
+use isosim_engine::evolution::exam::{exam, Marks, LONG, MEASURES};
 use isosim_engine::evolution::population::Creature;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::PARTS;
@@ -22,7 +22,7 @@ fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
 }
 
 pub fn run(paths: &[String]) -> Done {
-    println!("{:28} {:>12} {:>12} {:>7}  {}", "", "life", "people", "lasting", SKILLS.join("  "));
+    println!("{:28} {:>12} {:>12} {:>7}  {}", "", "life", "people", "lasting", MEASURES.join("  "));
     // Brains trained without a part of the mind are examined without it.
     let off = FACULTIES.iter().position(|part| *part == paths[0]);
     let mind = WHOLE & !off.map_or(0, |k| 1 << k);
@@ -32,10 +32,10 @@ pub fn run(paths: &[String]) -> Done {
         let mut sum = Marks::default();
         all.iter().for_each(|m| sum.add(m));
         let lasting = all.iter().filter(|m| m.people > 1).count();
-        let skills: Vec<String> = sum
-            .skills()
+        let measures: Vec<String> = sum
+            .measures()
             .iter()
-            .zip(SKILLS)
+            .zip(MEASURES)
             .map(|(v, name)| format!("{v:>w$.2}", w = name.len()))
             .collect();
         println!(
@@ -46,7 +46,7 @@ pub fn run(paths: &[String]) -> Done {
             mean(&people),
             error(&people),
             all.len(),
-            skills.join("  ")
+            measures.join("  ")
         );
     }
     Ok(())

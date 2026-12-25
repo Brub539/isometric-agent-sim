@@ -4,10 +4,26 @@ use rayon::prelude::*;
 
 use super::population::{Creature, Customs, Population};
 use crate::settings::*;
+use crate::simulation::World;
 use crate::world::Kind;
 
-pub const SKILLS: [&str; 7] =
-    ["safe food", "tools", "fire", "homes", "farming", "gifts", "robbery"];
+/// What an exam measures. The first SKILLS of them are the skills that a people can pick up.
+pub const MEASURES: [&str; 13] = [
+    "safe food",
+    "tools",
+    "fire",
+    "homes",
+    "farming",
+    "gifts",
+    "robbery",
+    "to others",
+    "thefts",
+    "break-ins",
+    "held off",
+    "stored",
+    "children",
+];
+pub const SKILLS: usize = 7;
 const SAFE: usize = 0;
 const TOOL: usize = 1;
 const WARM: usize = 2;
@@ -15,6 +31,15 @@ const HOUSED: usize = 3;
 const FARMS: usize = 4;
 const GIVES: usize = 5;
 const ROBS: usize = 6;
+const KIND: usize = 7;
+const STEALS: usize = 8;
+const BREAKS_IN: usize = 9;
+const HOLDS: usize = 10;
+const STORES: usize = 11;
+const GROWN: usize = 12;
+
+/// Ticks without a blow after which whoever tried to break in has given up.
+const GIVEN_UP: i32 = 40;
 
 /// Days that an exam lasts: four years of seasons.
 pub const LONG: u64 = 12;
@@ -28,9 +53,9 @@ pub struct Marks {
     pub lived: f64,
     pub lives: f64,
     ticks: f64,
-    /// For each skill, how often it was called for, and how often it was there.
-    asked: [f64; SKILLS.len()],
-    met: [f64; SKILLS.len()],
+    /// For each measure, how often it was called for, and how often it was there.
+    asked: [f64; MEASURES.len()],
+    met: [f64; MEASURES.len()],
     /// How many are alive at the end.
     pub people: usize,
 }
@@ -46,17 +71,19 @@ impl Marks {
         self.lived / self.ticks.max(1.0)
     }
 
-    /// How far each skill is in use. Chance alone does any act now and then, so what counts is what
-    /// comes of it: the share of the time that grown-ups are free of poison, have a sharp tool, and
-    /// have a fire near or a roof overhead when it is cold; the share of plant food that somebody
-    /// tended; gifts and robberies in a life.
-    pub fn skills(&self) -> [f64; SKILLS.len()] {
+    /// Chance alone does any act now and then, so what counts is what comes of it: the share of the
+    /// time that grown-ups are free of poison, have a sharp tool, and have a fire near or a roof
+    /// overhead when it is cold; the share of plant food that somebody tended; gifts, robberies,
+    /// gifts to other families, thefts from stores and homes attacked in a life; the share of those
+    /// homes that held; days of food at home for each person as winter begins; and children who grew
+    /// up on an island.
+    pub fn measures(&self) -> [f64; MEASURES.len()] {
         std::array::from_fn(|k| self.met[k] / self.asked[k].max(1.0))
     }
 
     pub fn add(&mut self, o: &Marks) {
         (self.lived, self.lives) = (self.lived + o.lived, self.lives + o.lives);
-        for k in 0..SKILLS.len() {
+        for k in 0..MEASURES.len() {
             self.asked[k] += o.asked[k];
             self.met[k] += o.met[k];
         }
@@ -64,9 +91,9 @@ impl Marks {
         self.people += o.people;
     }
 
-    fn see(&mut self, skill: usize, met: bool) {
-        self.asked[skill] += 1.0;
-        self.met[skill] += met as u8 as f64;
+    fn see(&mut self, what: usize, met: bool) {
+        self.asked[what] += 1.0;
+        self.met[what] += met as u8 as f64;
     }
 
     fn look(&mut self, p: &Population) {
@@ -89,11 +116,60 @@ impl Marks {
             self.asked[FARMS] += a.picked[i];
             self.met[FARMS] += a.crops[i];
         }
-        let count = |kind: Kind| w.events.iter().filter(|e| e.kind == kind).count() as f64;
-        self.met[GIVES] += count(Kind::Gave);
-        self.met[ROBS] += count(Kind::Robbed);
-        (self.asked[GIVES], self.asked[ROBS]) = (self.lives, self.lives);
+        let line = |uid: i32| (0..a.len()).find(|&i| a.uid[i] == uid).map(|i| a.line[i]);
+        for e in &w.events {
+            match e.kind {
+                Kind::Gave => {
+                    self.met[GIVES] += 1.0;
+                    self.met[KIND] += (line(e.who) != line(e.whom)) as u8 as f64;
+                }
+                Kind::Robbed => self.met[ROBS] += 1.0,
+                Kind::Stole => self.met[STEALS] += 1.0,
+                _ => {}
+            }
+        }
+        for what in [GIVES, ROBS, KIND, STEALS, BREAKS_IN] {
+            self.asked[what] = self.lives;
+        }
+        if w.tick % YEAR == YEAR / 2 {
+            let homes = (0..w.homes.len()).filter(|&h| w.homes.strength[h] > 0.0);
+            let food: f64 = homes.map(|h| w.pile_on(w.homes.tile[h] as usize).amount).sum();
+            self.met[STORES] += food * PLANT_ENERGY / (BASAL_COST * DAY as f64);
+            self.asked[STORES] += w.alive() as f64;
+        }
+        let grown =
+            (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.age[i] == ADULT && a.generation[i] > 0);
+        self.met[GROWN] += grown.count() as f64;
     }
+
+    /// Follows every attack on a home with walls until they give way or nobody strikes any more.
+    fn guard(&mut self, w: &World, sieges: &mut Vec<Siege>) {
+        for e in w.events.iter().filter(|e| e.kind == Kind::Raided) {
+            let Some(home) = w.home_on(e.tile as usize) else { continue };
+            match sieges.iter_mut().find(|s| s.home == home) {
+                Some(siege) => siege.last = w.tick,
+                None if w.homes.strength[home] >= HUT => {
+                    sieges.push(Siege { home, last: w.tick });
+                    self.met[BREAKS_IN] += 1.0;
+                }
+                None => {}
+            }
+        }
+        sieges.retain(|s| {
+            let stands = w.homes.strength[s.home] >= HUT;
+            let goes_on = stands && w.tick - s.last < GIVEN_UP;
+            if !goes_on {
+                self.see(HOLDS, stands);
+            }
+            goes_on
+        });
+    }
+}
+
+/// Somebody is breaking into a home.
+struct Siege {
+    home: usize,
+    last: i32,
 }
 
 /// Marks for each of so many islands. The same seed gives the same islands to every brain.
@@ -107,12 +183,14 @@ pub fn exam(
     let set = Settings { w: SIZE, h: SIZE, founders: PEOPLE, parts };
     let sit = |k: u64| {
         let mut p = Population::new(set, seed + k, stock.to_vec(), customs);
-        let mut marks = Marks::default();
+        let (mut marks, mut sieges) = (Marks::default(), vec![]);
         for _ in 0..days * DAY as u64 {
             p.tick();
             marks.look(&p);
+            marks.guard(&p.world, &mut sieges);
         }
         marks.people = p.world.alive();
+        marks.asked[GROWN] = 1.0;
         marks
     };
     (0..islands).into_par_iter().map(sit).collect()
