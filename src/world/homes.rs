@@ -51,7 +51,8 @@ impl World {
             || self.agents.home[i] == self.homes.tile[h] as i32
     }
 
-    /// Whoever has a home can only work on that one, or move into a better one that is not defended.
+    /// Whoever has a home can only work on that one, or move into a better one when no grown-up of
+    /// the household is in.
     /// Others may begin one where there is a yard's room around it.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
@@ -64,7 +65,10 @@ impl World {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
                 housed <= 0.0 && self.needs_work(h)
             }
-            Some(h) => housed < self.homes.strength[h] && self.may_enter(i, t),
+            Some(h) => {
+                let free = self.may_enter(i, t) && self.guards(h) == 0;
+                housed < self.homes.strength[h] && free
+            }
             None => housed <= 0.0 && !self.home_within(t, YARD),
         }
     }
@@ -150,7 +154,8 @@ impl World {
         }
     }
 
-    /// The home of someone who died goes to the eldest child, else to the eldest of the family.
+    /// The home of someone who died or left stays with whoever else lives there, children first. If
+    /// nobody does, it stands open.
     pub fn bequeath(&mut self, i: usize) {
         let uid = self.agents.uid[i];
         for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] > 0.0).collect::<Vec<_>>()
@@ -160,8 +165,8 @@ impl World {
             }
             let rank = |j: usize| (self.parent_of(i, j), self.agents.age[j]);
             let heirs = (0..self.agents.len()).filter(|&j| {
-                let family = self.agents.line[j] == self.homes.family[h] || self.parent_of(i, j);
-                j != i && self.agents.energy[j] > 0.0 && family
+                let lives_here = self.agents.home[j] == self.homes.tile[h] as i32;
+                j != i && self.agents.energy[j] > 0.0 && lives_here
             });
             let heir = heirs.max_by_key(|&j| rank(j));
             self.homes.owner[h] = heir.map_or(-1, |j| self.agents.uid[j]);

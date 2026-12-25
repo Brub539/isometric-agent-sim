@@ -44,7 +44,7 @@ impl Planner {
         }
         if self.knows(GIVING) && a.held[i] > 0.0 && full > 0.3 {
             if let Some(j) = self.hungry_child(w, i, full - 0.15) {
-                let there = w.neediest(i) == Some(j);
+                let there = w.takes_from(i) == Some(j);
                 return Some(if there && may(GIVE) { GIVE } else { self.go(w, i, a.x[j], a.y[j]) });
             }
         }
@@ -60,7 +60,7 @@ impl Planner {
         if full < 0.4 && w.neighbour(i).is_none() {
             let rich = |h: &usize| w.tiles.pile[w.homes.tile[*h] as usize] > 0.3;
             if w.strange_home(i).filter(rich).is_some() {
-                return Some(HIT);
+                return Some(BREAK);
             }
         }
         if let Some(j) = w.neighbour(i) {

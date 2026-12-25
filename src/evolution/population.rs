@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
-use crate::agent::places::ANIMAL;
+use crate::agent::places::{ANIMAL, FAMILY, MEET};
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
 use crate::brain::notebook::Notebook;
 use crate::brain::{Brain, PLACES_KNOWN, TASTES};
@@ -52,7 +52,7 @@ const STINT: u8 = 8;
 /// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
 const CHASE: u8 = 40;
 /// What is done once and then thought about again.
-const BRIEF: [u8; 5] = [GIVE, HIT, HUNT, KINDLE, WOO];
+const BRIEF: [u8; 6] = [BREAK, GIVE, HIT, HUNT, KINDLE, WOO];
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
@@ -247,6 +247,9 @@ impl Population {
                 }
                 _ => ((choice + 8 - WAYS) as u8, -1),
             };
+            if let FAMILY | MEET = choice {
+                world.agents.meets[i] = world.agents.uid[brain.senses.who[choice] as usize];
+            }
             brain.prey = if choice == ANIMAL { brain.senses.prey } else { -1 };
             brain.busy = match actions[i] {
                 act if BRIEF.contains(&act) => 0,

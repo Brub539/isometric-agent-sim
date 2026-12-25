@@ -34,14 +34,14 @@ impl World {
         count
     }
 
-    /// Nobody comes in when it is full. Strangers come in where no door is shut and nobody stands
-    /// in the way.
+    /// Nobody comes in when it is full, and no stranger while the door is shut. Whoever is inside
+    /// has to see to it that those who break in go out again.
     pub fn may_enter(&self, i: usize, t: usize) -> bool {
         let Some(h) = self.home_on(t) else { return true };
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
         inside < ROOM + ROOM_EACH * self.homes.strength[h]
-            && (self.belongs(i, h) || !self.shut(h) && self.guards(h) == 0)
+            && (self.belongs(i, h) || !self.shut(h))
     }
 
     /// The home of others next to i whose door is shut.
@@ -49,13 +49,6 @@ impl World {
         let mut found = None;
         self.map.grid.sides(self.tile(i), |n| found = found.or(self.home_on(n)));
         found.filter(|&h| self.shut(h) && !self.belongs(i, h))
-    }
-
-    /// Do i and j stand before the same door as one party? Family does, and so does whoever strikes
-    /// the same door.
-    pub fn side_by_side(&self, i: usize, j: usize, h: usize) -> bool {
-        self.strange_home(j) == Some(h)
-            && (self.agents.line[i] == self.agents.line[j] || self.agents.last_action[j] == HIT)
     }
 
     /// Breaks into a home, blow by blow. It can be heard.

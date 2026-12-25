@@ -107,7 +107,7 @@ impl World {
     fn reach_out(&self, i: usize, out: &mut Senses) {
         let (a, me) = (&self.agents, &mut out.me);
         let flag = |b: bool| b as u8 as f32;
-        if let Some(j) = self.neediest(i) {
+        if let Some(j) = self.neighbour(i) {
             out.feeds = j as i32;
             me[S_FEEDS] = (1.0 - (a.energy[j] + a.broth[j]) / a.cap[j]).max(0.0) as f32;
             me[S_FEEDS_CHILD] = flag(self.parent_of(i, j) && a.age[j] < ADULT);
@@ -117,7 +117,8 @@ impl World {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
-        } else if let Some(h) = self.strange_home(i) {
+        }
+        if let Some(h) = self.strange_home(i) {
             me[S_RAIDS] = (self.tiles.pile[self.homes.tile[h] as usize] / LARDER).min(1.0) as f32;
             me[S_GUARDS] = self.guarded(h);
             me[S_DOOR] = 0.5 * self.homes.door[h] as f32;

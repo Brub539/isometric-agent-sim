@@ -253,6 +253,7 @@ impl World {
             TAKE => self.take(i, t),
             GIVE => self.give(i),
             HIT => return self.hit(i),
+            BREAK => return self.break_door(i),
             HUNT => return self.slay(i),
             MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
@@ -285,9 +286,10 @@ impl World {
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
         });
         let someone = self.neighbour(i).is_some();
-        can[GIVE as usize] = holds >= 0 && self.neediest(i).is_some();
+        can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
-        can[HIT as usize] = self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some());
+        can[HIT as usize] = self.set.has(FIGHTING) && someone;
+        can[BREAK as usize] = self.set.has(FIGHTING) && self.strange_home(i).is_some();
         can[HUNT as usize] = self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();

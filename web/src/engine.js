@@ -3,7 +3,7 @@
 export const HIDDEN = 32;
 export const MEMORY = 16;
 export const WAYS = 11; // places it can choose to go to
-export const OUT = 13; // acts done on the spot, rest among them
+export const OUT = 14; // acts done on the spot, rest among them
 export const PLACE = 40; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
 export const SELF = 43; // numbers it gets about its own body

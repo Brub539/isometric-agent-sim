@@ -202,10 +202,9 @@ fn a_child_gets_its_genes_from_two_parents_who_pay() {
 }
 
 #[test]
-fn a_home_is_built_warms_shelters_and_passes_to_a_child() {
+fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     let mut w = world(2, AGEING | WEATHER);
     let t = meet(&mut w, 2);
-    (w.agents.mother[1], w.agents.line[1]) = (w.agents.uid[0], w.agents.line[0]);
     let outside = w.feels(0, t, 0.0);
     for _ in 0..200 {
         w.build(0, t);
@@ -214,6 +213,7 @@ fn a_home_is_built_warms_shelters_and_passes_to_a_child() {
     assert_eq!(w.homes.strength[h], HOUSE);
     assert!(w.feels(0, t, 0.0) - outside >= 0.9 * HOME_WARMTH * HOUSE);
     assert!(!w.can_build(0, t + 1), "one home for each household");
+    w.agents.home[1] = t as i32;
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
     assert!(w.events.iter().any(|e| e.kind == Kind::Inherited));
@@ -244,9 +244,8 @@ fn strangers_must_break_in() {
     assert!(w.may_enter(0, t) && !w.may_enter(1, t));
     assert_eq!(w.strange_home(1), Some(h));
     break_in(&mut w, h);
-    assert!(!w.may_enter(1, t), "whoever is at home stands in the way");
-    w.agents.x[0] += 5.0;
-    assert!(w.may_enter(1, t), "a broken home without a guard is open");
+    assert!(w.may_enter(1, t), "nothing but a door keeps anyone out");
+    assert!(!w.can_build(1, t), "it is not theirs while a grown-up of the household is in");
 }
 
 #[test]
@@ -311,12 +310,13 @@ fn a_mind_knows_whom_its_hands_would_reach() {
     w.agents.x[2] += 0.5;
     let mut s = Senses::default();
     w.sense(0, &mut s);
-    assert_eq!((s.feeds, s.faces), (1, 1), "nobody else is family");
+    assert_eq!((s.feeds, s.faces), (1, 1), "the nearest");
     w.agents.line[2] = w.agents.line[0];
+    w.agents.meets[0] = w.agents.uid[2];
     w.sense(0, &mut s);
-    assert_eq!((s.feeds, s.faces), (2, 1), "food for the hungry one, a blow for the nearest");
+    assert_eq!((s.feeds, s.faces), (2, 2), "whoever it walked up to");
     assert!(s.me[S_FEEDS] > 0.7 && s.me[S_FEEDS_KIN] == 1.0);
-    assert!((s.me[S_FACES] - 0.5).abs() < 1e-6 && s.me[S_FACES_KIN] == 0.0);
+    assert!(s.me[S_FACES] == 0.0 && s.me[S_FACES_KIN] == 1.0);
     w.give(0);
     assert_eq!(w.agents.helped[2], w.agents.uid[0]);
 }

@@ -6,24 +6,21 @@ use crate::simulation::World;
 use crate::world::Kind;
 
 impl World {
-    /// The nearest other forager within a hand's reach, but for those who are breaking into the same
-    /// home.
+    /// Whom the hands of i would touch: whoever it last walked up to if that one is still within
+    /// reach, or else the nearest.
     pub fn neighbour(&self, i: usize) -> Option<usize> {
-        let mut found: Option<(f64, usize)> = None;
-        let door = self.strange_home(i);
+        let mut found: Option<(bool, f64, usize)> = None;
         self.crowd.each(self.agents.x[i], self.agents.y[i], REACH, |j| {
             let d2 = self.apart2(i, j);
-            let closer = d2 < REACH * REACH && found.is_none_or(|best| (d2, j) < best);
-            if j != i
-                && closer
-                && self.agents.energy[j] > 0.0
-                && self.reaches(i, j)
-                && !door.is_some_and(|h| self.side_by_side(i, j, h))
-            {
-                found = Some((d2, j));
+            let met = self.agents.uid[j] == self.agents.meets[i];
+            if j != i && d2 < REACH * REACH && self.agents.energy[j] > 0.0 && self.reaches(i, j) {
+                let best = (!met, d2, j);
+                if found.is_none_or(|f| best < f) {
+                    found = Some(best);
+                }
             }
         });
-        found.map(|(_, j)| j)
+        found.map(|(_, _, j)| j)
     }
 
     /// Is i at home, where it can put food by?
@@ -53,33 +50,16 @@ impl World {
         self.agents.worked[i] = true;
     }
 
-    /// Whom a gift of i would go to: the hungriest of its family within reach, or else whoever is
-    /// nearest.
-    pub fn neediest(&self, i: usize) -> Option<usize> {
-        if !self.set.has(GIFTS) {
-            return None;
-        }
-        let a = &self.agents;
-        let full = |j: usize| (a.energy[j] + a.broth[j]) / a.cap[j];
-        let takes = |j: usize| a.gut[j] < GUT * a.mass[j];
-        let mut found: Option<(f64, usize)> = None;
-        self.each_near(i, REACH, |j| {
-            let family = a.line[j] == a.line[i] || a.father[j] == a.uid[i];
-            if family
-                && takes(j)
-                && !self.walled(self.tile(i), self.tile(j))
-                && found.is_none_or(|best| (full(j), j) < best)
-            {
-                found = Some((full(j), j));
-            }
-        });
-        found.map(|(_, j)| j).or_else(|| self.neighbour(i).filter(|&j| takes(j)))
+    /// Whom a gift of i would go to: someone who can still eat.
+    pub fn takes_from(&self, i: usize) -> Option<usize> {
+        let takes = |&j: &usize| self.agents.gut[j] < GUT * self.agents.mass[j];
+        self.neighbour(i).filter(|_| self.set.has(GIFTS)).filter(takes)
     }
 
     /// Gives a handful to someone.
     pub fn give(&mut self, i: usize) {
         let Some(food) = self.in_hands(i) else { return };
-        let Some(j) = self.neediest(i) else { return };
+        let Some(j) = self.takes_from(i) else { return };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
         let amount = HANDFUL.min(food.amount).min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
@@ -124,34 +104,32 @@ impl World {
         a.mass[j] * (1.0 - 0.5 * a.tired[j]) * tool
     }
 
-    /// Strikes the nearest forager, who loses what it holds and strikes back, or failing that the
-    /// door of others. Nobody can strike back at a blow out of a door. Returns the energy it took.
+    /// Strikes someone, who loses what it holds and strikes back. Nobody can strike back at a blow
+    /// out of a door. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
-        if !self.set.has(FIGHTING) {
-            return 0.0;
+        let Some(j) = self.neighbour(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
+        let out_of_door = self.walled(self.tile(i), self.tile(j));
+        if !out_of_door {
+            self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
         }
-        let power = self.power(i);
-        if let Some(j) = self.neighbour(i) {
-            let out_of_door = self.walled(self.tile(i), self.tile(j));
-            if !out_of_door {
-                self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
-            }
-            self.agents.hurt[j] += BLOW * power;
-            self.agents.harmed[j] = self.agents.uid[i];
-            self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
-            if !out_of_door {
-                self.rob(i, j);
-            }
-            if self.agents.hurt[j] >= 1.0 {
-                self.die(j, FOUGHT);
-            } else {
-                self.drive_out(i, j);
-            }
-        } else if let Some(h) = self.strange_home(i) {
-            self.batter(i, h, power);
+        self.agents.hurt[j] += BLOW * self.power(i);
+        self.agents.harmed[j] = self.agents.uid[i];
+        self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
+        if !out_of_door {
+            self.rob(i, j);
+        }
+        if self.agents.hurt[j] >= 1.0 {
+            self.die(j, FOUGHT);
         } else {
-            return 0.0;
+            self.drive_out(i, j);
         }
+        self.wear_blow(i)
+    }
+
+    /// Strikes the door of others. Returns the energy it took.
+    pub fn break_door(&mut self, i: usize) -> f64 {
+        let Some(h) = self.strange_home(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
+        self.batter(i, h, self.power(i));
         self.wear_blow(i)
     }
 

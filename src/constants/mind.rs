@@ -7,9 +7,9 @@ pub const EAT: u8 = 9;
 pub const DRINK_UP: u8 = 10;
 /// Gathers food into the hands.
 pub const TAKE: u8 = 11;
-/// Hands food to the hungriest of the family within reach, or else to whoever is nearest.
+/// Hands food to whoever it last walked up to, or else to the nearest.
 pub const GIVE: u8 = 12;
-/// Strikes the nearest forager within reach, or failing that the door of others.
+/// Strikes whoever it last walked up to, or else the nearest.
 pub const HIT: u8 = 13;
 /// Works on a stone tool, where there are stones.
 pub const MAKE: u8 = 14;
@@ -25,7 +25,9 @@ pub const WOO: u8 = 18;
 pub const LAY_BY: u8 = 19;
 /// Strikes the nearest animal within reach.
 pub const HUNT: u8 = 20;
-pub const N_ACTIONS: usize = 21;
+/// Strikes the door of others.
+pub const BREAK: u8 = 21;
+pub const N_ACTIONS: usize = 22;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -138,7 +140,7 @@ pub const S_ATE: usize = 29;
 pub const S_WORKED: usize = 30;
 /// Always 1.
 pub const S_ONE: usize = 31;
-/// Whom a gift would go to: how hungry, one's own child, of the family, and how it treated me.
+/// Whom a gift or a blow would go to: how hungry, one's own child, of the family, and how it treated me.
 pub const S_FEEDS: usize = 32;
 pub const S_FEEDS_CHILD: usize = 33;
 pub const S_FEEDS_KIN: usize = 34;
