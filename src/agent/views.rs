@@ -9,18 +9,26 @@ const REACH: usize = SIGHT as usize;
 /// Tiles across what one can see.
 pub const SPAN: usize = 2 * REACH + 1;
 
-/// Is the line between two tiles free of hills? Eyes are one level above the ground.
-fn can_see(g: Grid, level: &[i8], (x0, y0): (i32, i32), (x1, y1): (i32, i32)) -> bool {
-    let (dx, dy) = (x1 - x0, y1 - y0);
-    let n = dx.abs().max(dy.abs());
-    let at = |x: i32, y: i32| level[y as usize * g.w + x as usize] as i32;
-    let mine = at(x0, y0);
-    let drop = 2 * (at(x1, y1) - mine) - 1;
-    (1..n).all(|k| {
-        let x = x0 + (2 * dx * k + n).div_euclid(2 * n);
-        let y = y0 + (2 * dy * k + n).div_euclid(2 * n);
-        2 * n * (at(x, y) - mine - 1) <= drop * k
-    })
+/// A tile in sight if no hill is in the way: how far off it is, and the tiles on the line to it.
+struct Line {
+    far: (i32, i32),
+    between: Vec<(i32, i32)>,
+}
+
+impl Line {
+    fn to(far: (i32, i32)) -> Self {
+        let n = far.0.abs().max(far.1.abs());
+        Line { far, between: (1..n).map(|k| between((0, 0), far, n, k)).collect() }
+    }
+
+    /// Is it free of hills, seen from (x, y)? Eyes are one level above the ground.
+    fn free(&self, g: Grid, level: &[i8], (x, y): (i32, i32)) -> bool {
+        let at = |(dx, dy): (i32, i32)| level[(y + dy) as usize * g.w + (x + dx) as usize] as i32;
+        let mine = at((0, 0));
+        let drop = 2 * (at(self.far) - mine) - 1;
+        let n = self.between.len() as i32 + 1;
+        (1..).zip(&self.between).all(|(k, &on)| 2 * n * (at(on) - mine - 1) <= drop * k)
+    }
 }
 
 /// The same where people have raised walls. `rise` says by how many half levels a tile was raised, and
@@ -82,16 +90,14 @@ pub struct Views {
 
 impl Views {
     pub fn new(g: Grid, level: &[i8]) -> Self {
+        let lines: Vec<Line> = all_around().filter(|&far| in_sight(far)).map(Line::to).collect();
         let around = |t: usize| {
             let (x, y) = g.place(t);
             let mut rows = [0u32; SPAN];
-            for c in 0..SPAN * SPAN {
-                let (dx, dy) = ((c % SPAN) as i32 - SIGHT, (c / SPAN) as i32 - SIGHT);
-                let there = (x + dx, y + dy);
-                let near = dx * dx + dy * dy <= SIGHT * SIGHT + 3 * SIGHT;
-                let on_map = g.tile(there.0, there.1).is_some();
-                if near && on_map && can_see(g, level, (x, y), there) {
-                    rows[c / SPAN] |= 1 << (c % SPAN);
+            for line in &lines {
+                let (dx, dy) = line.far;
+                if g.tile(x + dx, y + dy).is_some() && line.free(g, level, (x, y)) {
+                    rows[(dy + SIGHT) as usize] |= 1 << (dx + SIGHT);
                 }
             }
             rows

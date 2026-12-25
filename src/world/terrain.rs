@@ -136,14 +136,14 @@ impl Land {
     fn nearest_with(&self, there: impl Fn(usize) -> bool) -> Vec<i32> {
         let all = 0..self.kind.len();
         let good: Vec<bool> = all.clone().map(|t| self.kind[t] > FRESH && there(t)).collect();
+        let square = -SIGHT..=SIGHT;
+        let mut around: Vec<(i32, i32)> =
+            square.clone().flat_map(|dy| square.clone().map(move |dx| (dx, dy))).collect();
+        around.sort_by_key(|&(dx, dy)| dx * dx + dy * dy);
         let nearest = |t: usize| {
             let (x, y) = self.grid.place(t);
-            let square = -SIGHT..=SIGHT;
-            let around = square.clone().flat_map(|dy| square.clone().map(move |dx| (dx, dy)));
-            let far = |&(dx, dy): &(i32, i32)| dx * dx + dy * dy;
-            let there =
-                around.filter(|(dx, dy)| self.grid.tile(x + dx, y + dy).is_some_and(|n| good[n]));
-            there.min_by_key(far).map_or(-1, |(dx, dy)| (t as i32) + dy * self.grid.w as i32 + dx)
+            let there = |&(dx, dy): &(i32, i32)| self.grid.tile(x + dx, y + dy).filter(|&n| good[n]);
+            around.iter().find_map(there).map_or(-1, |n| n as i32)
         };
         all.map(nearest).collect()
     }

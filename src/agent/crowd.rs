@@ -1,6 +1,6 @@
-//! Who is near whom.
+//! Who and what is near whom.
 
-/// Foragers sorted by the block of tiles they are in, so that neighbours are found without asking
+/// People or animals sorted by the block of tiles they are in, so that neighbours are found without asking
 /// everyone.
 pub struct Crowd {
     cols: usize,

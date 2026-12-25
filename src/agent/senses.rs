@@ -234,15 +234,13 @@ impl World {
 
     /// Calls `f` with every animal that i can see, and its squared distance.
     pub(super) fn each_animal_in_view(&self, i: usize, reach: f64, mut f: impl FnMut(usize, f64)) {
-        for a in 0..self.animals.len() {
-            if self.animals.food[a] <= 0.0 {
-                continue;
-            }
+        self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let (x, y) = (self.animals.x[a], self.animals.y[a]);
-            if let Some(d2) = self.sees(i, x, y, reach) {
+            let seen = if self.animals.food[a] > 0.0 { self.sees(i, x, y, reach) } else { None };
+            if let Some(d2) = seen {
                 f(a, d2);
             }
-        }
+        });
     }
 
     fn feel(&self, i: usize, o: &mut [f32; SELF], here: usize) {

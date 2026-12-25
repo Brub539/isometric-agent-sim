@@ -75,14 +75,15 @@ impl World {
         found.map(|(_, j)| j)
     }
 
-    fn nearest_animal(&self, i: usize, reach: f64, fits: impl Fn(usize) -> bool) -> Option<usize> {
+    pub(super) fn nearest_animal(&self, i: usize, reach: f64, fits: impl Fn(usize) -> bool) -> Option<usize> {
         let mut found: Option<(f64, usize)> = None;
-        for a in (0..self.animals.len()).filter(|&a| self.animals.food[a] > 0.0) {
+        self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let d2 = self.gap2(i, a);
-            if d2 < reach * reach && found.is_none_or(|best| (d2, a) < best) && fits(a) {
+            let near = d2 < reach * reach && self.animals.food[a] > 0.0;
+            if near && found.is_none_or(|best| (d2, a) < best) && fits(a) {
                 found = Some((d2, a));
             }
-        }
+        });
         found.map(|(_, a)| a)
     }
 

@@ -57,6 +57,8 @@ pub struct World {
     pub(crate) marks: Marks,
     pub(crate) views: Views,
     pub crowd: Crowd,
+    /// Where the animals are.
+    pub game_near: Crowd,
     pub paths: Paths,
     pub known: Known,
     pub signs: Signs,
@@ -93,6 +95,7 @@ impl World {
             marks: Marks::new(set.w, set.h),
             views: Views::new(grid, &map.level),
             crowd: Crowd::new(set.w, set.h),
+            game_near: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),
             known: Known::default(),
             signs: Signs::new(set.w, set.h),
@@ -184,6 +187,7 @@ impl World {
     /// Everything about one another that minds are told: who is near, who could be a partner.
     fn look_around(&mut self) {
         self.sort_crowd();
+        self.game_near.sort(&self.animals.x, &self.animals.y, &self.animals.food);
         self.feel_company();
         self.court();
     }

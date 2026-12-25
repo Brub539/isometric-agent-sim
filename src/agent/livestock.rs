@@ -13,15 +13,7 @@ impl World {
         if !self.set.has(HERDS) || self.agents.gut[i] >= GUT * self.agents.mass[i] {
             return None;
         }
-        let away = |a: usize| {
-            let (dx, dy) =
-                (self.animals.x[a] - self.agents.x[i], self.animals.y[a] - self.agents.y[i]);
-            dx * dx + dy * dy
-        };
-        let near = (0..self.animals.len())
-            .filter(|&a| self.animals.food[a] > 0.0 && away(a) < REACH * REACH)
-            .filter(|&a| self.gives_milk(a));
-        near.min_by(|&a, &b| away(a).total_cmp(&away(b)))
+        self.nearest_animal(i, REACH, |a| self.gives_milk(a))
     }
 
     /// Drinks from her. What feeds i comes out of what she lives on.
