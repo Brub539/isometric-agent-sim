@@ -23,7 +23,7 @@ impl World {
 
     /// A fire needs wood at hand, or the hearth of a home. Rain puts out any fire without a roof.
     pub fn can_burn(&self, t: usize) -> bool {
-        let sheltered = self.roof(t) >= 1.0;
+        let sheltered = self.sheltered(t);
         let dry =
             self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
         dry && (sheltered || self.map.wood_at(t))
@@ -45,10 +45,13 @@ impl World {
         WORK_COST
     }
 
-    /// Plants a seed out of the hand, or waters and weeds what grows here.
+    /// Plants a seed out of the hand, or weeds what grows here, and waters it where there is water at hand.
     pub fn farm(&mut self, i: usize, t: usize) -> f64 {
         if self.tiles.plant_at[t] >= 0 {
-            self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
+            if let Some(pool) = self.drinks_from(i, t).filter(|_| self.tiles.moist[t] < 1.0) {
+                self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
+                self.draw(pool, BUCKET);
+            }
             let f = self.tiles.plant_at[t] as usize;
             self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
             self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);

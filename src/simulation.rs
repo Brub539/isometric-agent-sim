@@ -33,8 +33,8 @@ pub struct World {
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
     pub climate: [f64; 2],
-    /// Which bodies of fresh water hold out through dry times.
-    pub lasting: Vec<bool>,
+    /// What each pool of fresh water holds, 1 for each of its tiles when full.
+    pub waters: Vec<f64>,
     /// How many plants there are of each look.
     pub looks: [i32; LOOKS],
     pub rng: Rng,
@@ -66,9 +66,7 @@ impl World {
             next_uid: 0,
             weather: [0, 0],
             climate: [0.0; 2],
-            lasting: (0..map.bodies)
-                .map(|k| if set.has(HIDDEN_FACTS) { rng.unit() < 0.5 } else { k % 2 == 0 })
-                .collect(),
+            waters: vec![],
             looks: [0; LOOKS],
             fires: vec![],
             free_plants: vec![],
@@ -81,6 +79,7 @@ impl World {
             map,
             rng,
         };
+        world.begin_water();
         world.begin_soil();
         world.begin_plants();
         world.begin_animals();
@@ -99,7 +98,7 @@ impl World {
                 "next_uid" => std::slice::from_ref(&self.next_uid).column(),
                 "weather" => self.weather[..].column(),
                 "climate" => self.climate[..].column(),
-                "lasting" => self.lasting[..].column(),
+                "waters" => self.waters[..].column(),
                 "looks" => self.looks[..].column(),
                 "fires" => self.fires[..].column(),
                 _ => return None,
@@ -112,7 +111,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon body)
+                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon pool)
             }
             _ => None,
         }
@@ -127,6 +126,15 @@ impl World {
         self.agents.energy.iter().filter(|&&e| e > 0.0).count()
     }
 
+    /// How much water a tile shows: from a half, for ice or the last of a pool, to 1.
+    fn water_shown(&self, t: usize) -> f32 {
+        if !self.tiles.wet[t] {
+            return if self.tiles.ice[t] { 0.5 } else { 0.0 };
+        }
+        let k = self.map.pool[t] as usize;
+        (0.5 + 0.5 * self.waters[k] / self.map.pools[k].tiles.len() as f64) as f32
+    }
+
     /// Notes what there is to see on tile t. Call it after every change to one.
     #[inline]
     pub fn mark(&mut self, t: usize) {
@@ -137,9 +145,10 @@ impl World {
             leaves: if leaves > 0.0 { (0.5 + 0.5 * leaves) as f32 } else { BARE },
             plant: if plant >= 0 { self.plants.look[plant as usize] } else { NOTHING },
             pile: if pile >= 0 { pile as u8 } else { NOTHING },
-            wet: self.tiles.wet[t],
+            water: self.water_shown(t),
             fire: self.tiles.fire[t] > 0,
             home: (self.roof(t) / HOUSE) as f32,
+            cave: self.map.cave[t],
         };
         self.marks.set(t % self.set.w, t / self.set.w, thing.any());
         self.things[t] = thing;
@@ -268,7 +277,7 @@ impl World {
             can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
         }
         can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        can[DRINK_UP as usize] = self.can_drink(t);
+        can[DRINK_UP as usize] = self.drinks_from(i, t).is_some();
         can[TAKE as usize] = food.is_some_and(|(from, food)| {
             let fits = holds < 0 || holds == food.look as i8;
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass

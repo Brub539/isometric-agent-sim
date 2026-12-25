@@ -4,11 +4,15 @@ use crate::constants::*;
 use crate::simulation::World;
 
 impl World {
-    /// What is underfoot: a river that has run dry is sand.
+    /// What is underfoot: a river that has run dry is sand, and ice walks like snow.
     #[inline]
     pub fn ground_at(&self, t: usize) -> u8 {
         if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
-            SAND
+            if self.tiles.ice[t] {
+                SNOW
+            } else {
+                SAND
+            }
         } else {
             self.map.kind[t]
         }

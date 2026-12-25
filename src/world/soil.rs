@@ -21,22 +21,17 @@ impl World {
         matches!(self.map.kind[t], GRASS | FOREST | MARSH)
     }
 
-    /// Rain, rivers that run dry or fill again, nutrients that come back, grass that grows.
+    /// Rain, water, nutrients that come back, grass that grows.
     pub fn renew_soil(&mut self) {
         if self.tick % SOIL_EVERY != 0 {
             return;
         }
+        self.renew_water();
         let wetness = self.wetness();
         for t in 0..self.map.kind.len() {
             let aim = (self.map.rain[t] * wetness).min(1.0);
             self.tiles.moist[t] += 0.12 * (aim - self.tiles.moist[t]);
-            if self.map.kind[t] == FRESH {
-                let wet = wetness >= DRY_BELOW || self.lasting[self.map.body[t] as usize];
-                if wet != self.tiles.wet[t] {
-                    self.tiles.wet[t] = wet;
-                    self.mark(t);
-                }
-            } else if self.map.kind[t] != SEA {
+            if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += RENEWAL * (1.0 - self.tiles.rich[t]);
                 self.grow_grass(t);
             }
@@ -96,11 +91,21 @@ impl World {
         }
     }
 
+    /// Share of the rot that is kept away from food on t.
+    fn keeps(&self, t: usize) -> f64 {
+        let cave = match self.map.cave[t] {
+            true if self.stones_at(t) && self.map.kind[t] != ROCK => DAMP_KEEPS,
+            true => DRY_KEEPS,
+            false => 0.0,
+        };
+        cave.max(KEEPS * self.roof(t))
+    }
+
     pub fn rot_piles(&mut self) {
         const EVERY: usize = 10;
         for t in (self.tick as usize % EVERY..self.tiles.pile.len()).step_by(EVERY) {
             if self.tiles.pile_look[t] >= 0 {
-                self.shrink_pile(t, EVERY as f64 * ROT * (1.0 - KEEPS * self.roof(t)));
+                self.shrink_pile(t, EVERY as f64 * ROT * (1.0 - self.keeps(t)));
             }
         }
     }
@@ -109,7 +114,7 @@ impl World {
         for k in 0..self.fires.len() {
             let t = self.fires[k] as usize;
             self.tiles.fire[t] =
-                if self.weather[0] > 0 && self.roof(t) < 1.0 { 0 } else { self.tiles.fire[t] - 1 };
+                if self.weather[0] > 0 && !self.sheltered(t) { 0 } else { self.tiles.fire[t] - 1 };
             if self.tiles.fire[t] <= 0 {
                 self.mark(t);
             }

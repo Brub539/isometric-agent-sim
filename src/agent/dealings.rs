@@ -12,7 +12,8 @@ impl World {
         self.crowd.each(self.agents.x[i], self.agents.y[i], REACH, |j| {
             let d2 = self.apart2(i, j);
             let closer = d2 < REACH * REACH && found.is_none_or(|best| (d2, j) < best);
-            if j != i && self.agents.energy[j] > 0.0 && closer {
+            let walled = self.walled(self.tile(i), self.tile(j));
+            if j != i && self.agents.energy[j] > 0.0 && closer && !walled {
                 found = Some((d2, j));
             }
         });
@@ -48,7 +49,11 @@ impl World {
         let mut found: Option<(f64, usize)> = None;
         self.each_near(i, REACH, |j| {
             let family = a.line[j] == a.line[i] || a.father[j] == a.uid[i];
-            if family && takes(j) && found.is_none_or(|best| (full(j), j) < best) {
+            if family
+                && takes(j)
+                && !self.walled(self.tile(i), self.tile(j))
+                && found.is_none_or(|best| (full(j), j) < best)
+            {
                 found = Some((full(j), j));
             }
         });

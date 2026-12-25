@@ -18,6 +18,16 @@ impl World {
         self.home_on(t).map_or(0.0, |h| self.homes.strength[h])
     }
 
+    /// Is t out of the weather, under a roof or in a cavern?
+    pub fn sheltered(&self, t: usize) -> bool {
+        self.map.cave[t] || self.roof(t) >= 1.0
+    }
+
+    /// Is there a wall between two tiles that nobody can reach through?
+    pub fn walled(&self, t: usize, u: usize) -> bool {
+        super::water::knob("WL",1.0)>0.0 && t != u && (self.roof(t) >= HUT || self.roof(u) >= HUT)
+    }
+
     pub fn note(&mut self, kind: Kind, who: i32, whom: i32, t: usize) {
         self.events.push(Event { kind, who, whom, tile: t as u32 });
     }
@@ -56,7 +66,8 @@ impl World {
             inside += (j != i && !self.agents.carried[j]) as u8 as f64;
             guarded |= j != i && grown && self.belongs(j, h);
         });
-        inside < ROOM + ROOM_EACH * self.homes.strength[h]
+        let cave = if self.map.cave[t] { CAVE_ROOM } else { 0.0 };
+        inside < cave + ROOM + ROOM_EACH * self.homes.strength[h]
             && (self.belongs(i, h) || !guarded && self.homes.strength[h] < HUT)
     }
 
@@ -97,10 +108,17 @@ impl World {
             self.homes.owner[h] = self.agents.uid[i];
             self.homes.family[h] = self.agents.line[i];
         }
-        let wood = if self.map.wood_at(t) { 1.0 } else { NO_WOOD };
+        let stones = super::water::knob("ST",1.0)>0.0 && self.agents.tool[i] >= MASON && self.stones_at(t);
+        let ease = match (stones, self.map.wood_at(t)) {
+            (true, _) => 1.0 / STONE_WORK,
+            (false, true) => 1.0,
+            (false, false) => NO_WOOD,
+        };
         let before = self.homes.strength[h];
-        let after = (before + BUILDING * wood * (1.0 + self.agents.tool[i])).min(HOUSE);
+        let after = (before + BUILDING * ease * (1.0 + self.agents.tool[i])).min(HOUSE);
         self.homes.strength[h] = after;
+        let new = if stones { after - before } else { 0.0 };
+        self.homes.stone[h] = (self.homes.stone[h] * before + new) / after;
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
         }
@@ -147,7 +165,13 @@ impl World {
             let t = self.homes.tile[h] as usize;
             let mut low = false;
             self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH);
-            self.homes.strength[h] -= WEAR * storm.max(if low { flood } else { 1.0 });
+            let holds = 1.0 + (STONE_HOLDS - 1.0) * self.homes.stone[h];
+            let mut burns = 0.0;
+            if !self.fires.is_empty() {
+                self.map.grid.sides(t, |n| burns += (self.tiles.fire[n] > 0) as u8 as f64);
+            }
+            self.homes.strength[h] -= WEAR * storm.max(if low { flood } else { 1.0 }) / holds;
+            self.homes.strength[h] -= WALLS_BURN * burns.min(1.0) * (1.0 - self.homes.stone[h]);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
                 self.tiles.home[t] = -1;
@@ -189,7 +213,8 @@ impl World {
     /// Breaks into a home, blow by blow.
     pub fn batter(&mut self, i: usize, h: usize, power: f64) {
         let t = self.homes.tile[h] as usize;
-        self.homes.strength[h] = (self.homes.strength[h] - BREAKS * power).max(0.01);
+        let holds = 1.0 + (STONE_HOLDS - 1.0) * self.homes.stone[h];
+        self.homes.strength[h] = (self.homes.strength[h] - BREAKS * power / holds).max(0.01);
         self.note(Kind::Raided, self.agents.uid[i], self.homes.owner[h], t);
         self.mark(t);
     }

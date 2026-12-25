@@ -26,7 +26,7 @@ impl Planner {
 
     pub(super) fn sees_water(&self, w: &World, i: usize) -> bool {
         let mut found = false;
-        w.each_in_view(w.tile(i), |t| found |= w.tiles.wet[t]);
+        w.each_in_view(w.tile(i), |t| found |= w.tiles.wet[t] || w.tiles.ice[t]);
         found
     }
 
@@ -62,7 +62,7 @@ impl Planner {
         w.each_in_view(w.tile(i), |t| {
             let (tx, ty) = w.map.grid.centre(t);
             let d2 = (tx - x) * (tx - x) + (ty - y) * (ty - y);
-            if w.tiles.wet[t] && d2 < best.0 {
+            if (w.tiles.wet[t] || w.tiles.ice[t]) && d2 < best.0 {
                 best = (d2, Some(t));
             }
         });

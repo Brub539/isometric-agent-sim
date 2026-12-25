@@ -91,7 +91,7 @@ impl Planner {
             note.tastes[look as usize] += 0.3 * (verdict - note.tastes[look as usize]);
         }
         note.poison = w.agents.poison[i];
-        if w.can_drink(w.tile(i)) {
+        if w.drinks_from(i, w.tile(i)).is_some() {
             note.water = Some(w.tile(i));
         }
     }
@@ -112,7 +112,7 @@ impl Planner {
         if let Some(act) = self.beware(w, i) {
             return act;
         }
-        if water < 0.9 && w.can_drink(t) {
+        if water < 0.9 && w.drinks_from(i, t).is_some() {
             return DRINK_UP;
         }
         if water < 0.45 {

@@ -38,8 +38,18 @@ pub const STORM_COOLING: f64 = 5.0;
 /// Per tick [chosen].
 pub const STORM_ODDS: f64 = 1.0 / 1400.0;
 pub const DROUGHT_ODDS: f64 = 1.0 / 7000.0;
-/// Rain, relative to its long mean, below which fickle waters run dry.
-pub const DRY_BELOW: f64 = 0.80;
+/// Fresh water, counted in tiles that are full. Lost to heat from each in SOIL_EVERY ticks, at 25 C;
+/// gained in that time for each tile of land that drains into it.
+pub const EVAPORATION: f64 = 0.06;
+pub const RAINFED: f64 = 0.03;
+/// Draughts of a body (100 fill it) in one full tile, and in what a garden gets in a tick.
+pub const POOLFUL: f64 = 3000.0;
+pub const BUCKET: f64 = 10.0;
+/// Mean C of the days below which still water freezes, and the sharpness of a tool that opens it.
+pub const FREEZING: f64 = 2.0;
+pub const ICE_PICK: f64 = 0.3;
+/// Nutrients that high water leaves on each tile of its banks.
+pub const SILT: f64 = 0.03;
 /// Ticks between updates of the soil.
 pub const SOIL_EVERY: i32 = 40;
 /// Share of the missing nutrients that comes back at each update [chosen: fallow land recovers in

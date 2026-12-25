@@ -28,3 +28,19 @@ pub const KEEPS: f64 = 0.32;
 pub const DRIVEN_OUT: f64 = 0.4;
 /// Strength that a blow of a reference body takes from a home.
 pub const BREAKS: f64 = 0.05;
+/// Walls of stone go up where there are stones to hand and a tool at least this sharp. They cost so
+/// many times the work, and wear and break so much less.
+pub const MASON: f64 = 0.5;
+pub const STONE_WORK: f64 = 3.0;
+pub const STONE_HOLDS: f64 = 5.0;
+/// Strength that a fire outside burns off wooden walls in a tick.
+pub const WALLS_BURN: f64 = 0.02;
+
+/// Caverns: tiles of land for each, and tiles between two.
+pub const LAND_EACH_CAVE: usize = 350;
+pub const CAVES_APART: i32 = 8;
+/// More people than a home of the same strength that one holds, and the share of the rot that a dry
+/// one and a damp one keep away.
+pub const CAVE_ROOM: f64 = 6.0;
+pub const DRY_KEEPS: f64 = 0.95;
+pub const DAMP_KEEPS: f64 = 0.4;

@@ -2,7 +2,7 @@
 
 use super::climate::rainfall;
 use super::relief::{heights, SEA_SHARE};
-use super::rivers::{erode, rivers, water_bodies};
+use super::rivers::{erode, pools, rivers, Pool};
 use super::sunlight::horizon;
 use crate::constants::*;
 use crate::rng::Rng;
@@ -59,9 +59,11 @@ pub struct Land {
     /// Steepness of the skyline towards the rising and the setting sun.
     pub horizon: Vec<f64>,
     pub wind: usize,
-    /// Which body of fresh water a tile belongs to, or -1.
-    pub body: Vec<i32>,
-    pub bodies: usize,
+    /// Fresh water, and which pool each tile belongs to, or -1.
+    pub pools: Vec<Pool>,
+    pub pool: Vec<i32>,
+    /// A cavern opens here.
+    pub cave: Vec<bool>,
     /// The nearest tile with wood or reeds beside it, within sight of each, or -1.
     pub wood: Vec<i32>,
     /// Next to the sea; next to fresh water on the same level.
@@ -90,16 +92,22 @@ impl Land {
         }
         let mut level = terraces(&f, sea);
         let water = rivers(grid, &f, sea, &rain, &mut level);
-        let mut map =
-            Land { grid, wind, flowx: water.flowx, flowy: water.flowy, ..Land::default() };
+        let mut map = Land {
+            grid,
+            wind,
+            flowx: water.flowx.clone(),
+            flowy: water.flowy.clone(),
+            ..Land::default()
+        };
         map.warmth = level.iter().map(|&k| SEA_TEMPERATURE - LAPSE * k as f64).collect();
         map.horizon = horizon(grid, &level);
         (map.rain, map.level) = (rain, level);
         map.look_beside(&water.fresh);
         let ground = |t: usize| if water.fresh[t] { FRESH } else { map.ground(t, 0.0, 1.0) };
         map.kind = (0..f.len()).map(ground).collect();
-        (map.body, map.bodies) = water_bodies(grid, &map.kind);
+        (map.pools, map.pool) = pools(grid, &water);
         map.find_isles();
+        map.find_caves(rng);
         map.find_wood();
         map
     }
@@ -111,6 +119,29 @@ impl Land {
             let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
             there.is_some_and(|n| matches!(self.kind[n], FOREST | MARSH))
         })
+    }
+
+    /// Caverns open at the foot of cliffs, a few on each island and none close to another.
+    fn find_caves(&mut self, rng: &mut Rng) {
+        self.cave = vec![false; self.kind.len()];
+        let foot = |t: &u32| {
+            let (t, mut found) = (*t as usize, false);
+            self.grid.sides(t, |n| found |= self.level[n] >= self.level[t] + 2);
+            found && self.isle[t] >= 0
+        };
+        let mut feet: Vec<u32> = self.land.iter().copied().filter(foot).collect();
+        for _ in 0..if super::water::knob("CV",1.0)==0.0 {0} else {self.land.len().div_ceil(LAND_EACH_CAVE)} {
+            if feet.is_empty() {
+                return;
+            }
+            let t = feet[rng.below(feet.len())] as usize;
+            self.cave[t] = true;
+            let (x, y) = self.grid.place(t);
+            feet.retain(|&u| {
+                let (ux, uy) = self.grid.place(u as usize);
+                (ux - x).abs().max((uy - y).abs()) >= CAVES_APART
+            });
+        }
     }
 
     fn find_wood(&mut self) {

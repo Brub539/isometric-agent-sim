@@ -56,6 +56,9 @@ impl World {
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
         let steady = self.map.warmth[t] + self.climate[0];
+        if self.map.cave[t] {
+            return steady; // deep in the rock it is the same all year
+        }
         let v = steady + SEASON_SWING * self.season() + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 {
             v - STORM_COOLING

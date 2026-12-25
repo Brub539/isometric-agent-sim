@@ -4,7 +4,6 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 
 use super::terrain::Grid;
-use crate::constants::*;
 
 /// A tile and its height, ordered by height.
 #[derive(PartialEq)]
@@ -76,6 +75,10 @@ pub fn erode(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Vec<f64> {
 
 pub struct Rivers {
     pub fresh: Vec<bool>,
+    /// Rain that passes through each tile, where it goes next, and all tiles from the sea inwards.
+    pub flow: Vec<f64>,
+    pub down: Vec<usize>,
+    pub order: Vec<usize>,
     pub flowx: Vec<f64>,
     pub flowy: Vec<f64>,
 }
@@ -86,52 +89,97 @@ pub fn rivers(g: Grid, f: &[f64], sea: f64, rain: &[f64], level: &mut [i8]) -> R
     let d = drain(g, f, sea);
     let flow = gather(rain, &d);
     let n = f.len();
-    let mut out = Rivers { fresh: vec![false; n], flowx: vec![0.0; n], flowy: vec![0.0; n] };
+    let (mut fresh, mut flowx, mut flowy) = (vec![false; n], vec![0.0; n], vec![0.0; n]);
     let most = d.order.iter().filter(|&&t| f[t] > sea).fold(0.0, |m: f64, &t| m.max(flow[t]));
     let enough = (9.0 + n as f64 / 1500.0).min(0.6 * most);
     for &t in &d.order {
         let down = d.down[t];
         if d.filled[t] > f[t] + 0.012 {
-            out.fresh[t] = true;
+            fresh[t] = true;
         } else if flow[t] >= enough && f[t] > sea {
-            out.fresh[t] = true;
-            out.flowx[t] = (down % g.w) as f64 - (t % g.w) as f64;
-            out.flowy[t] = (down / g.w) as f64 - (t / g.w) as f64;
+            fresh[t] = true;
+            flowx[t] = (down % g.w) as f64 - (t % g.w) as f64;
+            flowy[t] = (down / g.w) as f64 - (t / g.w) as f64;
         }
     }
     for &t in &d.order {
-        if out.fresh[t] {
+        if fresh[t] {
             level[t] = level[t].max(level[d.down[t]]);
         }
     }
     for &t in d.order.iter().rev() {
         let down = d.down[t];
-        if out.fresh[t] && out.fresh[down] {
+        if fresh[t] && fresh[down] {
             level[down] = level[down].min(level[t]);
         }
     }
-    out
+    Rivers { fresh, flow, down: d.down, order: d.order, flowx, flowy }
 }
 
-/// Numbers every body of fresh water, none larger than 8 x 8 tiles so that a long river is many.
-pub fn water_bodies(g: Grid, kind: &[u8]) -> (Vec<i32>, usize) {
+/// Fresh water that rises and falls as one.
+pub struct Pool {
+    /// Its tiles, the last to run dry first.
+    pub tiles: Vec<u32>,
+    /// Rain that reaches it without passing through another one, and the pool it runs on into.
+    pub rain: f64,
+    pub down: Option<usize>,
+    /// It stands still, so it can freeze.
+    pub still: bool,
+}
+
+/// Cuts all fresh water into pools of at most 8 x 8 tiles, so that a long river is many. Those
+/// upstream come first. Also returns the pool of each tile, or -1.
+pub fn pools(g: Grid, r: &Rivers) -> (Vec<Pool>, Vec<i32>) {
     let block = |t: usize| ((t % g.w) / 8, (t / g.w) / 8);
-    let (mut body, mut count) = (vec![-1; kind.len()], 0);
-    for s in 0..kind.len() {
-        if kind[s] != FRESH || body[s] >= 0 {
+    let mut rank = vec![0; r.fresh.len()];
+    r.order.iter().enumerate().for_each(|(k, &t)| rank[t] = k);
+    let mut found: Vec<Vec<u32>> = vec![];
+    let mut seen = vec![false; r.fresh.len()];
+    for &s in &r.order {
+        if !r.fresh[s] || seen[s] {
             continue;
         }
-        body[s] = count;
-        let mut stack = vec![s];
+        seen[s] = true;
+        let (mut stack, mut tiles) = (vec![s], vec![]);
         while let Some(t) = stack.pop() {
+            tiles.push(t as u32);
             g.sides(t, |n| {
-                if block(n) == block(t) && kind[n] == FRESH && body[n] < 0 {
-                    body[n] = count;
+                if block(n) == block(t) && r.fresh[n] && !seen[n] {
+                    seen[n] = true;
                     stack.push(n);
                 }
             });
         }
-        count += 1;
+        tiles.sort_by_key(|&t| rank[t as usize]);
+        found.push(tiles);
     }
-    (body, count as usize)
+    found.sort_by_key(|tiles| Reverse(rank[tiles[0] as usize]));
+    let mut pool_of = vec![-1; r.fresh.len()];
+    for (k, tiles) in found.iter().enumerate() {
+        tiles.iter().for_each(|&t| pool_of[t as usize] = k as i32);
+    }
+    let next = |k: usize| {
+        let mut t = r.down[found[k][0] as usize];
+        while t != usize::MAX && (pool_of[t] < 0 || pool_of[t] == k as i32) {
+            t = r.down[t];
+        }
+        (t != usize::MAX).then(|| pool_of[t] as usize).filter(|&n| n > k)
+    };
+    let passes = |k: usize| found[k].iter().map(|&t| r.flow[t as usize]).fold(0.0, f64::max);
+    let mut rain: Vec<f64> = (0..found.len()).map(passes).collect();
+    for k in (0..found.len()).rev() {
+        if let Some(n) = next(k) {
+            rain[n] = (rain[n] - passes(k)).max(0.5);
+        }
+    }
+    let still = |tiles: &[u32]| {
+        tiles.iter().all(|&t| r.flowx[t as usize] == 0.0 && r.flowy[t as usize] == 0.0)
+    };
+    let pools = (0..found.len()).map(|k| Pool {
+        rain: rain[k],
+        down: next(k),
+        still: still(&found[k]),
+        tiles: found[k].clone(),
+    });
+    (pools.collect(), pool_of)
 }

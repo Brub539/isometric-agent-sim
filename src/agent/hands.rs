@@ -151,16 +151,12 @@ impl World {
         self.agents.worked[i] = true;
     }
 
-    /// Fresh water here or on one of the four sides.
-    pub fn can_drink(&self, t: usize) -> bool {
-        let mut found = self.tiles.wet[t];
-        self.map.grid.sides(t, |n| found |= self.tiles.wet[n]);
-        found
-    }
-
     pub fn drink(&mut self, i: usize, t: usize) {
-        if self.can_drink(t) && self.agents.water[i] < WATER_FULL {
-            self.agents.water[i] = (self.agents.water[i] + DRINK).min(WATER_FULL);
+        let Some(pool) = self.drinks_from(i, t) else { return };
+        let gulp = DRINK.min(WATER_FULL - self.agents.water[i]);
+        if gulp > 0.0 {
+            self.agents.water[i] += gulp;
+            self.draw(pool, gulp);
             self.agents.worked[i] = true;
         }
     }

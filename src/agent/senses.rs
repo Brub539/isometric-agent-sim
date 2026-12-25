@@ -114,9 +114,10 @@ impl World {
         if let Some((_, food)) = self.within_reach(i, here) {
             spot[P_PLANT + food.look as usize] = (0.5 + 0.5 * food.amount.min(1.0)) as f32;
         }
-        spot[P_WATER] = self.can_drink(here) as u8 as f32;
+        spot[P_WATER] = self.drinks_from(i, here).is_some() as u8 as f32;
         spot[P_FIRE] = (self.tiles.fire[here] > 0) as u8 as f32;
         spot[P_UNDERFOOT] = 1.0;
+        spot[P_CAVE] = self.map.cave[here] as u8 as f32;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
         if self.home_on(here).is_some() {

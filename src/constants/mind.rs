@@ -53,7 +53,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 38;
+pub const PLACE: usize = 39;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -79,6 +79,7 @@ pub const P_UNDERFOOT: usize = 27;
 pub const P_ONWARD: usize = 36;
 /// Wood or reeds to build with.
 pub const P_WOOD: usize = 37;
+pub const P_CAVE: usize = 38;
 // The next four come from the notebook, not from the eyes: is what grows here liked, and what was
 // here?
 pub const P_LIKED: usize = 28;
