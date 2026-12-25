@@ -39,6 +39,7 @@ function signals(tick, weights) {
       out.store.push({ from: `hidden${k}`, to: `memory${m}`, sum: store });
     }
     ACT.forEach(([, acts], a) => {
+      if (acts[0] >= WAYS + OUT) return; // walls: decided for each tile near by
       const sum = goes(acts[0])
         ? sends[k] * weights.step[k]
         : acts.reduce((n, act) => n + tick.hidden[k] * weights.acts[k * OUT + (act && act - WAYS)], 0) / acts.length;

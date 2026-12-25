@@ -90,10 +90,15 @@ float sunlit(vec3 at, vec3 normal) {
   return sum / 4.0;
 }
 
-/** Light of the fires nearby. */
-vec3 firelight(vec3 at) {
+/** Light of the fires nearby. It comes from the side where the ground is brighter. */
+vec3 firelight(vec3 at, vec3 normal) {
   float flicker = 0.92 + 0.08 * sin(time * 9.0 + at.x * 2.0) * sin(time * 6.3 + at.z);
   float glow = texture(state, at.xz / size).r;
+  if (glow < 0.02) return vec3(0);
+  float east = texture(state, (at.xz + vec2(0.7, 0)) / size).r - texture(state, (at.xz - vec2(0.7, 0)) / size).r;
+  float south = texture(state, (at.xz + vec2(0, 0.7)) / size).r - texture(state, (at.xz - vec2(0, 0.7)) / size).r;
+  float facing = dot(normal, normalize(vec3(east, 0.16, south)));
+  glow *= 0.62 + 0.55 * max(0.0, facing);
   return vec3(1.0, 0.56, 0.24) * glow * glow * (0.2 + 0.4 * dark) * flicker;
 }
 
@@ -102,7 +107,7 @@ vec3 shine(vec3 colour, vec3 at, vec3 normal, float open) {
   float sun = max(0.0, dot(normal, sunWay));
   if (sun > 0.0) sun *= sunlit(at, normal);
   vec3 sky = skyLight * (0.72 + 0.28 * normal.y) * open;
-  vec3 light = sunLight * sun + sky + firelight(at);
+  vec3 light = sunLight * sun + sky + firelight(at, normal);
   vec3 seen = sqrt(colour * colour * light);
   return mix(seen, haze, smoothstep(far * 1.6, far * 3.4, distance(at, eye)));
 }

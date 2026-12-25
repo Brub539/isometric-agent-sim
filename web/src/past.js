@@ -23,11 +23,15 @@ const HANDOVER = 3.5; // seconds in which a roof takes on new colours
 const TREMBLES = 0.5; // seconds that a home does after a blow
 const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
+const DROP = [0.45, 0.72, 0.85];
+const STEAM = [1.25, 1.27, 1.3]; // brighter than anything lit
+export const DRIES = DAY / 5; // ticks that ground stays dark where water was poured
+const ASHES = 40; // cold fires at any time
 const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {
-    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], seed: 0 });
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], stains: [], poured: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -57,6 +61,7 @@ export class Past {
     });
     this.doorways(before, now, time);
     this.deaths(before, now, families);
+    this.burntOut(before, now, time);
     this.age(now, time);
   }
 
@@ -72,6 +77,46 @@ export class Past {
         this.layout.pass(t, time);
       }
     }
+  }
+
+  /** Where a fire was there is ash for a while. One that the rain put out hisses. */
+  burntOut(before, now, time) {
+    if (before === now) return;
+    const burnt = now.tick - before.tick;
+    this.poured = [];
+    before.fire.forEach((left, t) => {
+      if (left <= 0) return;
+      if (now.fire[t] <= 0) this.ashes.push({ t, since: now.tick, lasts: DAY / 3 });
+      const drowned = (left - now.fire[t] - burnt) / left;
+      if (drowned <= 0.05) return;
+      this.douse(t, drowned, now, time);
+      this.pour(t, before, now, time);
+    });
+    this.ashes = this.ashes.filter((a) => now.tick - a.since < a.lasts && now.fire[a.t] <= 0).slice(-ASHES);
+    this.stains = this.stains.filter((s) => now.tick - s.since < DRIES).slice(-ASHES);
+  }
+
+  /** Water on a fire, from the sky or a bucket: steam, by how much of the fire it took, and wet ground. */
+  douse(t, share, now, time) {
+    const [x, y] = this.land.centre(t);
+    for (let k = 0; k < 1 + 2 * share; k++)
+      this.dust.push({ x: x + 0.3 * (this.random() - 0.5), y: y + 0.3 * (this.random() - 0.5), up: 0.15 + 0.2 * k, size: 0.22 + 0.12 * share, shows: false, born: time + 0.18 * k, turn: k, colour: STEAM });
+    if (now.weather[0] > 0) return; // everything is wet
+    this.stains = this.stains.filter((s) => s.t !== t);
+    this.stains.push({ t, since: now.tick });
+  }
+
+  /** The water flies from the bucket of whoever has just emptied some of it beside a fire. */
+  pour(t, { pail: had }, now, time) {
+    const [x, y] = this.land.centre(t);
+    now.pail?.forEach((left, i) => {
+      const [dx, dy] = [x - now.px[i], y - now.py[i]];
+      const far = Math.hypot(dx, dy);
+      if (!(left < had[i] - 0.02) || far > 2 || now.energy[i] <= 0) return;
+      this.poured.push([i, [x, y]]);
+      for (let k = 0; k < 12; k++)
+        this.throw(now.px[i] + (0.3 * dx) / (far || 1), now.py[i] + (0.3 * dy) / (far || 1), 0.4, Math.atan2(dx, dy), 0.6 + far * 0.5, DROP, now, time, { long: 0, lasts: 3 });
+    });
   }
 
   deaths(before, now, families) {
@@ -115,7 +160,8 @@ export class Past {
       else if (name === "struck") this.thud(where(whom), time);
       else if (name === "blocked") this.chip(where(who), where(whom), now, time);
       else if (name === "drivenOut") this.thud(this.land.centre(t), time);
-      else if (name === "ruined") this.collapse(t, now, time);
+      else if (name === "ruined" || name === "razed") this.collapse(t, now, time);
+      else if (name === "breached") this.breach(t, now, time);
     }
   }
 
@@ -148,6 +194,14 @@ export class Past {
     for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, way, 1, BOARD, now, time, { long: 0.34, leaf: t, lasts: DAY * 2 });
     for (let k = 0; k < 7; k++) this.throw(x, y, 0.35, way, 1, WOOD, now, time);
     for (let k = 0; k < 4; k++) this.cloud(x + 0.3 * this.random() - 0.15, y + 0.3 * this.random() - 0.15, 0.25, 0.5, time, k === 0);
+  }
+
+  /** The door in a wall gives way. */
+  breach(t, now, time) {
+    const [x, y] = this.land.centre(t);
+    this.raid(t, time);
+    for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, this.land.outlook(t), 0.7, BOARD, now, time, { long: 0.3 });
+    this.cloud(x, y, 0.25, 0.5, time, true);
   }
 
   /** What is left of a home that is gone. */

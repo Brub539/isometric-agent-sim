@@ -9,6 +9,7 @@ import { rgb } from "./theme.js";
 export const own = (tone = "#ffffff", share = 1) => [...rgb(tone).map((c) => c / 255), share];
 const paint = (colour) => (typeof colour === "string" ? own(colour, 0) : colour);
 
+const CORNER = 11; // numbers for each: place, normal, paint and part
 const minus = (a, b) => a.map((c, k) => c - b[k]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => v.map((c) => c / (Math.hypot(...v) || 1));
@@ -37,6 +38,13 @@ export class Solid {
   part(k) {
     this.which = k;
     return this;
+  }
+
+  /** Makes everything painted in a colour part `k`. */
+  mark(colour, k) {
+    const wanted = paint(colour);
+    for (let at = 0; at < this.points.length; at += CORNER)
+      if (wanted.every((c, n) => c === this.points[at + 6 + n])) this.points[at + CORNER - 1] = k;
   }
 
   corner(place, normal, colour) {

@@ -1,7 +1,7 @@
 // Splinters, boards, crumbs and dust: what a blow throws up and what stays on the ground.
 
 import { Model, Rows } from "./gl.js";
-import { DUST_LASTS, FALLS } from "./past.js";
+import { DRIES, DUST_LASTS, FALLS } from "./past.js";
 import { Solid, own, programs } from "./solids.js";
 
 const WIDE = 12;
@@ -28,6 +28,14 @@ void main() {
   fade = 0.62 + 0.38 * age.x;
 }`;
 
+/** Ground that is dark with water, and dries. */
+const STAIN = `
+layout(location = 6) in vec4 age;
+void main() {
+  settle(point, facing, spot.w);
+  fade = 1.0 - 0.34 * (1.0 - age.x);
+}`;
+
 function puff() {
   const solid = new Solid();
   for (const [x, y, z, r] of [[0, 0, 0, 0.62], [0.55, -0.1, 0.2, 0.42], [-0.45, 0.05, 0.35, 0.45], [0.05, 0.1, -0.55, 0.4]])
@@ -45,11 +53,15 @@ export class Traces {
     });
     this.chips = both(new Solid().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], own()), CHIP);
     this.clouds = both(puff(), CLOUD, { veils: true });
+    const pool = new Solid().ball([0, 0.012, 0], [0.62, 0.012, 0.5], "#2c2f33", { sides: 13, rows: 1, to: 0.5 });
+    this.stains = both(pool.ball([0.38, 0.012, 0.3], [0.24, 0.01, 0.2], "#2c2f33", { sides: 9, rows: 1, to: 0.5 }), STAIN, { veils: true });
+    this.all = [this.chips, this.clouds, this.stains];
   }
 
   gather({ past, moves, now, camera }) {
     this.chips.rows.clear();
     this.clouds.rows.clear();
+    this.stains.rows.clear();
     for (const b of past.bits) {
       const t = Math.min(moves.time - b.born, b.airs);
       const flies = t < b.airs;
@@ -62,10 +74,14 @@ export class Traces {
       this.chips.rows.add(x, high, y, 1, ...b.colour, b.turn, b.long || CRUMB, thick, flies ? t * 14 : 0, left);
     }
     for (const d of past.dust) {
-      if (camera.sees(d.x, d.y))
+      if (moves.time >= d.born && camera.sees(d.x, d.y))
         this.clouds.rows.add(d.x, past.land.at(d.x, d.y) + d.up, d.y, d.size, ...d.colour, d.turn, (moves.time - d.born) / DUST_LASTS, d.shows ? 9 : 0, 0, 0);
     }
-    for (const { model, rows } of [this.chips, this.clouds]) model.load(rows);
+    for (const { t, since } of past.stains) {
+      const [x, y] = past.land.centre(t);
+      if (camera.sees(x, y)) this.stains.rows.add(x, past.land.at(x, y) + 0.01, y, 1, 1, 1, 1, t, (now.tick - since) / DRIES, 0, 0, 0);
+    }
+    for (const { model, rows } of this.all) model.load(rows);
   }
 
   draw(scene) {
@@ -78,13 +94,15 @@ export class Traces {
   /** Call after everything that is solid. */
   veil(scene) {
     const { gl } = this;
-    const { programs: pair, model } = this.clouds;
-    if (!model.copies) return;
-    pair.lit.use({ ...scene, snowy: 0 });
+    if (!this.clouds.model.copies && !this.stains.model.copies) return;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    model.draw();
+    for (const { programs: pair, model } of [this.stains, this.clouds]) {
+      if (!model.copies) continue;
+      pair.lit.use({ ...scene, snowy: 0 });
+      model.draw();
+    }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }

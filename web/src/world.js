@@ -9,6 +9,7 @@ import { Land } from "./land.js";
 import { Layout } from "./layout.js";
 import { Moves, stature } from "./moves.js";
 import { Past } from "./past.js";
+import { Fields } from "./plots.js";
 import { Arrows } from "./weapons.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
@@ -25,13 +26,15 @@ const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
   ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
+  sown: "plants.from",
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed"));
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims"));
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
+const TREES = ["tile", "size"]; // that people planted
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
@@ -56,6 +59,7 @@ export class WorldView {
     Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
+    this.fields = new Fields();
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
@@ -66,16 +70,18 @@ export class WorldView {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
     for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
-    for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
+    for (const [name, columns] of [["works", WORKS], ["arms", ARMS], ["trees", TREES]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
+    this.fields.read(now);
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
     this.layout.read(now, this.moves.time);
     this.past.look(this.before, now, this.moves.time, this.families);
+    for (const [i, at] of this.past.poured) this.moves.pour(now, i, at);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const s = this.selected;
