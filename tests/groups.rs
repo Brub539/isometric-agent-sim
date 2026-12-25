@@ -3,7 +3,7 @@
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::brain::notebook::Notebook;
 use isosim_engine::constants::*;
-use isosim_engine::evolution::groups::{groups, land};
+use isosim_engine::evolution::groups::{groups, land, Watcher};
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
@@ -94,7 +94,7 @@ fn tracks_say_whose_they_are_only_to_those_who_know_whose_they_are() {
     w.known.set(1, 0, 1.0);
     (1..3).for_each(|i| w.agents.x[i] += 12.0);
     go(&mut w, 80, &[REST; 3]);
-    let ((ours, theirs, _), (friend, _, _), (_, stranger, _)) =
+    let ((ours, theirs), (friend, _), (_, stranger)) =
         (w.signs_for(0, t), w.signs_for(1, t), w.signs_for(2, t));
     assert!(ours > 0.6 && theirs < 0.2 && friend > 0.5 && stranger > 0.6);
     // They wear off when nobody comes any more.
@@ -104,32 +104,18 @@ fn tracks_say_whose_they_are_only_to_those_who_know_whose_they_are() {
 }
 
 #[test]
-fn a_mark_takes_work_lasts_longer_than_tracks_and_can_be_torn_down() {
+fn what_stands_there_speaks_for_its_owner_as_long_as_both_are_there() {
     let (mut w, t) = people(2, 0, 0);
-    go(&mut w, 10, &[MARK, REST]);
-    assert!(w.events.iter().all(|e| e.kind != Kind::Unmarked));
-    let (row, much) = w.mark_at(t).unwrap();
-    assert!(row == 0 && much > 0.9);
     (0..2).for_each(|i| w.agents.x[i] += 12.0);
+    go(&mut w, 600, &[REST; 2]);
+    w.known.set(0, 1, 0.0);
+    assert!(w.signs_for(1, t).1 < 0.2);
+    w.pile_up(t, 1.0, 0.0, false, Some(0));
     go(&mut w, 400, &[REST; 2]);
     w.known.set(0, 1, 0.0);
-    let (_, theirs, mark) = w.signs_for(1, t);
-    assert!(mark > 0.5 && theirs > 0.5);
-    w.agents.x[1] -= 12.0;
-    let mut torn = false;
-    for _ in 0..6 {
-        go(&mut w, 1, &[REST, MARK]);
-        torn |= w.events.iter().any(|e| e.kind == Kind::Unmarked);
-    }
-    assert!(torn && w.mark_at(t).is_none_or(|m| m.0 == 1));
-}
-
-#[test]
-fn the_mark_of_a_dead_man_says_nothing() {
-    let (mut w, t) = people(2, 0, 0);
-    go(&mut w, 10, &[MARK, REST]);
+    assert!(w.signs_for(1, t).1 >= STANDS_FOR && w.signs_for(0, t).0 >= STANDS_FOR);
     w.agents.energy[0] = 0.0;
-    assert!(w.mark_at(t).is_none());
+    assert!(w.signs_for(1, t).1 < 0.2, "nobody fears the dead");
 }
 
 /// A house of the first on tile t, shut, with the second in front of it.
@@ -151,29 +137,41 @@ fn at_home() -> (World, usize) {
     (w, t)
 }
 
+/// The first goes out of its house and stands where the others are.
+fn go_out(w: &mut World, t: usize) {
+    let (from, to) = ((w.agents.x[0], w.agents.y[0]), (w.agents.x[1], w.agents.y[1]));
+    let step = isosim_engine::agent::senses::direction(to.0 - from.0, to.1 - from.1) as u8;
+    while w.tile(0) == t {
+        go(w, 1, &[step, REST, REST]);
+    }
+}
+
 #[test]
-fn only_somebody_inside_opens_the_door_and_only_for_a_while() {
+fn a_door_is_open_to_all_while_somebody_of_the_house_goes_through() {
     let (mut w, t) = at_home();
-    assert!(!w.may_enter(1, t) && w.possible(0)[OPEN as usize] && !w.possible(1)[OPEN as usize]);
-    go(&mut w, 1, &[OPEN, REST, REST]);
-    assert!(w.may_enter(1, t) && w.may_enter(2, t), "an open door is open to all");
+    assert!(!w.may_enter(1, t) && w.may_enter(0, t));
+    go_out(&mut w, t);
+    assert!(w.may_enter(1, t) && w.may_enter(2, t));
     go(&mut w, AJAR as usize, &[REST; 3]);
-    assert!(!w.may_enter(1, t));
+    assert!(!w.may_enter(1, t) && w.may_enter(0, t));
 }
 
 #[test]
 fn whoever_sleeps_in_the_home_of_others_lives_there_from_then_on() {
     let (mut w, t) = at_home();
-    go(&mut w, 1, &[OPEN, REST, REST]);
+    go_out(&mut w, t);
     (w.agents.x[1], w.agents.y[1]) = w.map.grid.centre(t);
+    let mut moved = false;
     for _ in 0..SLEEP_CYCLE + 2 {
         w.agents.tired[1] = 0.8;
         let mut all = vec![REST; w.agents.len()];
         all[1] = SLEEP;
         w.step(&all);
+        moved |= w.events.iter().any(|e| e.kind == Kind::MovedIn);
         w.agents.tired[1] = 0.8;
     }
     assert_eq!(w.agents.home[1], t as i32);
+    assert!(moved, "and it can be seen");
     assert!(w.agents.home[2] != t as i32 && w.may_enter(1, t) && !w.may_enter(2, t));
 }
 
@@ -200,4 +198,39 @@ fn a_watcher_sees_two_groups_and_the_land_of_each() {
     let held = land(&w, &of);
     assert!(held[w.block_of(t)] == of[0] && held[w.block_of(t + 12)] == of[2]);
     assert_eq!(held.iter().filter(|&&h| h >= 0).count(), 2);
+}
+
+#[test]
+fn whoever_is_struck_by_three_at_once_strikes_back_at_one() {
+    let (mut w, _) = people(4, 0, 0);
+    (0..3).for_each(|i| w.agents.meets[i] = w.agents.uid[3]);
+    let mut all = vec![REST; w.agents.len()];
+    all[..3].fill(HIT);
+    w.step(&all);
+    let hurt = |i: usize| w.agents.hurt[i] > 0.0;
+    assert!(hurt(3) && (0..3).filter(|&i| hurt(i)).count() == 1);
+}
+
+#[test]
+fn a_blow_costs_half_of_a_friendship() {
+    let (mut w, _) = people(2, 0, 0);
+    w.known.set(0, 1, 0.8);
+    go(&mut w, 1, &[HIT, REST]);
+    assert!((w.knows(0, 1) - 0.4).abs() < 0.03);
+}
+
+#[test]
+fn a_group_keeps_its_number_when_people_leave_it_and_the_smaller_part_gets_a_new_one() {
+    let (mut w, _) = people(5, 0, 0);
+    let mut watcher = Watcher::default();
+    let all = |w: &mut World, how: &dyn Fn(usize, usize) -> bool| {
+        (0..5).for_each(|i| (0..i).for_each(|j| w.known.set(i, j, how(i, j) as u8 as f32)));
+    };
+    all(&mut w, &|_, _| true);
+    let before = watcher.look(&w).people[0];
+    all(&mut w, &|i, j| (i < 2) == (j < 2));
+    let after = watcher.look(&w).people;
+    assert!(after[2] == before && after[4] == before && after[0] != before && after[0] >= 0);
+    all(&mut w, &|_, _| true);
+    assert!(watcher.look(&w).people[..5].iter().all(|&g| g == before));
 }

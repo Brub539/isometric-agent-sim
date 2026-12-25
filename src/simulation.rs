@@ -324,8 +324,6 @@ impl World {
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
             SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
-            MARK => return self.put_up_mark(i, t),
-            OPEN => self.open_door(i),
             HEW | QUARRY => return self.win(i, t, a == QUARRY),
             LAY | HANG | RAZE => return self.work_near(i, a),
             _ => {}
@@ -366,8 +364,6 @@ impl World {
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && (garden || self.raises_trees(i, t));
-        can[MARK as usize] = self.can_mark(i, t);
-        can[OPEN as usize] = self.set.has(GROUPS) && self.at_the_door(i).is_some();
         can[HEW as usize] = self.can_win(i, t, false);
         can[QUARRY as usize] = self.can_win(i, t, true);
         can

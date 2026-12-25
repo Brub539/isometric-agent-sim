@@ -3,11 +3,11 @@
 export const HIDDEN = 32;
 export const MEMORY = 16;
 export const WAYS = 12; // places it can choose to go to
-export const OUT = 20; // acts done on the spot, rest among them
+export const OUT = 18; // acts done on the spot, rest among them
 const JOBS = 3; // and what it can do to a wall near by
-export const PLACE = 70; // numbers a brain gets about one place
+export const PLACE = 69; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 70; // numbers it gets about its own body
+export const SELF = 69; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
@@ -104,6 +104,16 @@ export class Engine {
       place = this.names[name] = [at, bytes.length];
     }
     return this.calls.column(...place) ? this.answer() : undefined;
+  }
+
+  /** Who belongs together (a group for each row of people, or -1), and for each block of 4 by 4 tiles
+   * who holds it (-1 nobody, -2 several) and how fresh the signs there are. Measured from what people do. */
+  territory() {
+    if (!this.calls.territory?.()) return null;
+    const all = this.answer().slice();
+    const people = 1 + all[0];
+    const blocks = (all.length - people) / 2;
+    return { people: all.subarray(1, people), blocks: all.subarray(people, people + blocks), fresh: all.subarray(people + blocks) };
   }
 
   /** The tile each forager is walking to, or -1. */

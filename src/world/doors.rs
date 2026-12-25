@@ -27,20 +27,22 @@ impl World {
         !self.walled(t, u) || inside && self.home_on(u).is_none() && !self.out_of_arm(t, u)
     }
 
-    /// Whoever stands at the shut door of i's own home while i is in, and doesn't live there.
-    pub fn at_the_door(&self, i: usize) -> Option<(usize, usize)> {
-        let h = self.home_on(self.tile(i)).filter(|&h| self.belongs(i, h) && self.shut(h))?;
-        let j = self.foe(i).filter(|&j| self.tile(j) != self.tile(i) && !self.belongs(j, h))?;
-        Some((h, j))
-    }
-
-    /// Opens the door for a while. While it is open it is open to everybody.
-    pub fn open_door(&mut self, i: usize) {
-        let Some((h, j)) = self.at_the_door(i) else { return };
-        self.homes.ajar[h] = self.tick + AJAR;
-        let t = self.homes.tile[h] as usize;
-        self.note(Kind::LetIn, self.agents.uid[i], self.agents.uid[j], t);
-        self.agents.worked[i] = true;
+    /// Whoever of the household goes through a shut door opens it, in or out, and for a moment it is
+    /// open to everybody: to the friend one goes out to meet, and to whoever lurks beside it.
+    pub(crate) fn through_door(&mut self, i: usize, from: usize, to: usize) {
+        if from == to || !self.set.has(GROUPS) {
+            return;
+        }
+        if let Some(h) = self.home_on(to).filter(|&h| !self.belongs(i, h)) {
+            if self.homes.strength[h] >= HUT && self.homes.ajar[h] > self.tick {
+                self.note(Kind::LetIn, self.agents.uid[i], self.homes.owner[h], to);
+            }
+        }
+        for t in [from, to] {
+            if let Some(h) = self.home_on(t).filter(|&h| self.belongs(i, h)) {
+                self.homes.ajar[h] = self.tick + AJAR;
+            }
+        }
     }
 
     /// Home is where one sleeps. Whoever has slept in the home of others knows from then on how its

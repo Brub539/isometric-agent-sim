@@ -22,19 +22,14 @@ impl World {
     }
 
     /// Signs of people i knows, itself among them, and of strangers in the block of tile t.
-    pub fn signs_for(&self, i: usize, t: usize) -> (f32, f32, f32) {
+    pub fn signs_for(&self, i: usize, t: usize) -> (f32, f32) {
         let (mut no_ours, mut no_theirs) = (1.0, 1.0);
-        let mut add = |row: usize, much: f32| {
+        self.trails_at(t).for_each(|(row, much)| {
             let known = if row == i { 1.0 } else { self.knows(i, row) };
             no_ours *= 1.0 - much * known;
             no_theirs *= 1.0 - much * (1.0 - known);
-        };
-        self.trails_at(t).for_each(|(row, fresh)| add(row, fresh));
-        let mark = self.mark_at(t);
-        if let Some((row, much)) = mark {
-            add(row, much);
-        }
-        (1.0 - no_ours, 1.0 - no_theirs, mark.map_or(0.0, |m| m.1))
+        });
+        (1.0 - no_ours, 1.0 - no_theirs)
     }
 
     /// Adds to every place on offer whose signs are there, and to the body who is around.
@@ -49,13 +44,12 @@ impl World {
             let near = if q == 0 { 1.0 } else { place[P_NEAR] };
             place[P_THEIRS_WAS] = near * book.strangers_near(self, t);
             if place[P_RECALLED] == 0.0 {
-                let (ours, theirs, mark) = self.signs_for(i, t);
+                let (ours, theirs) = self.signs_for(i, t);
                 (place[P_OURS], place[P_THEIRS]) = (near * ours, near * theirs);
-                place[P_MARKED] = near * mark;
             }
         }
         let known = |j: i32| usize::try_from(j).map_or(0.0, |j| self.knows(i, j));
-        (out.me[S_FEEDS_KNOWN], out.me[S_FACES_KNOWN]) = (known(out.feeds), known(out.faces));
+        out.me[S_FACES_KNOWN] = known(out.faces);
         let (mut friends, mut strangers) = (0.0, 0.0);
         let a = &self.agents;
         let reach = self.sight();

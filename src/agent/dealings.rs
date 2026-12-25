@@ -143,9 +143,9 @@ impl World {
         let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
         let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
         let (power, awake) = (self.power(i), a.asleep[j] <= 0);
-        self.turn_to(i, there);
         // One body cannot strike back at several at once: that is what friends are for.
-        let free = self.agents.struck_back[j] != self.tick;
+        let free = a.struck_back[j] != self.tick;
+        self.turn_to(i, there);
         if !out_of_door && awake && free && apart2 < self.blow_reach(j).powi(2) {
             self.agents.struck_back[j] = self.tick;
             let back = STRUCK_BACK * BLOW * self.power(j);
