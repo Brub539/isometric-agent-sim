@@ -13,7 +13,8 @@ import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
-const ISLAND = { size: 80, founders: 160 };
+const ISLAND = { size: 80, people: 70 };
+const CATCH_UP = 4; // share of what it is behind a batch that is made up for in a second
 const FRAME = 13; // milliseconds a frame may spend on the simulation
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
@@ -29,13 +30,26 @@ async function load(name) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-function begin(seed, brain = training.brain) {
-  engine.begin({ ...ISLAND, seed }, brain);
+/** Everything on the page starts anew with an island that has just begun. */
+function land() {
   view.begin();
-  Object.assign(page, { seed, owed: 0, thoughts: [], map: null, fitted: false, over: false });
+  Object.assign(page, { owed: 0, thoughts: [], map: null, fitted: false, over: false, batch: null });
   visit(-1);
   follow(-1);
   play(true);
+}
+
+function begin(seed) {
+  page.seed = seed;
+  engine.begin({ ...ISLAND, seed }, training.brain);
+  land();
+}
+
+/** The first island of the batch that is being lived in the background, at the pace of that batch. */
+function beginBatch(island, count) {
+  engine.beginBatch(island);
+  land();
+  page.batch = { count, tick: 0 };
 }
 
 function play(on) {
@@ -85,7 +99,8 @@ function show(name) {
 
 /** Runs the ticks that are due; returns how far the clock is on its way to the next one. */
 function advance(dt) {
-  page.owed += dt * page.speed;
+  const behind = page.batch ? page.batch.tick - view.now.tick : 0;
+  page.owed += dt * (page.batch ? Math.max(0, behind) * CATCH_UP : page.speed);
   const start = performance.now();
   while (page.owed >= 1 && !page.over && performance.now() - start < FRAME) {
     page.over = engine.tick() === 0;
@@ -149,7 +164,8 @@ function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
-  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${alive} alive`;
+  const batch = page.batch ? `Batch ${page.batch.count}\n` : "";
+  $("clock").textContent = `${batch}${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${alive} alive`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--family", view.families.of(now, selected, selected));
@@ -213,8 +229,9 @@ async function main() {
   $("views").hidden = !findings.length;
   wire();
   training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
-    teach: (brain, least) => ((page.over = false), engine.share(brain, least)),
-    restart: (brain) => begin(page.seed, brain),
+    restart: () => begin(page.seed),
+    show: beginBatch,
+    goes: (tick) => page.batch && (page.batch.tick = tick),
   });
   begin(page.seed);
   show("island");
