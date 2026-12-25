@@ -42,7 +42,10 @@ pub const RECIPE: Recipe = Recipe {
     epochs: 10,
     rate: 1e-3,
     credit: Credit {
-        views: [Horizon { gamma: 0.998, lambda: 0.95 }, Horizon { gamma: 0.9995, lambda: 0.99 }],
+        views: [
+            Horizon { gamma: 0.998, lambda: 0.95, aim: 0.95 },
+            Horizon { gamma: 0.9995, lambda: 0.99, aim: 0.99 },
+        ],
         far: 0.0,
     },
     clip: 0.2,
@@ -82,6 +85,7 @@ impl Trainer {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
         genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),

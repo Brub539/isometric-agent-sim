@@ -33,7 +33,7 @@ pub struct Choice {
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: 0, chance: 0.0 }
+        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: REST, chance: 0.0 }
     }
 }
 
@@ -51,6 +51,8 @@ pub struct Brain {
     pub goal: i32,
     /// The row of the animal it runs after, or -1.
     pub prey: i32,
+    /// What it is going to do to the tile that it goes to, or REST.
+    pub job: u8,
     pub busy: u8,
     pub heading: u8,
 }
@@ -66,6 +68,7 @@ impl Brain {
             choice: Choice::default(),
             goal: -1,
             prey: -1,
+            job: REST,
             busy: 0,
             heading: 1,
         }

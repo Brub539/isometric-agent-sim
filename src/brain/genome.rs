@@ -8,7 +8,7 @@ pub const MEMORY: usize = 16;
 /// Everything a hidden unit listens to: one place, the body, and memory.
 pub const INPUTS: usize = PLACE + SELF + MEMORY;
 /// What can be done on the spot: rest, and the acts after the eight steps.
-pub const SPOT: usize = CHOICES - WAYS;
+pub const SPOT: usize = PLAIN - WAYS;
 
 /// Where each table begins. A table is stored row by row: one row for each sender.
 pub const SENSE: usize = 0;
@@ -17,7 +17,9 @@ pub const ACT_BIAS: usize = ACT + HIDDEN * SPOT;
 pub const STEP: usize = ACT_BIAS + SPOT;
 pub const STORE: usize = STEP + HIDDEN;
 pub const KEEP: usize = STORE + HIDDEN * MEMORY;
-pub const GENES: usize = KEEP + MEMORY;
+/// How much one wants to do each job on a tile near by, like STEP for walking to a place.
+pub const PUT: usize = KEEP + MEMORY;
+pub const GENES: usize = PUT + JOBS * HIDDEN;
 
 pub type Genome = Box<[f32; GENES]>;
 
@@ -35,6 +37,7 @@ fn spread(gene: usize) -> f32 {
         ..ACT => 0.3,
         ACT..STORE => 0.5,
         STORE..KEEP => 0.3,
+        PUT.. => 0.5,
         _ => 1.0,
     }
 }
@@ -66,7 +69,12 @@ pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
             child[at..at + table.1].copy_from_slice(&b[at..at + table.1]);
         }
     }
-    for k in (ACT_BIAS..STEP).chain(KEEP..GENES) {
+    for j in 0..JOBS {
+        for k in (0..HIDDEN).filter(|&k| from_b[k]) {
+            child[PUT + j * HIDDEN + k] = b[PUT + j * HIDDEN + k];
+        }
+    }
+    for k in (ACT_BIAS..STEP).chain(KEEP..PUT) {
         if dice.unit() < 0.5 {
             child[k] = b[k];
         }

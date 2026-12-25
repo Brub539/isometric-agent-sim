@@ -59,3 +59,7 @@ export const ACTS = {
   Milk: [31],
   Dung: [32],
 };
+
+/** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a world
+ * without it. The places to go to come first among the choices, and steps first among the acts. */
+export const act = (name, k = 0) => (ACTS[name]?.[k] ?? -6) - 3;

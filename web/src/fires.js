@@ -33,7 +33,7 @@ uniform vec3 eye;
 uniform float time, pixel;
 out vec3 tone;
 void main() {
-  float size = max(spot.w, 5.0 * pixel * distance(eye, spot.xyz));
+  float size = max(spot.w, 8.0 * pixel * distance(eye, spot.xyz));
   float beat = time * 7.0 + spot.x * 3.0 + part;
   vec3 p = point;
   p.y *= 0.85 + 0.15 * sin(beat) + 0.08 * sin(beat * 2.3);

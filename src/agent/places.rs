@@ -16,8 +16,9 @@ pub const FAMILY: usize = 6;
 pub const MEET: usize = 7;
 pub const ANIMAL: usize = 8;
 const WARM_AT: usize = 9;
-const BUILD_AT: usize = 10;
+pub(super) const BUILD_AT: usize = 10;
 const ONWARD: usize = 11;
+pub(super) const STONES_AT: usize = 12;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
@@ -50,7 +51,7 @@ impl World {
 
     /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only
     /// remembered.
-    fn offer(
+    pub(super) fn offer(
         &self,
         out: &mut Senses,
         q: usize,
@@ -87,6 +88,7 @@ impl World {
         place[P_COVER] = self.in_cover(there) as u8 as f32;
         place[P_STONE] = near * self.stones_at(there) as u8 as f32;
         self.describe_ground(there, near, place);
+        self.see_walls(here, there, near, place);
         near
     }
 
@@ -134,6 +136,7 @@ impl World {
         self.offer_water((i, here), water.1, book, out);
         self.offer_meals((i, here), meals, out);
         self.offer_home(i, here, book, out);
+        self.offer_materials(i, here, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {

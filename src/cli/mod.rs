@@ -12,7 +12,13 @@ use isosim_engine::settings::*;
 
 pub type Done = Result<(), Box<dyn std::error::Error>>;
 
-pub const ALL: u32 = (1 << PARTS.len()) - 1;
+/// Every part of the world, but for those that the environment names in WITHOUT, as in
+/// `WITHOUT=walls,hunters isosim exam ...`.
+pub fn all() -> u32 {
+    let without = std::env::var("WITHOUT").unwrap_or_default();
+    let off = |k: &usize| without.split(',').any(|name| name == PARTS[*k]);
+    (0..PARTS.len()).filter(|k| !off(k)).map(|k| 1 << k).sum()
+}
 
 pub fn mean(v: &[f64]) -> f64 {
     v.iter().sum::<f64>() / v.len().max(1) as f64

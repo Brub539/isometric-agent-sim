@@ -97,12 +97,11 @@ impl World {
         place[P_HERD] = near * self.herd_around(a);
     }
 
-    /// What the next blow of i would land on, and what grows underfoot.
-    pub(super) fn feel_animals(&self, i: usize, me: &mut [f32; SELF], here: usize) {
+    /// What the next blow of i would land on.
+    pub(super) fn feel_animals(&self, i: usize, me: &mut [f32; SELF]) {
         if !self.set.has(HERDS) {
             return;
         }
-        me[S_SOIL] = self.tiles.rich[here] as f32;
         me[S_DUNG] = (self.agents.dung[i] / ARMFUL) as f32;
         let Some(a) = self.wild_neighbour(i).filter(|&a| self.animals.kind[a] == GRAZER) else {
             return;

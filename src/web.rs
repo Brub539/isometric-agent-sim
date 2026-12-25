@@ -218,7 +218,7 @@ pub extern "C" fn thought(i: usize) -> bool {
         let out = &mut p.numbers;
         out.clear();
         out.push(b.choice.act as f32);
-        out.extend(chances);
+        out.extend(&chances[..PLAIN]);
         out.extend(b.senses.places.as_flattened());
         out.extend(b.senses.me);
         out.extend(b.thought.hidden.as_flattened());

@@ -10,7 +10,7 @@ use isosim_engine::settings::*;
 use isosim_engine::world::paths::effort;
 use rayon::prelude::*;
 
-use super::{Done, ALL};
+use super::{all, Done};
 
 const ISLANDS: u64 = 24;
 /// Ticks before an arrival that count as the way there.
@@ -111,7 +111,7 @@ fn watch(p: &mut Population, tracks: &mut Vec<Track>, sums: &mut Sums) {
 pub fn run(paths: &[String]) -> Done {
     for path in paths {
         let brains = stock::load(Path::new(path))?;
-        let set = Settings { w: 48, h: 48, founders: 30, parts: ALL };
+        let set = Settings { w: 48, h: 48, founders: 30, parts: all() };
         let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
         let live = |k: u64| {
             let mut p = Population::new(set, 60_000 + k, brains.clone(), customs);

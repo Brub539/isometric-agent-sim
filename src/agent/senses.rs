@@ -36,6 +36,14 @@ pub fn direction(dx: f64, dy: f64) -> usize {
     }
 }
 
+/// A tile near by, what there is on it, and which jobs could be done there.
+#[derive(Clone)]
+pub struct Near {
+    pub tile: u32,
+    pub place: [f32; PLACE],
+    pub can: [bool; JOBS],
+}
+
 /// The numbers a mind receives, and the row of the nearest forager in each place.
 #[derive(Clone)]
 pub struct Senses {
@@ -47,6 +55,9 @@ pub struct Senses {
     pub faces: i32,
     /// The tile of each place, or -1.
     pub goals: [i32; PLACES],
+    /// The tiles near by that something could be done to, described like places. Empty for whoever
+    /// carries nothing and stands beside no wall.
+    pub near: Vec<Near>,
     /// The row of the animal that one could run after, or -1.
     pub prey: i32,
 }
@@ -60,6 +71,7 @@ impl Default for Senses {
             feeds: -1,
             faces: -1,
             goals: [-1; PLACES],
+            near: vec![],
             prey: -1,
         }
     }
@@ -117,7 +129,8 @@ impl World {
         self.feel(i, &mut out.me, here);
         self.feel_arms(i, &mut out.me);
         self.reach_out(i, out);
-        self.feel_animals(i, &mut out.me, here);
+        self.feel_animals(i, &mut out.me);
+        self.look_near(i, here, out);
     }
 
     /// Whom the hands of i would feed, and whom or what they would strike.
@@ -173,6 +186,7 @@ impl World {
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
         self.describe_ground(here, 1.0, spot);
+        self.see_walls(here, here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
@@ -268,5 +282,7 @@ impl World {
         o[S_WORKED] = flag(a.worked[i]);
         o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
+        o[S_TIMBER] = if a.rock[i] { 0.0 } else { a.load[i] as f32 };
+        o[S_ROCK] = if a.rock[i] { a.load[i] as f32 } else { 0.0 };
     }
 }

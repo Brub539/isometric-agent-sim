@@ -1,5 +1,7 @@
 //! What a mind may do, what it is told, and the switches.
 
+use super::walls::NEAR_TILES;
+
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
 /// Eats what is underfoot or what is held, whichever is more.
@@ -38,17 +40,57 @@ pub const SHIELD: u8 = 25;
 pub const SHOOT: u8 = 26;
 /// Puts down all weapons.
 pub const LAY_DOWN: u8 = 27;
+/// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
+pub const HEW: u8 = 28;
+pub const QUARRY: u8 = 29;
 /// Drinks from an animal that stands still for it.
-pub const DRAW_MILK: u8 = 28;
+pub const DRAW_MILK: u8 = 30;
 /// Takes up dung.
-pub const GATHER: u8 = 29;
-pub const N_ACTIONS: usize = 30;
+pub const GATHER: u8 = 31;
+/// Works on a pail, where there is wood.
+pub const HOLLOW: u8 = 32;
+/// Fills the pail, and pours it out.
+pub const DIP: u8 = 33;
+pub const POUR: u8 = 34;
+/// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
+pub const GROVE: u8 = 35;
+pub const N_ACTIONS: usize = 36;
+/// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
+/// take down what stands there. These come after all acts that need no such choice.
+pub const LAY: u8 = N_ACTIONS as u8;
+pub const HANG: u8 = LAY + 1;
+pub const RAZE: u8 = LAY + 2;
+pub const JOBS: usize = 3;
+
+/// What a choice stands for: something plain, or a job on one of the tiles near by.
+pub enum Choose {
+    Plain(usize),
+    /// The act, and which of the tiles.
+    Job(u8, usize),
+}
+
+/// The one place that knows in which order the choices come.
+#[inline(always)]
+pub fn chosen(c: usize) -> Choose {
+    match c.checked_sub(PLAIN) {
+        None => Choose::Plain(c),
+        Some(k) => Choose::Job(LAY + (k / NEAR_TILES) as u8, k % NEAR_TILES),
+    }
+}
+
+/// The choice of doing job j (0 to lay, 1 to hang, 2 to raze) on the k-th tile near by.
+#[inline(always)]
+pub fn job_choice(j: usize, k: usize) -> usize {
+    PLAIN + j * NEAR_TILES + k
+}
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
 /// to do one of the acts after the eight steps.
-pub const WAYS: usize = 11;
-pub const CHOICES: usize = N_ACTIONS - 8 + WAYS;
+pub const WAYS: usize = 12;
+/// The choices that stand on their own. After them come the jobs, one for each tile near by.
+pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
+pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -75,7 +117,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 53;
+pub const PLACE: usize = 65;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -131,17 +173,36 @@ pub const P_COVERED: usize = 44;
 pub const P_SHOT: usize = 45;
 pub const P_ARMS: usize = 46;
 
+/// What people raised there: how high it is, how much of it is stone, and how sound its door is.
+pub const P_RISE: usize = 47;
+pub const P_MASONRY: usize = 48;
+pub const P_GATE: usize = 49;
+/// How many of its four sides are closed to strangers, and whether two that face each other are.
+pub const P_SIDES: usize = 50;
+pub const P_BETWEEN: usize = 51;
+/// How little ground a stranger could reach from there without a climb: 0 for the open.
+pub const P_YARD: usize = 52;
+/// How much warmer walls keep it, and whether the wind blows from there to here, or the other way.
+pub const P_LEE: usize = 53;
+pub const P_WIND: usize = 54;
+
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
-pub const P_CALM: usize = 47;
-pub const P_YOUNG: usize = 48;
-pub const P_IN_MILK: usize = 49;
-pub const P_HERD: usize = 50;
-pub const P_GRASS: usize = 51;
-pub const P_DUNG: usize = 52;
+pub const P_CALM: usize = 55;
+pub const P_YOUNG: usize = 56;
+pub const P_IN_MILK: usize = 57;
+pub const P_HERD: usize = 58;
+pub const P_GRASS: usize = 59;
+pub const P_DUNG: usize = 60;
+/// How much wood stands there, how hard the ground burns, how well it has been worked, and how rich
+/// its soil looks.
+pub const P_TREES: usize = 61;
+pub const P_BLAZE: usize = 62;
+pub const P_TILLED: usize = 63;
+pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 61;
+pub const SELF: usize = 66;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -193,6 +254,24 @@ pub const S_WOOD: usize = 42;
 /// Whoever a blow would land on is asleep, and how wet one's own skin is.
 pub const S_FACES_ASLEEP: usize = 43;
 pub const S_SOAKED: usize = 44;
+/// How much of a load of wood and of stone it carries.
+pub const S_TIMBER: usize = 53;
+pub const S_ROCK: usize = 54;
+/// The grazer that a blow would land on: that there is one, how used to people it is, whether it is
+/// young, whether it has milk, how fat it is, and how many stand with it.
+pub const S_PREY: usize = 55;
+pub const S_PREY_CALM: usize = 56;
+pub const S_PREY_YOUNG: usize = 57;
+pub const S_PREY_MILK: usize = 58;
+pub const S_PREY_FAT: usize = 59;
+pub const S_PREY_HERD: usize = 60;
+/// How much dung it carries, how sound its pail is and how much water is in it, whether it carries a
+/// shoot, and how much fire there is within reach.
+pub const S_DUNG: usize = 61;
+pub const S_PAIL: usize = 62;
+pub const S_CARRIES: usize = 63;
+pub const S_SHOOT: usize = 64;
+pub const S_BLAZE: usize = 65;
 
 /// How sound the spear, the bow and the shield are that it carries, and how full the quiver is.
 pub const S_SPEAR: usize = 45;
@@ -205,18 +284,6 @@ pub const S_SHOT: usize = 49;
 pub const S_BOWS: usize = 50;
 pub const S_FOES: usize = 51;
 pub const S_BARE: usize = 52;
-
-/// The grazer that a blow would land on: that there is one, how used to people it is, whether it is
-/// young, whether it has milk, how fat it is, and how many stand with it.
-pub const S_PREY: usize = 53;
-pub const S_PREY_CALM: usize = 54;
-pub const S_PREY_YOUNG: usize = 55;
-pub const S_PREY_MILK: usize = 56;
-pub const S_PREY_FAT: usize = 57;
-pub const S_PREY_HERD: usize = 58;
-/// How rich the soil underfoot is, and how much dung it carries.
-pub const S_SOIL: usize = 59;
-pub const S_DUNG: usize = 60;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -258,7 +325,14 @@ pub const WEAPONS: u32 = 1 << 24;
 /// Grazers eat gardens and what lies in the open, get used to people, give milk and dung, and live
 /// by the grass of the season.
 pub const HERDS: u32 = 1 << 25;
-pub const PARTS: [&str; 26] = [
+/// Dying costs all the wellbeing one had, instead of the same for everyone. See `World::reward`.
+pub const WHOLE_LOSS: u32 = 1 << 26;
+/// Children go on counting for their parents when they are grown, and after a parent's death.
+pub const LINEAGE: u32 = 1 << 27;
+/// Wood runs out where it is cut and trees can be planted, ground that is worked stays worked for a
+/// while, fire spreads, and water can be carried.
+pub const STOCKS: u32 = 1 << 28;
+pub const PARTS: [&str; 29] = [
     "ageing",
     "night",
     "temperature",
@@ -285,4 +359,7 @@ pub const PARTS: [&str; 26] = [
     "walls",
     "weapons",
     "herds",
+    "whole_loss",
+    "lineage",
+    "stocks",
 ];

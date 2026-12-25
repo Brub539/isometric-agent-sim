@@ -63,6 +63,8 @@ pub struct Population {
     comfort: Vec<f64>,
     /// What the last tick brought each.
     pub rewards: Vec<f32>,
+    /// The part of it that is for children conceived, by oneself or by one's children.
+    pub loves: Vec<f32>,
     /// Who decided on something in the last tick, instead of walking on.
     pub thought: Vec<bool>,
     /// Genes of children not yet born, by the row of the mother.
@@ -81,6 +83,7 @@ impl Population {
             actions: vec![],
             comfort: vec![],
             rewards: vec![],
+            loves: vec![],
             thought: vec![],
             unborn: vec![],
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
@@ -133,13 +136,14 @@ impl Population {
         self.actions.resize(n, REST);
         self.comfort.resize(n, 0.0);
         self.rewards.resize(n, 0.0);
+        self.loves.resize(n, 0.0);
         self.thought.resize(n, false);
     }
 
     fn begin(&mut self, i: usize, genome: Genome) {
         self.brains[i] = Some(Box::new(Brain::new(genome)));
         self.comfort[i] = self.world.comfort(i);
-        self.rewards[i] = 0.0;
+        (self.rewards[i], self.loves[i]) = (0.0, 0.0);
     }
 
     /// Everyone, and whoever is born from now on, goes on with this brain. What they remember and
@@ -184,6 +188,7 @@ impl Population {
         self.make_room();
         for i in (0..self.brains.len()).filter(|&i| self.brains[i].is_some()) {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
+            self.loves[i] = self.world.love(i) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
         self.care();
@@ -194,12 +199,20 @@ impl Population {
     /// What happens to children matters to their parents.
     fn care(&mut self) {
         let a = &self.world.agents;
-        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.age[j] < ADULT) {
+        let always = self.world.set.has(LINEAGE);
+        let counts = |&j: &usize| self.brains[j].is_some() && (always || a.age[j] < ADULT);
+        let mut young: Vec<usize> = (0..a.len()).filter(counts).collect();
+        if always {
+            // The youngest first, so that what happens to grandchildren has reached their parents.
+            young.sort_unstable_by_key(|&j| -a.uid[j]);
+        }
+        for j in young {
             for (row, uid) in [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])] {
                 let parent =
                     usize::try_from(row).ok().filter(|&p| a.uid[p] == uid && a.energy[p] > 0.0);
                 if let Some(p) = parent {
                     self.rewards[p] += KINSHIP as f32 * self.rewards[j];
+                    self.loves[p] += KINSHIP as f32 * self.loves[j];
                 }
             }
         }
@@ -234,6 +247,7 @@ impl Population {
                     (Ok(prey), _) => {
                         world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
                     }
+                    (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, brain.job, goal),
                     (_, Ok(goal)) => world.step_towards(i, goal),
                     _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
                 };
@@ -245,20 +259,28 @@ impl Population {
             }
             sense(world, i, brain, customs.mind);
             let hands = world.possible(i);
-            let can = std::array::from_fn(|c| match c {
-                0 => true,
-                1..=WAYS => brain.senses.goals[c] >= 0,
-                _ => hands[c + 8 - WAYS],
+            let near = &brain.senses.near;
+            let can = std::array::from_fn(|c| match chosen(c) {
+                Choose::Plain(0) => true,
+                Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
+                Choose::Plain(c) => hands[c + 8 - WAYS],
+                Choose::Job(job, k) => near.get(k).is_some_and(|n| n.can[(job - LAY) as usize]),
             });
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             thought[i] = true;
-            (actions[i], brain.goal) = match choice {
-                0 => (REST, -1),
-                1..=WAYS => {
-                    let goal = brain.senses.goals[choice];
+            brain.job = REST;
+            (actions[i], brain.goal) = match chosen(choice) {
+                Choose::Plain(0) => (REST, -1),
+                Choose::Plain(c @ 1..=WAYS) => {
+                    let goal = brain.senses.goals[c];
                     (world.step_towards(i, goal as usize).unwrap_or(REST), goal)
                 }
-                _ => ((choice + 8 - WAYS) as u8, -1),
+                Choose::Plain(c) => ((c + 8 - WAYS) as u8, -1),
+                Choose::Job(job, k) => {
+                    let goal = brain.senses.near[k].tile as usize;
+                    brain.job = job;
+                    (world.go_on_with(i, job, goal).unwrap_or(REST), goal as i32)
+                }
             };
             if let FAMILY | MEET = choice {
                 world.agents.meets[i] = world.agents.uid[brain.senses.who[choice] as usize];
@@ -272,6 +294,7 @@ impl Population {
                 // At home one empties the hands, and elsewhere puts down one handful at a time.
                 LAY_BY if world.home_on(world.tile(i)).is_none() => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
+                _ if brain.job != REST => JOB - 1,
                 _ => STINT - 1,
             };
         }

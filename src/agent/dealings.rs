@@ -99,7 +99,7 @@ impl World {
     }
 
     /// How hard j strikes with a stone, next to a rested reference body with bare hands.
-    fn pounds(&self, j: usize) -> f64 {
+    pub(crate) fn pounds(&self, j: usize) -> f64 {
         let a = &self.agents;
         let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
         a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
@@ -161,7 +161,7 @@ impl World {
     }
 
     /// What a blow costs whoever deals it: the edge of the spear or the tool, and energy.
-    fn wear_blow(&mut self, i: usize) -> f64 {
+    pub(crate) fn wear_blow(&mut self, i: usize) -> f64 {
         if self.agents.spear[i] <= 0.0 {
             return self.wear_tool(i);
         }
@@ -170,7 +170,7 @@ impl World {
         STRIKE_COST
     }
 
-    fn wear_tool(&mut self, i: usize) -> f64 {
+    pub(crate) fn wear_tool(&mut self, i: usize) -> f64 {
         self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
         self.agents.worked[i] = true;
         STRIKE_COST

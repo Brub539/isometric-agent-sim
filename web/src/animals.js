@@ -11,7 +11,11 @@ const [BODY, HEAD, LEG] = [0, 1, 2]; // legs are parts 2 to 5
 const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another animal
 const STRIDE = 1.6; // steps to a tile
 
+const [AFAR, NEAR] = ["30.0", "11.0"]; // pixels to a tile between which their coat fades into the ground
+
 const SHAPE = `
+uniform sampler2D ground;
+uniform vec2 size; // of the land, in tiles
 layout(location = 6) in vec4 gait; // steps, how fast, head down, lying
 void main() {
   vec3 p = point, n = facing;
@@ -28,7 +32,11 @@ void main() {
     n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
   }
   p.y += 0.03 * abs(sin(gait.x * 6.2832)) * gait.y - 0.26 * gait.w;
-  settle(p, n, visible(spot.w, 6.0));
+  settle(p, n, visible(spot.w, 3.5));
+  // From afar their coat takes on the ground they stand on: it is the people who should stand out.
+  vec4 below = texture(ground, spot.xz / size);
+  float far = smoothstep(${NEAR}, ${AFAR}, 1.0 / (pixel * distance(eye, spot.xyz)));
+  tone = mix(mix(below.rgb, vec3(0.95, 0.965, 0.98), below.a) * 0.8, tone, 0.45 + 0.55 * far);
 }`;
 
 const round = { sides: 7, rows: 5 };

@@ -11,6 +11,7 @@ pub mod company;
 pub mod craft;
 pub mod crowd;
 pub mod dealings;
+pub mod eye_for_walls;
 pub mod genes;
 pub mod hands;
 pub mod livestock;
@@ -65,6 +66,12 @@ table! {
         /// It shot this tick, so its shield is down; it was shot this tick.
         drawn: bool = false,
         pierced: bool = false,
+        /// How much of a load it carries, whether that is stone, how far it has come with a piece of
+        /// work, and the tile that the work is on, or -1.
+        load: f64 = 0.0,
+        rock: bool = false,
+        laid: f64 = 0.0,
+        aims: i32 = -1,
         /// What it tastes this tick.
         bitter: f64 = 0.0,
         sweet: f64 = 0.0,
