@@ -63,33 +63,40 @@ pub const RECIPE: Recipe = Recipe {
 };
 /// The share of people left after two years above which seasons get harder, that below which they get
 /// milder, and by how much.
-const ENOUGH: f64 = 0.25;
-const FEW: f64 = 0.12;
-const HARDER: f64 = 0.04;
+pub(super) const ENOUGH: f64 = 0.25;
+pub(super) const FEW: f64 = 0.12;
+pub(super) const HARDER: f64 = 0.04;
 /// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
 /// Numbers in the state of a trainer.
 pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 2;
 
+/// Adds the gradient of the critic for one stretch.
+pub(super) fn judge(critic: &[f32], stretch: &[Moment], r: &Recipe, share: f32, c: &mut [f32]) {
+    let views: Vec<_> = stretch.iter().map(|m| &m.scene.as_ref().unwrap().view[..]).collect();
+    let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
+    critic::learn(critic, &views, &aims, (share, r.credit.far > 0.0), c);
+}
+
 pub struct Trainer {
     pub recipe: Recipe,
     pub genome: Genome,
-    parts: u32,
-    mind: u32,
+    pub(super) parts: u32,
+    pub(super) mind: u32,
     batch: Option<Batch>,
     /// Decisions in the last batch, to guess how many the next will hold.
     before: f64,
     pub critic: Vec<f32>,
-    policy_steps: Adam,
-    critic_steps: Adam,
-    dice: Rng,
+    pub(super) policy_steps: Adam,
+    pub(super) critic_steps: Adam,
+    pub(super) dice: Rng,
     /// How far summer and winter lie apart by now.
     pub swing: f64,
     /// Ticks lived by everyone so far.
     pub steps: u64,
     /// Batches from which only the critic learns, so that a brain from elsewhere is not judged by
     /// one that knows nothing yet.
-    listening: u32,
+    pub(super) listening: u32,
 }
 
 impl Trainer {
@@ -230,10 +237,7 @@ impl Trainer {
             let mut path = vec![];
             for stretch in some {
                 drift += relive(genome, stretch, recipe, (mean, spread, share), &mut path, &mut g);
-                let views: Vec<_> =
-                    stretch.iter().map(|m| &m.scene.as_ref().unwrap().view[..]).collect();
-                let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
-                critic::learn(critic, &views, &aims, (share, recipe.credit.far > 0.0), &mut c);
+                judge(critic, stretch, recipe, share, &mut c);
             }
             (g, c, drift)
         };

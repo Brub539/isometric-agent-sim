@@ -1,10 +1,11 @@
 //! The judge used in training only: from what a brain senses and remembers, how much reward is
 //! still to come.
 
+use super::ppo::STRETCH;
 use super::truth::{Truth, TRUTH};
 use crate::agent::senses::Senses;
 use crate::brain::genome::MEMORY;
-use crate::brain::math::{add_scaled, dot, squash};
+use crate::brain::math::{add_scaled, blend, dot, gather, squash};
 use crate::constants::*;
 use crate::rng::Rng;
 
@@ -60,19 +61,14 @@ pub fn begin(dice: &mut Rng) -> Vec<f32> {
     (0..SIZE).map(first).collect()
 }
 
-/// One layer: sums of the inputs times weights, plus a bias, squashed. The bias is the row after
-/// the last input.
-fn layer(w: &[f32], inputs: usize, x: impl Iterator<Item = (usize, f32)>) -> [f32; UNITS] {
-    let mut out: [f32; UNITS] = w[inputs * UNITS..(inputs + 1) * UNITS].try_into().unwrap();
-    for (k, x) in x {
-        add_scaled(&mut out, x, &w[k * UNITS..(k + 1) * UNITS]);
-    }
-    out.map(squash)
-}
-
 fn think(w: &[f32], x: &Packed) -> ([f32; UNITS], [f32; UNITS], [f32; VIEWS]) {
-    let first = layer(&w[..SECOND], VIEW, x.iter().map(|&(k, x)| (k as usize, x)));
-    let second = layer(&w[SECOND..LAST], UNITS, first.iter().copied().enumerate());
+    // The bias of a layer is the row after its last input.
+    let row = |at: usize| -> [f32; UNITS] { w[at..at + UNITS].try_into().unwrap() };
+    let (mut first, mut second) = (row(VIEW * UNITS), row(SECOND + UNITS * UNITS));
+    gather(&mut first, &w[..SECOND], x);
+    let first = first.map(squash);
+    blend(&mut second, w[SECOND..LAST].as_chunks().0, &first);
+    let second = second.map(squash);
     let value = std::array::from_fn(|v| {
         let row = &w[LAST + v * ANSWER..LAST + (v + 1) * ANSWER];
         dot(&second, &row[..UNITS]) + row[UNITS]
@@ -95,6 +91,7 @@ pub fn learn(
     grad: &mut [f32],
 ) {
     let n = views.len();
+    debug_assert!(n <= STRETCH);
     let mut first = vec![[0.0; UNITS]; n];
     let mut second = vec![[0.0; UNITS]; n];
     let mut d_first = vec![[0.0; UNITS]; n];
@@ -128,11 +125,13 @@ pub fn learn(
 /// Adds every input times every d to the rows of the second layer, a row at a time, so that each is
 /// fetched and put back once. The last row is the bias.
 fn dense(rows: &mut [f32], inputs: &[[f32; UNITS]], d: &[[f32; UNITS]]) {
-    for (j, row) in rows.chunks_exact_mut(UNITS).enumerate() {
-        let mut sum: [f32; UNITS] = (&*row).try_into().unwrap();
-        for (x, d) in inputs.iter().zip(d) {
-            add_scaled(&mut sum, if j < UNITS { x[j] } else { 1.0 }, d);
+    for (j, row) in rows.as_chunks_mut::<UNITS>().0.iter_mut().enumerate() {
+        let mut sum = *row;
+        let mut xs = [1.0; STRETCH];
+        if j < UNITS {
+            xs.iter_mut().zip(inputs).for_each(|(x, input)| *x = input[j]);
         }
-        row.copy_from_slice(&sum);
+        blend(&mut sum, d, &xs[..d.len()]);
+        *row = sum;
     }
 }

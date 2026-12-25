@@ -1,7 +1,7 @@
 //! How the network's answers change with its weights: one tick backwards, memory included.
 
 use crate::brain::genome::*;
-use crate::brain::math::{add_scaled, dot, squash};
+use crate::brain::math::{add_scaled, blend, dot, squash};
 use crate::brain::network::{action, Thought, SHARP};
 use crate::brain::packed::Packed;
 use crate::constants::*;
@@ -29,9 +29,7 @@ pub fn backward(
 
     // Through the store: after = keep * before + (1 - keep) * squash(news).
     let (mut news, mut d_news) = ([0.0; MEMORY], [0.0; MEMORY]);
-    for k in 0..HIDDEN {
-        add_scaled(&mut news, here[k], &g[STORE + k * MEMORY..STORE + (k + 1) * MEMORY]);
-    }
+    blend(&mut news, g[STORE..KEEP].as_chunks().0, here);
     for m in 0..MEMORY {
         let news = news[m];
         let share = keep(g[KEEP + m]);

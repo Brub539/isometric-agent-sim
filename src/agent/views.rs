@@ -10,6 +10,7 @@ const REACH: usize = SIGHT as usize;
 pub const SPAN: usize = 2 * REACH + 1;
 
 /// A tile in sight if no hill is in the way: how far off it is, and the tiles on the line to it.
+#[derive(Clone)]
 struct Line {
     far: (i32, i32),
     between: Vec<(i32, i32)>,

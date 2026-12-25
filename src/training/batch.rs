@@ -50,18 +50,18 @@ pub struct Moment {
 }
 
 /// One island of a batch, and everything that was decided on it, a row for each row of people.
-struct Island {
-    people: Population,
-    rows: Vec<Vec<Moment>>,
+pub(super) struct Island {
+    pub people: Population,
+    pub rows: Vec<Vec<Moment>>,
     /// Whether the stretch that each row is in is kept.
     keeps: Vec<bool>,
     dice: Rng,
-    landed: f64,
-    deaths: f64,
-    lived: f64,
-    over: bool,
+    pub landed: f64,
+    pub deaths: f64,
+    pub lived: f64,
+    pub over: bool,
     /// The tick at which this batch ends here.
-    until: i32,
+    pub until: i32,
 }
 
 /// How far ahead one looks, and how praise and blame are handed back to earlier decisions.
@@ -93,6 +93,19 @@ pub enum Stage {
     Settled,
     /// The same in late summer, and lived only until the next spring.
     Autumn,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 3] = [Stage::Landing, Stage::Settled, Stage::Autumn];
+
+    /// Brings a landing to this stage.
+    pub fn set(self, world: &mut World) {
+        match self {
+            Stage::Landing => {}
+            Stage::Settled => world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
+            Stage::Autumn => world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -181,17 +194,8 @@ impl Batch {
         let some = || self.islands.iter().enumerate().filter(|(k, _)| mild(*k)).map(|(_, i)| i);
         let landed: f64 = some().map(|i| i.landed).sum();
         outcome.kept = some().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
-        let weighed = |island: &mut Island| {
-            let truths = truths(&island.people.world, self.terms.truth);
-            for (i, row) in island.rows.iter_mut().enumerate() {
-                let brain = island.people.senses(i);
-                let after = brain.map_or([0.0; critic::VIEWS], |b| {
-                    critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i]))
-                });
-                weigh(row, after, &credit);
-            }
-            std::mem::take(&mut island.rows)
-        };
+        let truth = self.terms.truth;
+        let weighed = |island: &mut Island| island.weigh(critic, &credit, truth);
         let rows: Vec<Vec<Moment>> = self.islands.par_iter_mut().flat_map(weighed).collect();
         outcome.foresight = foresight(&rows, credit.views[0].gamma);
         (rows, outcome)
@@ -215,35 +219,60 @@ pub struct Outcome {
 
 impl Island {
     fn new(k: usize, seed: u64, genome: &Genome, terms: Terms) -> Self {
-        let customs = Customs { mind: terms.mind, frozen: true, ..Customs::default() };
-        let everyone = vec![stock::one(genome)];
-        let mut people = Population::new(island(k, terms.parts), seed, everyone, customs);
-        people.world.swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
+        let swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
         let stage = stage(k, &terms.stages);
-        match stage {
-            Stage::Landing => {}
-            Stage::Settled => people.world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
-            Stage::Autumn => people.world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
-        }
-        let landed = people.world.alive() as f64;
+        Island::like(island(k, terms.parts), (swing, stage), seed, genome, terms)
+    }
+
+    /// An island of any kind: how far summer and winter lie apart on it, and how far people are.
+    pub fn like(
+        set: Settings,
+        (swing, stage): (f64, Stage),
+        seed: u64,
+        genome: &Genome,
+        terms: Terms,
+    ) -> Self {
+        let customs = Customs { mind: terms.mind, frozen: true, ..Customs::default() };
+        let mut people = Population::new(set, seed, vec![stock::one(genome)], customs);
+        people.world.swing = swing;
+        stage.set(&mut people.world);
+        let until = match stage {
+            Stage::Autumn => YEAR + SPRING,
+            _ if terms.years > 0 => YEAR,
+            _ => LASTS,
+        };
+        Island { until, ..Island::of(people, seed) }
+    }
+
+    /// An island where people live already.
+    pub fn of(people: Population, seed: u64) -> Self {
         Island {
+            landed: people.world.alive() as f64,
             people,
-            landed,
             rows: vec![],
             keeps: vec![],
             dice: Rng::from_seed(seed ^ 0xD1A2),
             deaths: 0.0,
             lived: 0.0,
             over: false,
-            until: match stage {
-                Stage::Autumn => YEAR + SPRING,
-                _ if terms.years > 0 => YEAR,
-                _ => LASTS,
-            },
+            until: LASTS,
         }
     }
 
-    fn tick(&mut self, critic: &[f32], terms: Terms) {
+    /// Everything that was decided since this was last asked, with what each decision was worth.
+    pub fn weigh(&mut self, critic: &[f32], credit: &Credit, truth: bool) -> Vec<Vec<Moment>> {
+        let truths = truths(&self.people.world, truth);
+        for (i, row) in self.rows.iter_mut().enumerate() {
+            let brain = self.people.senses(i);
+            let after = brain.map_or([0.0; critic::VIEWS], |b| {
+                critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i]))
+            });
+            weigh(row, after, credit);
+        }
+        std::mem::take(&mut self.rows)
+    }
+
+    pub fn tick(&mut self, critic: &[f32], terms: Terms) {
         self.people.think();
         let truths = truths(&self.people.world, terms.truth);
         let n = self.people.brains.len();
