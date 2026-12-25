@@ -1,31 +1,33 @@
 //! Foragers: their bodies, what they sense and what they can do.
 
-
 use crate::columns::table;
-use crate::settings::N_GENES;
-use genome::Genes;
+use crate::constants::N_GENES;
+use genes::Genes;
 
 pub mod body;
+pub mod comfort;
+pub mod company;
 pub mod craft;
 pub mod crowd;
-pub mod genome;
+pub mod genes;
 pub mod hands;
 pub mod movement;
+pub mod parents;
 pub mod senses;
-pub mod social;
+pub mod views;
 
 table! {
-    /// Everyone, one row a slot. A slot with no energy is empty.
+    /// Everyone, one row each. A row without energy is empty, and the next child may get it.
     Agents {
         x: f64 = 0.0,
         y: f64 = 0.0,
         energy: f64 = 0.0,
         /// Most energy this body can store.
-        cap: f64 = 0.0,
+        cap: f64 = 1.0,
         mass: f64 = 0.0,
         water: f64 = 0.0,
         /// Core temperature, C.
-        core: f64 = 0.0,
+        core: f64 = 37.0,
         gut: f64 = 0.0,
         /// Energy in what the gut holds.
         broth: f64 = 0.0,
@@ -35,54 +37,64 @@ table! {
         felt: f64 = 0.0,
         poison: f64 = 0.0,
         tired: f64 = 0.0,
-        held: f64 = 0.0,
-        held_quality: f64 = 0.0,
+        /// Food in the hands: its look or -1, biomass, poison and bitterness.
         held_look: i8 = -1,
+        held: f64 = 0.0,
+        held_toxin: f64 = 0.0,
+        held_bitter: f64 = 0.0,
+        /// Sharpness of its stone tool, from 0 to 1.
+        tool: f64 = 0.0,
+        /// What it tastes this tick.
         bitter: f64 = 0.0,
         sweet: f64 = 0.0,
         moved: f64 = 0.0,
-        effort: f64 = 0.0,
+        /// From 0 to 1, how much its company calms and warms it.
         company: f64 = 0.0,
+        /// Odds a tick of dying of old age.
         frailty: f64 = 0.0,
-        gained: f64 = 0.0,
+        /// Energy taken in over its life.
         eaten: f64 = 0.0,
+        /// Biomass given away over its life.
         gifts: f64 = 0.0,
         /// What thinking burns, as a share of the resting rate.
         thinking: f64 = 0.0,
         genes: Genes = [0.0; N_GENES],
         unborn: Genes = [0.0; N_GENES],
         age: i32 = 0,
-        team: u8 = 0,
         female: bool = false,
         uid: i32 = -1,
         /// The founder at the start of the mother's line.
         line: i32 = -1,
         mother: i32 = -1,
         father: i32 = -1,
-        mother_slot: i32 = -1,
+        mother_row: i32 = -1,
         sire: i32 = -1,
-        sire_slot: i32 = -1,
-        sire_generation: i32 = 0,
+        /// Counted along the mother's line.
         generation: i32 = 0,
         children: i32 = 0,
         rest: i32 = 0,
         pregnant: i32 = 0,
         ready: bool = false,
+        /// The nearest possible partner, or -1.
         mate: i32 = -1,
         sick: i32 = 0,
         immune: i32 = 0,
         carried: bool = false,
+        /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,
-        voice: u8 = 0,
+        /// The row of whoever it gave food to, or -1.
+        fed: i32 = -1,
         last_action: u8 = 0,
+        /// It did what it tried to do.
+        worked: bool = false,
         blocked: bool = false,
         heading: u8 = 0,
         /// Why it died this tick, or LIVING.
         died: u8 = 0,
-        /// 1 + the mother's slot for a child of this tick, -1 for a founder who took a dead one's place.
+        /// 1 + the mother's row for a child of this tick, -1 for whoever took a dead one's place.
         born: i32 = 0,
-        /// 1 + the father's slot for whoever conceived this tick.
+        /// 1 + the father's row for whoever conceived this tick.
         conceived: i32 = 0,
         /// The look of what it ate this tick, or -1.
         ate: i8 = -1,

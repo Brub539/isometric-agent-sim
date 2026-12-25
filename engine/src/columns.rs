@@ -84,6 +84,18 @@ macro_rules! table {
                 $(self.$field[i] = $blank;)*
             }
 
+            /// Adds a blank row and returns its number.
+            #[allow(dead_code)]
+            pub fn push(&mut self) -> usize {
+                let row = self.len();
+                $(self.$field.push($blank);)*
+                row
+            }
+
+            pub fn len(&self) -> usize {
+                [$(self.$field.len()),*][0]
+            }
+
             pub fn column(&self, name: &str) -> Option<$crate::columns::Column<'_>> {
                 use $crate::columns::AsColumn;
                 $crate::columns::find!(name; self => $($field)*)

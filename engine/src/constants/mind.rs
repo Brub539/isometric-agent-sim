@@ -1,34 +1,32 @@
 //! What a mind may do, what it is told, and the switches.
 
-// --- actions ---
-
-/// Rest, eight compass steps, then what hands and mouth can do. EAT takes what is underfoot, or
-/// failing that what is held.
+/// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
+/// Eats what is underfoot, or failing that what is held.
 pub const EAT: u8 = 9;
 pub const DRINK_UP: u8 = 10;
+/// Gathers food into the hands.
 pub const TAKE: u8 = 11;
-pub const DROP: u8 = 12;
-pub const GIVE: u8 = 13;
-pub const HIT: u8 = 14;
-pub const CRACK: u8 = 15;
-pub const SOAK: u8 = 16;
-pub const COOK: u8 = 17;
-pub const LIGHT: u8 = 18;
-pub const PLANT: u8 = 19;
-pub const BUILD: u8 = 20;
-pub const CALL: u8 = 21;
+/// Hands food to whoever is nearest.
+pub const GIVE: u8 = 12;
+/// Strikes the nearest animal, or failing that the nearest forager.
+pub const HIT: u8 = 13;
+/// Works on a stone tool, where there are stones.
+pub const MAKE: u8 = 14;
+/// Lights a fire, or feeds it.
+pub const KINDLE: u8 = 15;
+/// Plants a seed out of the hand, or tends the plant that is here.
+pub const FARM: u8 = 16;
+pub const N_ACTIONS: usize = 17;
 
-/// 24.
-pub const N_ACTIONS: usize = 24;
-pub const D: f64 = 0.7071067811865476;
-pub const DX: [f64; 9] = [0.0, 1.0, 0.7071067811865476, 0.0, -0.7071067811865476, -1.0, -0.7071067811865476, 0.0, 0.7071067811865476];
-pub const DY: [f64; 9] = [0.0, 0.0, 0.7071067811865476, 1.0, 0.7071067811865476, 0.0, -0.7071067811865476, -1.0, -0.7071067811865476];
+/// Half of a tile's diagonal: every direction is equally fast.
+pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
+pub const DX: [f64; 9] = [0.0, 1.0, D, 0.0, -D, -1.0, -D, 0.0, D];
+pub const DY: [f64; 9] = [0.0, 0.0, D, 1.0, D, 0.0, -D, -1.0, -D];
 pub const STEP_X: [i32; 9] = [0, 1, 1, 0, -1, -1, -1, 0, 1];
 pub const STEP_Y: [i32; 9] = [0, 0, 1, 1, 1, 0, -1, -1, -1];
 
-/// (sign x + 1) * 3 + (sign y + 1) -> action.
-pub const STEP_TO_ACTION: [u8; 9] = [6, 5, 4, 7, 0, 3, 8, 1, 2];
+/// Causes of death.
 pub const LIVING: u8 = 0;
 pub const STARVED: u8 = 1;
 pub const OLD: u8 = 2;
@@ -36,107 +34,110 @@ pub const THIRST: u8 = 3;
 pub const EXPOSURE: u8 = 4;
 pub const KILLED: u8 = 5;
 pub const ILLNESS: u8 = 6;
-pub const BURNED: u8 = 7;
-pub const POISONED: u8 = 8;
-pub const FOUGHT: u8 = 9;
+pub const POISONED: u8 = 7;
+pub const FOUGHT: u8 = 8;
+pub const CAUSES: usize = 9;
 
-// --- what a mind is told ---
+/// Tiles by day, 800 m; half of that in the dark.
+pub const SIGHT: i32 = 8;
 
-// Nine places, each described the same way: here, then the eight directions. A lesson about one place
-// therefore holds for all of them. Nearness runs from 1 (touching) to 0 (out of sight).
+/// What a mind is told. Nine places, each described the same way: here, then the eight directions. A
+/// lesson about one place therefore holds for all of them. Nearness runs from 1, touching, to 0, out of
+/// sight.
+pub const PLACES: usize = 9;
+pub const PLACE: usize = 32;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
-pub const P_FACE: usize = 10;
-pub const P_TRUST: usize = 11;
-pub const P_MATE: usize = 12;
-pub const P_FAMILY: usize = 13;
-pub const P_ANIMAL: usize = 14;
-pub const P_CRY: usize = 18;
-pub const P_VOICE: usize = 22;
-pub const P_TRACK: usize = 25;
-pub const P_WATER: usize = 29;
-pub const P_FIRE: usize = 30;
-pub const P_SLOPE: usize = 31;
-pub const P_BLOCKED: usize = 32;
-pub const P_SLOW: usize = 33;
-pub const P_OPEN: usize = 34;
-pub const P_COVER: usize = 35;
-pub const P_FOOD_WAS: usize = 36;
-pub const P_WATER_WAS: usize = 37;
-pub const P_HARM_WAS: usize = 38;
-pub const P_HEARTH: usize = 39;
-pub const P_SHELTER: usize = 40;
-pub const P_UNDERFOOT: usize = 41;
-pub const P_LIKED: usize = 42;
-pub const P_FEARED: usize = 43;
-pub const PLACES: usize = 9;
+/// From the notebook: has it given to me, or struck me?
+pub const P_TRUST: usize = 10;
+pub const P_MATE: usize = 11;
+pub const P_MOTHER: usize = 12;
+pub const P_CHILD: usize = 13;
+pub const P_HUNGRY: usize = 14;
+pub const P_LADEN: usize = 15;
+pub const P_SICK: usize = 16;
+pub const P_ANIMAL: usize = 17;
+pub const P_WATER: usize = 20;
+pub const P_FIRE: usize = 21;
+pub const P_STONE: usize = 22;
+pub const P_SLOPE: usize = 23;
+pub const P_BLOCKED: usize = 24;
+pub const P_SLOW: usize = 25;
+pub const P_COVER: usize = 26;
+pub const P_UNDERFOOT: usize = 27;
+// The last four come from the notebook, not from the eyes: is what grows here liked, and what was here?
+pub const P_LIKED: usize = 28;
+pub const P_FOOD_WAS: usize = 29;
+pub const P_WATER_WAS: usize = 30;
+pub const P_HARM_WAS: usize = 31;
 
-/// Numbers per place.
-pub const PLACE: usize = 44;
+/// And what it feels of itself.
+pub const SELF: usize = 32;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
 pub const S_COLD: usize = 3;
 pub const S_HOT: usize = 4;
-pub const S_HURT: usize = 5;
-pub const S_TIRED: usize = 6;
-pub const S_SICK: usize = 7;
-pub const S_POISON: usize = 8;
-pub const S_AGE: usize = 9;
-pub const S_LIGHT: usize = 10;
-pub const S_WARM_YEAR: usize = 11;
-pub const S_STORM: usize = 12;
-pub const S_AIR: usize = 13;
-pub const S_BLOCKED: usize = 14;
-pub const S_EFFORT: usize = 15;
-pub const S_MOVED: usize = 16;
-pub const S_BITTER: usize = 17;
-pub const S_SWEET: usize = 18;
-pub const S_HOLDS: usize = 19;
-pub const S_PREGNANT: usize = 20;
-pub const S_READY: usize = 21;
-pub const S_FEMALE: usize = 22;
-pub const S_INFANT: usize = 23;
+pub const S_AIR: usize = 5;
+pub const S_HURT: usize = 6;
+pub const S_PAIN: usize = 7;
+pub const S_TIRED: usize = 8;
+pub const S_SICK: usize = 9;
+pub const S_POISON: usize = 10;
+pub const S_BITTER: usize = 11;
+pub const S_SWEET: usize = 12;
+pub const S_AGE: usize = 13;
+pub const S_INFANT: usize = 14;
+pub const S_FEMALE: usize = 15;
+pub const S_READY: usize = 16;
+pub const S_PREGNANT: usize = 17;
+pub const S_COMPANY: usize = 18;
+pub const S_LIGHT: usize = 19;
+pub const S_SEASON: usize = 20;
+pub const S_STORM: usize = 21;
+pub const S_BLOCKED: usize = 22;
+pub const S_MOVED: usize = 23;
 pub const S_SWIMS: usize = 24;
-pub const S_PAIN: usize = 25;
-pub const S_HELPED: usize = 26;
-pub const S_STRUCK: usize = 27;
-pub const S_COMPANY: usize = 28;
-pub const S_BODY: usize = 29;
-pub const S_WORKED: usize = 36;
-pub const S_DID: usize = 37;
+pub const S_HOLDS: usize = 25;
+pub const S_TOOL: usize = 26;
+pub const S_HELPED: usize = 27;
+pub const S_STRUCK: usize = 28;
+pub const S_ATE: usize = 29;
+pub const S_WORKED: usize = 30;
+/// Always 1.
+pub const S_ONE: usize = 31;
+pub const SENSES: usize = PLACES * PLACE + SELF;
 
-/// S_BODY: 7 genes if they are told; S_DID: 10 for the last action; then 1.
-pub const SELF: usize = 48;
-
-/// Which of the ten an action counts as.
-pub const DID: [usize; 24] = [0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 3, 4, 4, 5, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9];
-
-/// 444.
-pub const SENSES: usize = 444;
-
-// --- the switches ---
-
+/// The switches. Each part of the world can be tested by its absence. Without births the population is
+/// fixed: the dead are replaced at once by a grown child of two living members of their team.
 pub const BIRTHS: u32 = 1 << 0;
-pub const SEXES: u32 = 1 << 1;
-pub const AGEING: u32 = 1 << 2;
-pub const GENES: u32 = 1 << 3;
-pub const SOCIAL: u32 = 1 << 4;
-pub const SUN: u32 = 1 << 5;
-pub const TEMPERATURE: u32 = 1 << 6;
-pub const THIRSTY: u32 = 1 << 7;
-pub const SEASONS: u32 = 1 << 8;
-pub const WEATHER: u32 = 1 << 9;
-pub const SOIL: u32 = 1 << 10;
-pub const SLOPES: u32 = 1 << 11;
-pub const DISEASE: u32 = 1 << 12;
-pub const ANIMALS: u32 = 1 << 13;
-pub const SHUFFLED_PLANTS: u32 = 1 << 14;
-pub const SHUFFLED_PLACES: u32 = 1 << 15;
-pub const SHUFFLED_ANIMALS: u32 = 1 << 16;
-pub const FACES: u32 = 1 << 17;
-pub const HIDDEN_BODY: u32 = 1 << 18;
-pub const CALLS: u32 = 1 << 19;
-pub const TREATMENTS: u32 = 1 << 20;
-pub const BUILDINGS: u32 = 1 << 21;
+pub const AGEING: u32 = 1 << 1;
+pub const NIGHT: u32 = 1 << 2;
+pub const TEMPERATURE: u32 = 1 << 3;
+pub const THIRSTY: u32 = 1 << 4;
+pub const WEATHER: u32 = 1 << 5;
+pub const SOIL: u32 = 1 << 6;
+pub const COMPANY: u32 = 1 << 7;
+pub const HUNTERS: u32 = 1 << 8;
+pub const DISEASE: u32 = 1 << 9;
+/// What a look means and which waters last differ from island to island.
+pub const HIDDEN_FACTS: u32 = 1 << 10;
+/// Plants and animals evolve.
+pub const ARMS_RACE: u32 = 1 << 11;
+/// Rare looks of plant and rare markers of foragers have it easier.
+pub const RARITY: u32 = 1 << 12;
+/// The climate wanders.
+pub const CLIMATE: u32 = 1 << 13;
+pub const TRAVEL: u32 = 1 << 14;
+/// The things hands can do, each with all that follows from it.
+pub const TOOLS: u32 = 1 << 15;
+pub const FIRE: u32 = 1 << 16;
+pub const FARMING: u32 = 1 << 17;
+pub const GIFTS: u32 = 1 << 18;
+pub const FIGHTING: u32 = 1 << 19;
+pub const PARTS: [&str; 20] = [
+    "births", "ageing", "night", "temperature", "thirst", "weather", "soil", "company", "hunters", "disease",
+    "hidden_facts", "arms_race", "rarity", "climate", "travel", "tools", "fire", "farming", "gifts", "fighting",
+];
+pub const SHAPES: [&str; 4] = ["island", "archipelago", "ring", "ridge"];

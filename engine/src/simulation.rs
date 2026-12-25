@@ -4,91 +4,76 @@
 //! integer generator. So a seed gives the same history, to the last bit, on every machine.
 
 use crate::agent::crowd::Crowd;
-use crate::agent::hands::Where;
-use crate::agent::senses::{Grounds, Marks, Senses, Thing, Views, NOTHING};
+use crate::agent::views::{Marks, Thing, Views, NOTHING};
 use crate::agent::Agents;
 use crate::columns::{find, AsColumn, Column};
-use crate::controllers::Notes;
 use crate::rng::Rng;
 use crate::settings::*;
-use crate::world::nature::Facts;
-use crate::world::terrain::{generate, Land};
-use crate::world::{Animals, Plants, Sown, Tiles};
+use crate::world::terrain::{Grid, Land};
+use crate::world::{Animals, Plants, Tiles};
 
 pub struct World {
     pub set: Settings,
     pub map: Land,
-    pub facts: Facts,
     pub tiles: Tiles,
     pub plants: Plants,
-    pub sown: Sown,
     pub animals: Animals,
     pub agents: Agents,
     pub tick: i32,
     pub next_uid: i32,
-    pub fires: i32,
-    pub hearths: i32,
-    pub planted: i32,
     /// Ticks left of a storm, and of a drought.
     pub weather: [i32; 2],
+    /// How much warmer it is than its long mean, C, and how much wetter, as a share.
+    pub climate: [f64; 2],
+    /// Which bodies of fresh water hold out through dry times.
+    pub lasting: Vec<bool>,
+    /// How many plants there are of each look.
+    pub looks: [i32; LOOKS],
     pub rng: Rng,
-    /// Randomness for hand-written controllers, kept apart so that it never shifts the world's.
-    pub mind: Rng,
 
     // Helpers that hold no facts of their own.
+    pub fires: Vec<u32>,
+    pub(crate) free_plants: Vec<u32>,
     /// What there is to see on each tile, kept up to date by `mark`.
     pub(crate) things: Vec<Thing>,
-    pub(crate) views: Views,
-    pub(crate) grounds: Grounds,
     pub(crate) marks: Marks,
+    pub(crate) views: Views,
     pub(crate) crowd: Crowd,
-    pub suitors: Vec<usize>,
-    /// Whoever called out this tick.
-    pub speakers: Vec<usize>,
-    pub notes: Vec<Notes>,
-    /// Bites of this tick: slot, look, biomass. For the recorder.
-    pub meals: Vec<(u32, u8, f32)>,
 }
 
 impl World {
-    /// A new island with founders on it: the team of each, in slot order.
-    pub fn new(set: Settings, seed: u64, founders: &[u8]) -> Self {
+    pub fn new(set: Settings, seed: u64) -> Self {
         let mut rng = Rng::from_seed(seed);
-        let map = generate(set.w, set.h, set.shape as usize, &mut rng);
+        let grid = Grid { w: set.w, h: set.h };
+        let map = Land::generate(grid, set.shape, &mut rng);
         let mut world = World {
-            things: vec![Thing::default(); set.w * set.h],
-            views: Views::new(set.w, set.h, &map.level),
-            grounds: Grounds::new(set.w, set.h, &map),
-            marks: Marks::new(set.w, set.h),
-            crowd: Crowd::new(set.w, set.h),
-            facts: Facts::default(),
             tiles: Tiles::new(set.w * set.h),
-            plants: Plants::new(set.food),
-            sown: Sown::new(set.food),
-            animals: Animals::new(set.animals),
-            agents: Agents::new(set.slots),
+            plants: Plants::new(0),
+            animals: Animals::new(0),
+            agents: Agents::new(0),
             tick: 0,
             next_uid: 0,
-            fires: 0,
-            hearths: 0,
-            planted: 0,
             weather: [0, 0],
-            mind: Rng::from_seed(seed ^ 0x5E_ED0F_A117),
-            suitors: vec![],
-            speakers: vec![],
-            notes: vec![Notes::default(); set.slots],
-            meals: vec![],
+            climate: [0.0; 2],
+            lasting: (0..map.bodies)
+                .map(|k| if set.has(HIDDEN_FACTS) { rng.unit() < 0.5 } else { k % 2 == 0 })
+                .collect(),
+            looks: [0; LOOKS],
+            fires: vec![],
+            free_plants: vec![],
+            things: vec![Thing::default(); set.w * set.h],
+            marks: Marks::new(set.w, set.h),
+            views: Views::new(grid, &map.level),
+            crowd: Crowd::new(set.w, set.h),
             set,
             map,
             rng,
         };
-        world.draw_facts();
-        world.begin_water();
         world.begin_soil();
-        world.sow(set.food as f64 * 0.7, true);
-        world.populate();
-        for (i, &team) in founders.iter().enumerate() {
-            world.settle(i, team);
+        world.begin_plants();
+        world.begin_animals();
+        for _ in 0..set.founders {
+            world.settle();
         }
         world.look_around();
         world
@@ -100,10 +85,11 @@ impl World {
             return Some(match name {
                 "tick" => std::slice::from_ref(&self.tick).column(),
                 "next_uid" => std::slice::from_ref(&self.next_uid).column(),
-                "fires" => std::slice::from_ref(&self.fires).column(),
-                "hearths" => std::slice::from_ref(&self.hearths).column(),
-                "planted" => std::slice::from_ref(&self.planted).column(),
                 "weather" => self.weather[..].column(),
+                "climate" => self.climate[..].column(),
+                "lasting" => self.lasting[..].column(),
+                "looks" => self.looks[..].column(),
+                "fires" => self.fires[..].column(),
                 _ => return None,
             });
         };
@@ -112,10 +98,8 @@ impl World {
             "animals" => self.animals.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
-            "sown" => find!(name; self.sown => count),
-            "facts" => find!(name; self.facts => nature rhythm treat animal_look animal_cry lasting dry oasis),
             "map" => {
-                find!(name; self.map => level kind flowx flowy land fertile rain warmth horizon body)
+                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon body)
             }
             _ => None,
         }
@@ -126,22 +110,25 @@ impl World {
         self.agents.y[i] as usize * self.set.w + self.agents.x[i] as usize
     }
 
-    /// Notes whether there is anything to see on tile t. Call it after every change to one.
+    pub fn alive(&self) -> usize {
+        self.agents.energy.iter().filter(|&&e| e > 0.0).count()
+    }
+
+    /// Notes what there is to see on tile t. Call it after every change to one.
     #[inline]
     pub fn mark(&mut self, t: usize) {
         let plant = self.tiles.plant_at[t];
         let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
-        self.things[t] = Thing {
-            leaves: 0.5 + 0.5 * leaves,
-            shelter: self.tiles.shelter[t],
+        let pile = self.tiles.pile_look[t];
+        let thing = Thing {
+            leaves: (0.5 + 0.5 * leaves) as f32,
             plant: if leaves > 0.0 { self.plants.look[plant as usize] } else { NOTHING },
-            pile: if self.tiles.pile_look[t] >= 0 { self.tiles.pile_look[t] as u8 } else { NOTHING },
+            pile: if pile >= 0 { pile as u8 } else { NOTHING },
             wet: self.tiles.wet[t],
-            burning: self.tiles.burning[t] > 0,
-            hearth: self.tiles.hearth[t] > 0,
+            fire: self.tiles.fire[t] > 0,
         };
-        let on = plant >= 0 || self.things[t].any();
-        self.marks.set(t % self.set.w, t / self.set.w, on);
+        self.marks.set(t % self.set.w, t / self.set.w, thing.any());
+        self.things[t] = thing;
     }
 
     fn sort_crowd(&mut self) {
@@ -150,28 +137,17 @@ impl World {
 
     /// Everything about one another that minds are told: who is near, who could be a partner.
     fn look_around(&mut self) {
-        self.speakers = (0..self.agents.voice.len()).filter(|&i| self.agents.voice[i] > 0).collect();
         self.sort_crowd();
-        self.mingle();
+        self.feel_company();
         self.court();
     }
 
+    /// One tick, in which forager i does actions[i].
     pub fn step(&mut self, actions: &[u8]) {
-        let n = self.agents.x.len();
-        for v in [&mut self.agents.gained, &mut self.agents.effort, &mut self.agents.moved, &mut self.agents.bitter, &mut self.agents.sweet] {
-            v.fill(0.0);
-        }
-        self.agents.died.fill(LIVING);
-        self.agents.born.fill(0);
-        self.agents.conceived.fill(0);
-        self.agents.voice.fill(0);
-        self.agents.helped.fill(-1);
-        self.agents.harmed.fill(-1);
-        self.agents.felt.copy_from_slice(&self.agents.hurt);
-        self.meals.clear();
-        self.agents.ate.fill(-1);
+        self.forget_tick();
         let lit = self.light();
-        let start = self.tick as usize % n;
+        let n = self.agents.len();
+        let start = self.tick as usize % n.max(1);
         for i in (start..n).chain(0..start) {
             if self.agents.energy[i] > 0.0 && self.agents.born[i] == 0 {
                 self.act(i, actions[i], lit);
@@ -179,130 +155,123 @@ impl World {
         }
         self.sort_crowd();
         self.move_animals();
-        self.contagion();
-        self.deliver();
+        self.spread_illness();
         self.conceive();
+        self.deliver();
+        self.travel();
         self.change_weather();
-        self.spread_fire();
         self.renew_soil();
-        self.heal_soil();
-        self.wear();
+        self.burn_down();
         self.rot_piles();
         self.tend_plants();
-        self.sow(self.set.regrow * self.map.land.len() as f64 / 1000.0, false);
-        self.drift_facts();
         self.tick += 1;
         self.look_around();
     }
 
-    /// Does this world have the part that action a belongs to?
-    #[inline]
-    pub fn can(&self, a: u8) -> bool {
-        match a {
-            GIVE => self.set.has(SOCIAL),
-            CRACK..=COOK => self.set.has(TREATMENTS),
-            LIGHT..=BUILD => self.set.has(BUILDINGS),
-            CALL.. => self.set.has(CALLS),
-            _ => true,
+    fn forget_tick(&mut self) {
+        let a = &mut self.agents;
+        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet] {
+            column.fill(0.0);
         }
-    }
-
-    /// What forager i could do right now, given what it senses. A body knows that it cannot walk through a
-    /// cliff, drink without water or give with empty hands; whether any of it is wise is not said here.
-    pub fn possible(&self, i: usize, s: &Senses) -> [bool; N_ACTIONS] {
-        let t = self.tile(i);
-        let (holds, someone) = (self.agents.held[i] > 0.0, s.who[0] >= 0);
-        let food = self.within_reach(i, t);
-        let ashore = self.map.kind[t] != SEA && !self.tiles.wet[t];
-        std::array::from_fn(|a| {
-            self.can(a as u8)
-                && match a as u8 {
-                    1..=8 => s.places[a][P_BLOCKED] == 0.0,
-                    EAT => food.is_some() && self.agents.gut[i] < GUT * self.agents.mass[i],
-                    DRINK_UP => s.places[0][P_WATER] > 0.0,
-                    TAKE => food.is_some_and(|(from, look, ..)| from != Where::Hands && (!holds || self.agents.held_look[i] == look as i8)),
-                    DROP => holds,
-                    GIVE => holds && someone,
-                    HIT => someone || s.places[0][P_ANIMAL..P_ANIMAL + 4].iter().any(|&v| v > 0.0),
-                    CRACK => holds,
-                    SOAK => holds && s.places[0][P_WATER] > 0.0,
-                    COOK => holds && s.places.iter().any(|p| p[P_HEARTH] > 0.7),
-                    LIGHT => ashore && (self.weather[0] == 0 || self.tiles.hearth[t] > 0),
-                    PLANT => self.agents.held[i] >= SEEDLING && self.agents.held_look[i] != MEAT as i8 && self.map.fertile[t] && self.tiles.plant_at[t] < 0,
-                    BUILD => ashore,
-                    _ => true,
-                }
-        })
+        for column in [&mut a.born, &mut a.conceived] {
+            column.fill(0);
+        }
+        for column in [&mut a.helped, &mut a.harmed, &mut a.fed] {
+            column.fill(-1);
+        }
+        a.died.fill(LIVING);
+        a.ate.fill(-1);
+        a.worked.fill(false);
+        a.blocked.fill(false);
+        a.felt.copy_from_slice(&a.hurt);
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
-        let mut t = self.tile(i);
+        let t = self.tile(i);
         let why = self.live(i, t, lit);
         if why != LIVING {
             self.die(i, why);
             return;
         }
-        self.agents.blocked[i] = false;
         self.agents.last_action[i] = a;
-        let mut cost = 0.0;
+        self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
+        self.use_held(i, 0.0);
         let mother = self.mother_near(i).filter(|_| self.agents.age[i] < CARRIED);
         self.agents.carried[i] = mother.is_some();
+        let mut cost = 0.0;
         if let Some(m) = mother {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
             cost = self.walk(i, t, a as usize);
-            self.drift(i, t);
         } else {
-            self.drift(i, t);
-            let less = self.agents.tired[i] - RESTING;
-            self.agents.tired[i] = if less > 0.0 { less } else { 0.0 };
+            self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
-        t = self.tile(i);
-        match a {
-            EAT => self.eat(i, t),
-            DRINK_UP => self.drink(i, t),
-            TAKE => self.take(i, t),
-            DROP => self.drop_held(i, t),
-            GIVE => self.give(i),
-            HIT => {
-                let (killed, spent) = self.hit(i);
-                cost = spent;
-                if let Some(j) = killed {
-                    self.die(j, FOUGHT);
-                }
-                if self.agents.hurt[i] >= 1.0 {
-                    self.die(i, FOUGHT);
-                    return;
-                }
-            }
-            CRACK..=COOK if self.set.has(TREATMENTS) => cost = self.treat(i, t, a),
-            LIGHT if self.set.has(BUILDINGS) => cost = self.light_fire(t),
-            PLANT if self.set.has(BUILDINGS) => cost = self.plant(i, t),
-            BUILD if self.set.has(BUILDINGS) => cost = self.build(i, t),
-            CALL.. if self.set.has(CALLS) => self.agents.voice[i] = a - CALL + 1,
-            _ => {}
+        if mother.is_none() {
+            self.float(i, t);
         }
-        if !self.set.has(THIRSTY) {
-            self.agents.water[i] = WATER_FULL;
+        cost += self.use_hands(i, a);
+        if self.agents.died[i] != LIVING {
+            return;
         }
-        self.agents.effort[i] = cost;
         self.agents.energy[i] -= cost;
-        if self.tiles.burning[t] > 0 {
-            self.agents.hurt[i] += BURN;
-            if self.agents.hurt[i] >= 1.0 {
-                self.die(i, BURNED);
-                return;
-            }
-        }
-        if self.agents.energy[i] <= 0.0 {
+        if self.agents.hurt[i] >= 1.0 {
+            self.die(i, FOUGHT);
+        } else if self.agents.energy[i] <= 0.0 {
             self.die(i, STARVED);
         }
     }
 
-    pub fn die(&mut self, i: usize, why: u8) {
+    /// What mouth and hands do where i stands now. Returns the energy it took.
+    fn use_hands(&mut self, i: usize, a: u8) -> f64 {
         let t = self.tile(i);
-        self.drop_held(i, t);
-        self.feed_soil(t, 0.3);
+        match a {
+            EAT => self.eat(i, t),
+            DRINK_UP => self.drink(i, t),
+            TAKE => self.take(i, t),
+            GIVE if self.set.has(GIFTS) => self.give(i),
+            HIT => return self.hit(i),
+            MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
+            KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
+            FARM if self.set.has(FARMING) => return self.farm(i, t),
+            _ => {}
+        }
+        0.0
+    }
+
+    /// What i could do right now. A body knows that it cannot walk through a cliff, drink without water or
+    /// give with empty hands; whether any of it is wise is not said here.
+    pub fn possible(&self, i: usize) -> [bool; N_ACTIONS] {
+        let t = self.tile(i);
+        let (x, y) = self.map.grid.place(t);
+        let food = self.within_reach(i, t);
+        let holds = self.agents.held_look[i];
+        let mass = self.agents.mass[i];
+        let mut can = [true; N_ACTIONS];
+        for a in 1..9 {
+            can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
+        }
+        can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
+        can[DRINK_UP as usize] = self.can_drink(t);
+        can[TAKE as usize] = food.is_some_and(|(from, food)| {
+            let fits = holds < 0 || holds == food.look as i8;
+            from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
+        });
+        let someone = self.neighbour(i).is_some();
+        can[GIVE as usize] = self.set.has(GIFTS) && holds >= 0 && someone;
+        can[HIT as usize] = (self.set.has(FIGHTING) && someone) || self.wild_neighbour(i).is_some();
+        can[MAKE as usize] =
+            self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
+        can[KINDLE as usize] =
+            self.set.has(FIRE) && self.can_burn(t) && self.tiles.fire[t] + FUEL <= FUEL_FULL;
+        let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
+        let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
+        can[FARM as usize] = self.set.has(FARMING) && garden;
+        can
+    }
+
+    pub fn die(&mut self, i: usize, why: u8) {
+        self.drop_held(i);
+        self.feed_soil(self.tile(i), 0.3);
         self.agents.energy[i] = 0.0;
         self.agents.died[i] = why;
         if !self.set.has(BIRTHS) {

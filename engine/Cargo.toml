@@ -7,10 +7,10 @@ license = "MIT"
 
 [lib]
 name = "isosim_engine"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [features]
-default = ["python"]
+default = []
 python = ["dep:pyo3", "dep:numpy", "gradients"]
 gradients = ["dep:matrixmultiply"]
 

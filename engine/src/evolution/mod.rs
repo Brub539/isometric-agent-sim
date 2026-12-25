@@ -1,4 +1,4 @@
-pub mod crossover;
-pub mod mutation;
-pub mod reproduction;
-pub mod selection;
+//! Brains in bodies in a world, from generation to generation.
+
+pub mod archipelago;
+pub mod population;

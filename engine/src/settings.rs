@@ -1,4 +1,4 @@
-//! Constants (generated from isosim/settings.py) and one kind of world.
+//! What kind of world to make.
 
 pub use crate::constants::*;
 
@@ -6,16 +6,14 @@ pub use crate::constants::*;
 pub struct Settings {
     pub w: usize,
     pub h: usize,
-    pub shape: u8,
-    pub slots: usize,
-    pub food: usize,
-    pub regrow: f64,
-    pub animals: usize,
-    /// The parts that are switched on, as bits: BIRTHS, SEXES and so on.
+    /// One of SHAPES.
+    pub shape: usize,
+    /// Foragers to begin with. Without births there are always this many.
+    pub founders: usize,
+    /// The parts that are switched on, as bits: BIRTHS, AGEING and so on.
     pub parts: u32,
-    pub selection: u8,
-    pub crossover: u8,
-    pub mutation: u8,
+    /// Parents are drawn by lot instead of by success: the control for what selection does.
+    pub lottery: bool,
 }
 
 impl Settings {

@@ -1,149 +1,154 @@
-//! TODO
+//! Plants: they grow, seed, die and evolve. How many there are is up to the land.
 
 use super::sunlight::MEAN_LIGHT;
-use crate::settings::*;
+use crate::constants::*;
 use crate::simulation::World;
 
+/// What a plant passes on to its seedlings.
+#[derive(Clone, Copy)]
+pub struct Seed {
+    pub look: u8,
+    pub toxin: f64,
+    pub bitter: f64,
+}
+
 impl World {
-    #[inline]
-    fn limit(&self, t: usize, lit: f64) -> f64 {
-        let b = if self.sunlit(t) { lit / MEAN_LIGHT } else { 0.3 * lit / MEAN_LIGHT };
-        if !self.set.has(SOIL) {
-            return 0.6 * b;
+    /// The first plants: each look stands for one of the eight kinds, and which is a matter of chance.
+    pub fn begin_plants(&mut self) {
+        let mut deck = KINDS;
+        if self.set.has(HIDDEN_FACTS) {
+            for k in (1..LOOKS).rev() {
+                deck.swap(k, self.rng.below(k + 1));
+            }
         }
-        let low = if self.tiles.moist[t] < self.tiles.rich[t] { self.tiles.moist[t] } else { self.tiles.rich[t] };
-        low * b
+        for k in 0..self.map.land.len() {
+            if self.rng.unit() < 0.5 {
+                let look = self.rng.below(LOOKS) as u8;
+                let (toxin, bitter) = deck[look as usize];
+                let grown = SPROUT + (1.0 - SPROUT) * self.rng.unit();
+                self.sprout(self.map.land[k] as usize, Seed { look, toxin, bitter }, grown);
+            }
+        }
     }
 
-    fn seasonal(&self, look: usize) -> f64 {
-        if !self.set.has(SEASONS) {
-            return 1.0;
-        }
-        if self.tick % YEAR * 4 / YEAR == (self.facts.rhythm[look] % 4) as i32 { IN_SEASON } else { OUT_OF_SEASON }
+    /// How well the light, the water and the nutrients of a tile let a plant grow, around 0.5.
+    fn growing(&self, t: usize, lit: f64) -> f64 {
+        let light = if self.sunlit(t) { lit } else { 0.3 * lit } / MEAN_LIGHT;
+        let soil = if self.set.has(SOIL) { self.tiles.moist[t].min(self.tiles.rich[t]) } else { 0.6 };
+        light * self.growing_warmth(t) * PLENTY * soil * soil
     }
 
     pub fn tend_plants(&mut self) {
         let lit = self.light();
-        let mut f = (self.tick % PLANT_EVERY) as usize;
-        while f < self.plants.x.len() {
-            if self.plants.x[f] >= 0 {
-                let t = self.plants.y[f] as usize * self.set.w + self.plants.x[f] as usize;
-                if self.tiles.burning[t] > 0 || self.rng.unit() < PLANT_EVERY as f64 / PLANT_LIFE as f64 {
-                    self.uproot(f, t);
-                } else {
-                    let b = self.plants.biomass[f];
-                    let more = PLANT_RATE * PLANT_EVERY as f64 * self.limit(t, lit) * self.seasonal(self.plants.look[f] as usize) * b * (1.0 - b);
-                    self.plants.biomass[f] = b + more;
-                    self.mark(t);
-                    if self.set.has(SOIL) {
-                        let left = self.tiles.rich[t] - HARVEST_NUTRIENT * more;
-                        self.tiles.rich[t] = if left > 0.0 { left } else { 0.0 };
-                    }
-                }
+        let every = PLANT_EVERY as usize;
+        let last = self.plants.len();
+        for f in (self.tick as usize % every..last).step_by(every) {
+            let b = self.plants.biomass[f];
+            if b <= 0.0 {
+                continue;
             }
-            f += PLANT_EVERY as usize;
+            let t = self.plants.tile[f] as usize;
+            if self.rng.unit() < PLANT_EVERY as f64 / PLANT_LIFE {
+                self.uproot(f);
+                continue;
+            }
+            self.grow(f, PLANT_EVERY as f64 * self.growing(t, lit));
+            let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
+            let leaves = (self.plants.biomass[f] - ROOTS).max(0.0);
+            self.plants.biomass[f] -= FROST_BITES * PLANT_EVERY as f64 * frost * leaves;
+            self.plants.care[f] *= 1.0 - PLANT_EVERY as f64 / CARE_LASTS;
+            if self.rng.unit() < SEEDS * PLANT_EVERY as f64 * b * lit / MEAN_LIGHT {
+                self.cast_seed(f);
+            }
+        }
+        if self.rng.unit() < WILD_SEEDS * self.map.land.len() as f64 {
+            let seed = Seed {
+                look: self.rng.below(LOOKS) as u8,
+                toxin: self.rng.unit(),
+                bitter: self.rng.unit(),
+            };
+            let t = self.random_land();
+            self.settle_seed(t, seed);
         }
     }
 
-    pub fn uproot(&mut self, f: usize, t: usize) {
-        self.tiles.plant_at[t] = -1;
-        self.plants.x[f] = -1;
-        self.plants.biomass[f] = 0.0;
-        self.sown.count[self.plants.look[f] as usize] -= 1;
-        self.sown.free[f / 64] |= 1 << (f % 64);
+    /// Grows plant f by so many ticks' worth of growth at the best rate, and takes the nutrients for it.
+    pub fn grow(&mut self, f: usize, ticks: f64) {
+        let t = self.plants.tile[f] as usize;
+        let b = self.plants.biomass[f];
+        let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
+        let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / (1.0 + BRED * self.plants.care[f]));
+        self.plants.biomass[f] = b + more;
+        self.tiles.rich[t] = (self.tiles.rich[t] - HARVEST_NUTRIENT * more).max(0.0);
         self.mark(t);
     }
 
-    /// The lowest empty plant slot.
-    pub fn free_plant(&self) -> Option<usize> {
-        self.sown.free.iter().position(|&w| w != 0).map(|k| k * 64 + self.sown.free[k].trailing_zeros() as usize)
+    fn cast_seed(&mut self, f: usize) {
+        let g = self.map.grid;
+        let (x, y) = g.place(self.plants.tile[f] as usize);
+        let mut hop = || self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
+        let near = g.tile(x + hop(), y + hop());
+        let far = self.rng.unit() < FAR_SEEDS;
+        let there = if far { Some(self.random_land()) } else { near };
+        let Some(t) = there else { return };
+        let mut seed = self.seed_of(f);
+        if self.set.has(ARMS_RACE) {
+            seed.toxin = (seed.toxin + PLANT_MUTATION * self.rng.normal()).clamp(0.0, 1.0);
+            seed.bitter = (seed.bitter + PLANT_MUTATION * self.rng.normal()).clamp(0.0, 1.0);
+            if self.rng.unit() < LOOK_MUTATION {
+                seed.look = self.rng.below(LOOKS) as u8;
+            }
+        }
+        self.settle_seed(t, seed);
     }
 
-    pub fn put_plant(&mut self, f: usize, t: usize, look: u8, biomass: f64) {
-        self.tiles.plant_at[t] = f as i32;
-        self.plants.x[f] = (t % self.set.w) as i32;
-        self.plants.y[f] = (t / self.set.w) as i32;
-        self.plants.look[f] = look;
-        self.sown.count[look as usize] += 1;
+    pub fn seed_of(&self, f: usize) -> Seed {
+        let (look, toxin) = (self.plants.look[f], self.plants.toxin[f]);
+        Seed { look, toxin, bitter: self.plants.bitter[f] }
+    }
+
+    /// Can anything take root here?
+    pub fn vacant(&self, t: usize) -> bool {
+        self.tiles.plant_at[t] < 0 && GROWTH[self.map.kind[t] as usize] > 0.0 && self.tiles.fire[t] <= 0
+    }
+
+    fn settle_seed(&mut self, t: usize, seed: Seed) {
+        if !self.vacant(t) {
+            return;
+        }
+        let mut odds = GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3);
+        if self.set.has(RARITY) {
+            let share = self.looks[seed.look as usize] as f64 / self.looks.iter().sum::<i32>().max(1) as f64;
+            odds *= 1.0 - CROWDING * share;
+        }
+        if self.rng.unit() < odds {
+            self.sprout(t, seed, SPROUT);
+        }
+    }
+
+    pub fn sprout(&mut self, t: usize, seed: Seed, biomass: f64) {
+        let f = self.free_plants.pop().map_or_else(|| self.plants.push(), |f| f as usize);
+        self.plants.tile[f] = t as u32;
+        self.plants.look[f] = seed.look;
         self.plants.biomass[f] = biomass;
-        self.sown.free[f / 64] &= !(1 << (f % 64));
+        self.plants.care[f] = 0.0;
+        self.plants.toxin[f] = seed.toxin;
+        self.plants.bitter[f] = seed.bitter;
+        self.tiles.plant_at[t] = f as i32;
+        self.looks[seed.look as usize] += 1;
         self.mark(t);
     }
 
-    pub fn sow(&mut self, mut amount: f64, grown: bool) {
-        let slots = self.plants.x.len();
-        if !grown {
-            amount = amount * self.light() / MEAN_LIGHT;
-        }
-        let mut n = amount as usize;
-        if self.rng.unit() < amount - n as f64 {
-            n += 1;
-        }
-        for _ in 0..n {
-            let Some(slot) = self.free_plant() else { return };
-            for _ in 0..6 {
-                let (t, look) = self.pick_site();
-                let Some(t) = t else { continue };
-                if !self.map.fertile[t] || self.tiles.plant_at[t] >= 0 || self.tiles.burning[t] > 0 {
-                    continue;
-                }
-                let kind = self.map.kind[t] as usize;
-                let mut odds = GROWTH[kind] * (1.0 - CROWDING * self.sown.count[look as usize] as f64 / slots as f64);
-                if self.set.has(SOIL) && !grown {
-                    odds *= self.tiles.moist[t] + 0.3;
-                }
-                if self.rng.unit() < odds {
-                    let b = if grown { SPROUT + (1.0 - SPROUT) * self.rng.unit() } else { SPROUT };
-                    self.put_plant(slot, t, look, b);
-                    break;
-                }
-            }
-        }
-    }
-
-    fn pick_site(&mut self) -> (Option<usize>, u8) {
-        if self.rng.unit() < SEED_SPREAD {
-            let f = self.rng.below(self.plants.x.len());
-            if self.plants.x[f] >= 0 {
-                let x = self.plants.x[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
-                let y = self.plants.y[f] + self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
-                let (w, h) = (self.set.w as i32, self.set.h as i32);
-                let on_map = x >= 0 && x < w && y >= 0 && y < h;
-                return (on_map.then_some((y * w + x) as usize), self.plants.look[f]);
-            }
-        }
-        let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
-        (Some(t), self.rng.below(LOOKS) as u8)
-    }
-
-    pub fn pile_up(&mut self, t: usize, look: u8, amount: f64, quality: f64) {
-        if self.tiles.pile_look[t] == look as i8 {
-            self.tiles.pile_quality[t] = (self.tiles.pile[t] * self.tiles.pile_quality[t] + amount * quality) / (self.tiles.pile[t] + amount);
-            self.tiles.pile[t] += amount;
-        } else {
-            self.tiles.pile_look[t] = look as i8;
-            self.tiles.pile[t] = amount;
-            self.tiles.pile_quality[t] = quality;
-            self.mark(t);
-        }
-    }
-
-    pub fn clear_pile(&mut self, t: usize) {
-        self.tiles.pile_look[t] = -1;
-        self.tiles.pile[t] = 0.0;
+    pub fn uproot(&mut self, f: usize) {
+        let t = self.plants.tile[f] as usize;
+        self.plants.biomass[f] = 0.0;
+        self.looks[self.plants.look[f] as usize] -= 1;
+        self.free_plants.push(f as u32);
+        self.tiles.plant_at[t] = -1;
         self.mark(t);
     }
 
-    pub fn rot_piles(&mut self) {
-        let mut t = (self.tick % 10) as usize;
-        while t < self.tiles.pile.len() {
-            if self.tiles.pile_look[t] >= 0 {
-                self.tiles.pile[t] -= 10.0 * ROT * (1.0 - self.tiles.shelter[t]);
-                if self.tiles.pile[t] < WITHERED {
-                    self.clear_pile(t);
-                }
-            }
-            t += 10;
-        }
+    pub fn random_land(&mut self) -> usize {
+        self.map.land[self.rng.below(self.map.land.len())] as usize
     }
 }

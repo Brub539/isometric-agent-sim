@@ -1,4 +1,4 @@
-//! TODO
+//! Chance: L'Ecuyer's combined generator, exact in whole numbers on every machine.
 
 #[derive(Clone, Copy)]
 pub struct Rng(pub i64, pub i64);

@@ -1,107 +1,60 @@
-//! TODO
+//! Stone tools, fires and gardens.
 
-use crate::settings::*;
+use crate::constants::*;
 use crate::simulation::World;
+use crate::world::plants::Seed;
 
 impl World {
-    fn can_treat(&self, i: usize, t: usize, how: u8) -> bool {
-        match how {
-            SOAK => self.can_drink(t),
-            CRACK => true,
-            _ => self.hearths > 0 && self.fire_near(self.agents.x[i], self.agents.y[i]),
-        }
+    /// Are there stones to work with? Bare rock has them, and so have the banks of fresh water.
+    pub fn stones_at(&self, t: usize) -> bool {
+        let mut found = self.map.kind[t] == ROCK || self.map.kind[t] == FRESH;
+        self.map.grid.sides(t, |n| found |= self.map.kind[n] == FRESH);
+        found
     }
 
-    pub fn answers_to(&self, look: u8) -> u8 {
-        if look == MEAT {
-            return COOK;
-        }
-        match self.facts.treat[look as usize] {
-            0 => 0,
-            k => CRACK + k - 1,
-        }
-    }
-
-    pub fn treat(&mut self, i: usize, t: usize, how: u8) -> f64 {
-        if self.agents.held[i] <= 0.0 || !self.can_treat(i, t, how) {
+    pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
+        if !self.stones_at(t) || self.agents.tool[i] >= 1.0 {
             return 0.0;
         }
-        if self.answers_to(self.agents.held_look[i] as u8) == how {
-            let q = self.agents.held_quality[i] + WORK;
-            self.agents.held_quality[i] = if q < 1.0 { q } else { 1.0 };
+        self.agents.tool[i] = (self.agents.tool[i] + SHARPEN).min(1.0);
+        self.agents.worked[i] = true;
+        WORK_COST
+    }
+
+    pub fn can_burn(&self, t: usize) -> bool {
+        self.map.kind[t] != SEA && !self.tiles.wet[t] && self.weather[0] == 0
+    }
+
+    pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
+        if !self.can_burn(t) || self.tiles.fire[t] + FUEL > FUEL_FULL {
+            return 0.0;
+        }
+        if self.tiles.fire[t] > 0 {
+            self.tiles.fire[t] += FUEL;
+            self.agents.worked[i] = true;
+        } else if self.rng.unit() < CATCH {
+            self.tiles.fire[t] = FUEL;
+            self.fires.push(t as u32);
+            self.mark(t);
+            self.agents.worked[i] = true;
+        }
+        WORK_COST
+    }
+
+    /// Plants a seed out of the hand, or waters and weeds what grows here.
+    pub fn farm(&mut self, i: usize, t: usize) -> f64 {
+        if self.tiles.plant_at[t] >= 0 {
+            self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
+            let f = self.tiles.plant_at[t] as usize;
+            self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
+            self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
         } else {
-            let left = self.agents.held[i] - SPOIL;
-            self.agents.held[i] = if left >= WITHERED { left } else { 0.0 };
+            let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
+            let Some(food) = seeds.filter(|_| self.vacant(t)) else { return 0.0 };
+            self.use_held(i, SEEDLING);
+            self.sprout(t, Seed { look: food.look, toxin: food.toxin, bitter: food.bitter }, SPROUT);
         }
+        self.agents.worked[i] = true;
         WORK_COST
-    }
-
-    pub fn light_fire(&mut self, t: usize) -> f64 {
-        if self.map.kind[t] == SEA || self.tiles.wet[t] {
-            return 0.0;
-        }
-        if self.tiles.hearth[t] > 0 {
-            self.tiles.hearth[t] = (self.tiles.hearth[t] + FUEL).min(FUEL_FULL);
-        } else if self.weather[0] == 0 {
-            let odds = if self.map.kind[t] == self.facts.tinder { CATCH } else { CATCH_RARELY };
-            if self.rng.unit() < odds {
-                self.tiles.hearth[t] = FUEL;
-                self.hearths += 1;
-                self.mark(t);
-            }
-        }
-        WORK_COST
-    }
-
-    pub fn plant(&mut self, i: usize, t: usize) -> f64 {
-        let look = self.agents.held_look[i];
-        if self.agents.held[i] < SEEDLING || look == MEAT as i8 || !self.map.fertile[t] || self.tiles.plant_at[t] >= 0 || self.tiles.burning[t] > 0 {
-            return 0.0;
-        }
-        let left = self.agents.held[i] - SEEDLING;
-        self.agents.held[i] = if left >= WITHERED { left } else { 0.0 };
-        if self.rng.unit() < GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3) {
-            if let Some(f) = self.free_plant() {
-                self.put_plant(f, t, look as u8, SPROUT);
-                self.planted += 1;
-            }
-        }
-        WORK_COST
-    }
-
-    pub fn build(&mut self, i: usize, t: usize) -> f64 {
-        if self.map.kind[t] == SEA || self.tiles.wet[t] {
-            return 0.0;
-        }
-        let v = self.tiles.shelter[t] + BUILDING * self.agents.mass[i];
-        self.tiles.shelter[t] = if v < 1.0 { v } else { 1.0 };
-        self.mark(t);
-        WORK_COST
-    }
-
-    pub fn wear(&mut self) {
-        if self.hearths > 0 {
-            let mut burning = 0;
-            for t in 0..self.tiles.hearth.len() {
-                if self.tiles.hearth[t] > 0 {
-                    self.tiles.hearth[t] -= 1;
-                    if self.tiles.hearth[t] > 0 {
-                        burning += 1;
-                    } else {
-                        self.mark(t);
-                    }
-                }
-            }
-            self.hearths = burning;
-        }
-        let mut t = (self.tick % 10) as usize;
-        while t < self.tiles.shelter.len() {
-            if self.tiles.shelter[t] > 0.0 {
-                let left = self.tiles.shelter[t] - 10.0 * CRUMBLE;
-                self.tiles.shelter[t] = if left > 0.0 { left } else { 0.0 };
-                self.mark(t);
-            }
-            t += 10;
-        }
     }
 }

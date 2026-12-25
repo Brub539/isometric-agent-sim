@@ -1,74 +1,67 @@
-//! TODO
+//! Walking, climbing and swimming.
 
-use crate::settings::*;
+use crate::constants::*;
 use crate::simulation::World;
-use crate::world::terrain::passable;
 
 impl World {
+    /// What is underfoot: a river that has run dry is sand.
     #[inline]
     pub fn ground_at(&self, t: usize) -> u8 {
         if self.map.kind[t] == FRESH && !self.tiles.wet[t] { SAND } else { self.map.kind[t] }
     }
 
-    #[inline]
     fn try_move(&mut self, i: usize, nx: f64, ny: f64) -> bool {
-        let (w, h) = (self.set.w, self.set.h);
-        if nx < 0.0 || ny < 0.0 || nx >= w as f64 || ny >= h as f64 {
-            return false;
+        let (x, y) = (self.agents.x[i] as i32, self.agents.y[i] as i32);
+        let free = nx >= 0.0 && ny >= 0.0 && self.map.passable(x, y, nx as i32, ny as i32);
+        if free {
+            (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }
-        if !passable(w, h, &self.map.level, self.agents.x[i] as i32, self.agents.y[i] as i32, nx as i32, ny as i32) {
-            return false;
-        }
-        (self.agents.x[i], self.agents.y[i]) = (nx, ny);
-        true
+        free
     }
 
     fn stride(&self, i: usize, kind: u8) -> f64 {
-        let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * (1.0 - 0.2 * self.agents.held[i] / HANDS);
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * (0.7 + 0.3 * self.agents.mass[i]) * fit
+        let load = 1.0 - 0.2 * self.agents.held[i] / HANDS;
+        let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
+        let legs = 0.7 + 0.3 * self.agents.mass[i];
+        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit
     }
 
-    fn slope_factor(&self, i: usize, t: usize, a: usize) -> f64 {
-        if !self.set.has(SLOPES) {
-            return 1.0;
-        }
-        let (w, h) = (self.set.w, self.set.h);
-        let (x, y) = ((t % w) as i32, (t / w) as i32);
-        let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
-        if !passable(w, h, &self.map.level, x, y, nx, ny) {
-            return 1.0;
-        }
-        let d = self.map.level[ny as usize * w + nx as usize] - self.map.level[t];
-        if d > 0 {
-            1.0 + (UPHILL - 1.0) * self.climbing(i)
-        } else if d < 0 {
-            DOWNHILL
-        } else {
-            1.0
+    /// What the slope ahead does to the cost of a step.
+    fn slope(&self, i: usize, t: usize, a: usize) -> f64 {
+        let (x, y) = self.map.grid.place(t);
+        let Some(ahead) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return 1.0 };
+        match self.map.level[ahead] as i32 - self.map.level[t] as i32 {
+            1 => 1.0 + (UPHILL - 1.0) * self.climbing(i),
+            -1 => DOWNHILL,
+            _ => 1.0,
         }
     }
 
+    /// Walks one step in direction a, or slides along what is in the way. Returns the energy it took.
     pub fn walk(&mut self, i: usize, t: usize, a: usize) -> f64 {
         let kind = self.ground_at(t);
         let v = self.stride(i, kind);
-        let hill = self.slope_factor(i, t, a);
-        let (nx, ny) = (self.agents.x[i] + DX[a] * v, self.agents.y[i] + DY[a] * v);
+        let hill = self.slope(i, t, a);
+        let (x, y) = (self.agents.x[i], self.agents.y[i]);
+        let (nx, ny) = (x + DX[a] * v, y + DY[a] * v);
         let mut far = v;
         if !self.try_move(i, nx, ny) {
-            let slide = STEP_X[a] != 0 && STEP_Y[a] != 0;
+            let slides = STEP_X[a] != 0 && STEP_Y[a] != 0;
             far = v * D;
-            if !(slide && (self.try_move(i, nx, self.agents.y[i]) || self.try_move(i, self.agents.x[i], ny))) {
+            if !(slides && (self.try_move(i, nx, y) || self.try_move(i, x, ny))) {
                 self.agents.blocked[i] = true;
                 return 0.0;
             }
         }
         self.agents.moved[i] = far;
-        let more = self.agents.tired[i] + TIRING;
-        self.agents.tired[i] = if more < 1.0 { more } else { 1.0 };
-        WALK_COST * far * (self.agents.mass[i] + 0.2 * self.agents.held[i]) * EFFORT[kind as usize] * hill
+        self.agents.worked[i] = true;
+        self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
+        let load = self.agents.mass[i] + 0.2 * self.agents.held[i];
+        WALK_COST * far * load * EFFORT[kind as usize] * hill
     }
 
-    pub fn drift(&mut self, i: usize, t: usize) {
+    /// A river takes swimmers along.
+    pub fn float(&mut self, i: usize, t: usize) {
         let (fx, fy) = (self.map.flowx[t], self.map.flowy[t]);
         if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] {
             self.try_move(i, self.agents.x[i] + fx * CURRENT, self.agents.y[i] + fy * CURRENT);

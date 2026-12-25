@@ -1,13 +1,13 @@
 //! The island: land, water, weather, plants and animals.
 
-
 use crate::columns::table;
-use crate::settings::LOOKS;
 
 pub mod animals;
 pub mod climate;
-pub mod nature;
+pub mod hunting;
 pub mod plants;
+pub mod relief;
+pub mod rivers;
 pub mod soil;
 pub mod sunlight;
 pub mod terrain;
@@ -15,60 +15,52 @@ pub mod terrain;
 table! {
     /// What changes on the ground, one row a tile. A tile is `y * width + x`.
     Tiles {
+        /// Fresh water stands or runs here now.
         wet: bool = false,
         moist: f64 = 0.0,
         rich: f64 = 0.0,
-        burning: i8 = 0,
-        scorched: u8 = 0,
+        grass: f64 = 0.0,
         plant_at: i32 = -1,
+        /// Food that lies here: its look or -1, biomass, poison and bitterness.
         pile_look: i8 = -1,
         pile: f64 = 0.0,
-        pile_quality: f64 = 0.0,
-        track_look: i8 = -1,
-        track_tick: i32 = 0,
-        hearth: i32 = 0,
-        shelter: f64 = 0.0,
+        pile_toxin: f64 = 0.0,
+        pile_bitter: f64 = 0.0,
+        /// Ticks that a fire here still burns.
+        fire: i32 = 0,
     }
 }
 
 table! {
-    /// One row for every plant there can be. An empty one has x = -1.
+    /// One row for every plant. An empty one has no biomass.
     Plants {
-        x: i32 = -1,
-        y: i32 = 0,
+        tile: u32 = 0,
         look: u8 = 0,
         biomass: f64 = 0.0,
-    }
-}
-
-/// How many plants of each look there are, and which rows are empty.
-pub struct Sown {
-    pub count: [i32; LOOKS],
-    /// One bit a row.
-    pub free: Vec<u64>,
-}
-
-impl Sown {
-    pub fn new(plants: usize) -> Self {
-        let word = |k: usize| if plants - k * 64 >= 64 { u64::MAX } else { (1 << (plants - k * 64)) - 1 };
-        Sown { count: [0; LOOKS], free: (0..plants.div_ceil(64)).map(word).collect() }
+        /// How well it has been tended of late, from 0 to 1. A tended plant grows larger.
+        care: f64 = 0.0,
+        toxin: f64 = 0.0,
+        bitter: f64 = 0.0,
     }
 }
 
 table! {
-    /// One row for every animal there can be. One with no food left is dead.
+    /// One row for every animal. One with no food left is dead.
     Animals {
         x: f64 = 0.0,
         y: f64 = 0.0,
         kind: u8 = 0,
         food: f64 = 0.0,
         hurt: f64 = 0.0,
+        /// Next to an average animal of its kind; both are inherited.
+        speed: f64 = 1.0,
+        sight: f64 = 1.0,
         mode: u8 = 0,
         clock: i32 = 0,
         /// Ticks until it can bite again.
         pause: i32 = 0,
-        prey: i32 = 0,
-        heading: u8 = 0,
-        cry: bool = false,
+        /// Whom it runs after or from: a forager's row, or -2 - the row of an animal.
+        prey: i32 = -1,
+        heading: u8 = 1,
     }
 }

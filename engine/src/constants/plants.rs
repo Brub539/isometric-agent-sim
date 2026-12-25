@@ -1,97 +1,72 @@
-//! Plants, what each kind does to whoever eats it, and eating.
+//! Plants, and eating them.
 
-// --- plants ---
+/// Kinds of plant by looks. What a look means differs from island to island, and changes as plants evolve.
+pub const LOOKS: usize = 8;
+/// Poison and bitterness of the eight kinds that an island starts with. An island deals them out to the
+/// eight looks, so nobody can be born knowing which look feeds and which one kills. Bitter mostly means
+/// bad, but one kind is bitter and harmless, and one is deadly and tastes of nothing.
+pub const KINDS: [(f64, f64); LOOKS] =
+    [(0.0, 0.0), (0.0, 0.0), (0.1, 0.0), (0.1, 0.1), (0.0, 0.7), (0.5, 0.4), (0.7, 0.0), (1.0, 0.9)];
+/// Of all growth, what being as poisonous, and as bitter, as can be costs a plant [real idea: defence
+/// takes from growth, Herms & Mattson 1992].
+pub const POISON_PRICE: f64 = 0.35;
+pub const BITTER_PRICE: f64 = 0.10;
+/// Change of a trait from a plant to its seedling, one standard deviation.
+pub const PLANT_MUTATION: f64 = 0.05;
+/// Seedlings that look like another kind [real idea: mimicry].
+pub const LOOK_MUTATION: f64 = 1.0 / 300.0;
 
 /// How readily each ground is colonised.
 pub const GROWTH: [f64; 8] = [0.0, 0.0, 0.35, 1.0, 0.85, 0.6, 0.2, 0.08];
-
 /// Units in a full-grown plant, 4 MJ [chosen].
 pub const PLANT_ENERGY: f64 = 40.0;
-
-/// Biomass of a seedling, of 1.
-pub const SPROUT: f64 = 0.35;
-
 /// Biomass nobody can get at, from which it grows again.
 pub const ROOTS: f64 = 0.12;
-
+/// Biomass of a seedling, of 1: next to nothing to eat yet.
+pub const SPROUT: f64 = 0.15;
 /// Leftovers smaller than this are nothing.
 pub const WITHERED: f64 = 0.04;
-
 /// Ticks between updates of one plant.
 pub const PLANT_EVERY: i32 = 10;
-
 /// Logistic growth per tick with everything it needs.
-pub const PLANT_RATE: f64 = 0.03;
-
+pub const PLANT_RATE: f64 = 0.008;
+/// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the rest is bare.
+pub const PLENTY: f64 = 5.0;
+/// Share of its leaves that a plant loses in a tick of hard frost.
+pub const FROST_BITES: f64 = 0.004;
 /// Ticks, on average.
-pub const PLANT_LIFE: i32 = 4000;
-
+pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
 pub const HARVEST_NUTRIENT: f64 = 0.10;
-
-/// Share of sprouts that come up near a living plant, as its kind.
-pub const SEED_SPREAD: f64 = 0.85;
-
-/// Tiles.
+/// Seeds per tick from a full-grown plant in average light [chosen]. There is no most of plants: they
+/// fill the land until seeds find no room.
+pub const SEEDS: f64 = 0.004;
+/// Tiles a seed travels, and the share that the wind takes anywhere.
 pub const SPREAD_REACH: usize = 3;
-
-/// No kind can be more than one plant in three [real idea: Janzen-Connell].
+pub const FAR_SEEDS: f64 = 0.03;
+/// Seeds from beyond the sea, of any look and any strength, per tick and tile of land.
+pub const WILD_SEEDS: f64 = 1.0 / 200_000.0;
+/// The more plants of one look, the more of their seedlings fall ill: none can be more than one plant in
+/// three [real idea: Janzen-Connell].
 pub const CROWDING: f64 = 3.0;
 
-// --- the hidden facts ---
-
-/// Eight natures of plant. An island deals them out to eight looks, so nobody can be born knowing
-/// which look feeds and which one kills. Columns: energy, poison, bitterness, cure, water.
-pub const LOOKS: usize = 8;
-pub const STAPLE: u8 = 0;
-pub const SWEET: u8 = 1;
-pub const ROOT: u8 = 2;
-pub const JUICY: u8 = 3;
-pub const FILLER: u8 = 4;
-pub const POISON: u8 = 5;
-pub const SLY: u8 = 6;
-pub const HEALER: u8 = 7;
-pub const MEAT: u8 = 8;
-pub const NATURES: [[f64; 5]; 9] = [
-    [1.0, 0.0, 0.0, 0.0, 0.0],
-    [1.3, 0.0, 0.0, 0.0, 0.0],
-    [0.8, 0.0, 0.0, 0.0, 0.0],
-    [0.5, 0.0, 0.0, 0.0, 40.0],
-    [0.12, 0.0, 0.0, 0.0, 0.0],
-    [0.6, 3.0, 1.0, 0.0, 0.0],
-    [0.9, 1.8, 0.0, 0.0, 0.0],
-    [0.15, 0.0, 0.7, 1.0, 0.0],
-    [1.6, 0.0, 0.0, 0.0, 0.0],
-];
-
-// Growth of a plant in and out of its own quarter of the year.
-pub const IN_SEASON: f64 = 1.5;
-pub const OUT_OF_SEASON: f64 = 0.6;
-
-/// Ticks, on average, until one hidden fact changes [chosen: over two lives].
-pub const FACTS_HOLD: i32 = 8000;
-
-// --- eating ---
-
-/// Holling's type II: intake = a * b / (1 + a * h * b) for biomass b. It saturates because handling
-/// food takes time. The form is [real], the constants [chosen].
-/// a, biomass a tick.
+/// Holling's type II: intake = a * b / (1 + a * h * b) for biomass b. It saturates because handling food
+/// takes time. The form is [real], the two rates are [chosen].
 pub const SEARCH_RATE: f64 = 0.4;
-
-/// H, ticks for one unit of biomass.
 pub const HANDLING: f64 = 10.0;
-
-/// Share of a poison that the most flexible diet can stomach [chosen].
-pub const DETOX: f64 = 0.6;
-
-/// Biomass a reference body can hold undigested.
+/// How well a newborn gathers from plants, next to a grown-up [real: children gather little, and are fed by
+/// their parents into their teens, Kaplan et al. 2000].
+pub const CHILD_SKILL: f64 = 0.1;
+/// Biomass a reference gut holds, and what it passes in a tick.
 pub const GUT: f64 = 0.9;
-
-/// Biomass a tick that reaches the blood.
 pub const DIGEST: f64 = 0.03;
-
-/// Biomass that can be carried.
-pub const HANDS: f64 = 0.6;
-
-/// Of a pile, a tick.
+/// Poison in one unit of the most poisonous plant. It goes with the square: a trace does no harm.
+pub const TOXICITY: f64 = 5.0;
+/// Share of it that a gut made for it takes apart.
+pub const DETOX: f64 = 0.8;
+/// Meat has a look of its own. Energy next to that of plants.
+pub const MEAT: u8 = LOOKS as u8;
+pub const MEAT_ENERGY: f64 = 1.6;
+/// Biomass that food on the ground loses in a tick, and that in the hand.
 pub const ROT: f64 = 0.0015;
+pub const HELD_ROT: f64 = 0.0003;

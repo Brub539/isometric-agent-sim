@@ -1,0 +1,7 @@
+//! Training the inborn network by gradient instead of by evolution: proximal policy optimisation, with memory trained
+//! through time. It finds the same genes that evolution looks for, so the two can be compared, or combined.
+
+pub mod adam;
+pub mod critic;
+pub mod gradient;
+pub mod ppo;

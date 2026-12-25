@@ -1,78 +1,85 @@
-//! TODO
+//! Rain, seasons, storms and droughts, and a climate that slowly wanders.
 
-use super::terrain::{blur, SIDES as WINDS};
-use crate::settings::*;
+use super::relief::blur;
+use super::terrain::{Grid, SIDES as WINDS};
+use crate::constants::*;
 use crate::simulation::World;
 
-pub fn rainfall(w: usize, h: usize, f: &[f64], sea: f64, wind: usize) -> Vec<f64> {
+/// Rain on every tile, from 0 to 1. Wind takes up water over the sea and loses it over land, most of all
+/// where it has to climb: the far side of a mountain is dry.
+pub fn rainfall(g: Grid, f: &[f64], sea: f64, wind: usize) -> Vec<f64> {
     let (sx, sy) = WINDS[wind];
-    let mut rain = vec![0.0; w * h];
-    let (lines, length) = if sx != 0 { (h, w) } else { (w, h) };
+    let mut rain = vec![0.0; f.len()];
+    let (lines, length) = if sx != 0 { (g.h, g.w) } else { (g.w, g.h) };
     let way = 32.0 / length as f64;
     for k in 0..lines {
         let (mut damp, mut before) = (1.0, sea);
         for j in 0..length {
-            let x = if sx > 0 { j } else if sx < 0 { w - 1 - j } else { k };
-            let y = if sy > 0 { j } else if sy < 0 { h - 1 - j } else { k };
-            let t = y * w + x;
+            let j = if sx + sy > 0 { j } else { length - 1 - j };
+            let t = if sx != 0 { k * g.w + j } else { j * g.w + k };
             if f[t] <= sea {
                 damp += 0.20 * way * (1.0 - damp);
                 rain[t] = damp;
                 before = sea;
                 continue;
             }
-            let climb = f[t] - before;
+            let climb = (f[t] - before).max(0.0);
             before = f[t];
-            let mut fall = damp * (0.022 * way + if climb > 0.0 { 0.8 * climb } else { 0.0 });
-            if fall > 0.5 * damp {
-                fall = 0.5 * damp;
-            }
+            let fall = (damp * (0.022 * way + 0.8 * climb)).min(0.5 * damp);
             damp += 0.012 * way - fall;
-            let wet = 5.0 * fall + 0.62 * damp;
-            rain[t] = if wet < 1.0 { wet } else { 1.0 };
+            rain[t] = (5.0 * fall + 0.62 * damp).min(1.0);
         }
     }
-    let once = blur(w, h, &rain);
-    blur(w, h, &once)
+    blur(g, &blur(g, &rain))
 }
 
+/// Like a sine, from parabolas: up in the first half of a cycle and down in the second.
 fn swing(phase: f64) -> f64 {
     let p = 2.0 * phase;
     if p < 1.0 { 4.0 * p * (1.0 - p) } else { -4.0 * (p - 1.0) * (2.0 - p) }
 }
 
 impl World {
+    /// 1 at midsummer, -1 at midwinter.
     pub fn season(&self) -> f64 {
-        if self.set.has(SEASONS) { swing((self.tick % YEAR) as f64 / YEAR as f64) } else { 0.0 }
+        if self.set.has(WEATHER) { swing((self.tick % YEAR) as f64 / YEAR as f64) } else { 0.0 }
     }
 
+    /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
-        let v = self.map.warmth[t] + SEASON_SWING * self.season() + DAY_SWING * (light - 0.45);
+        let steady = self.map.warmth[t] + self.climate[0];
+        let v = steady + SEASON_SWING * self.season() + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 { v - STORM_COOLING } else { v }
     }
 
+    /// How well plants grow in the warmth of these days, from 0 below 5 C to 1 at 25 C: the real idea of growing
+    /// degrees. The night does not count.
+    pub fn growing_warmth(&self, t: usize) -> f64 {
+        let mean = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season();
+        ((mean - 5.0) / 20.0).clamp(0.0, 1.0)
+    }
+
+    /// Rain now, next to its long mean.
     pub fn wetness(&self) -> f64 {
-        let mut w = 1.0;
-        if self.set.has(SEASONS) {
+        let mut w = 1.0 + self.climate[1];
+        if self.set.has(WEATHER) {
             w += 0.35 * swing(((self.tick + YEAR / 4) % YEAR) as f64 / YEAR as f64);
         }
         if self.weather[0] > 0 {
             w += 0.8;
         }
-        if self.weather[1] > 0 {
-            w *= 0.3;
-        }
-        w
+        if self.weather[1] > 0 { 0.3 * w } else { w }
     }
 
     pub fn change_weather(&mut self) {
+        if self.set.has(CLIMATE) && self.tick % SOIL_EVERY == 0 {
+            self.wander();
+        }
         if !self.set.has(WEATHER) {
             return;
         }
         for v in &mut self.weather {
-            if *v > 0 {
-                *v -= 1;
-            }
+            *v = (*v - 1).max(0);
         }
         if self.weather == [0, 0] && self.rng.unit() < STORM_ODDS {
             self.weather[0] = 60 + self.rng.below(100) as i32;
@@ -80,13 +87,29 @@ impl World {
         if self.weather == [0, 0] && self.rng.unit() < DROUGHT_ODDS {
             self.weather[1] = 500 + self.rng.below(500) as i32;
         }
-        if self.weather[0] > 0 && self.rng.unit() < LIGHTNING_ODDS {
-            let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
-            if (self.map.kind[t] == GRASS || self.map.kind[t] == FOREST) && self.rng.unit() > 0.4 + self.tiles.moist[t] {
-                self.tiles.burning[t] = 1;
-                self.mark(t);
-                self.fires = 1;
+    }
+
+    /// The climate takes a small step at random, and is drawn back a little to its mean (an
+    /// Ornstein-Uhlenbeck process). It has no cycle that could be learned once and for all.
+    fn wander(&mut self) {
+        let pull = SOIL_EVERY as f64 / CLIMATE_MEMORY;
+        let kick = (2.0 * pull).sqrt();
+        for (v, size) in [(0, WARMTH_WANDERS), (1, RAIN_WANDERS)] {
+            self.climate[v] += size * kick * self.rng.normal() - pull * self.climate[v];
+        }
+        self.climate[1] = self.climate[1].clamp(-0.6, 0.6);
+        if self.tick % DAY == 0 {
+            self.cover_ground();
+        }
+    }
+
+    /// Forest, grass, sand and snow follow the climate.
+    fn cover_ground(&mut self) {
+        for t in 0..self.map.kind.len() {
+            if self.map.kind[t] <= FRESH {
+                continue;
             }
+            self.map.kind[t] = self.map.ground(t, self.climate[0], 1.0 + self.climate[1]);
         }
     }
 }
