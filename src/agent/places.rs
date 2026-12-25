@@ -139,6 +139,7 @@ impl World {
             self.offer(out, WARM_AT, (i, here), t, true);
         }
         self.offer_onward((i, here), threat, heading, out);
+        self.weigh_shots(i, out, ANIMAL);
         for q in 1..PLACES {
             if let Ok(t) = usize::try_from(out.goals[q]) {
                 out.places[q][P_HARM_WAS] = book.harm_near(self, t);
@@ -324,7 +325,8 @@ impl World {
     pub fn quarry(&self, i: usize, a: usize) -> Option<usize> {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
         let far2 = self.sees(i, x, y, self.sight()).filter(|_| self.animals.food[a] > 0.0)?;
-        (far2 > REACH * REACH).then(|| self.animal_tile(a))
+        let archer = self.is_archer(i) && self.odds_at_animal(i, a) > 0.0;
+        (far2 > self.blow_reach(i).powi(2) && !archer).then(|| self.animal_tile(a))
     }
 
     /// The step that brings i closer to a tile, or None when it is there.

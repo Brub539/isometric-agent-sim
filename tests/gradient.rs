@@ -6,7 +6,7 @@ use isosim_engine::brain::genome::*;
 use isosim_engine::brain::network::{store, think, Thought};
 use isosim_engine::constants::*;
 use isosim_engine::rng::Rng;
-use isosim_engine::training::{critic, gradient::backward};
+use isosim_engine::training::{critic, gradient::backward, truth::TRUTH};
 
 const TICKS: usize = 8;
 
@@ -15,6 +15,7 @@ fn some_senses(dice: &mut Rng) -> Senses {
     let mut any = || if dice.unit() < 0.5 { 0.0 } else { dice.normal() as f32 };
     s.places.iter_mut().flatten().for_each(|v| *v = any());
     s.me.iter_mut().for_each(|v| *v = any());
+    s.goals = [0; PLACES];
     s
 }
 
@@ -84,10 +85,15 @@ fn gradient_through_time_matches_nudges() {
 fn critic_gradient_matches_nudges() {
     let mut dice = Rng::from_seed(6);
     let mut w = critic::begin(&mut dice);
-    let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY]);
+    let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY], &[0.4; TRUTH]);
+    w.iter_mut().for_each(|w| *w += 0.05);
     let mut grad = vec![0.0; critic::SIZE];
-    critic::learn(&w, &[x], &[2.0], 1.0, &mut grad);
+    critic::learn(&w, &[x], &[[2.0, 1.0]], (1.0, true), &mut grad);
     let some: Vec<usize> = (0..400).map(|_| dice.below(critic::SIZE)).collect();
-    let off = mismatch(&mut w, &grad, &some, |w| 0.5 * (critic::value(w, &x) as f64 - 2.0).powi(2));
+    let loss = |w: &[f32]| {
+        let [near, far] = critic::value(w, &x).map(|v| v as f64);
+        0.5 * ((near - 2.0).powi(2) + (far - 1.0).powi(2))
+    };
+    let off = mismatch(&mut w, &grad, &some, loss);
     assert!(off < 0.02, "off by {off}");
 }

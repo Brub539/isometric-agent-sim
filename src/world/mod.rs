@@ -41,6 +41,8 @@ table! {
         work: i32 = -1,
         /// Ticks that a fire here still burns.
         fire: i32 = 0,
+        /// The row of the weapons that lie here, or -1.
+        arms: i32 = -1,
     }
 }
 
@@ -75,6 +77,17 @@ table! {
         wood: f64 = 0.0,
         /// The tick of the last blow on the door.
         struck: i32 = -1000,
+    }
+}
+
+table! {
+    /// Weapons that lie on the ground, one row for a tile. One with nothing in it is empty.
+    Arms {
+        tile: u32 = 0,
+        spear: f64 = 0.0,
+        bow: f64 = 0.0,
+        shield: f64 = 0.0,
+        arrows: f64 = 0.0,
     }
 }
 
@@ -132,6 +145,11 @@ pub enum Kind {
     BrokenIn,
     /// A door was barred from inside.
     Barred,
+    /// An arrow fell to the ground, or hit someone. `whom` is -2 less the row of an animal.
+    Missed,
+    Pierced,
+    /// A shield stopped a blow or an arrow.
+    Blocked,
 }
 
 table! {

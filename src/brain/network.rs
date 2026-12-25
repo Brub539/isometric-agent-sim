@@ -35,7 +35,14 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
     for (k, &x) in memory.iter().enumerate() {
         add(&mut shared, g, PLACE + SELF + k, x);
     }
-    for (place, hidden) in s.places.iter().zip(&mut out.hidden) {
+    // Nobody can choose a place that is not on offer, so nothing is thought about it.
+    let offered = |q: usize| q == 0 || s.goals[q] >= 0;
+    for q in 0..PLACES {
+        let (place, hidden) = (&s.places[q], &mut out.hidden[q]);
+        if !offered(q) {
+            *hidden = [0.0; HIDDEN];
+            continue;
+        }
         let mut sum = shared;
         for (k, &x) in place.iter().enumerate().filter(|(_, &x)| x != 0.0) {
             add(&mut sum, g, k, x);
@@ -43,7 +50,7 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
         *hidden = sum.map(squash);
     }
     out.logits = [0.0; CHOICES];
-    for q in 1..PLACES {
+    for q in (1..PLACES).filter(|&q| offered(q)) {
         out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
     }
     let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();

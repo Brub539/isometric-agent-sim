@@ -142,6 +142,15 @@ impl Population {
         self.rewards[i] = 0.0;
     }
 
+    /// Everyone, and whoever is born from now on, goes on with this brain. What they remember and
+    /// what they are doing stays.
+    pub fn teach(&mut self, genome: &Genome) {
+        self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
+        for brain in self.brains.iter_mut().flatten() {
+            brain.genome.copy_from_slice(&genome[..]);
+        }
+    }
+
     fn child_of(&mut self, a: usize, b: usize) -> Option<Genome> {
         let (mother, father) = (self.brains[a].as_ref()?, self.brains[b].as_ref()?);
         let mut genome = cross(&mother.genome, &father.genome, &mut self.dice);
@@ -256,7 +265,7 @@ impl Population {
             }
             brain.prey = if choice == ANIMAL { brain.senses.prey } else { -1 };
             brain.busy = match actions[i] {
-                act if BRIEF.contains(&act) => 0,
+                act if BRIEF.contains(&act) && !world.aims(i, act) => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
                 _ => STINT - 1,
             };

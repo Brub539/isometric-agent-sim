@@ -24,6 +24,7 @@ export const SENSES = {
   Homes: [25, 26, 27, 38, 39],
   Fire: [22],
   Land: [23, 24, 28, 29, 30],
+  Weapons: [41, 42, 43, 44, 45, 46],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
 };
@@ -52,6 +53,9 @@ export const ACTS = {
   Hunt: [23],
   "Break in": [24],
   Sleep: [25],
+  "Make arms": [26, 27, 28],
+  Shoot: [29],
+  "Lay down": [30],
 };
 
 /** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a world

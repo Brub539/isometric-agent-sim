@@ -21,6 +21,7 @@ mod land;
 mod mind;
 mod plants;
 mod walls;
+mod weapons;
 
 pub use animals::*;
 pub use body::*;
@@ -32,3 +33,4 @@ pub use land::*;
 pub use mind::*;
 pub use plants::*;
 pub use walls::*;
+pub use weapons::*;
