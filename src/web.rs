@@ -13,7 +13,6 @@ use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
 use crate::simulation::World;
-use crate::training::batch::island;
 use crate::training::ppo::*;
 use crate::training::school::*;
 
@@ -74,29 +73,17 @@ pub extern "C" fn answer() -> *const usize {
     on(|p| p.answer.as_ptr())
 }
 
-/// A new island. Its people all have one brain, each with some changes of its own, and pass them on;
-/// or they are the first island of a batch, and all exactly alike.
+/// A new island. Its people all have one brain, each with some changes of its own, and pass them on.
 ///
 /// # Safety
 /// `brain` must point at GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn begin(
-    size: usize,
-    people: usize,
-    seed: f64,
-    brain: *const f32,
-    batch: bool,
-) {
+pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *const f32) {
     let brain = std::slice::from_raw_parts(brain, GENES);
-    let mut set = Settings { w: size, h: size, founders: people, parts: ALL };
+    let set = Settings { w: size, h: size, founders: people, parts: ALL };
     let mutation = Mutation { odds: 0.01, size: 0.3 };
-    let mut customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
-    let mut stock = stock::varied(brain, 48, mutation, seed as u64);
-    if batch {
-        (set, customs.frozen) = (island(0, ALL), true);
-        let brain = brain.to_vec().into_boxed_slice().try_into().unwrap();
-        stock = vec![stock::one(&brain)];
-    }
+    let customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
+    let stock = stock::varied(brain, 48, mutation, seed as u64);
     on(|p| {
         p.island = Some(Population::new(set, seed as u64, stock, customs));
         p.tale = None;

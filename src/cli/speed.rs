@@ -7,7 +7,7 @@ use isosim_engine::brain::WHOLE;
 use isosim_engine::evolution::population::{Customs, Population};
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::*;
-use isosim_engine::training::ppo::*;
+use isosim_engine::training::{ppo::*, school::*};
 use rayon::prelude::*;
 
 use super::{all, Done};
@@ -29,13 +29,16 @@ pub fn run(path: &str) -> Done {
     let speed = steps as f64 / clock.elapsed().as_secs_f64() / 1e3;
     println!("living: {speed:.0} thousand steps a second");
 
-    let mut trainer = Trainer::untrained(1, RECIPE, all(), WHOLE);
-    trainer.go_on_from(&brains[0].brain[..]);
+    let teacher = |k| {
+        let mut trainer = Trainer::untrained(k, RECIPE, all(), WHOLE);
+        trainer.go_on_from(&brains[0].brain[..]);
+        Teacher::new(trainer, 6, 0.0)
+    };
+    let mut teachers: Vec<Teacher> =
+        (0..rayon::current_num_threads() as u64).map(teacher).collect();
     let clock = Instant::now();
-    (0..3).for_each(|_| {
-        trainer.update();
-    });
-    let speed = trainer.steps as f64 / clock.elapsed().as_secs_f64() / 1e3;
+    let steps: f64 = (0..20).map(|_| round(&mut teachers, 12_000, 25).lived).sum();
+    let speed = steps / clock.elapsed().as_secs_f64() / 1e3;
     println!("training: {speed:.0} thousand steps a second");
     Ok(())
 }

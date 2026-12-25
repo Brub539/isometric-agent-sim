@@ -313,6 +313,7 @@ impl Population {
                     }
                     (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, goal),
                     (_, Ok(goal)) => world.step_towards(i, goal),
+                    _ if actions[i] == BUILD && world.has_built(i) => None,
                     _ => Some(actions[i]).filter(|&act| world.can(i, act)),
                 };
                 if let Some(act) = next {

@@ -1,6 +1,8 @@
 // The animals: hunters and grazers.
 
+import { makeRoom } from "./apart.js";
 import { Model, Rows } from "./gl.js";
+import { FRESH } from "./names.js";
 import { Solid, programs } from "./solids.js";
 
 const WIDE = 12; // numbers for each of them
@@ -10,6 +12,8 @@ const GRAZER = 1;
 const [BODY, HEAD, LEG] = [0, 1, 2]; // legs are parts 2 to 5
 const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another animal
 const STRIDE = 1.6; // steps to a tile
+const ROOM = 0.64; // tiles that each of a herd takes up
+const ASIDE = 1.2; // tiles from where it is to where it is drawn, at most
 
 const [AFAR, NEAR] = ["30.0", "11.0"]; // pixels to a tile between which their coat fades into the ground
 
@@ -104,20 +108,26 @@ export class Animals {
   }
 
   gather(view, dt) {
-    const { now } = view;
+    const { land, now } = view;
     this.kinds.forEach(({ rows }) => rows.clear());
+    const seen = [];
     for (let a = 0; a < now.ax.length; a++) {
       if (now.afood[a] <= 0) this.bodies[a] = null;
-      else if (view.camera.sees(now.ax[a], now.ay[a])) this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
+      else if (view.camera.sees(now.ax[a], now.ay[a])) seen.push(this.move(view, a, dt));
     }
+    // None is drawn in the water, in a home or on another terrace that does not stand there.
+    const ground = (t) => (view.shelter(t) ? -1 : land.kind[t] > FRESH ? land.level[t] : -2);
+    const bars = (body, x, y) => ground(land.tile(x, y)) !== ground(land.tile(body.x, body.y));
+    makeRoom(seen, dt, { room: ROOM, most: ASIDE, bars });
+    for (const body of seen) this.kinds[now.akind[body.a]].rows.add(...this.pose(now, land, body));
     for (const kind of this.kinds) {
       kind.model = view.camera.distant ? kind.far : kind.near;
       kind.model.load(kind.rows);
     }
   }
 
-  /** Where animal a is at this moment, and what its legs and head do there. */
-  pose({ now, before, blend, land }, a, dt) {
+  /** Where animal a is at this moment, which way it looks and how fast it goes. */
+  move({ now, before, blend }, a, dt) {
     const known = before.afood[a] > 0;
     const step = [now.ax[a] - before.ax[a], now.ay[a] - before.ay[a]];
     const far = Math.hypot(...step);
@@ -125,19 +135,26 @@ export class Animals {
     const [x, y] = [now.ax[a] + step[0] * k, now.ay[a] + step[1] * k];
     const moves = known && far > 0.01 && far < JUMP;
     const way = moves ? Math.atan2(step[0], step[1]) : null;
-    const body = (this.bodies[a] ||= { heading: way ?? a, steps: a * 0.37, speed: 0, down: 0 });
+    const body = (this.bodies[a] ||= { a, heading: way ?? a, steps: a * 0.37, speed: 0, down: 0 });
+    [body.x, body.y] = [x, y];
     const ease = 1 - Math.exp(-6 * dt);
     if (way !== null) {
       const off = way - body.heading;
       body.heading += Math.atan2(Math.sin(off), Math.cos(off)) * ease;
       body.steps = (body.steps + Math.min(0.12, far * STRIDE * dt * 20)) % 1;
     }
-    const kind = now.akind[a];
     body.speed += ((moves ? 1 : 0) - body.speed) * ease;
     body.down += ((moves ? 0 : 1) - body.down) * ease * 0.3;
+    return body;
+  }
+
+  /** What is drawn of it: its place, and what its legs and head do there. */
+  pose(now, land, body) {
+    const kind = now.akind[body.a];
+    const [x, y] = [body.x + body.apart[0], body.y + body.apart[1]];
     const grazes = kind === GRAZER ? 1.5 * body.down : 0;
     const lies = kind === GRAZER ? 0 : body.down;
-    const grown = Math.min(1, now.aage[a] / GROWN_AT);
+    const grown = Math.min(1, now.aage[body.a] / GROWN_AT);
     const spot = [x, land.at(x, y), y, SIZE[kind] * (0.5 + 0.5 * grown)];
     return [...spot, 1, 1, 1, body.heading, body.steps, body.speed, grazes, lies];
   }

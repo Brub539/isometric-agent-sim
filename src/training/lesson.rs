@@ -1,8 +1,8 @@
 //! The gradient of the clipped objective, through a stretch of life and the memory that ran through
 //! it.
 
-use super::batch::{Moment, Scene};
 use super::gradient::backward;
+use super::island::{Moment, Scene};
 use super::ppo::Recipe;
 use crate::brain::genome::*;
 use crate::brain::network::{odds, store, think, Thought};
@@ -24,9 +24,9 @@ pub fn relive(
     grad: &mut [f32],
 ) -> f32 {
     path.resize_with(path.len().max(stretch.len()), Default::default);
-    let mut memory = scene(&stretch[0]).choice.memory;
+    let mut memory = stretch[0].scene.choice.memory;
     for (m, (before, thought)) in stretch.iter().zip(path.iter_mut()) {
-        think(g, &scene(m).told, &memory, thought);
+        think(g, &m.scene.told, &memory, thought);
         let after = store(g, &memory, &thought.hidden[0]);
         *before = memory;
         memory = if m.last { [0.0; MEMORY] } else { after };
@@ -36,17 +36,13 @@ pub fn relive(
         if m.last {
             d_after = [0.0; MEMORY];
         }
-        let Scene { told, choice, .. } = scene(m);
+        let Scene { told, choice, .. } = &*m.scene;
         let p = odds(&thought.logits, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
         let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share);
         d_after = backward(g, (told, memory, thought), &d_logits, &d_after, grad);
     }
     drift
-}
-
-fn scene(m: &Moment) -> &Scene {
-    m.scene.as_ref().unwrap()
 }
 
 /// How the clipped objective and the bonus for keeping options open change with the preferences.

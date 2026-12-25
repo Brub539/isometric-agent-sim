@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use rayon::prelude::*;
 
-use super::batch::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::critic;
+use super::island::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::lesson::relive;
 use super::ppo::*;
 use crate::brain::genome::{Genome, GENES};
@@ -173,10 +173,8 @@ impl Teacher {
             mind: t.mind,
             credit: r.credit,
             truth: r.truth,
-            years: 0,
             swing: t.swing,
             lived_in: r.lived_in,
-            share: 1.0,
         }
     }
 
@@ -193,7 +191,7 @@ impl Teacher {
             people.teach(&t.genome);
             people.stir(seed);
             story.turns.extend([(tick, Turn::Taught(self.rounds)), (tick, Turn::Stirred(seed))]);
-            let island = Island::of(people, seed);
+            let island = Island::of(people);
             return Ground { number, island, story, saved: vec![], again: true, before: -1 };
         }
         let size = SIZES[t.dice.below(SIZES.len())];
@@ -267,6 +265,9 @@ impl Teacher {
         for Ground { island, .. } in &mut self.grounds {
             self.rows.extend(island.weigh(&self.trainer.critic, &terms.credit, terms.truth));
         }
+        if self.trainer.recipe.blind {
+            self.deal_out();
+        }
         self.stretches.clear();
         for (r, row) in self.rows.iter().enumerate() {
             self.stretches.extend((0..row.len()).step_by(STRETCH).map(|at| (r as u32, at as u32)));
@@ -276,6 +277,15 @@ impl Teacher {
         self.round.sum = all().sum();
         self.round.squares = all().map(|a| a * a).sum();
         self.round
+    }
+
+    /// Praise and blame go to whoever gets them by lot.
+    fn deal_out(&mut self) {
+        let mut all: Vec<f32> = self.rows.iter().flatten().map(|m| m.advantage).collect();
+        for k in (1..all.len()).rev() {
+            all.swap(k, self.trainer.dice.below(k + 1));
+        }
+        self.rows.iter_mut().flatten().zip(all).for_each(|(m, a)| m.advantage = a);
     }
 
     /// Everything is looked at once more, in a new order.
@@ -332,7 +342,7 @@ impl Teacher {
         t.steps += all.lived as u64;
         t.listening = t.listening.saturating_sub(1);
         if t.recipe.mild < 1.0 {
-            // As much for 12 islands as for the 12 of a batch that are not yet as they will be.
+            // One whole step for every twelve islands that ended.
             let step = if kept > ENOUGH { HARDER } else { -HARDER * (kept < FEW) as u8 as f64 };
             t.swing = (t.swing + step * all.ended / 12.0).clamp(t.recipe.mild, 1.0);
         }
@@ -523,6 +533,9 @@ mod tests {
         all
     }
 
+    /// Some of those who know nothing are still alive then.
+    const END: i32 = 175;
+
     #[test]
     fn a_teacher_steps_the_same_world_as_anyone_else() {
         let recipe = Recipe { epochs: 0, mild: 1.0, ..RECIPE };
@@ -533,15 +546,15 @@ mod tests {
             let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 1, 0.0);
             let tick = |t: &Teacher| t.grounds[0].island.people.world.tick;
             t.grounds[0].island.until = LASTS;
-            while tick(&t) < 700 {
-                let left = |t: &Teacher| (700 - tick(t)) as usize;
+            while tick(&t) < END {
+                let left = |t: &Teacher| (END - tick(t)) as usize;
                 while left(&t) > 0 && t.live(slice.min(left(&t))) < enough {}
                 let all = t.weigh();
                 t.go_on(&all, 0.0);
             }
             ends.push(all(&t.grounds[0].island.people));
         }
-        assert!(ends.iter().all(|end| *end == ends[0]));
+        assert!(ends[0].len() > 100 && ends.iter().all(|end| *end == ends[0]));
     }
 
     #[test]

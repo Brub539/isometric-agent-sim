@@ -2,12 +2,12 @@
 // firewood beside it, and the food that hangs under the eaves. All of it is there in the world: a
 // board, a log or a bundle stands for so much of what the engine counts.
 
-import { DOOR, HALF, LAYER, LAYERS, STATE, kind } from "./house.js";
+import { DOOR, HALF, STATE, kind } from "./house.js";
 import { FOOD } from "./food.js";
 import { Solid, own } from "./solids.js";
 
 const BOARDS = 4;
-const LEAF = LAYERS * LAYER; // height of the leaf
+const LEAF = 0.57; // height of the leaf
 const PLANKS = 3; // across a door that is barred as well as it can be
 const LOGS = 10; // beside a home, one for each load of wood
 const BUNDLES = 8; // of food under the eaves
@@ -83,7 +83,8 @@ void main() {
     n.xz = spin(n.xz, turn);
   }
   p *= step(0.001, there);
-  p.y *= 1.0 - 0.75 * state.z * before;
+  p.y *= state.x * (1.0 - 0.75 * state.z * before);
+  p.z -= state.y;
   stand(p, n);
 }`;
 
@@ -94,11 +95,13 @@ void main() {
 }`;
 
 const HUNG = `${STATE}
+layout(location = 7) in vec4 inward; // how much nearer to the middle the eaves are
 void main() {
   float left = clamp(state.y - part, 0.0, 1.0);
   vec3 p = point;
   p.y *= 0.5 + 0.5 * left;
   p.y += state.x;
+  p.x -= sign(p.x) * inward.x;
   p *= step(0.05, left);
   stand(p, facing);
   fade = smoothstep(0.35, 0.95, state.z);
@@ -112,15 +115,15 @@ export class Doors {
     this.kinds = [this.leaves, this.wood, this.food];
   }
 
-  /** One home: `place` is its spot and dress, `layers` the logs in its walls. */
-  add(home, place, layers, open, tilt, distant) {
+  /** One home: `place` is its spot and dress, `eaves` how high they are, `door` how high the door is, and `inward` how much nearer to the middle all is than in a house. */
+  add(home, place, { eaves, door, inward }, open, tilt, distant) {
     const { sound, opens, planks, jolt, wood, food, look } = home;
     const swing = opens * WIDE_OPEN;
-    this.leaves.rows.add(...place, layers, 0, open, tilt, sound * BOARDS, swing, planks * PLANKS, jolt);
+    this.leaves.rows.add(...place, door, inward, open, tilt, sound * BOARDS, swing, planks * PLANKS, jolt);
     if (distant) return;
     if (wood >= 0.5) this.wood.rows.add(...place, Math.min(LOGS, wood), 0, open, tilt, 0, 0, 0, 0);
     if (food < BUNDLE * 0.05 || open > 0.97) return;
     const hung = [...place.slice(0, 4), ...FOOD[look], place[7]];
-    this.food.rows.add(...hung, layers * LAYER, Math.min(BUNDLES, food / BUNDLE), open, tilt, 0, 0, 0, 0);
+    this.food.rows.add(...hung, eaves, Math.min(BUNDLES, food / BUNDLE), open, tilt, inward, 0, 0, 0);
   }
 }

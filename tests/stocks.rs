@@ -102,6 +102,7 @@ fn a_home_burns_down_unless_somebody_pours() {
         let (mut w, t) = meadow(0);
         w.agents.home[0] = t as i32;
         while w.roof(t) < HOUSE {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
             w.build(0, t);
         }
         w.set_ablaze(t);
@@ -259,6 +260,34 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
     let took = HARVEST_NUTRIENT * (w.plants.biomass[f] - had);
     assert!(took > 0.0 && (before - sum(&w) - took).abs() < 1e-9);
     assert!(own - w.tiles.rich[t] < 0.6 * took);
+}
+
+#[test]
+fn whoever_holds_food_chooses_whether_to_eat_that_or_what_is_here() {
+    let (mut w, t) = meadow(0);
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    w.sprout(t, seed, 0.8, -2);
+    let f = w.tiles.plant_at[t] as usize;
+    (w.agents.held[0], w.agents.held_look[0], w.agents.gut[0]) = (1.0, 0, 0.0);
+    let can = w.possible(0);
+    assert!(can[EAT as usize] && can[EAT_HELD as usize]);
+    let leaves = w.plants.biomass[f];
+    w.eat(0, t);
+    assert!(w.agents.held[0] == 1.0 && w.plants.biomass[f] < leaves);
+    let leaves = w.plants.biomass[f];
+    w.eat_held(0);
+    assert!(w.agents.held[0] < 1.0 && w.plants.biomass[f] == leaves);
+    // With nothing here there is only the hand, and an armful goes down in one go.
+    w.uproot(f);
+    assert!(!w.possible(0)[EAT as usize] && w.possible(0)[EAT_HELD as usize]);
+    let held = w.agents.held[0];
+    w.store(0, t);
+    assert!(w.agents.held[0] == 0.0 && w.tiles.pile[t] == held);
+    w.take(0, t);
+    assert!((w.agents.held[0] - held).abs() < 1e-9 && w.tiles.pile[t] == 0.0);
 }
 
 #[test]

@@ -143,6 +143,9 @@ fn at_home() -> (World, usize) {
         w.uproot(w.tiles.plant_at[t] as usize);
     }
     while w.roof(t) < HOUSE {
+        if w.roof(t) >= SOUND_HUT {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+        }
         assert!(w.build(0, t) > 0.0);
     }
     let out = [t + 1, t - 1, t + 48, t - 48]

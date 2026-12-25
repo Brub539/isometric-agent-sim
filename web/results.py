@@ -74,6 +74,25 @@ def learning():
     yield over_training("To each other", f"{done[0]['y'][-1]:.1f} gifts a life", "In a life", done, runs)
 
 
+def senses():
+    """The same moment twice, one thing changed: how much likelier the act that answers it becomes, for each run."""
+    told, about = {}, None
+    for line in read("moments")[1:]:
+        if not line.startswith(" "):
+            about = line.split(":")[0]
+        elif "m00.0" not in line:
+            value, error = re.search(r"([+-][\d.]+) \( *([\d.]+)\)", line).groups()
+            told.setdefault(about, []).append((float(value), float(error)))
+    rows = []
+    for about, runs in told.items():
+        value = sum(v for v, _ in runs) / len(runs)
+        reach = SURE * sum(e * e for _, e in runs) ** 0.5 / len(runs)
+        rows.append({"name": about, "value": value, "low": value - reach, "high": value + reach})
+    rows.sort(key=lambda r: -r["value"])
+    key = f"{rows[0]['name']}: {rows[0]['value']:+.0f} points"
+    return {"kind": "bars", "title": "Do they answer?", "key": key, "xName": "Likelier to do something about it, points", "rows": rows}
+
+
 def worth():
     """What each part adds to a people, on the same islands with and without it: the mean of the runs that tell."""
     told = {}
@@ -119,6 +138,8 @@ def lasting():
 
 if __name__ == "__main__":
     cards = [*learning()]
+    if there("moments"):
+        cards.append(senses())
     if there("parts1"):
         cards.append(worth())
     if there("breed"):
