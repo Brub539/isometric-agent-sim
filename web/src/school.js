@@ -5,7 +5,7 @@
 import { teacher } from "./teacher.js";
 
 const ROUND = { enough: 12_000, looks: 4, part: 2_000, rate: 0.002, drift: 0.1, slice: 25 }; // decisions, times that each is looked at, how many one step of learning looks at, how large that step is, how different choices may become before learning from a round stops, ticks that an island lives on at a time
-const ALONE = { ...ROUND, enough: 4_000, slice: 2 }; // on the page's own thread
+const ALONE = { ...ROUND, enough: 4_000, slice: 10 }; // on the page's own thread
 const SILENT = 20_000; // milliseconds without a word after which somebody must be lost
 const MOST = 8; // teachers
 const TRIES = 12; // rounds after which the speed of so many teachers is known

@@ -8,6 +8,8 @@
 
 use std::collections::BTreeMap;
 
+use rayon::prelude::*;
+
 use super::batch::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::critic;
 use super::lesson::relive;
@@ -373,27 +375,44 @@ impl Teacher {
         };
         MOMENTS.iter().map(ask).collect()
     }
+}
 
-    /// A whole round of one teacher alone. `enough`: decisions after which it learns.
-    pub fn round(&mut self, enough: usize, slice: usize) -> Round {
-        while self.live(slice) < enough {}
-        let all = self.weigh();
-        let looks = (all.decided as usize / self.trainer.recipe.look).max(1);
-        for _ in 0..self.trainer.recipe.epochs {
-            self.shuffle();
-            let mut drift = 0.0;
-            for k in 0..looks {
-                let mut found = self.find(k, looks, &all);
-                drift += found[FOUND - 2] / found[FOUND - 1].max(1.0) / looks as f32;
-                self.take(&mut found);
-            }
-            if drift > self.trainer.recipe.drift {
-                break;
-            }
+/// A whole round of several teachers, each on a thread of its own. Each decides as much as the others,
+/// so the same seeds give the same training. `enough`: decisions of all together, after which they
+/// learn.
+pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
+    let each = enough.div_ceil(teachers.len());
+    let live = |t: &mut Teacher| {
+        while t.live(slice) < each {}
+        t.weigh()
+    };
+    let rounds: Vec<Round> = teachers.par_iter_mut().with_max_len(1).map(live).collect();
+    let mut told = [0.0; Round::TOLD];
+    rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
+    let all = Round::from_told(told);
+    let recipe = teachers[0].trainer.recipe;
+    let steps = (all.decided as usize / recipe.look).max(1);
+    for _ in 0..recipe.epochs {
+        teachers.iter_mut().for_each(Teacher::shuffle);
+        let mut drift = 0.0;
+        for k in 0..steps {
+            let found = teachers.par_iter_mut().with_max_len(1).map(|t| t.find(k, steps, &all));
+            let add = |mut a: Vec<f32>, b: Vec<f32>| {
+                a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
+                a
+            };
+            // In their order, so that the sum is the same to the last bit every time.
+            let found = found.collect::<Vec<_>>().into_iter().reduce(add).unwrap();
+            drift += found[FOUND - 2] / found[FOUND - 1].max(1.0) / steps as f32;
+            teachers.par_iter_mut().for_each(|t| t.take(&mut found.clone()));
         }
-        self.go_on(&all, self.kept);
-        all
+        if drift > recipe.drift {
+            break;
+        }
     }
+    let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
+    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
+    all
 }
 
 impl Story {
@@ -532,7 +551,7 @@ mod tests {
         let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
         for _ in 0..24 {
-            t.round(2_000, 25);
+            round(std::slice::from_mut(&mut t), 2_000, 25);
             for g in &t.grounds {
                 let tick = g.island.people.world.tick;
                 let (story, until) = Story::read(&g.story.write(tick)).unwrap();
