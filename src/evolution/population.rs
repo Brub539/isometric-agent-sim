@@ -5,7 +5,7 @@ use std::sync::Arc;
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
 use crate::brain::notebook::Notebook;
-use crate::brain::{Brain, PLACES_KNOWN, TASTES, WATCHES};
+use crate::brain::{Brain, PLACES_KNOWN, TASTES};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
@@ -50,9 +50,6 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
 const STINT: u8 = 8;
 /// What is done once and then thought about again.
 const BRIEF: [u8; 4] = [GIVE, HIT, KINDLE, WOO];
-/// Tiles from which one can make out what someone is eating.
-const WATCHING: f64 = 3.0;
-
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
@@ -277,31 +274,12 @@ impl Population {
         }
     }
 
-    /// Everyone notes what happened to them, and the young watch their elders.
+    /// Everyone notes what happened to them.
     fn look_back(&mut self) {
         for i in 0..self.brains.len() {
             if let Some(brain) = &mut self.brains[i] {
                 brain.notebook.write(&self.world, i);
             }
-        }
-        if self.customs.mind & WATCHES == 0 {
-            return;
-        }
-        for i in 0..self.brains.len() {
-            if self.world.agents.age[i] >= ADULT || self.world.agents.energy[i] <= 0.0 {
-                continue;
-            }
-            let Some(mut young) = self.brains[i].take() else { continue };
-            self.world.each_near(i, WATCHING, |j| {
-                let look = self.world.agents.ate[j];
-                let older = self.world.agents.age[j] > self.world.agents.age[i];
-                if let Some(elder) =
-                    self.brains[j].as_ref().filter(|_| older && (look as usize) < LOOKS)
-                {
-                    young.notebook.watch(look as usize, &elder.notebook);
-                }
-            });
-            self.brains[i] = Some(young);
         }
     }
 

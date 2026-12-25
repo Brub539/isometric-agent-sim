@@ -23,10 +23,10 @@ fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
 
 pub fn run(paths: &[String]) -> Done {
     println!("{:28} {:>12} {:>12} {:>7}  {}", "", "life", "people", "lasting", SKILLS.join("  "));
-    // Brains trained with a part of the mind turned over are examined that way.
-    let turned = FACULTIES.iter().position(|part| *part == paths[0]);
-    let mind = WHOLE ^ turned.map_or(0, |k| 1 << k);
-    for path in &paths[turned.is_some() as usize..] {
+    // Brains trained without a part of the mind are examined without it.
+    let off = FACULTIES.iter().position(|part| *part == paths[0]);
+    let mind = WHOLE & !off.map_or(0, |k| 1 << k);
+    for path in &paths[off.is_some() as usize..] {
         let all = sit(&stock::load(Path::new(path))?, mind, ALL);
         let (lives, people) = columns(&all);
         let mut sum = Marks::default();
@@ -60,20 +60,16 @@ pub fn parts(args: &[String]) -> Done {
     let stock = stock::load(Path::new(path))?;
     let whole = columns(&sit(&stock, WHOLE, ALL));
     println!("{:14} {:>16} {:>16}   (standard error)", "worth, %", "life", "people");
-    let minds = FACULTIES
-        .iter()
-        .enumerate()
-        .map(|(k, name)| (*name, WHOLE | 1 << k, WHOLE & !(1 << k), ALL));
-    let worlds = PARTS.iter().enumerate().map(|(k, name)| (*name, WHOLE, WHOLE, ALL & !(1 << k)));
-    for (name, with, mind, parts) in minds.chain(worlds).filter(|part| asked(part.0)) {
+    let minds = FACULTIES.iter().enumerate().map(|(k, name)| (*name, WHOLE & !(1 << k), ALL));
+    let worlds = PARTS.iter().enumerate().map(|(k, name)| (*name, WHOLE, ALL & !(1 << k)));
+    for (name, mind, parts) in minds.chain(worlds).filter(|part| asked(part.0)) {
         let less = columns(&sit(&stock, mind, parts));
-        let more = if with == WHOLE { &whole } else { &columns(&sit(&stock, with, ALL)) };
         let worth = |a: &[f64], b: &[f64]| {
             let gaps: Vec<f64> = a.iter().zip(b).map(|(a, b)| a - b).collect();
             let base = mean(b).max(1e-9) / 100.0;
             format!("{:+7.0} ({:3.0})", mean(&gaps) / base, error(&gaps) / base)
         };
-        println!("{name:14} {:>16} {:>16}", worth(&more.0, &less.0), worth(&more.1, &less.1));
+        println!("{name:14} {:>16} {:>16}", worth(&whole.0, &less.0), worth(&whole.1, &less.1));
     }
     Ok(())
 }

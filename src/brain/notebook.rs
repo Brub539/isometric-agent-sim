@@ -154,11 +154,6 @@ impl Notebook {
         self.people[k] = (uid, before + 0.5 * (verdict - before));
     }
 
-    /// Sees someone eat, and thinks a little more of that plant if they do.
-    pub fn watch(&mut self, look: usize, theirs: &Notebook) {
-        self.lean(look, theirs.tastes[look], 0.1);
-    }
-
     /// Adds what it remembers to what it senses.
     pub fn read(&self, w: &World, s: &mut Senses, tastes: bool, places: bool) {
         if tastes {

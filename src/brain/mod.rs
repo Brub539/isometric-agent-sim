@@ -17,8 +17,7 @@ use notebook::Notebook;
 pub const REMEMBERS: u32 = 1 << 0;
 pub const TASTES: u32 = 1 << 1;
 pub const PLACES_KNOWN: u32 = 1 << 2;
-pub const WATCHES: u32 = 1 << 3;
-pub const FACULTIES: [&str; 4] = ["memory", "tastes", "places", "watching"];
+pub const FACULTIES: [&str; 3] = ["memory", "tastes", "places"];
 pub const WHOLE: u32 = (1 << FACULTIES.len()) - 1;
 
 /// A choice, with all it was made from besides the senses.

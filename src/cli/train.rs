@@ -2,8 +2,7 @@
 //! from the last save when started again. At the end it opens the page with the new brains.
 //!
 //! blind: praise and blame are dealt out at random. plain: no hint of what a tool, a home or a store
-//! is worth. The name of a part of the mind turns that part over: memory, tastes, places and watching
-//! off, learning on.
+//! is worth. The name of a part of the mind (memory, tastes, places) switches that part off.
 
 use std::fs;
 use std::io::Write;
@@ -27,9 +26,9 @@ pub fn run(args: &[String]) -> Done {
     fs::create_dir_all(out)?;
 
     let parts = ALL & !if asked("plain") { HINTS } else { 0 };
-    let turned = FACULTIES.iter().position(|part| asked(part)).map_or(0, |k| 1 << k);
+    let off = FACULTIES.iter().position(|part| asked(part)).map_or(0, |k| 1 << k);
     let recipe = Recipe { blind: asked("blind"), ..RECIPE };
-    let mut trainer = Trainer::untrained(seed, recipe, parts, WHOLE ^ turned);
+    let mut trainer = Trainer::untrained(seed, recipe, parts, WHOLE & !off);
     let mut batches = fs::read_to_string(out.join("log.txt")).map_or(0, |log| log.lines().count());
     let saved = out.join("state.f32");
     if let Ok(state) = stock::load_numbers(&saved) {
