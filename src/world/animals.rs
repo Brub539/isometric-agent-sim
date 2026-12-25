@@ -96,6 +96,9 @@ impl World {
     }
 
     fn roam(&mut self, a: usize) {
+        if self.is_drawn(a) {
+            return;
+        }
         if let Some((dx, dy)) = self.to_mother(a) {
             let far = (dx * dx + dy * dy).sqrt();
             self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);

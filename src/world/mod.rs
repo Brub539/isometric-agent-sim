@@ -157,5 +157,7 @@ table! {
         /// Whom it runs after or from: a forager's row, or -2 - the row of an animal.
         prey: i32 = -1,
         heading: u8 = 1,
+        /// The tile with something to eat that draws it, or -1.
+        lure: i32 = -1,
     }
 }
