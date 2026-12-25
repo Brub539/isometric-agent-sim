@@ -65,11 +65,12 @@ impl World {
     /// Animal a was struck, and those around it saw that.
     pub fn alarm(&mut self, a: usize) {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
-        for b in 0..self.animals.len() {
-            if (self.animals.x[b] - x).hypot(self.animals.y[b] - y) < ALARM_REACH {
-                self.animals.calm[b] *= if a == b { 0.0 } else { ALARMED };
+        let World { game_near, animals, .. } = self;
+        game_near.each(x, y, ALARM_REACH, |b| {
+            if (animals.x[b] - x).hypot(animals.y[b] - y) < ALARM_REACH {
+                animals.calm[b] *= if a == b { 0.0 } else { ALARMED };
             }
-        }
+        });
     }
 
     fn is_feed(&self, look: i8, toxin: f64) -> bool {

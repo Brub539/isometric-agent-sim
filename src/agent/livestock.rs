@@ -63,11 +63,12 @@ impl World {
     /// How many others stand within a few tiles of animal a, from 0 to 1.
     fn herd_around(&self, a: usize) -> f32 {
         let w = &self.animals;
-        let beside = |&b: &usize| {
+        let mut count = 0;
+        self.game_near.each(w.x[a], w.y[a], 3.0, |b| {
             let near = (w.x[b] - w.x[a]).abs().max((w.y[b] - w.y[a]).abs()) < 3.0;
-            b != a && near && w.food[b] > 0.0 && w.kind[b] == GRAZER
-        };
-        ((0..w.len()).filter(beside).count() as f32 / HERD_OF).min(1.0)
+            count += (b != a && near && w.food[b] > 0.0 && w.kind[b] == GRAZER) as usize;
+        });
+        (count as f32 / HERD_OF).min(1.0)
     }
 
     /// Grass and dung on tile t as a mind sees them from as near as that.
