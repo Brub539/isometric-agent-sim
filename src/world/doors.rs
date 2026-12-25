@@ -40,8 +40,7 @@ impl World {
         let Some(h) = self.home_on(t) else { return true };
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
-        inside < ROOM + ROOM_EACH * self.homes.strength[h]
-            && (self.belongs(i, h) || !self.shut(h))
+        inside < ROOM + ROOM_EACH * self.homes.strength[h] && (self.belongs(i, h) || !self.shut(h))
     }
 
     /// The home of others next to i whose door is shut.
