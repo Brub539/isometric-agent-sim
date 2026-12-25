@@ -58,7 +58,7 @@ pub struct Trainer {
     batch: Option<Batch>,
     /// Decisions in the last batch, to guess how many the next will hold.
     before: f64,
-    critic: Vec<f32>,
+    pub critic: Vec<f32>,
     policy_steps: Adam,
     critic_steps: Adam,
     dice: Rng,
@@ -116,15 +116,20 @@ impl Trainer {
     /// Learns from the batch, now that it is over.
     pub fn learn(&mut self) -> Outcome {
         let Some(batch) = self.batch.take() else { return Outcome::default() };
-        let (mut rows, outcome) = batch.close(&self.critic, self.recipe.lambda);
+        let (rows, outcome) = batch.close(&self.critic, self.recipe.lambda);
         self.steps += outcome.lived as u64;
+        self.learn_from(rows);
+        outcome
+    }
+
+    /// Learns from decisions already weighed, wherever they were lived.
+    pub fn learn_from(&mut self, mut rows: Vec<Vec<Moment>>) {
         self.before = rows.iter().map(Vec::len).sum::<usize>() as f64;
         if self.recipe.blind {
             self.deal_out(&mut rows);
         }
         self.study(&rows);
         self.listening = self.listening.saturating_sub(1);
-        outcome
     }
 
     /// One whole batch.

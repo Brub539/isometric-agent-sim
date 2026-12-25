@@ -182,7 +182,7 @@ impl Island {
 }
 
 /// Generalised advantage estimation (Schulman et al. 2016), backwards through one row.
-fn weigh(row: &mut [Moment], after: f32, gamma: f32, lambda: f32) {
+pub fn weigh(row: &mut [Moment], after: f32, gamma: f32, lambda: f32) {
     let (mut next, mut sum) = (after, 0.0);
     for m in row.iter_mut().rev() {
         let gamma = if m.last { 0.0 } else { gamma.powi(m.ticks) };
