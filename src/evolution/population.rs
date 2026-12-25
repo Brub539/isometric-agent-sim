@@ -7,6 +7,7 @@ use crate::agent::places::{ANIMAL, FAMILY, MEET};
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
+use crate::brain::packed::Packed;
 use crate::brain::{Brain, PLACES_KNOWN, TASTES};
 use crate::rng::Rng;
 use crate::settings::*;
@@ -256,7 +257,7 @@ impl Population {
             (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
         }
         sense(world, i, &mut brain, self.customs.mind);
-        network::think(&brain.genome, &brain.senses, &brain.memory, &mut brain.thought);
+        network::think(&brain.genome, &Packed::new(&brain.senses), &brain.memory, &mut brain.thought);
         network::odds(&brain.thought.logits, &offered(world, i, &brain))
     }
 
