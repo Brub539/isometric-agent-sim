@@ -25,7 +25,7 @@ const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by 
 const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
 const MAP = 140; // pixels along the side of the small map
 
-const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
+const page = { playing: true, speed: 20, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
 let engine, view, scene, training;
 const pace = new Pace();
 
