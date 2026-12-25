@@ -54,7 +54,11 @@ pub const DIP: u8 = 33;
 pub const POUR: u8 = 34;
 /// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
 pub const GROVE: u8 = 35;
-pub const N_ACTIONS: usize = 36;
+/// Puts up a mark, or works on one of a friend, or tears down that of a stranger.
+pub const MARK: u8 = 36;
+/// Opens one's own door for whoever stands in front of it.
+pub const OPEN: u8 = 37;
+pub const N_ACTIONS: usize = 38;
 /// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
 /// take down what stands there. These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
@@ -118,7 +122,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 65;
+pub const PLACE: usize = 70;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -186,6 +190,13 @@ pub const P_YARD: usize = 52;
 /// How much warmer walls keep it, and whether the wind blows from there to here, or the other way.
 pub const P_LEE: usize = 53;
 pub const P_WIND: usize = 54;
+/// How well one knows whoever is there. Signs on the ground there of people one knows, oneself among
+/// them, and of strangers; how much of a mark stands there; and strangers seen there before.
+pub const P_KNOWN: usize = 65;
+pub const P_OURS: usize = 66;
+pub const P_THEIRS: usize = 67;
+pub const P_MARKED: usize = 68;
+pub const P_THEIRS_WAS: usize = 69;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -203,7 +214,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 66;
+pub const SELF: usize = 70;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -286,6 +297,13 @@ pub const S_BOWS: usize = 50;
 pub const S_FOES: usize = 51;
 pub const S_BARE: usize = 52;
 
+/// How well one knows whomever a gift or a blow would go to, and how many grown people are in view
+/// that one knows, and that one doesn't.
+pub const S_FEEDS_KNOWN: usize = 66;
+pub const S_FACES_KNOWN: usize = 67;
+pub const S_FRIENDS: usize = 68;
+pub const S_STRANGERS: usize = 69;
+
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
 pub const NIGHT: u32 = 1 << 1;
@@ -326,14 +344,17 @@ pub const WEAPONS: u32 = 1 << 24;
 /// Grazers eat gardens and what lies in the open, get used to people, give milk and dung, and live
 /// by the grass of the season.
 pub const HERDS: u32 = 1 << 25;
-/// Dying costs all the wellbeing one had, instead of the same for everyone. See `World::reward`.
+/// Dying costs all the wellbeing one had, instead of the same for everyone, and being born brings
+/// it. See `World::reward`.
 pub const WHOLE_LOSS: u32 = 1 << 26;
 /// Children go on counting for their parents when they are grown, and after a parent's death.
 pub const LINEAGE: u32 = 1 << 27;
 /// Wood runs out where it is cut and trees can be planted, ground that is worked stays worked for a
 /// while, fire spreads, and water can be carried.
 pub const STOCKS: u32 = 1 << 28;
-pub const PARTS: [&str; 29] = [
+/// People know those they live beside, and see the signs that others leave on the ground.
+pub const GROUPS: u32 = 1 << 29;
+pub const PARTS: [&str; 30] = [
     "ageing",
     "night",
     "temperature",
@@ -363,4 +384,5 @@ pub const PARTS: [&str; 29] = [
     "whole_loss",
     "lineage",
     "stocks",
+    "groups",
 ];

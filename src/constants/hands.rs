@@ -19,8 +19,8 @@ pub const TOOL_BLOW: f64 = 1.5;
 /// Odds a tick of lighting a fire, ticks that one more tick of feeding adds, and how long it can
 /// burn.
 pub const CATCH: f64 = 0.25;
-pub const FUEL: i32 = 80;
-pub const FUEL_FULL: i32 = 400;
+pub const FUEL: i32 = 40;
+pub const FUEL_FULL: i32 = 200;
 /// Tiles, C, and what cooking adds to the energy in food [real: 0.3 to 0.9] and takes from its
 /// poison.
 pub const FIRE_REACH: f64 = 2.5;

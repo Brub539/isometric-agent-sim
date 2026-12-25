@@ -93,11 +93,9 @@ impl World {
         let b = self.plants.biomass[f];
         let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
         let most = 1.0 + BRED * self.plants.care[f];
-        let mut more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
-        if self.set.has(HERDS) {
-            // On the best ground at noon one step can overshoot, and then swing out of all bounds.
-            more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
-        }
+        let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
+        // On the best ground at noon one step can overshoot, and then swing out of all bounds.
+        let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
         self.tiles.rich[t] = (self.tiles.rich[t] - HARVEST_NUTRIENT * more).max(0.0);
         self.mark(t);

@@ -10,6 +10,7 @@ use super::critic;
 use super::lesson::relive;
 use crate::brain::genome::*;
 use crate::rng::Rng;
+use crate::settings::{WALLS, WEAPONS};
 
 #[derive(Clone, Copy)]
 pub struct Recipe {
@@ -55,6 +56,10 @@ pub const RECIPE: Recipe = Recipe {
     truth: false,
     years: 0,
 };
+/// Steps for which people learn to live in a world that does not have everything yet, and the parts
+/// that come after that.
+pub const FIRST: u64 = 24_000_000;
+pub const LATER: u32 = WEAPONS | WALLS;
 /// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
 /// Numbers in the state of a trainer.
@@ -115,7 +120,7 @@ impl Trainer {
         let r = &self.recipe;
         let share = (r.kept as f64 / (1.2 * self.before).max(1.0)).min(1.0);
         let terms = Terms {
-            parts: self.parts,
+            parts: if self.steps < FIRST { self.parts & !LATER } else { self.parts },
             mind: self.mind,
             credit: r.credit,
             share,

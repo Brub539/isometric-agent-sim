@@ -8,7 +8,10 @@ use crate::simulation::World;
 impl World {
     /// Does the door of home h keep strangers out? One that nobody owns any more stands open.
     pub fn shut(&self, h: usize) -> bool {
-        self.homes.strength[h] >= HUT && self.homes.door[h] > 0.0 && self.homes.owner[h] >= 0
+        self.homes.strength[h] >= HUT
+            && self.homes.door[h] > 0.0
+            && self.homes.owner[h] >= 0
+            && self.homes.ajar[h] <= self.tick
     }
 
     /// Is there a wall between two tiles that nobody can reach through?
@@ -22,6 +25,34 @@ impl World {
         let (t, u) = (self.tile(i), self.tile(j));
         let inside = self.home_on(t).is_some_and(|h| self.belongs(i, h));
         !self.walled(t, u) || inside && self.home_on(u).is_none() && !self.out_of_arm(t, u)
+    }
+
+    /// Whoever stands at the shut door of i's own home while i is in, and doesn't live there.
+    pub fn at_the_door(&self, i: usize) -> Option<(usize, usize)> {
+        let h = self.home_on(self.tile(i)).filter(|&h| self.belongs(i, h) && self.shut(h))?;
+        let j = self.foe(i).filter(|&j| self.tile(j) != self.tile(i) && !self.belongs(j, h))?;
+        Some((h, j))
+    }
+
+    /// Opens the door for a while. While it is open it is open to everybody.
+    pub fn open_door(&mut self, i: usize) {
+        let Some((h, j)) = self.at_the_door(i) else { return };
+        self.homes.ajar[h] = self.tick + AJAR;
+        let t = self.homes.tile[h] as usize;
+        self.note(Kind::LetIn, self.agents.uid[i], self.agents.uid[j], t);
+        self.agents.worked[i] = true;
+    }
+
+    /// Home is where one sleeps. Whoever has slept in the home of others knows from then on how its
+    /// latch opens, and leaves its old home to those who still live there.
+    pub fn settle(&mut self, i: usize, t: usize) {
+        let Some(h) = self.home_on(t).filter(|&h| self.homes.owner[h] >= 0) else { return };
+        if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
+            return;
+        }
+        self.bequeath(i);
+        self.agents.home[i] = t as i32;
+        self.note(Kind::MovedIn, self.agents.uid[i], self.homes.owner[h], t);
     }
 
     /// How many grown members of its household are in home h and could stand up to someone.
