@@ -52,7 +52,7 @@ export class Training {
         this.islands.renew();
         if (this.asking) this.pause((this.asking = false)); // nobody is left to answer
       },
-      trouble: (left) => this.say(left ? `One core stopped. Going on with ${left}.` : "Going on more slowly, on one core."),
+      trouble: (left, why) => this.trouble(left, why),
     });
     this.islands = new Islands((k, n) =>
       this.school.ask(k, "ground", n, (told) => told.ground && this.islands.ground(k, told.number, told.ground)),
@@ -106,6 +106,16 @@ export class Training {
 
   acts(...buttons) {
     $("acts").replaceChildren(...buttons.filter(Boolean));
+  }
+
+  /** A core stopped, and why, so that somebody can tell. */
+  trouble(left, why) {
+    if (left) this.say(`One core stopped (${why}). Going on with ${left}.`);
+    else if (!this.school.crew.alone) this.say(`The last core stopped (${why}). Going on more slowly.`);
+    else {
+      this.say(`Training stopped: ${why}. What they learned is kept.`);
+      this.acts(button("Go on", () => this.begin(), "main"));
+    }
   }
 
   say(text) {
