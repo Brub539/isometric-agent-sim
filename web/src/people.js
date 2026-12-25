@@ -5,11 +5,13 @@ import { FRESH, SEA } from "./names.js";
 import { stature } from "./moves.js";
 import { FOOD } from "./food.js";
 import { Solid, own, programs } from "./solids.js";
-import { mix, rgb } from "./theme.js";
+import { clamp, mix, rgb } from "./theme.js";
 
 const WIDE = 20; // numbers for each of them
 const FAR = 70; // tiles of distance from which the simple body will do
 const HURT = [214, 60, 60];
+const ASHES = [126, 124, 128];
+const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
 const FIST = 0.075;
 const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL] = Array(8).keys();
@@ -91,12 +93,23 @@ export class People {
       const family = rgb(view.families.of(now, i, view.selected));
       const colour = mix(family, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
-      const spot = [x, this.feet(view, x, y, tall, now.carried[i]), y, tall];
+      const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
       this.rows.add(...spot, ...colour, body.heading, ...pose, ...left, ...right, ...holds(now, i));
     }
+    for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
     this.model.load(this.rows);
+  }
+
+  /** The dead lie where they fell, without colour, and sink into the ground in the end. */
+  lay({ now, land, camera, past }, { x, y, tall, colour, heading, killed, since }) {
+    if (!camera.sees(x, y)) return;
+    const left = 1 - (now.tick - since) / past.lies(killed);
+    const sinks = 0.3 * clamp(1 - left * 4);
+    const pale = mix(rgb(colour), ASHES, 0.75).map((c) => c / 255);
+    const pose = [0, 0, 0, 1, ...DROPPED, ...DROPPED, 0, 0, 0, 0];
+    this.rows.add(x, land.at(x, y) - sinks, y, tall, ...pale, heading, ...pose);
   }
 
   /** The height of someone's feet. Of a swimmer only the head is above the water. */

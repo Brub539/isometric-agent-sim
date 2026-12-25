@@ -14,6 +14,7 @@ import { Plants } from "./plants.js";
 import { Rain } from "./rain.js";
 import { Terrain } from "./terrain.js";
 import { Trees } from "./trees.js";
+import { Traces } from "./traces.js";
 import { Water } from "./water.js";
 import { project } from "./matrix.js";
 
@@ -31,7 +32,8 @@ export class Scene {
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
     this.solids = [Homes, Food, Trees, People, Animals, Plants].map((Kind) => new Kind(gl));
-    this.solids.push(this.fires);
+    this.traces = new Traces(gl);
+    this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
   }
 
@@ -78,6 +80,7 @@ export class Scene {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     everything();
     this.water.draw(scene);
+    this.traces.veil(scene);
     this.fires.shine(scene);
     this.rain.draw(scene);
   }

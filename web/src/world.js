@@ -2,17 +2,18 @@
 // which home is open.
 
 import { Camera } from "./camera.js";
-import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
+import { DAWN_TO_DUSK, DAY, YEAR } from "./names.js";
 import { Families } from "./families.js";
-import { HUT } from "./homes.js";
+import { HUT } from "./house.js";
 import { Land } from "./land.js";
 import { Moves, stature } from "./moves.js";
+import { Past } from "./past.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
 const SEES_IN = 6; // tiles across the screen from which on the home in the middle opens
 const NEAR_MIDDLE = 1.4; // tiles
 const OPENS = 4; // how fast a roof lifts; more is faster
-const TREMBLES = 0.5; // seconds that a home does after a blow
+const STALKS_FROM = 9; // tiles from the home of others where intentions begin to show
 const REACH = 24; // pixels around a tap
 const GENES = 11;
 const SIZE_GENE = 4;
@@ -20,11 +21,11 @@ const SIZE_GENE = 4;
 /** What is read from the engine after every tick: our name for a list, and the engine's. */
 const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food",
-  plant: "plants.tile", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
-  ...table("agents", "energy age uid line carried held held_look tool mother_row last_action genes"),
+  plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
+  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died"),
   ...table("plants", "look biomass"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
-  ...table("homes", "strength family"),
+  ...table("homes", "strength family owner door wood"),
 });
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
@@ -46,7 +47,7 @@ export class WorldView {
     this.camera = new Camera(this.land);
     this.families = new Families();
     this.moves = new Moves(this.land);
-    Object.assign(this, { now: null, home: -1, open: new Map(), blows: new Map() });
+    Object.assign(this, { now: null, home: -1, open: new Map(), past: new Past(this.land) });
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
@@ -56,9 +57,11 @@ export class WorldView {
   look() {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
+    now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
+    this.past.look(this.before, now, this.moves.time, this.families);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const s = this.selected;
@@ -71,8 +74,14 @@ export class WorldView {
 
   /** Notes what happened between people: see EVENTS in names.js. */
   mark(events) {
-    this.moves.mark(events, this.now);
-    for (const [kind, , , t] of events) if (EVENTS[kind] === "raided") this.blows.set(t, this.moves.time);
+    if (!events.length) return;
+    const rows = new Map(Array.from(this.now.uid, (uid, i) => [uid, i]));
+    this.moves.mark(events, this.now, rows);
+    const where = (uid) => {
+      const i = rows.get(uid);
+      return i === undefined ? null : [this.now.px[i], this.now.py[i], i];
+    };
+    this.past.mark(events, this.now, this.moves.time, where);
   }
 
   select(i) {
@@ -119,6 +128,22 @@ export class WorldView {
     return this.now.climate[0] + SWING * this.season();
   }
 
+  /** Whether forager i belongs to home h, as in the engine. */
+  belongs(i, h) {
+    const { family, line, owner, father, mother, dwells, house } = this.now;
+    const parents = owner[h] >= 0 && (owner[h] === father[i] || owner[h] === mother[i]);
+    return family[h] === line[i] || parents || dwells[i] === house[h];
+  }
+
+  /** Whether forager i is on its way to a home that others own, and close to it. */
+  stalks(i) {
+    const { goal, home, owner, px, py, strength } = this.now;
+    const h = goal[i] >= 0 ? home[goal[i]] : -1;
+    if (h < 0 || owner[h] < 0 || strength[h] < HUT || this.belongs(i, h)) return false;
+    const [x, y] = this.land.centre(goal[i]);
+    return Math.hypot(x - px[i], y - py[i]) < STALKS_FROM;
+  }
+
   /** Whether there is a home on tile t. */
   shelter(t) {
     return this.now.strength[this.now.home[t]] > 0;
@@ -127,12 +152,6 @@ export class WorldView {
   /** How far the roof over tile t is lifted, from 0 to 1. */
   openness(t) {
     return this.open.get(t) ?? 0;
-  }
-
-  /** How far a home that was struck leans over. */
-  tremor(t) {
-    const age = (this.moves.time - (this.blows.get(t) ?? -9)) / TREMBLES;
-    return age < 1 ? 0.14 * (1 - age) * Math.sin(age * 22) : 0;
   }
 
   /** Everyone alive under each roof, by its tile. */

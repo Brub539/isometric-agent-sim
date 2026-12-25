@@ -97,6 +97,12 @@ export class Engine {
     return this.answer();
   }
 
+  /** The tile each forager is walking to, or -1. */
+  goals() {
+    this.calls.goals();
+    return this.answer();
+  }
+
   /** What happened between people since the last call: [kind, who, whom, tile], see EVENTS in names.js. */
   events() {
     this.calls.events();

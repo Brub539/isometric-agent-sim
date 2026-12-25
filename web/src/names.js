@@ -12,6 +12,9 @@ export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 /** What happens between people, in the order of the engine. */
 export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred"];
 
+/** What people die of, in the order of the engine. */
+export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people"];
+
 /** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
   Food: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],

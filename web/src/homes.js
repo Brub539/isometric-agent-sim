@@ -1,17 +1,11 @@
 // Homes: a windbreak, then a hut whose walls and roof grow into those of a house. What is worn is seen
 // to be missing. The roof lifts off for whoever looks closely, and the walls in front come down.
 
-import { Model, Rows } from "./gl.js";
-import { Solid, own, programs } from "./solids.js";
+import { Doors } from "./doors.js";
+import { DOOR, HALF, HOUSE, HUT, LAYER, LAYERS, STATE, kind } from "./house.js";
+import { Solid, own } from "./solids.js";
 import { rgb } from "./theme.js";
 
-const HOME = 12; // numbers for each home
-export const HUT = 2; // strength from which there are walls and a roof
-const HOUSE = 3;
-const LAYERS = 4; // of logs in a full wall
-const LAYER = 0.145; // height of one, in tiles
-const HALF = 0.62; // of the width of a home, in tiles
-const DOOR = 0.2; // and of its door
 const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it
 const LOG = "#9a7350";
@@ -82,17 +76,6 @@ function windbreak() {
   return solid;
 }
 
-/** What all three have in common: strength, how worn, how far open and how far tilted. */
-const STATE = `
-layout(location = 6) in vec4 state;
-float grown(float index, float have) { return clamp(have - index, 0.0, 1.0); }
-void stand(vec3 p, vec3 n) {
-  float size = visible(spot.w, 9.0);
-  p.x += p.y * state.w;
-  settle(p, n, size);
-}
-`;
-
 const WALLS = `${STATE}
 void main() {
   float side = floor(part / 10.0), layer = mod(part, 10.0);
@@ -106,13 +89,16 @@ void main() {
   stand(p, facing);
 }`;
 
+/** A roof that changes hands takes on the colour of the new family strip by strip. */
 const ROOF = `${STATE}
+layout(location = 7) in vec4 was; // the colour it had, and how many strips have the new one
 void main() {
   vec3 p = point;
   float left = part >= 20.0 ? 1.0 : grown(part, 10.0 - state.y);
   p = mix(vec3(0, ${RIDGE}, p.z), p, left);
   p.y += state.x + 1.5 * state.z * state.z;
   stand(p, facing);
+  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
   fade = smoothstep(0.35, 0.95, state.z);
 }`;
 
@@ -127,32 +113,32 @@ void main() {
 
 export class Homes {
   constructor(gl) {
-    const kind = (solid, shape, fades) => ({
-      programs: programs(gl, shape, { fades }),
-      model: new Model(gl, solid, HOME),
-      rows: new Rows(HOME),
-    });
-    this.walls = kind(walls(), WALLS);
-    this.roofs = kind(roof(), ROOF, true);
-    this.screens = kind(windbreak(), SCREEN);
-    this.kinds = [this.walls, this.roofs, this.screens];
+    this.walls = kind(gl, walls(), WALLS);
+    this.roofs = kind(gl, roof(), ROOF, true);
+    this.screens = kind(gl, windbreak(), SCREEN);
+    this.doors = new Doors(gl);
+    this.kinds = [this.walls, this.roofs, this.screens, ...this.doors.kinds];
   }
 
-  gather(view) {
-    const { now, land } = view;
+  gather(view, dt) {
+    const { now, land, past } = view;
+    const { time } = view.moves;
     this.kinds.forEach(({ rows }) => rows.clear());
     now.house.forEach((t, h) => {
       const strength = now.strength[h];
       if (strength <= 0) return;
       const [x, y] = land.centre(t);
-      const colour = rgb(view.families.colour(now, now.family[h])).map((c) => c / 255);
+      if (!view.camera.sees(x, y)) return;
+      const [is, was, strips] = past.colours(t, now, time);
+      const [colour, old] = [is, was].map((name) => rgb(name).map((c) => c / 255));
       const place = [x, land.at(x, y), y, 1, ...colour, land.outlook(t)];
-      const [open, tilt] = [view.openness(t), view.tremor(t)];
-      if (strength < HUT) return this.screens.rows.add(...place, strength, 0, open, tilt);
+      const [open, tilt] = [view.openness(t), past.tremor(t, time)];
+      if (strength < HUT) return this.screens.rows.add(...place, strength, 0, open, tilt, 0, 0, 0, 0);
       const layers = LAYERS * (0.6 + 0.4 * (strength - HUT));
-      this.walls.rows.add(...place, layers, 0, open, tilt);
+      this.walls.rows.add(...place, layers, 0, open, tilt, 0, 0, 0, 0);
+      this.doors.add(past.front(h, now, time, dt), place, layers, open, tilt);
       if (open > 0.97) return;
-      this.roofs.rows.add(...place, layers * LAYER, 5 * (HOUSE - strength), open, tilt);
+      this.roofs.rows.add(...place, layers * LAYER, 5 * (HOUSE - strength), open, tilt, ...old, strips);
     });
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }

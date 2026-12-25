@@ -170,17 +170,21 @@ void main() {
   }
   float snow = snowy * texture(ground, at.xz / size).a * smoothstep(0.35, 0.75, up.y);
   colour = vec4(shine(mix(seen, vec3(0.95, 0.965, 0.98), snow), at, up, open), 1);
+#ifdef VEILS
+  colour.a = 1.0 - fade;
+#endif
 #endif
 }`;
 
 /**
  * The two programs of a kind of solid: one to see it, one for its shadow. `shape` is a main for the
- * corners that ends in settle(). A solid that `fades` lets go of single pixels.
+ * corners that ends in settle(). A solid that `fades` lets go of single pixels; through one that `veils`
+ * one sees what is behind it, if it is drawn last and blended.
  */
-export function programs(gl, shape, { fades = false } = {}) {
+export function programs(gl, shape, { fades = false, veils = false } = {}) {
   const shade = fades ? `#define SHADE\n#define FADES\n${FRAGMENT}` : "void main() {}";
   return {
-    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : "") + FRAGMENT),
+    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : veils ? "#define VEILS\n" : "") + FRAGMENT),
     shade: new Program(gl, VERTEX + shape, shade),
   };
 }

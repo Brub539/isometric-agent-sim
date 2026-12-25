@@ -1,0 +1,91 @@
+// Splinters, boards, crumbs and dust: what a blow throws up and what stays on the ground.
+
+import { Model, Rows } from "./gl.js";
+import { DUST_LASTS, FALLS } from "./past.js";
+import { Solid, own, programs } from "./solids.js";
+
+const WIDE = 12;
+const CRUMB = 0.05; // tiles across
+
+const CHIP = `
+layout(location = 6) in vec4 size4; // length, thickness, spin while it flies, how much of it is left
+void main() {
+  vec3 p = point * vec3(size4.y, size4.y * 0.6, size4.x);
+  float s = sin(size4.z), c = cos(size4.z);
+  p.yz = vec2(p.y * c - p.z * s, p.z * c + p.y * s);
+  vec3 n = vec3(facing.x, facing.y * c - facing.z * s, facing.z * c + facing.y * s);
+  settle(p, n, size4.w);
+}`;
+
+/** A cloud is never too small to be seen from afar, and thins out as it grows. */
+const CLOUD = `
+layout(location = 6) in vec4 age; // from 0 to 1
+void main() {
+  float grows = 1.0 - pow(1.0 - age.x, 3.0);
+  vec3 p = point * (0.35 + 0.65 * grows);
+  p.y += 0.5 * grows;
+  settle(p, facing, visible(spot.w, 11.0));
+  fade = 0.45 + 0.55 * age.x;
+}`;
+
+function puff() {
+  const solid = new Solid();
+  for (const [x, y, z, r] of [[0, 0, 0, 0.62], [0.55, -0.1, 0.2, 0.42], [-0.45, 0.05, 0.35, 0.45], [0.05, 0.1, -0.55, 0.4]])
+    solid.ball([x, y, z], [r, r * 0.85, r], own(), { sides: 7, rows: 4 });
+  return solid;
+}
+
+export class Traces {
+  constructor(gl) {
+    this.gl = gl;
+    const both = (solid, shape, how) => ({
+      programs: programs(gl, shape, how),
+      model: new Model(gl, solid, WIDE),
+      rows: new Rows(WIDE),
+    });
+    this.chips = both(new Solid().box([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5], own()), CHIP);
+    this.clouds = both(puff(), CLOUD, { veils: true });
+  }
+
+  gather({ past, moves, now, camera }) {
+    this.chips.rows.clear();
+    this.clouds.rows.clear();
+    for (const b of past.bits) {
+      const t = Math.min(moves.time - b.born, b.airs);
+      const flies = t < b.airs;
+      const x = b.x + b.fly[0] * t;
+      const y = b.y + b.fly[2] * t;
+      if (!camera.sees(x, y)) continue;
+      const thick = b.long ? 0.03 + 0.12 * b.long : CRUMB;
+      const high = flies ? b.start + b.fly[1] * t - (FALLS / 2) * t * t : b.rest.ground + thick * 0.3;
+      const left = Math.min(1, ((b.lasts - now.tick + b.since) / b.lasts) * 6); // small at the end
+      this.chips.rows.add(x, high, y, 1, ...b.colour, b.turn, b.long || CRUMB, thick, flies ? t * 14 : 0, left);
+    }
+    for (const d of past.dust) {
+      if (camera.sees(d.x, d.y))
+        this.clouds.rows.add(d.x, past.land.at(d.x, d.y) + d.up, d.y, d.size, ...d.colour, d.turn, (moves.time - d.born) / DUST_LASTS, 0, 0, 0);
+    }
+    for (const { model, rows } of [this.chips, this.clouds]) model.load(rows);
+  }
+
+  draw(scene) {
+    const { programs: pair, model } = this.chips;
+    if (!model.copies) return;
+    (scene.shading ? pair.shade : pair.lit).use({ ...scene, snowy: 0 });
+    model.draw();
+  }
+
+  /** Call after everything that is solid. */
+  veil(scene) {
+    const { gl } = this;
+    const { programs: pair, model } = this.clouds;
+    if (!model.copies) return;
+    pair.lit.use({ ...scene, snowy: 0 });
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    model.draw();
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+}
