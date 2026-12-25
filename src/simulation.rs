@@ -305,6 +305,7 @@ impl World {
             HOLLOW => return self.hollow(i, t),
             DIP => return self.dip(i, t),
             POUR => return self.pour(i, t),
+            GROVE => return self.grove(i, t),
             MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
@@ -355,7 +356,7 @@ impl World {
         can[HOLLOW as usize] = self.can_hollow(i, t);
         can[DIP as usize] = self.can_dip(i, t);
         can[POUR as usize] = self.can_pour(i);
-        can[GROVE as usize] = false;
+        can[GROVE as usize] = self.can_grove(i, t);
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);

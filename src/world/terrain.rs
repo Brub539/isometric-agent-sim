@@ -64,6 +64,10 @@ pub struct Land {
     pub pool: Vec<i32>,
     /// The nearest tile with wood or reeds beside it, within sight of each, or -1.
     pub wood: Vec<i32>,
+    /// Tiles that wood or reeds can be cut on now, and those where the climate lets trees come up by
+    /// themselves.
+    pub woody: Vec<bool>,
+    pub woodland: Vec<bool>,
     /// The same for stones to break: rock, and the banks of fresh water.
     pub stones: Vec<i32>,
     /// Next to the sea; next to fresh water on the same level.
@@ -106,6 +110,8 @@ impl Land {
         let ground = |t: usize| if water.fresh[t] { FRESH } else { map.ground(t, 0.0, 1.0) };
         map.kind = (0..f.len()).map(ground).collect();
         (map.pools, map.pool) = pools(grid, &water);
+        map.woody = map.kind.iter().map(|&k| matches!(k, FOREST | MARSH)).collect();
+        map.woodland = map.kind.iter().map(|&k| k == FOREST).collect();
         map.find_isles();
         map.find_wood();
         map
@@ -116,7 +122,7 @@ impl Land {
         let (x, y) = self.grid.place(t);
         (0..AROUND).any(|a| {
             let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
-            there.is_some_and(|n| matches!(self.kind[n], FOREST | MARSH))
+            there.is_some_and(|n| self.woody[n])
         })
     }
 
@@ -136,16 +142,38 @@ impl Land {
     fn nearest_with(&self, there: impl Fn(usize) -> bool) -> Vec<i32> {
         let all = 0..self.kind.len();
         let good: Vec<bool> = all.clone().map(|t| self.kind[t] > FRESH && there(t)).collect();
-        let nearest = |t: usize| {
-            let (x, y) = self.grid.place(t);
-            let square = -SIGHT..=SIGHT;
-            let around = square.clone().flat_map(|dy| square.clone().map(move |dx| (dx, dy)));
-            let far = |&(dx, dy): &(i32, i32)| dx * dx + dy * dy;
-            let there =
-                around.filter(|(dx, dy)| self.grid.tile(x + dx, y + dy).is_some_and(|n| good[n]));
-            there.min_by_key(far).map_or(-1, |(dx, dy)| (t as i32) + dy * self.grid.w as i32 + dx)
-        };
-        all.map(nearest).collect()
+        all.map(|t| self.nearest_of(t, |n| good[n])).collect()
+    }
+
+    /// The nearest tile within sight of t that is good, or -1.
+    fn nearest_of(&self, t: usize, good: impl Fn(usize) -> bool) -> i32 {
+        let (x, y) = self.grid.place(t);
+        let square = -SIGHT..=SIGHT;
+        let around = square.clone().flat_map(|dy| square.clone().map(move |dx| (dx, dy)));
+        let far = |&(dx, dy): &(i32, i32)| dx * dx + dy * dy;
+        let there =
+            around.filter(|(dx, dy)| self.grid.tile(x + dx, y + dy).is_some_and(|n| good(n)));
+        there.min_by_key(far).map_or(-1, |(dx, dy)| (t as i32) + dy * self.grid.w as i32 + dx)
+    }
+
+    /// Wood ran out on tile t, or there is some again.
+    pub fn wood_changed(&mut self, t: usize, woody: bool) {
+        self.woody[t] = woody;
+        let (x, y) = self.grid.place(t);
+        let reach = SIGHT + 1;
+        for ny in y - reach..=y + reach {
+            for nx in x - reach..=x + reach {
+                if let Some(n) = self.grid.tile(nx, ny) {
+                    let had = usize::try_from(self.wood[n]);
+                    // Nothing changes for whoever has a nearer place that is as good as before.
+                    let same = had.is_ok_and(|w| self.wood_at(w));
+                    if woody || !same {
+                        self.wood[n] =
+                            self.nearest_of(n, |m| self.kind[m] > FRESH && self.wood_at(m));
+                    }
+                }
+            }
+        }
     }
 
     fn look_beside(&mut self, fresh: &[bool]) {

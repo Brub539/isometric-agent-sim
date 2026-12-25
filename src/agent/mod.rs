@@ -131,6 +131,8 @@ table! {
         /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
         bucket: f64 = 0.0,
         pail: f64 = 0.0,
+        /// It carries a shoot to plant.
+        shoot: bool = false,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

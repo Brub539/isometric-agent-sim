@@ -12,11 +12,13 @@ pub mod hunting;
 pub mod passage;
 pub mod paths;
 pub mod plants;
+pub mod plots;
 pub mod relief;
 pub mod rivers;
 pub mod soil;
 pub mod sunlight;
 pub mod terrain;
+pub mod trees;
 pub mod water;
 pub mod works;
 
@@ -48,6 +50,8 @@ table! {
         doused: f64 = 0.0,
         /// How much wood stands here, from 0 to 1.
         trees: f64 = 0.0,
+        /// How loose people have worked the ground, from 0 to 1.
+        tilled: f64 = 0.0,
         /// Nutrients in the dung that lies here, in the measure of `rich`.
         dung: f64 = 0.0,
         /// The row of the weapons that lie here, or -1.
