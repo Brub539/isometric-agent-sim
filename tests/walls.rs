@@ -189,7 +189,12 @@ fn no_blow_lands_through_a_wall_or_up_a_tower() {
 /// The first person does one job until it is done, and everyone else rests. Returns the ticks.
 fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
     for tick in 0..400 {
-        let Some(act) = w.go_on_with(i, job, n) else { return tick };
+        let act = if job == LAY {
+            w.go_on_with(i, n)
+        } else {
+            (w.piece_at_hand(i) == w.work_on(n)).then_some(BREAK).filter(|_| w.work_on(n).is_some())
+        };
+        let Some(act) = act else { return tick };
         let mut acts = vec![REST; w.agents.len()];
         acts[i] = act;
         (w.agents.energy[i], w.agents.water[i]) = (w.agents.cap[i], WATER_FULL);
@@ -212,15 +217,15 @@ fn a_load_is_won_carried_and_put_down_where_one_chooses() {
         w.step(&acts);
         ticks += 1;
     }
-    assert!((5..40).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
+    assert!((2..10).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
     (w.agents.x[0], w.agents.y[0]) = w.map.grid.centre(t);
     let n = at(&w, t, 2, 1);
     let took = job(&mut w, 0, LAY, n);
-    assert!((4..20).contains(&took), "{took} ticks");
+    assert!((2..15).contains(&took), "{took} ticks");
     assert_eq!((w.rise(n), w.agents.load[0]), (LOAD_RISE, 0.0));
-    assert!(!w.job_fits(0, LAY, n), "with empty hands there is nothing to put down");
+    assert!(!w.fits(0, n), "with empty hands there is nothing to put down");
     // Whoever tied it takes it apart and has the load again.
-    job(&mut w, 0, RAZE, n);
+    job(&mut w, 0, BREAK, n);
     assert_eq!(w.rise(n), 0.0);
     assert!(w.agents.load[0] > 0.9);
 }
@@ -234,7 +239,7 @@ fn strangers_have_to_break_what_others_take_apart() {
         let n = at(&w, t, 1, 0);
         let (wood, stone) = if stone { (0.0, 2.0) } else { (2.0, 0.0) };
         w.pile_up(n, wood, stone, false, Some(0));
-        let ticks = job(&mut w, i, RAZE, n);
+        let ticks = job(&mut w, i, BREAK, n);
         assert_eq!(w.rise(n), 0.0);
         ticks
     };
@@ -284,4 +289,37 @@ fn a_wall_breaks_the_wind_for_the_tile_behind_it() {
         .fold((0.0f64, 0.0), |(m, s), v| (m.max(v), s + v));
     assert_eq!(best, (LEE, LEE + 3.0 * LEE_ASIDE));
     assert_eq!(w.lee(t), 0.0);
+}
+
+#[test]
+fn whoever_builds_around_itself_has_a_door() {
+    let (mut w, t) = meadow();
+    (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+    job(&mut w, 0, LAY, t);
+    let k = w.work_on(t).expect("a fence");
+    assert!(w.works.gate[k] && w.knows_latch(Who::Person(0), k));
+    let other = at(&w, t, 1, 0);
+    w.agents.load[0] = 1.0;
+    job(&mut w, 0, LAY, other);
+    assert!(!w.works.gate[w.work_on(other).unwrap()], "beside oneself it is a plain piece");
+}
+
+#[test]
+fn wood_that_is_carried_feeds_a_fire_and_a_home() {
+    let (mut w, t) = meadow();
+    assert!(!w.possible(0)[KINDLE as usize], "no wood grows here");
+    (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+    let mut acts = vec![REST; w.agents.len()];
+    acts[0] = KINDLE;
+    while w.possible(0)[KINDLE as usize] {
+        w.step(&acts);
+    }
+    assert_eq!(w.agents.load[0], 0.0);
+    assert!(w.tiles.fire[t] > 3 * FUEL - 40);
+    w.agents.load[0] = 1.0;
+    w.build(0, t);
+    let with = w.roof(t);
+    w.agents.load[0] = 0.0;
+    w.build(0, t);
+    assert!(w.roof(t) - with < 0.5 * with, "and without it building is slow");
 }

@@ -302,7 +302,7 @@ impl World {
     /// What mouth and hands do where i stands now. Returns the energy it took.
     fn use_hands(&mut self, i: usize, a: u8) -> f64 {
         let t = self.tile(i);
-        if let TAKE | HIT | HUNT | BREAK = a {
+        if let TAKE | HIT | HUNT = a {
             self.agents.load[i] = 0.0; // they take both hands
             if a != TAKE {
                 self.agents.pail[i] = 0.0;
@@ -314,7 +314,13 @@ impl World {
             TAKE => return self.take_up(i, t),
             GIVE => self.give(i),
             HIT => return self.hit(i),
-            BREAK => return self.break_door(i),
+            BREAK => {
+                self.agents.pail[i] = 0.0;
+                return match self.strange_home(i) {
+                    Some(_) => self.break_door(i),
+                    None => self.piece_at_hand(i).map_or(0.0, |k| self.break_wall(i, k)),
+                };
+            }
             HUNT => return self.slay(i),
             POUR => return self.pour(i, t),
             MAKE if self.set.has(TOOLS) => return self.make(i, t),
@@ -324,8 +330,8 @@ impl World {
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
             SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
-            HEW | QUARRY => return self.win(i, t, a == QUARRY),
-            LAY | HANG | RAZE => return self.work_near(i, a),
+            HEW => return self.win(i, t, !self.map.wood_at(t)),
+            LAY => return self.work_near(i),
             _ => {}
         }
         0.0
@@ -353,19 +359,19 @@ impl World {
         can[LAY_BY as usize] =
             holds >= 0 && self.may_store(i, t) || self.may_stack(i, t) || self.may_lay_arms(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && self.enemy(i).is_some();
-        can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
+        can[BREAK as usize] = self.set.has(RAIDS)
+            && (self.strange_home(i).is_some() || self.piece_at_hand(i).is_some());
         can[SLEEP as usize] = self.can_sleep(i, t);
         can[HUNT as usize] = self.game(i).is_some();
         can[POUR as usize] = self.can_pour(i);
         can[MAKE as usize] = self.set.has(TOOLS) && self.craft(i, t).is_some();
-        can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
+        can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(i, t).is_some();
         can[BUILD as usize] = self.can_build(i, t);
         can[WOO as usize] = self.could_conceive(i);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && (garden || self.raises_trees(i, t));
-        can[HEW as usize] = self.can_win(i, t, false);
-        can[QUARRY as usize] = self.can_win(i, t, true);
+        can[HEW as usize] = self.can_win(i, t, !self.map.wood_at(t));
         can
     }
 

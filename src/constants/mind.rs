@@ -30,22 +30,19 @@ pub const WOO: u8 = 18;
 pub const LAY_BY: u8 = 19;
 /// Strikes the nearest animal within reach.
 pub const HUNT: u8 = 20;
-/// Strikes the door of others.
+/// Strikes the door of others, or a wall; takes a piece of one's own apart.
 pub const BREAK: u8 = 21;
 /// Lies down to sleep.
 pub const SLEEP: u8 = 22;
-/// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
+/// Wins a load to build with: wood where it grows, or else stone.
 pub const HEW: u8 = 23;
-pub const QUARRY: u8 = 24;
 /// Pours out the bucket: over what burns within reach, or else at its feet.
-pub const POUR: u8 = 25;
-pub const N_ACTIONS: usize = 26;
-/// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
-/// take down what stands there. These come after all acts that need no such choice.
+pub const POUR: u8 = 24;
+pub const N_ACTIONS: usize = 25;
+/// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
+/// all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
-pub const HANG: u8 = LAY + 1;
-pub const RAZE: u8 = LAY + 2;
-pub const JOBS: usize = 3;
+pub const JOBS: usize = 1;
 
 /// What a choice stands for: something plain, or a job on one of the tiles near by.
 pub enum Choose {
@@ -63,7 +60,7 @@ pub fn chosen(c: usize) -> Choose {
     }
 }
 
-/// The choice of doing job j (0 to lay, 1 to hang, 2 to raze) on the k-th tile near by.
+/// The choice of doing job j on the k-th tile near by.
 #[inline(always)]
 pub fn job_choice(j: usize, k: usize) -> usize {
     PLAIN + j * NEAR_TILES + k

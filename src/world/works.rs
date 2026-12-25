@@ -208,27 +208,34 @@ impl World {
         WORK_COST
     }
 
-    /// Can i do this job on tile n from where it stands, or could it from beside it?
-    pub fn job_fits(&self, i: usize, job: u8, n: usize) -> bool {
-        if !self.set.has(WALLS) {
+    /// Has i so much of a load of wood on its shoulder?
+    pub fn has_wood(&self, i: usize, some: f64) -> bool {
+        self.set.has(WALLS) && !self.agents.rock[i] && self.agents.load[i] >= some - 1e-9
+    }
+
+    /// Uses up so much of the load of wood that i carries, if it has that much.
+    pub fn use_wood(&mut self, i: usize, some: f64) -> bool {
+        let has = self.has_wood(i, some);
+        if has {
+            self.agents.load[i] -= some;
+            if self.agents.load[i] < 1e-6 {
+                self.agents.load[i] = 0.0;
+            }
+        }
+        has
+    }
+
+    /// Can i put its load down on tile n from where it stands, or could it from beside it?
+    pub fn fits(&self, i: usize, n: usize) -> bool {
+        let a = &self.agents;
+        if !self.set.has(WALLS) || a.load[i] < 1.0 {
             return false;
         }
-        let a = &self.agents;
-        let work = self.work_on(n);
-        let (wood, stone) = work.map_or((0.0, 0.0), |k| (self.works.wood[k], self.works.stone[k]));
-        let full = a.load[i] >= 1.0;
-        match job {
-            RAZE => work.is_some(),
-            HANG => {
-                let done = work.is_some_and(|k| self.works.gate[k] && self.works.door[k] >= 1.0);
-                full && !a.rock[i] && !done && self.may_raise(i, n)
-            }
-            _ => {
-                let room = wood + stone + 1.0 <= MOST_LOADS + 0.5
-                    && (a.rock[i] || wood + 1.0 <= MOST_WOOD + 0.5);
-                full && room && self.may_raise(i, n)
-            }
-        }
+        let (wood, stone) =
+            self.work_on(n).map_or((0.0, 0.0), |k| (self.works.wood[k], self.works.stone[k]));
+        let room =
+            wood + stone + 1.0 <= MOST_LOADS + 0.5 && (a.rock[i] || wood + 1.0 <= MOST_WOOD + 0.5);
+        room && self.may_raise(i, n)
     }
 
     /// Is tile n ground to build on, with nobody on it but i?
@@ -251,56 +258,77 @@ impl World {
             && (self.map.level[t] - self.map.level[n]).abs() as i32 <= MAX_STEP
     }
 
-    /// What i does next about a job on tile n: walk there, or work. None when there is nothing more to
-    /// do.
-    pub fn go_on_with(&mut self, i: usize, job: u8, n: usize) -> Option<u8> {
-        if !self.job_fits(i, job, n) {
+    /// What i does next about putting its load down on tile n: walk there, or work. None when there is
+    /// nothing more to do.
+    pub fn go_on_with(&mut self, i: usize, n: usize) -> Option<u8> {
+        if !self.fits(i, n) {
             return None;
         }
         if self.agents.aims[i] != n as i32 {
             (self.agents.aims[i], self.agents.laid[i]) = (n as i32, 0.0);
         }
         if self.at_hand(self.tile(i), n) {
-            return Some(job);
+            return Some(LAY);
         }
         self.step_towards(i, n)
     }
 
-    /// Does the job on the tile that i has chosen. Returns the energy it took.
-    pub fn work_near(&mut self, i: usize, job: u8) -> f64 {
+    /// Sets the load down on the tile that i has chosen. Returns the energy it took.
+    /// Whoever builds where it stands itself builds around itself, and leaves a door to get out by.
+    pub fn work_near(&mut self, i: usize) -> f64 {
         let Ok(n) = usize::try_from(self.agents.aims[i]) else { return 0.0 };
-        if !self.at_hand(self.tile(i), n) || !self.job_fits(i, job, n) {
+        let here = self.tile(i);
+        if !self.at_hand(here, n) || !self.fits(i, n) {
             return 0.0;
         }
         self.agents.worked[i] = true;
-        if job == RAZE {
-            return self.raze(i, self.tiles.work[n] as usize);
-        }
-        let pace = if job == HANG { HANGING } else { LAYING[self.agents.rock[i] as usize] };
-        self.agents.laid[i] += pace;
+        self.agents.laid[i] += LAYING[self.agents.rock[i] as usize];
         if self.agents.laid[i] < 1.0 {
             return WORK_COST;
         }
-        self.agents.laid[i] = 0.0;
-        self.agents.load[i] = 0.0;
-        // A door goes into the wall that stands there, or stands alone.
-        let new = self.tiles.work[n] < 0;
-        let (wood, stone) = match job {
-            HANG => (new as u8 as f64, 0.0),
-            _ if self.agents.rock[i] => (0.0, 1.0),
-            _ => (1.0, 0.0),
-        };
-        self.pile_up(n, wood, stone, job == HANG, Some(i).filter(|_| new));
+        (self.agents.laid[i], self.agents.load[i]) = (0.0, 0.0);
+        let old = self.work_on(n);
+        let door = old.map_or(n == here, |k| self.works.gate[k]);
+        let (wood, stone) = if self.agents.rock[i] { (0.0, 1.0) } else { (1.0, 0.0) };
+        self.pile_up(n, wood, stone, door, Some(i).filter(|_| old.is_none()));
         self.note(Kind::Raised, self.agents.uid[i], -1, n);
         WORK_COST
     }
 
+    /// The piece of wall that i would strike: a stranger's within reach, the weakest place first, or
+    /// else one that it knows how to take apart.
+    pub fn piece_at_hand(&self, i: usize) -> Option<usize> {
+        let here = self.tile(i);
+        if !self.set.has(WALLS) || !self.beside_wall(here) {
+            return None;
+        }
+        let (x, y) = self.map.grid.place(here);
+        let holds = |k: usize| {
+            let own = self.knows_latch(Who::Person(i), k);
+            let door = self.works.gate[k] && self.works.door[k] > 0.0;
+            let all = self.works.wood[k] + STONE_HOLDS * self.works.stone[k];
+            if own {
+                1e3 + all
+            } else if door {
+                self.works.door[k]
+            } else {
+                all
+            }
+        };
+        (0..AROUND)
+            .filter_map(|a| self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]))
+            .filter(|&n| self.at_hand(here, n))
+            .filter_map(|n| self.work_on(n))
+            .min_by(|&a, &b| holds(a).total_cmp(&holds(b)))
+    }
+
     /// Whoever knows how a wall is tied takes it apart and has a load in hand again. Others hack at
     /// it, and at its door first.
-    fn raze(&mut self, i: usize, k: usize) -> f64 {
+    pub fn break_wall(&mut self, i: usize, k: usize) -> f64 {
         let t = self.works.tile[k] as usize;
         let uid = self.agents.uid[i];
         let rock = self.works.wood[k] <= 0.0;
+        self.agents.worked[i] = true;
         if self.knows_latch(Who::Person(i), k) {
             let free = self.agents.held[i] <= 0.0
                 && (self.agents.load[i] <= 0.0
@@ -313,6 +341,7 @@ impl World {
             self.wear_work(k, wood, stone, uid);
             return WORK_COST;
         }
+        self.agents.load[i] = 0.0; // it takes both hands
         let harm = HACKS * self.pounds(i);
         self.works.struck[k] = self.tick;
         self.note(Kind::Raided, uid, self.works.owner[k], t);

@@ -46,7 +46,7 @@ impl World {
     /// Is i at home with free hands, wood within reach and room for more?
     pub fn may_stack(&self, i: usize, t: usize) -> bool {
         self.in_hands(i).is_none()
-            && (self.map.wood_at(t) || self.brings_wood(i))
+            && (self.map.wood_at(t) || self.has_wood(i, 1.0 / LOGS))
             && self
                 .home_on(t)
                 .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
@@ -57,20 +57,20 @@ impl World {
         self.is_armed(i) && self.in_hands(i).is_none() && self.may_store(i, t)
     }
 
-    /// Has i a load of wood on its back?
-    fn brings_wood(&self, i: usize) -> bool {
-        self.set.has(STOCKS) && self.agents.load[i] >= 1.0 && !self.agents.rock[i]
-    }
-
     /// Puts a handful of food by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
         if self.may_stack(i, t) {
-            if self.brings_wood(i) {
-                self.agents.load[i] = 0.0;
+            // Wood brought along goes on the pile in one go, as far as there is room.
+            let h = self.tiles.home[t] as usize;
+            let room = (WOODPILE - self.homes.wood[h]).floor();
+            let brought = if self.has_wood(i, 0.0) { self.agents.load[i] * LOGS } else { 0.0 };
+            let some = brought.floor().min(room);
+            if some >= 1.0 {
+                self.use_wood(i, some / LOGS);
             } else {
                 self.fell(t, 1.0);
             }
-            self.homes.wood[self.tiles.home[t] as usize] += 1.0;
+            self.homes.wood[h] += some.max(1.0);
             self.agents.worked[i] = true;
         }
         if self.may_lay_arms(i, t) && !self.may_stack(i, t) {
@@ -171,6 +171,7 @@ impl World {
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
         let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
+        self.agents.load[i] = 0.0;
         self.batter(i, h, self.pounds(i));
         self.wear_tool(i)
     }

@@ -268,7 +268,7 @@ impl Population {
                     (Ok(prey), _) => {
                         world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
                     }
-                    (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, brain.job, goal),
+                    (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, goal),
                     (_, Ok(goal)) => world.step_towards(i, goal),
                     _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
                 };
@@ -300,7 +300,7 @@ impl Population {
                 Choose::Job(job, k) => {
                     let goal = brain.senses.near[k].tile as usize;
                     brain.job = job;
-                    (world.go_on_with(i, job, goal).unwrap_or(REST), goal as i32)
+                    (world.go_on_with(i, goal).unwrap_or(REST), goal as i32)
                 }
             };
             if let FAMILY | MEET = choice {
@@ -316,6 +316,7 @@ impl Population {
                 LAY_BY if world.home_on(world.tile(i)).is_none() => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
                 _ if brain.job != REST => JOB - 1,
+                HEW => HAUL - 1,
                 _ => STINT - 1,
             };
         }
