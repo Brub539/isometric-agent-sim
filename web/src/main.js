@@ -20,6 +20,7 @@ const CATCH_UP = 4; // share of what it is behind a batch that is made up for in
 const FRAME = 10; // milliseconds a frame may spend on the simulation
 const NEAR = 9; // tiles across the screen around someone who is followed, at most
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
+const LANDING = 17; // and around the families when they land
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
@@ -134,13 +135,22 @@ function frame(ms) {
   if (!wide) return;
   view.step(blend, dt);
   view.camera.step(wide, high, dt);
-  if (!page.fitted) view.camera.fit();
-  page.fitted = true;
+  if (!page.fitted) greet();
   scene.fit(pace.after(dt));
   scene.draw(view, dt);
   drawMap();
   if (view.selected >= 0) drawBrain(ms);
   if (ms - told > 300) tell((told = ms));
+}
+
+/** Begins close to the families that have just landed. */
+function greet() {
+  const { camera, now } = view;
+  camera.fit();
+  const people = [...now.energy.keys()].filter((i) => now.energy[i] > 0);
+  const mean = (list) => people.reduce((sum, i) => sum + list[i], 0) / people.length;
+  if (people.length) camera.leap({ x: mean(now.px), y: mean(now.py), far: camera.span(LANDING) });
+  page.fitted = true;
 }
 
 function drawMap() {
@@ -164,7 +174,8 @@ function tell() {
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const batch = page.batch ? `Batch ${page.batch.count}\n` : "";
-  $("clock").textContent = `${batch}${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${alive} alive`;
+  const people = alive ? `${alive} alive` : "Everyone has died";
+  $("clock").textContent = `${batch}${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--family", view.families.of(now, selected, selected));

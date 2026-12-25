@@ -42,6 +42,14 @@ export class Camera {
     this.aim();
   }
 
+  /** Is there at once. */
+  leap(where) {
+    this.fly(where);
+    this.now = { ...this.goal };
+    this.level = this.land.at(this.now.x, this.now.y);
+    this.aim();
+  }
+
   /** Left, right, lower and upper end of the land in the picture, from so far away: from -1 to 1. */
   outline(far) {
     Object.assign(this.now, this.goal, { far });
