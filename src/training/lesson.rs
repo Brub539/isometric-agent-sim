@@ -32,7 +32,7 @@ pub fn relive(
         if m.last {
             d_after = [0.0; MEMORY];
         }
-        let Scene { senses, choice } = scene(m);
+        let Scene { senses, choice, .. } = scene(m);
         let p = odds(&thought.logits, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
         let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share);

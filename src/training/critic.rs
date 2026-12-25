@@ -64,28 +64,42 @@ pub fn value(w: &[f32], x: &View) -> f32 {
     think(w, x).2
 }
 
-/// Adds the gradient of half the squared error to `grad`; returns the value.
-pub fn learn(w: &[f32], x: &View, aim: f32, share: f32, grad: &mut [f32]) -> f32 {
-    let (first, second, value) = think(w, x);
-    let d = share * (value - aim);
-    grad[SIZE - 1] += d;
-    let mut d_second = [0.0; UNITS];
-    for k in 0..UNITS {
-        grad[LAST + k] += d * second[k];
-        d_second[k] = d * w[LAST + k] * (1.0 - second[k].abs()).powi(2);
-    }
-    let mut d_first = [0.0; UNITS];
-    let spread = |at: usize, x: &[f32], d: &[f32; UNITS], grad: &mut [f32]| {
-        for (row, &x) in grad[at..].chunks_exact_mut(UNITS).zip(x.iter().chain(&[1.0])) {
-            add_scaled(row, x, d);
+/// Adds the gradient of half the squared error of so many answers to `grad`. All of them go through
+/// one row of weights before the next, so that a row is fetched and put back once.
+pub fn learn(w: &[f32], views: &[View], aims: &[f32], share: f32, grad: &mut [f32]) {
+    let n = views.len();
+    let mut first = vec![[0.0; UNITS]; n];
+    let mut second = vec![[0.0; UNITS]; n];
+    let mut d_first = vec![[0.0; UNITS]; n];
+    let mut d_second = vec![[0.0; UNITS]; n];
+    for t in 0..n {
+        let value;
+        (first[t], second[t], value) = think(w, &views[t]);
+        let d = share * (value - aims[t]);
+        grad[SIZE - 1] += d;
+        for k in 0..UNITS {
+            grad[LAST + k] += d * second[t][k];
+            d_second[t][k] = d * w[LAST + k] * (1.0 - second[t][k].abs()).powi(2);
         }
-    };
-    spread(SECOND, &first, &d_second, grad);
-    for j in 0..UNITS {
-        let row = &w[SECOND + j * UNITS..SECOND + (j + 1) * UNITS];
-        let sum = dot(row, &d_second);
-        d_first[j] = sum * (1.0 - first[j].abs()).powi(2);
+        for j in 0..UNITS {
+            let row = &w[SECOND + j * UNITS..SECOND + (j + 1) * UNITS];
+            d_first[t][j] = dot(row, &d_second[t]) * (1.0 - first[t][j].abs()).powi(2);
+        }
     }
-    spread(0, x, &d_first, grad);
-    value
+    credit(&mut grad[SECOND..LAST], &first, &d_second);
+    credit(&mut grad[..SECOND], views, &d_first);
+}
+
+/// Adds every input times every d to the rows of one layer. The last row is the bias.
+fn credit<const N: usize>(rows: &mut [f32], inputs: &[[f32; N]], d: &[[f32; UNITS]]) {
+    for (j, row) in rows.chunks_exact_mut(UNITS).enumerate() {
+        let mut sum: [f32; UNITS] = (&*row).try_into().unwrap();
+        for (x, d) in inputs.iter().zip(d) {
+            let x = if j < N { x[j] } else { 1.0 };
+            if x != 0.0 {
+                add_scaled(&mut sum, x, d);
+            }
+        }
+        row.copy_from_slice(&sum);
+    }
 }

@@ -24,6 +24,8 @@ pub const LASTS: i32 = 2 * YEAR;
 pub struct Scene {
     pub senses: Senses,
     pub choice: Choice,
+    /// The same as the critic saw it.
+    pub view: critic::View,
 }
 
 /// One decision, and what came of it until the next.
@@ -152,13 +154,14 @@ impl Island {
         self.keeps.resize(n, false);
         for i in (0..n).filter(|&i| self.people.thought[i]) {
             let brain = self.people.brains[i].as_ref().unwrap();
-            let value = critic::value(critic, &critic::view(&brain.senses, &brain.choice.memory));
+            let view = critic::view(&brain.senses, &brain.choice.memory);
+            let value = critic::value(critic, &view);
             if self.rows[i].len() % STRETCH == 0 {
                 self.keeps[i] = self.dice.unit() < terms.share;
             }
-            let scene =
-                || Box::new(Scene { senses: brain.senses.clone(), choice: brain.choice.clone() });
-            let scene = self.keeps[i].then(scene);
+            let (senses, choice) = (&brain.senses, &brain.choice);
+            let scene = || Scene { senses: senses.clone(), choice: choice.clone(), view };
+            let scene = self.keeps[i].then(|| Box::new(scene()));
             self.rows[i].push(Moment { scene, value, ..Moment::default() });
         }
         let there: Vec<usize> =
