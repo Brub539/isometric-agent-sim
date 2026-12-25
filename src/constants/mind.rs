@@ -1,5 +1,7 @@
 //! What a mind may do, what it is told, and the switches.
 
+use super::walls::NEAR_TILES;
+
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
 /// Eats what is underfoot or what is held, whichever is more.
@@ -38,13 +40,46 @@ pub const SHIELD: u8 = 25;
 pub const SHOOT: u8 = 26;
 /// Puts down all weapons.
 pub const LAY_DOWN: u8 = 27;
-pub const N_ACTIONS: usize = 28;
+/// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
+pub const HEW: u8 = 28;
+pub const QUARRY: u8 = 29;
+pub const N_ACTIONS: usize = 30;
+/// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
+/// take down what stands there. These come after all acts that need no such choice.
+pub const LAY: u8 = N_ACTIONS as u8;
+pub const HANG: u8 = LAY + 1;
+pub const RAZE: u8 = LAY + 2;
+pub const JOBS: usize = 3;
+
+/// What a choice stands for: something plain, or a job on one of the tiles near by.
+pub enum Choose {
+    Plain(usize),
+    /// The act, and which of the tiles.
+    Job(u8, usize),
+}
+
+/// The one place that knows in which order the choices come.
+#[inline(always)]
+pub fn chosen(c: usize) -> Choose {
+    match c.checked_sub(PLAIN) {
+        None => Choose::Plain(c),
+        Some(k) => Choose::Job(LAY + (k / NEAR_TILES) as u8, k % NEAR_TILES),
+    }
+}
+
+/// The choice of doing job j (0 to lay, 1 to hang, 2 to raze) on the k-th tile near by.
+#[inline(always)]
+pub fn job_choice(j: usize, k: usize) -> usize {
+    PLAIN + j * NEAR_TILES + k
+}
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
 /// to do one of the acts after the eight steps.
-pub const WAYS: usize = 11;
-pub const CHOICES: usize = N_ACTIONS - 8 + WAYS;
+pub const WAYS: usize = 12;
+/// The choices that stand on their own. After them come the jobs, one for each tile near by.
+pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
+pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -71,7 +106,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 47;
+pub const PLACE: usize = 55;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -127,8 +162,21 @@ pub const P_COVERED: usize = 44;
 pub const P_SHOT: usize = 45;
 pub const P_ARMS: usize = 46;
 
+/// What people raised there: how high it is, how much of it is stone, and how sound its door is.
+pub const P_RISE: usize = 47;
+pub const P_MASONRY: usize = 48;
+pub const P_GATE: usize = 49;
+/// How many of its four sides are closed to strangers, and whether two that face each other are.
+pub const P_SIDES: usize = 50;
+pub const P_BETWEEN: usize = 51;
+/// How little ground a stranger could reach from there without a climb: 0 for the open.
+pub const P_YARD: usize = 52;
+/// How much warmer walls keep it, and whether the wind blows from there to here, or the other way.
+pub const P_LEE: usize = 53;
+pub const P_WIND: usize = 54;
+
 /// And what it feels of itself.
-pub const SELF: usize = 53;
+pub const SELF: usize = 55;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -180,6 +228,9 @@ pub const S_WOOD: usize = 42;
 /// Whoever a blow would land on is asleep, and how wet one's own skin is.
 pub const S_FACES_ASLEEP: usize = 43;
 pub const S_SOAKED: usize = 44;
+/// How much of a load of wood and of stone it carries.
+pub const S_TIMBER: usize = 53;
+pub const S_ROCK: usize = 54;
 
 /// How sound the spear, the bow and the shield are that it carries, and how full the quiver is.
 pub const S_SPEAR: usize = 45;
@@ -232,7 +283,11 @@ pub const WALLS: u32 = 1 << 23;
 pub const WEAPONS: u32 = 1 << 24;
 /// Grazers eat gardens.
 pub const HERDS: u32 = 1 << 25;
-pub const PARTS: [&str; 26] = [
+/// Dying costs all the wellbeing one had, instead of the same for everyone. See `World::reward`.
+pub const WHOLE_LOSS: u32 = 1 << 26;
+/// Children go on counting for their parents when they are grown, and after a parent's death.
+pub const LINEAGE: u32 = 1 << 27;
+pub const PARTS: [&str; 28] = [
     "ageing",
     "night",
     "temperature",
@@ -259,4 +314,6 @@ pub const PARTS: [&str; 26] = [
     "walls",
     "weapons",
     "herds",
+    "whole_loss",
+    "lineage",
 ];

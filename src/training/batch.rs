@@ -6,6 +6,7 @@ use rayon::prelude::*;
 use super::critic;
 use super::ppo::STRETCH;
 use super::truth::{self, Truth, TRUTH};
+use crate::agent::comfort::KINSHIP;
 use crate::agent::senses::Senses;
 use crate::brain::genome::Genome;
 use crate::brain::Choice;
@@ -59,6 +60,9 @@ struct Island {
     until: i32,
 }
 
+/// The discount at which conceiving weighs what `World::love` says.
+const USUAL: f32 = 0.998;
+
 /// How far ahead one looks, and how praise and blame are handed back to earlier decisions.
 #[derive(Clone, Copy, Debug)]
 pub struct Horizon {
@@ -66,6 +70,9 @@ pub struct Horizon {
     pub gamma: f32,
     /// What one decision earlier gets of what a later one brought beyond what the critic expected.
     pub lambda: f32,
+    /// The same for what the critic itself learns to expect: the nearer to 1, the more it goes by
+    /// what really came and the less by its own guesses.
+    pub aim: f32,
 }
 
 /// A near and a far view. Each has its own critic, and both judge every decision.
@@ -153,8 +160,9 @@ impl Batch {
             let truths = truths(&island.people.world, self.terms.truth);
             for (i, row) in island.rows.iter_mut().enumerate() {
                 let brain = island.people.senses(i);
-                let after = brain
-                    .map_or([0.0; critic::VIEWS], |b| critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i])));
+                let after = brain.map_or([0.0; critic::VIEWS], |b| {
+                    critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i]))
+                });
                 weigh(row, after, &credit);
             }
             std::mem::take(&mut island.rows)
@@ -220,14 +228,43 @@ impl Island {
             self.deaths += died as u8 as f64;
             let Some(m) = self.rows[i].last_mut().filter(|m| !m.last) else { continue };
             m.last = died;
-            let reward = if died { -1.0 } else { self.people.rewards[i] };
+            let (all, love) = (self.people.rewards[i], self.people.loves[i]);
             for (sum, view) in m.rewards.iter_mut().zip(terms.credit.views) {
-                *sum += view.gamma.powi(m.ticks) * reward;
+                // Being well for a tick is worth 1 - gamma, so that a whole life of it is worth the
+                // same however far one looks. A child conceived must shrink with it.
+                let scale = (1.0 - view.gamma) / (1.0 - USUAL);
+                *sum += view.gamma.powi(m.ticks) * (all + (scale - 1.0) * love);
             }
             m.ticks += 1;
         }
+        if self.people.world.set.has(LINEAGE) {
+            self.leave_children(&there, terms);
+        }
         self.lived += there.len() as f64;
         self.over = self.people.world.alive() == 0 || self.people.world.tick >= self.until;
+    }
+
+    /// Whoever died in this tick is credited with what the critic expects of the lives of the
+    /// children left behind.
+    fn leave_children(&mut self, there: &[usize], terms: Terms) {
+        let a = &self.people.world.agents;
+        for &i in there.iter().filter(|&&i| a.died[i] != LIVING) {
+            let mine = |j: usize| a.mother[j] == a.uid[i] || a.father[j] == a.uid[i];
+            let mut left = [0.0; critic::VIEWS];
+            for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0 && mine(j)) {
+                let Some(m) = self.rows.get(j).and_then(|r| r.last()).filter(|m| !m.last) else {
+                    continue;
+                };
+                // What was expected at its last choice, less what has come of it since.
+                for (v, view) in terms.credit.views.iter().enumerate() {
+                    left[v] += (m.value[v] - m.rewards[v]) / view.gamma.powi(m.ticks);
+                }
+            }
+            let Some(m) = self.rows[i].last_mut() else { continue };
+            for (v, view) in terms.credit.views.iter().enumerate() {
+                m.rewards[v] += KINSHIP as f32 * view.gamma.powi(m.ticks) * left[v];
+            }
+        }
     }
 }
 
@@ -248,14 +285,15 @@ pub fn weigh(row: &mut [Moment], after: [f32; critic::VIEWS], c: &Credit) {
         if weight == 0.0 {
             continue;
         }
-        let (mut next, mut sum) = (after[v], 0.0);
+        let (mut next, mut sum, mut aim) = (after[v], 0.0, 0.0);
         for m in row.iter_mut().rev() {
             let gamma = if m.last { 0.0 } else { view.gamma.powi(m.ticks) };
             let reward = m.rewards[v];
             let surprise = reward + gamma * next - m.value[v];
             sum = surprise + gamma * view.lambda * sum;
+            aim = surprise + gamma * view.aim * aim;
             m.advantage += weight * sum;
-            (m.aim[v], next) = (sum + m.value[v], m.value[v]);
+            (m.aim[v], next) = (aim + m.value[v], m.value[v]);
         }
     }
 }

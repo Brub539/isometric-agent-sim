@@ -48,7 +48,13 @@ pub fn begin(dice: &mut Rng) -> Vec<f32> {
     };
     // Whoever is told nothing begins and learns just as if there were no truth to tell.
     let told = KNOWN * UNITS..VIEW * UNITS;
-    let first = |k| if told.contains(&k) || k >= LAST + ANSWER { 0.0 } else { scale(k) * dice.normal() as f32 };
+    let first = |k| {
+        if told.contains(&k) || k >= LAST + ANSWER {
+            0.0
+        } else {
+            scale(k) * dice.normal() as f32
+        }
+    };
     (0..SIZE).map(first).collect()
 }
 

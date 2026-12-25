@@ -6,7 +6,7 @@ use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
-use super::{error, mean, Done, ALL};
+use super::{all, error, mean, Done};
 
 const EVERY: u32 = (1 << SKILLS.len()) - 1;
 const ISLANDS: u64 = 24;
@@ -22,7 +22,7 @@ struct Island {
 
 impl Island {
     fn new(seed: u64, skills: [u32; 2], share: f64) -> Self {
-        let set = Settings { w: 64, h: 64, founders: 160, parts: ALL };
+        let set = Settings { w: 64, h: 64, founders: 160, parts: all() };
         Island {
             world: World::new(set, 300 + seed),
             planner: Planner::new(seed, skills, share),
