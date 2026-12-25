@@ -104,7 +104,7 @@ export class Plants {
     const size = 0.2 + 0.16 * clamp((biomass - FIRST) / 0.8, 0, 2.2);
     for (let k = 0; k < 8; k++) {
       const [x, y] = [cx + (k % 2) * 0.5 - 0.25 + 0.06 * chance(t, k), cy + (k >> 1) * 0.25 - 0.375];
-      rows.add(x, land.at(x, y) + 0.03, y, -size, ...DARK.map((c, j) => (c + PALE[j]) / 2), chance(t, 20 + k) * 6.28);
+      rows.add(x, land.at(x, y) + 0.04, y, -size, ...DARK.map((c, j) => (c + PALE[j]) / 2), chance(t, 20 + k) * 6.28);
     }
   }
 

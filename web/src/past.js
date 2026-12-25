@@ -19,7 +19,7 @@ const HANDOVER = 3.5; // seconds in which a roof takes on new colours
 const TREMBLES = 0.5; // seconds that a home does after a blow
 const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
-const DIRT = [0.79, 0.69, 0.53];
+const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {

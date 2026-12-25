@@ -131,17 +131,12 @@ function flag() {
   return solid;
 }
 
-/** Low ridges of dark earth, as long as a tile, so that those of several tiles run on. */
+/** Rows of banked-up earth, a little darker than a trodden path. */
 function furrows() {
   const solid = new Solid();
-  const [ridges, n] = [4, 32];
-  const wave = (v) => Math.cos(v * ridges * 2 * Math.PI);
-  const up = (v) => 0.022 - 0.026 * wave(v) - Math.max(0, Math.abs(v - 0.5) - 0.46);
-  const tone = (v) => ["#6f5238", "#7d5d40", "#8b6a4a"][Math.round(1 - wave(v))];
-  for (let k = 0; k < n; k++) {
-    const [a, b] = [k / n, (k + 1) / n];
-    const at = (x, v) => [x, up(v), v - 0.5];
-    solid.face([at(-0.5, a), at(-0.5, b), at(0.5, b), at(0.5, a)], tone((a + b) / 2));
+  for (let k = 0; k < 4; k++) {
+    const [z, long] = [-0.375 + 0.25 * k, 0.47 - 0.05 * ((k * 3) % 4) / 3];
+    solid.ball([0.015 * (k % 2), -0.012, z], [long, 0.062, 0.105], ["#ab9067", "#b1976d"][k % 2], { sides: 14, rows: 3, to: 0.5 });
   }
   return solid;
 }
@@ -230,7 +225,12 @@ void main() {
   settle(p, facing, 1.0);
 }`;
 
-const LIES = "void main() { settle(point, facing, spot.w); }";
+/** Rows of earth are nothing but unrest from afar: there the colour of the ground says it. */
+const LIES = `
+void main() {
+  float far = smoothstep(20.0, 34.0, distance(eye, spot.xyz));
+  settle(point * vec3(1, 1.0 - far, 1) - vec3(0, 0.1 * far, 0), facing, spot.w);
+}`;
 
 export class Works {
   constructor(gl) {

@@ -4,6 +4,7 @@
 import { Picture } from "./gl.js";
 import { snow } from "./land.js";
 import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
+import { TENDED } from "./plants.js";
 import { clamp, rgb } from "./theme.js";
 
 const COLOURS = {
@@ -52,7 +53,11 @@ export class Ground {
   paint(now, mean) {
     const { land, bare, pixels } = this;
     const growth = new Float32Array(bare.length);
-    now.plant.forEach((t, k) => (growth[t] = clamp(now.biomass[k] - 0.12)));
+    const tilled = new Set();
+    now.plant.forEach((t, k) => {
+      growth[t] = clamp(now.biomass[k] - 0.12);
+      if (now.biomass[k] > 0 && now.care[k] > TENDED) tilled.add(t);
+    });
     const own = [0, 1, 2].map(() => new Float32Array(bare.length));
     bare.forEach((colour, t) => {
       const living = LIVING.includes(land.kind[t]);
@@ -63,7 +68,7 @@ export class Ground {
     const green = this.blur(growth);
     bare.forEach((_, t) => {
       const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * green[t]) : 0;
-      const trodden = now.home[t] >= 0 ? 0.8 : 0;
+      const trodden = now.home[t] >= 0 ? 0.8 : tilled.has(t) ? 0.6 : 0;
       for (let k = 0; k < 3; k++) {
         let c = own[k][t] * 0.4 + around[k][t] * 0.6;
         c += (LUSH[k] - c) * lush;

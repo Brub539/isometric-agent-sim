@@ -25,7 +25,7 @@ void main() {
   vec3 p = point * (0.35 + 0.65 * grows);
   p.y += 0.5 * grows;
   settle(p, facing, age.y > 0.0 ? visible(spot.w, age.y) : spot.w);
-  fade = 0.45 + 0.55 * age.x;
+  fade = 0.62 + 0.38 * age.x;
 }`;
 
 function puff() {
