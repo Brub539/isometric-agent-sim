@@ -1,5 +1,6 @@
 //! How people come to an island: once, in spring, in bands of a few families, each of which lands
-//! somewhere else where there is water and something to eat. Nobody ever comes after them.
+//! somewhere else where there is water and something to eat. More land later only where
+//! somebody lets them (`Population::more_land`).
 
 use crate::constants::*;
 use crate::simulation::World;

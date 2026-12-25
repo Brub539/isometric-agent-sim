@@ -120,21 +120,33 @@ impl Population {
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
         };
         p.make_room();
-        p.land();
+        p.land(0);
         p
     }
 
-    /// Gives everyone who has just landed a brain, and the body that goes with it if there is one:
-    /// from the stock, or from their parents if those came along.
-    fn land(&mut self) {
+    /// About so many more people land, all in one place, with brains and bodies from this stock.
+    /// They know each other and nobody else.
+    pub fn more_land(&mut self, people: usize, from: Vec<Creature>) {
+        let first = self.world.agents.len();
+        self.world.land_families(people);
+        self.world.introduce_from(first);
+        self.make_room();
+        let stock = std::mem::replace(&mut self.stock, Arc::new(from));
+        self.land(first);
+        self.stock = stock;
+    }
+
+    /// Gives everyone who has just landed, from this row on, a brain and the body that goes with it
+    /// if there is one: from the stock, or from their parents if those came along.
+    fn land(&mut self, first: usize) {
         let has_mother = |w: &World, i: usize| w.agents.mother_row[i] >= 0;
-        for i in 0..self.brains.len() {
+        for i in first..self.brains.len() {
             if self.customs.frozen || !has_mother(&self.world, i) {
                 let brain = self.drawn_brain(i);
                 self.begin(i, brain);
             }
         }
-        for i in 0..self.brains.len() {
+        for i in first..self.brains.len() {
             if self.brains[i].is_some() {
                 continue;
             }

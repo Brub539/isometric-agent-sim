@@ -61,11 +61,11 @@ impl World {
     }
 
     /// Those who land together know each other already.
-    pub(crate) fn introduce_bands(&mut self) {
+    pub(crate) fn introduce_from(&mut self, first: usize) {
         let n = self.agents.len();
         self.known.make_room(n);
-        for i in 0..n {
-            for j in 0..i {
+        for i in first..n {
+            for j in first..i {
                 if self.apart2(i, j) < BAND_ACROSS * BAND_ACROSS {
                     self.known.set(i, j, CAME_TOGETHER);
                 }
