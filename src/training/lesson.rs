@@ -6,7 +6,7 @@ use super::gradient::backward;
 use super::ppo::Recipe;
 use crate::brain::genome::*;
 use crate::brain::network::{odds, store, think, Thought};
-use crate::constants::N_ACTIONS;
+use crate::constants::CHOICES;
 
 /// Lives a stretch again with the network as it is now, and adds the gradient of the loss, back
 /// through its memory.
@@ -41,11 +41,11 @@ pub fn relive(
 /// How the clipped objective and the bonus for keeping options open change with the preferences.
 pub fn loss(
     m: &Moment,
-    p: &[f32; N_ACTIONS],
+    p: &[f32; CHOICES],
     advantage: f32,
     r: &Recipe,
     share: f32,
-) -> [f32; N_ACTIONS] {
+) -> [f32; CHOICES] {
     let act = m.choice.act as usize;
     let ratio = p[act] / m.choice.chance.max(1e-6);
     let clipped =

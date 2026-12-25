@@ -19,7 +19,7 @@ fn credit(grad: &mut [f32], row: usize, x: f32, d: &[f32; HIDDEN]) {
 pub fn backward(
     g: &[f32; GENES],
     (senses, memory, thought): (&Senses, &[f32; MEMORY], &Thought),
-    d_logits: &[f32; N_ACTIONS],
+    d_logits: &[f32; CHOICES],
     d_after: &[f32; MEMORY],
     grad: &mut [f32],
 ) -> [f32; MEMORY] {

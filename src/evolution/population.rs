@@ -3,7 +3,6 @@
 use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
-use crate::agent::senses::Senses;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
 use crate::brain::{Brain, LEARNS, PLACES_KNOWN, TASTES, WATCHES};
 use crate::rng::Rng;
@@ -37,9 +36,19 @@ pub struct Customs {
     pub head_start: bool,
 }
 
-fn sense(world: &World, i: usize, brain: &Brain, mind: u32, s: &mut Senses) {
-    world.sense(i, s);
-    brain.notebook.read(world, i, s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+/// What i senses, with what it remembers of places, plants and people.
+fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
+    let mut s = std::mem::take(&mut brain.senses);
+    world.sense(i, &mut s);
+    world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
+    brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    brain.senses = s;
+}
+
+/// Ticks for which one goes on towards a goal before thinking again.
+fn stride() -> u8 {
+    static S: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
+    *S.get_or_init(|| std::env::var("STRIDE").map_or(8, |v| v.parse().unwrap()))
 }
 
 /// Tiles from which one can make out what someone is eating.
@@ -54,6 +63,8 @@ pub struct Population {
     comfort: Vec<f64>,
     /// What the last tick brought each.
     pub rewards: Vec<f32>,
+    /// Who decided on something in the last tick, instead of walking on.
+    pub thought: Vec<bool>,
     /// Genes of children not yet born, by the row of the mother.
     unborn: Vec<Option<Genome>>,
     dice: Rng,
@@ -70,6 +81,7 @@ impl Population {
             actions: vec![],
             comfort: vec![],
             rewards: vec![],
+            thought: vec![],
             unborn: vec![],
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
         };
@@ -87,6 +99,7 @@ impl Population {
         self.actions.resize(n, REST);
         self.comfort.resize(n, 0.0);
         self.rewards.resize(n, 0.0);
+        self.thought.resize(n, false);
     }
 
     fn begin(&mut self, i: usize, genome: Genome) {
@@ -192,25 +205,58 @@ impl Population {
         }
     }
 
-    /// What i senses, with what it remembers of places, plants and people.
-    pub fn senses(&self, i: usize, brain: &Brain) -> Senses {
-        let mut s = Senses::default();
-        sense(&self.world, i, brain, self.customs.mind, &mut s);
-        s
+    /// Senses for a brain that does not act on them.
+    pub fn senses(&mut self, i: usize) -> Option<&Brain> {
+        let Population { world, brains, customs, .. } = self;
+        let brain = brains[i].as_mut()?;
+        sense(world, i, brain, customs.mind);
+        Some(brain)
     }
 
+    /// Everyone who is not on their way somewhere decides what to do. `thought` says who did.
     pub fn think(&mut self) {
-        let Population { world, brains, actions, rewards, customs, dice, .. } = self;
-        let mut senses = Senses::default();
+        let Population { world, brains, actions, rewards, customs, dice, thought, .. } = self;
         for (i, slot) in brains.iter_mut().enumerate() {
+            thought[i] = false;
             let Some(brain) = slot else { continue };
             if world.agents.energy[i] <= 0.0 {
                 continue;
             }
-            sense(world, i, brain, customs.mind, &mut senses);
-            brain.senses.clone_from(&senses);
-            actions[i] = brain.decide(rewards[i], &world.possible(i), customs.mind, dice);
+            // Pain, a wall and arriving end a walk early.
+            let a = &world.agents;
+            let calm = !a.blocked[i] && a.hurt[i] <= a.felt[i] + 1e-3 && !a.carried[i];
+            if brain.walks > 0 && calm {
+                if let Some(step) = world.step_towards(i, brain.goal as usize) {
+                    brain.walks -= 1;
+                    actions[i] = step;
+                    continue;
+                }
+            }
+            sense(world, i, brain, customs.mind);
+            let hands = world.possible(i);
+            let can = std::array::from_fn(|c| match c {
+                0 => true,
+                1..=WAYS => brain.senses.goals[c] >= 0,
+                _ => hands[c + 8 - WAYS],
+            });
+            let choice = brain.decide(rewards[i], &can, customs.mind, dice) as usize;
+            thought[i] = true;
+            brain.walks = 0;
+            actions[i] = match choice {
+                0 => REST,
+                1..=WAYS => {
+                    brain.goal = brain.senses.goals[choice];
+                    brain.walks = stride() - 1;
+                    world.step_towards(i, brain.goal as usize).unwrap_or(REST)
+                }
+                _ => (choice + 8 - WAYS) as u8,
+            };
         }
+    }
+
+    /// Everyone thinks afresh in the next tick.
+    pub fn stop(&mut self) {
+        self.brains.iter_mut().flatten().for_each(|b| b.walks = 0);
     }
 
     fn births(&mut self) {

@@ -20,6 +20,12 @@ pub const FARM: u8 = 16;
 /// Builds a home here, or mends the one that stands here.
 pub const BUILD: u8 = 17;
 pub const N_ACTIONS: usize = 18;
+/// A tile and the eight around it.
+pub const AROUND: usize = 9;
+/// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
+/// to do one of the acts after the eight steps.
+pub const WAYS: usize = 11;
+pub const CHOICES: usize = N_ACTIONS - 8 + WAYS;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -43,11 +49,11 @@ pub const CAUSES: usize = 9;
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;
 
-/// What a mind is told. Nine places, each described the same way: here, then the eight directions.
-/// A lesson about one place therefore holds for all of them. Nearness runs from 1, touching, to 0,
-/// out of sight.
-pub const PLACES: usize = 9;
-pub const PLACE: usize = 36;
+/// What a mind is told: the tile underfoot and the places it could go to, each described the same
+/// way, so that a lesson about one holds for all. What is there counts for less the more the way
+/// there costs.
+pub const PLACES: usize = 1 + WAYS;
+pub const PLACE: usize = 38;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -63,11 +69,16 @@ pub const P_ANIMAL: usize = 17;
 pub const P_WATER: usize = 20;
 pub const P_FIRE: usize = 21;
 pub const P_STONE: usize = 22;
-pub const P_SLOPE: usize = 23;
-pub const P_BLOCKED: usize = 24;
+/// How cheap the way there is, and whether it is only remembered.
+pub const P_NEAR: usize = 23;
+pub const P_RECALLED: usize = 24;
 pub const P_SLOW: usize = 25;
 pub const P_COVER: usize = 26;
 pub const P_UNDERFOOT: usize = 27;
+/// Nowhere in particular: on into the unknown, or away from danger.
+pub const P_ONWARD: usize = 36;
+/// Wood or reeds to build with.
+pub const P_WOOD: usize = 37;
 // The next four come from the notebook, not from the eyes: is what grows here liked, and what was
 // here?
 pub const P_LIKED: usize = 28;

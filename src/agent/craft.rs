@@ -26,7 +26,7 @@ impl World {
         let sheltered = self.roof(t) >= 1.0;
         let dry =
             self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
-        dry && (sheltered || self.wood_near(t))
+        dry && (sheltered || self.map.wood_at(t))
     }
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {

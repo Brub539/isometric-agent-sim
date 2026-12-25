@@ -12,12 +12,12 @@ use crate::rng::Rng;
 pub struct Thought {
     /// Hidden units for each place.
     pub hidden: [[f32; HIDDEN]; PLACES],
-    pub logits: [f32; N_ACTIONS],
+    pub logits: [f32; CHOICES],
 }
 
 impl Default for Thought {
     fn default() -> Self {
-        Thought { hidden: [[0.0; HIDDEN]; PLACES], logits: [0.0; N_ACTIONS] }
+        Thought { hidden: [[0.0; HIDDEN]; PLACES], logits: [0.0; CHOICES] }
     }
 }
 
@@ -42,7 +42,7 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
         }
         *hidden = sum.map(squash);
     }
-    out.logits = [0.0; N_ACTIONS];
+    out.logits = [0.0; CHOICES];
     for q in 1..PLACES {
         out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
     }
@@ -64,7 +64,7 @@ pub fn action(a: usize) -> usize {
     if a == 0 {
         0
     } else {
-        a + 8
+        a + WAYS
     }
 }
 
@@ -81,8 +81,8 @@ pub fn store(g: &[f32; GENES], memory: &[f32; MEMORY], here: &[f32; HIDDEN]) -> 
 }
 
 /// The odds of each act that can be done.
-pub fn odds(logits: &[f32; N_ACTIONS], can: &[bool; N_ACTIONS]) -> [f32; N_ACTIONS] {
-    let top = (0..N_ACTIONS).filter(|&a| can[a]).fold(f32::MIN, |m, a| m.max(logits[a]));
+pub fn odds(logits: &[f32; CHOICES], can: &[bool; CHOICES]) -> [f32; CHOICES] {
+    let top = (0..CHOICES).filter(|&a| can[a]).fold(f32::MIN, |m, a| m.max(logits[a]));
     let mut p = std::array::from_fn(|a| if can[a] { (logits[a] - top).exp() } else { 0.0 });
     let sum: f32 = p.iter().sum();
     p.iter_mut().for_each(|v| *v /= sum);
@@ -90,7 +90,7 @@ pub fn odds(logits: &[f32; N_ACTIONS], can: &[bool; N_ACTIONS]) -> [f32; N_ACTIO
 }
 
 /// Draws an act, and says what its odds were.
-pub fn sample(logits: &[f32; N_ACTIONS], can: &[bool; N_ACTIONS], dice: &mut Rng) -> (u8, f32) {
+pub fn sample(logits: &[f32; CHOICES], can: &[bool; CHOICES], dice: &mut Rng) -> (u8, f32) {
     let p = odds(logits, can);
     let mut mark = dice.unit() as f32;
     for (a, v) in p.iter().enumerate() {

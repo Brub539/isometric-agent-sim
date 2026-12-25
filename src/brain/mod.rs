@@ -32,8 +32,8 @@ pub struct Choice {
     /// What memory held before.
     pub memory: [f32; MEMORY],
     /// What learning in life added to the inborn preferences.
-    pub learned: [f32; N_ACTIONS],
-    pub can: [bool; N_ACTIONS],
+    pub learned: [f32; CHOICES],
+    pub can: [bool; CHOICES],
     pub act: u8,
     /// The odds of doing just this.
     pub chance: f32,
@@ -49,6 +49,11 @@ pub struct Brain {
     pub senses: Senses,
     pub thought: Thought,
     pub choice: Choice,
+    /// The tile it is on its way to, or -1, ticks until it thinks again, and which way it goes when
+    /// it goes nowhere in particular.
+    pub goal: i32,
+    pub walks: u8,
+    pub heading: u8,
 }
 
 impl Brain {
@@ -61,29 +66,26 @@ impl Brain {
             senses: Senses::default(),
             thought: Thought::default(),
             choice: Choice::default(),
+            goal: -1,
+            walks: 0,
+            heading: 1,
         }
     }
 
     /// Learns from what the last act brought, thinks, and chooses. `senses` hold what the eyes and
     /// the body report and what the notebook adds.
-    pub fn decide(
-        &mut self,
-        reward: f32,
-        can: &[bool; N_ACTIONS],
-        parts: u32,
-        dice: &mut Rng,
-    ) -> u8 {
+    pub fn decide(&mut self, reward: f32, can: &[bool; CHOICES], parts: u32, dice: &mut Rng) -> u8 {
         if parts & REMEMBERS == 0 {
             self.memory = [0.0; MEMORY];
         }
         network::think(&self.genome, &self.senses, &self.memory, &mut self.thought);
-        let mut learned = [0.0; N_ACTIONS];
+        let mut learned = [0.0; CHOICES];
         if parts & LEARNS != 0 {
             let rate = 0.1 * squash(self.genome[RATE]).max(0.0);
             self.learner.learn(reward, &self.thought, &self.senses, rate);
             let (gain, novelty) =
                 (20.0 * self.genome[GAIN].max(0.0), self.genome[NOVELTY].max(0.0));
-            for a in (0..N_ACTIONS).filter(|&a| can[a]) {
+            for a in (0..CHOICES).filter(|&a| can[a]) {
                 let x = learning::features(&self.thought, &self.senses, a);
                 learned[a] =
                     gain * self.learner.advantage(a, &x) + novelty * self.learner.novelty(a, &x);

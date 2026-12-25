@@ -6,6 +6,7 @@ pub mod animals;
 pub mod climate;
 pub mod homes;
 pub mod hunting;
+pub mod paths;
 pub mod plants;
 pub mod relief;
 pub mod rivers;

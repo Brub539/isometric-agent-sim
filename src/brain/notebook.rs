@@ -1,15 +1,13 @@
 //! What a mind writes down: how each plant agreed with it, where food, water and danger were, and
 //! who was good or bad to it. One look is enough, which no slow change of connections can match.
 
-use crate::agent::senses::{direction, Senses};
+use crate::agent::senses::Senses;
 use crate::constants::*;
 use crate::simulation::World;
 
 /// Places it can remember, and the tiles within which two count as one.
 const SPOTS: usize = 6;
 const SAME: f64 = 3.0;
-/// Tiles at which a remembered place is as good as out of mind.
-const FAR: f64 = 40.0;
 const PEOPLE: usize = 8;
 
 #[derive(Clone, Copy, Default)]
@@ -107,7 +105,7 @@ impl Notebook {
     }
 
     /// Adds what it remembers to what it senses.
-    pub fn read(&self, w: &World, i: usize, s: &mut Senses, tastes: bool, places: bool) {
+    pub fn read(&self, w: &World, s: &mut Senses, tastes: bool, places: bool) {
         if tastes {
             for place in &mut s.places {
                 let seen = (0..LOOKS).filter(|&k| place[P_PLANT + k] > 0.0);
@@ -131,17 +129,31 @@ impl Notebook {
                 s.places[q][P_TRUST] = *trust;
             }
         }
-        let (x, y) = (w.agents.x[i], w.agents.y[i]);
-        for (k, spots) in
-            [(P_FOOD_WAS, &self.food), (P_WATER_WAS, &self.water), (P_HARM_WAS, &self.harm)]
-        {
-            for spot in spots.iter().filter(|s| s.worth > 0.05) {
-                let (ex, ey) = (spot.x - x, spot.y - y);
-                let far = (ex * ex + ey * ey).sqrt();
-                let near = spot.worth * (1.0 - far / FAR).max(0.0) as f32;
-                let q = if far < 1.0 { 0 } else { direction(ex, ey) };
-                s.places[q][k] = s.places[q][k].max(near);
-            }
-        }
     }
+
+    /// What it thinks of a look of plant, from -1 to 1.
+    pub fn taste(&self, look: u8) -> f32 {
+        self.tastes.get(look as usize).copied().unwrap_or(0.0)
+    }
+
+    pub fn food<'a>(&'a self, w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
+        recall(&self.food, w)
+    }
+
+    pub fn water<'a>(&'a self, w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
+        recall(&self.water, w)
+    }
+
+    /// How badly it was hurt around a tile.
+    pub fn harm_near(&self, w: &World, t: usize) -> f32 {
+        let (x, y) = w.map.grid.centre(t);
+        let close = |s: &&Spot| (s.x - x).abs() + (s.y - y).abs() < 2.0 * SAME;
+        self.harm.iter().filter(close).map(|s| s.worth).fold(0.0, f32::max)
+    }
+}
+
+/// The tiles of the places it still remembers, and how much was there.
+fn recall<'a>(spots: &'a [Spot], w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
+    let tile = |s: &Spot| (s.y as usize * w.set.w + s.x as usize, s.worth);
+    spots.iter().filter(|s| s.worth > 0.05).map(tile)
 }

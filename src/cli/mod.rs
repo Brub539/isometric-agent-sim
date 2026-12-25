@@ -2,6 +2,7 @@
 
 pub mod breed;
 pub mod exam;
+pub mod habits;
 pub mod page;
 pub mod skills;
 pub mod speed;

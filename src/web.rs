@@ -192,7 +192,7 @@ pub extern "C" fn thought(i: usize) -> bool {
         let Some(Some(b)) = p.island.as_ref().and_then(|c| c.brains.get(i)) else { return false };
         let logits = std::array::from_fn(|a| b.thought.logits[a] + b.choice.learned[a]);
         let chances =
-            if b.choice.chance > 0.0 { odds(&logits, &b.choice.can) } else { [0.0; N_ACTIONS] };
+            if b.choice.chance > 0.0 { odds(&logits, &b.choice.can) } else { [0.0; CHOICES] };
         let out = &mut p.numbers;
         out.clear();
         out.push(b.choice.act as f32);

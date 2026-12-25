@@ -71,7 +71,7 @@ pub struct Progress {
     pub foresight: f64,
     pub entropy: f64,
     /// Share of the time spent on each act, and deaths by cause.
-    pub acts: [f64; N_ACTIONS],
+    pub acts: [f64; CHOICES],
     pub deaths: [f64; CAUSES],
 }
 
@@ -123,9 +123,13 @@ impl Trainer {
     }
 
     pub fn update(&mut self) -> Progress {
-        let (ticks, critic) = (self.recipe.ticks, &self.critic);
-        let rolls: Vec<Roll> =
-            self.islands.par_iter_mut().with_max_len(1).map(|p| roll(p, ticks, critic)).collect();
+        let (ticks, gamma, critic) = (self.recipe.ticks, self.recipe.gamma, &self.critic);
+        let rolls: Vec<Roll> = self
+            .islands
+            .par_iter_mut()
+            .with_max_len(1)
+            .map(|p| roll(p, ticks, critic, gamma))
+            .collect();
         let deaths = std::array::from_fn(|c| rolls.iter().map(|r| r.deaths[c]).sum());
         let mut lives: Vec<Vec<Moment>> = vec![];
         for roll in rolls {
@@ -136,7 +140,7 @@ impl Trainer {
                 }
             }
         }
-        let count = lives.iter().map(Vec::len).sum();
+        let count = lives.iter().flatten().map(|m| m.ticks as usize).sum();
         self.steps += count as u64;
         if self.recipe.blind {
             self.deal_out(&mut lives);
@@ -189,15 +193,16 @@ impl Trainer {
 
     fn look_at(&self, lives: &[Vec<Moment>], count: usize, deaths: [f64; CAUSES]) -> Progress {
         let all = || lives.iter().flatten();
-        let n = count as f64;
-        let mut acts = [0.0; N_ACTIONS];
+        let lived = count as f64;
+        let n = all().count() as f64;
+        let mut acts = [0.0; CHOICES];
         all().for_each(|m| acts[m.choice.act as usize] += 1.0 / n);
         let mean = all().map(|m| m.aim as f64).sum::<f64>() / n;
         let spread = all().map(|m| (m.aim as f64 - mean).powi(2)).sum::<f64>() / n;
         let miss = all().map(|m| (m.aim as f64 - m.value as f64).powi(2)).sum::<f64>() / n;
         Progress {
-            people: n / (self.recipe.ticks * self.islands.len()) as f64,
-            life: n / deaths.iter().sum::<f64>().max(1.0),
+            people: lived / (self.recipe.ticks * self.islands.len()) as f64,
+            life: lived / deaths.iter().sum::<f64>().max(1.0),
             reward: all().map(|m| m.reward as f64).sum::<f64>() / n,
             foresight: 1.0 - miss / spread.max(1e-9),
             entropy: -all().map(|m| m.choice.chance.ln() as f64).sum::<f64>() / n,

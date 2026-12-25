@@ -62,6 +62,8 @@ pub struct Land {
     /// Which body of fresh water a tile belongs to, or -1.
     pub body: Vec<i32>,
     pub bodies: usize,
+    /// The nearest tile with wood or reeds beside it, within sight of each, or -1.
+    pub wood: Vec<i32>,
     /// Next to the sea; next to fresh water on the same level.
     coast: Vec<bool>,
     shore: Vec<bool>,
@@ -98,7 +100,33 @@ impl Land {
         map.kind = (0..f.len()).map(ground).collect();
         (map.body, map.bodies) = water_bodies(grid, &map.kind);
         map.find_isles();
+        map.find_wood();
         map
+    }
+
+    /// Is there wood or reeds on a tile or beside it?
+    pub fn wood_at(&self, t: usize) -> bool {
+        let (x, y) = self.grid.place(t);
+        (0..AROUND).any(|a| {
+            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
+            there.is_some_and(|n| matches!(self.kind[n], FOREST | MARSH))
+        })
+    }
+
+    fn find_wood(&mut self) {
+        let all = 0..self.kind.len();
+        let good: Vec<bool> =
+            all.clone().map(|t| self.kind[t] > FRESH && self.wood_at(t)).collect();
+        let nearest = |t: usize| {
+            let (x, y) = self.grid.place(t);
+            let square = -SIGHT..=SIGHT;
+            let around = square.clone().flat_map(|dy| square.clone().map(move |dx| (dx, dy)));
+            let far = |&(dx, dy): &(i32, i32)| dx * dx + dy * dy;
+            let there =
+                around.filter(|(dx, dy)| self.grid.tile(x + dx, y + dy).is_some_and(|n| good[n]));
+            there.min_by_key(far).map_or(-1, |(dx, dy)| (t as i32) + dy * self.grid.w as i32 + dx)
+        };
+        self.wood = all.map(nearest).collect();
     }
 
     fn look_beside(&mut self, fresh: &[bool]) {

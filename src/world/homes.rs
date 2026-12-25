@@ -60,14 +60,6 @@ impl World {
             && (self.belongs(i, h) || !guarded && self.homes.strength[h] < HUT)
     }
 
-    pub fn wood_near(&self, t: usize) -> bool {
-        let (x, y) = self.map.grid.place(t);
-        (0..PLACES).any(|a| {
-            let there = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
-            there.is_some_and(|n| matches!(self.map.kind[n], FOREST | MARSH))
-        })
-    }
-
     /// Whoever has a home can only work on that one. Others may begin one where there is a yard's
     /// room around it, or move into one that is not defended.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
@@ -105,7 +97,7 @@ impl World {
             self.homes.owner[h] = self.agents.uid[i];
             self.homes.family[h] = self.agents.line[i];
         }
-        let wood = if self.wood_near(t) { 1.0 } else { NO_WOOD };
+        let wood = if self.map.wood_at(t) { 1.0 } else { NO_WOOD };
         let before = self.homes.strength[h];
         let after = (before + BUILDING * wood * (1.0 + self.agents.tool[i])).min(HOUSE);
         self.homes.strength[h] = after;
@@ -209,7 +201,7 @@ impl World {
             return;
         }
         let (x, y) = self.map.grid.place(t);
-        let out = (1..PLACES).find(|&a| self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]));
+        let out = (1..AROUND).find(|&a| self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]));
         let Some(a) = out else { return };
         self.agents.x[j] += STEP_X[a] as f64;
         self.agents.y[j] += STEP_Y[a] as f64;

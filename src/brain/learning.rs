@@ -17,7 +17,7 @@ pub const FEATURES: usize = HIDDEN + PLACE;
 /// What the critic looks at: the hidden units for the tile underfoot, and the body.
 const VIEW: usize = HIDDEN + SELF;
 /// A step (one row for all eight directions), then the acts done on the spot.
-const ROWS: usize = 1 + N_ACTIONS - 8;
+const ROWS: usize = 1 + CHOICES - WAYS;
 /// How loudly hidden units speak next to raw senses.
 const HIDDEN_SHARE: f32 = 0.25;
 /// What comfort one tick later is worth, and how fast credit fades.
@@ -31,7 +31,7 @@ pub type Features = [f32; FEATURES];
 
 /// The context of an act: the place it is about.
 pub fn features(thought: &Thought, senses: &Senses, action: usize) -> Features {
-    let q = if (1..=8).contains(&action) { action } else { 0 };
+    let q = if (1..=WAYS).contains(&action) { action } else { 0 };
     let mut out = [0.0; FEATURES];
     for k in 0..HIDDEN {
         out[k] = HIDDEN_SHARE * thought.hidden[q][k];
@@ -43,8 +43,8 @@ pub fn features(thought: &Thought, senses: &Senses, action: usize) -> Features {
 fn row(action: usize) -> usize {
     match action {
         0 => 1,
-        1..=8 => 0,
-        a => a - 7,
+        1..=WAYS => 0,
+        a => a + 1 - WAYS,
     }
 }
 

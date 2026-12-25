@@ -9,7 +9,7 @@ pub const MEMORY: usize = 16;
 /// Everything a hidden unit listens to: one place, the body, and memory.
 pub const INPUTS: usize = PLACE + SELF + MEMORY;
 /// What can be done on the spot: rest, and the acts after the eight steps.
-pub const SPOT: usize = N_ACTIONS - 8;
+pub const SPOT: usize = CHOICES - WAYS;
 
 /// Where each table begins. A table is stored row by row: one row for each sender.
 pub const SENSE: usize = 0;

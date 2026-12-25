@@ -10,6 +10,7 @@ use crate::agent::Agents;
 use crate::columns::{find, AsColumn, Column};
 use crate::rng::Rng;
 use crate::settings::*;
+use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Event, Homes, Plants, Tiles};
 
@@ -46,6 +47,7 @@ pub struct World {
     pub(crate) marks: Marks,
     pub(crate) views: Views,
     pub(crate) crowd: Crowd,
+    pub paths: Paths,
 }
 
 impl World {
@@ -74,6 +76,7 @@ impl World {
             marks: Marks::new(set.w, set.h),
             views: Views::new(grid, &map.level),
             crowd: Crowd::new(set.w, set.h),
+            paths: Paths::new(&map),
             set,
             map,
             rng,

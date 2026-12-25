@@ -7,14 +7,16 @@ use crate::brain::{Brain, Choice};
 use crate::evolution::population::Population;
 use crate::settings::*;
 
-/// One tick of one life, as it was lived.
+/// One decision, and what came of it until the next.
 #[derive(Clone)]
 pub struct Moment {
     pub senses: Senses,
     pub choice: Choice,
     pub value: f32,
     pub reward: f32,
-    /// The life ended with this tick.
+    /// Ticks until the next decision.
+    pub ticks: i32,
+    /// The life ended with it.
     pub last: bool,
     pub advantage: f32,
     pub aim: f32,
@@ -23,7 +25,16 @@ pub struct Moment {
 impl Moment {
     pub fn new(brain: &Brain, value: f32) -> Self {
         let (senses, choice) = (brain.senses.clone(), brain.choice.clone());
-        Moment { senses, choice, value, reward: 0.0, last: false, advantage: 0.0, aim: 0.0 }
+        Moment {
+            senses,
+            choice,
+            value,
+            reward: 0.0,
+            ticks: 0,
+            last: false,
+            advantage: 0.0,
+            aim: 0.0,
+        }
     }
 }
 
@@ -35,32 +46,34 @@ pub struct Roll {
     pub deaths: [f64; CAUSES],
 }
 
-pub fn roll(p: &mut Population, ticks: usize, critic: &[f32]) -> Roll {
+pub fn roll(p: &mut Population, ticks: usize, critic: &[f32], gamma: f32) -> Roll {
     let mut rows: Vec<Vec<Moment>> = vec![];
     let mut deaths = [0.0; CAUSES];
+    p.stop();
     for _ in 0..ticks {
         p.think();
         rows.resize_with(p.brains.len(), || Vec::with_capacity(ticks));
-        let lives = |i: usize| p.brains[i].as_ref().filter(|_| p.world.agents.energy[i] > 0.0);
-        let there: Vec<usize> = (0..rows.len()).filter(|&i| lives(i).is_some()).collect();
-        for &i in &there {
-            let brain = lives(i).unwrap();
+        for i in (0..rows.len()).filter(|&i| p.thought[i]) {
+            let brain = p.brains[i].as_ref().unwrap();
             let value = critic::value(critic, &critic::view(&brain.senses, &brain.choice.memory));
             rows[i].push(Moment::new(brain, value));
         }
+        let there: Vec<bool> = (0..rows.len()).map(|i| p.world.agents.energy[i] > 0.0).collect();
         p.act();
-        for i in there {
-            let m = rows[i].last_mut().unwrap();
+        for i in (0..rows.len()).filter(|&i| there[i]) {
+            let Some(m) = rows[i].last_mut().filter(|m| !m.last) else { continue };
             m.last = p.world.agents.died[i] != LIVING;
-            m.reward = if m.last { -1.0 } else { p.rewards[i] };
+            let reward = if m.last { -1.0 } else { p.rewards[i] };
+            m.reward += gamma.powi(m.ticks) * reward;
+            m.ticks += 1;
             deaths[p.world.agents.died[i] as usize] += m.last as u8 as f64;
         }
     }
-    let expected = |i: usize| match &p.brains[i] {
-        Some(b) => critic::value(critic, &critic::view(&p.senses(i, b), &b.memory)),
-        None => 0.0,
-    };
-    Roll { after: (0..rows.len()).map(expected).collect(), rows, deaths }
+    let after = (0..rows.len()).map(|i| {
+        let brain = p.senses(i);
+        brain.map_or(0.0, |b| critic::value(critic, &critic::view(&b.senses, &b.memory)))
+    });
+    Roll { after: after.collect(), rows, deaths }
 }
 
 /// Generalised advantage estimation (Schulman et al. 2016), backwards through one row.
@@ -68,8 +81,9 @@ pub fn weigh(row: &mut [Moment], after: f32, r: &Recipe) {
     let (mut next, mut sum) = (after, 0.0);
     for m in row.iter_mut().rev() {
         let goes_on = if m.last { 0.0 } else { 1.0 };
-        let surprise = m.reward + r.gamma * goes_on * next - m.value;
-        sum = surprise + r.gamma * r.lambda * goes_on * sum;
+        let gamma = goes_on * r.gamma.powi(m.ticks);
+        let surprise = m.reward + gamma * next - m.value;
+        sum = surprise + gamma * r.lambda * sum;
         (m.advantage, m.aim, next) = (sum, sum + m.value, m.value);
     }
 }

@@ -15,8 +15,9 @@ const ISLANDS: u64 = 48;
 const FRESH: u64 = 90_000;
 
 fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
-    let seed = std::env::var("SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(FRESH);
-    exam(stock, mind, parts, ISLANDS, seed)
+    let given =
+        |name: &str, usual| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
+    exam(stock, mind, parts, given("ISLANDS", ISLANDS), given("SEED", FRESH))
 }
 
 pub fn run(paths: &[String]) -> Done {
@@ -37,12 +38,13 @@ pub fn run(paths: &[String]) -> Done {
             .map(|(v, name)| format!("{v:>w$.2}", w = name.len()))
             .collect();
         println!(
-            "{:28} {:5.0} ({:4.0}) {:5.1} ({:4.1}) {lasting:3}/{ISLANDS}  {}",
+            "{:28} {:5.0} ({:4.0}) {:5.1} ({:4.1}) {lasting:3}/{}  {}",
             tail(path),
             mean(&lives),
             error(&lives),
             mean(&people),
             error(&people),
+            all.len(),
             skills.join("  ")
         );
     }

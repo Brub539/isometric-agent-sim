@@ -1,0 +1,275 @@
+//! Where one could go. The eyes and the notebook offer up to eleven places, each described in the
+//! same words and with what the way there costs. The mind weighs them and picks; the legs find the
+//! way.
+
+use super::senses::{direction, raise, Senses};
+use super::views::NOTHING;
+use crate::brain::notebook::Notebook;
+use crate::constants::*;
+use crate::simulation::World;
+
+/// Which place is what. The one underfoot comes first.
+const DRINK_AT: usize = 1;
+const EAT_AT: [usize; 3] = [2, 3, 4];
+const LIVE_AT: usize = 5;
+const FAMILY: usize = 6;
+const MEET: usize = 7;
+const ANIMAL: usize = 8;
+const WARM_AT: usize = 9;
+const BUILD_AT: usize = 10;
+const ONWARD: usize = 11;
+
+/// Tiles between two places to eat that count as two.
+const APART: f64 = 2.5;
+/// Cost of a way, in tiles of grass, that halves how near a place feels.
+const HALFWAY: f64 = 6.0;
+/// Tiles that one looks ahead when going on into the unknown.
+const AHEAD: i32 = 6;
+
+fn nearness(cost: f64) -> f32 {
+    (HALFWAY / (HALFWAY + cost)) as f32
+}
+
+/// A place to eat: how good it looks from here, the tile, and what the notebook says if it is out
+/// of sight.
+type Meal = (f64, usize, Option<f32>);
+
+impl World {
+    /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
+    fn cost(&self, here: usize, there: usize) -> f64 {
+        self.paths.way(&self.map, here, there).map_or_else(
+            || {
+                let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(there));
+                1.5 * (((x - gx).pow(2) + (y - gy).pow(2)) as f64).sqrt()
+            },
+            |(cost, _)| cost,
+        )
+    }
+
+    /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only
+    /// remembered.
+    fn offer(&self, out: &mut Senses, q: usize, here: usize, there: usize, seen: bool) -> f32 {
+        let near = nearness(self.cost(here, there));
+        let place = &mut out.places[q];
+        out.goals[q] = there as i32;
+        place[P_NEAR] = near;
+        if !seen {
+            place[P_RECALLED] = 1.0;
+            return near;
+        }
+        let thing = self.things[there];
+        if thing.plant != NOTHING {
+            raise(place, P_PLANT + thing.plant as usize, near * thing.leaves);
+        }
+        if thing.pile != NOTHING {
+            raise(place, P_PLANT + thing.pile as usize, near);
+        }
+        place[P_WATER] = near * thing.wet as u8 as f32;
+        place[P_FIRE] = near * thing.fire as u8 as f32;
+        if thing.home > 0.0 {
+            place[P_HOME] = near * (0.5 + 0.5 * thing.home);
+            place[P_STORE] = near * (thing.pile != NOTHING) as u8 as f32;
+        }
+        place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
+        place[P_COVER] = self.in_cover(there) as u8 as f32;
+        place[P_STONE] = near * self.stones_at(there) as u8 as f32;
+        near
+    }
+
+    /// Fills in the places. `heading` is the way i goes when it has nowhere to go.
+    pub fn sense_places(&self, i: usize, book: &Notebook, heading: &mut u8, out: &mut Senses) {
+        let here = self.tile(i);
+        let reach = self.sight();
+        let (x0, y0) = self.map.grid.place(here);
+        let (mut water, mut fire) = ((f64::MAX, None), (f64::MAX, None));
+        let mut meals: Vec<Meal> = Vec::with_capacity(16);
+        self.each_in_view(here, |t| {
+            let (x, y) = self.map.grid.place(t);
+            let far = (((x - x0).pow(2) + (y - y0).pow(2)) as f64).sqrt();
+            if far > reach || t == here {
+                return;
+            }
+            let thing = self.things[t];
+            if thing.wet && far < water.0 {
+                water = (far, Some(t));
+            }
+            if thing.fire && far < fire.0 {
+                fire = (far, Some(t));
+            }
+            let taste = |look: u8| 1.0 + 0.9 * book.taste(look) as f64;
+            let plant =
+                if thing.plant == NOTHING { 0.0 } else { thing.leaves as f64 * taste(thing.plant) };
+            let pile = if thing.pile == NOTHING { 0.0 } else { taste(thing.pile) };
+            if plant.max(pile) > 0.3 {
+                meals.push((plant.max(pile) / (2.0 + far), t, None));
+            }
+        });
+        let away = |t: usize| {
+            let (x, y) = self.map.grid.place(t);
+            (((x - x0).pow(2) + (y - y0).pow(2)) as f64).sqrt()
+        };
+        for (t, worth) in book.food(self).filter(|(t, _)| away(*t) > reach) {
+            meals.push((worth as f64 / (2.0 + away(t)), t, Some(worth)));
+        }
+        self.offer_water(here, water.1, book, out);
+        self.offer_meals(here, meals, out);
+        self.offer_home(i, here, out);
+        self.offer_company(i, here, reach, out);
+        let threat = self.offer_animal(i, here, reach, out);
+        if let Some(t) = fire.1 {
+            self.offer(out, WARM_AT, here, t, true);
+        }
+        self.offer_onward(here, threat, heading, out);
+        for q in 1..PLACES {
+            if let Ok(t) = usize::try_from(out.goals[q]) {
+                out.places[q][P_HARM_WAS] = book.harm_near(self, t);
+            }
+        }
+    }
+
+    fn offer_water(&self, here: usize, seen: Option<usize>, book: &Notebook, out: &mut Senses) {
+        if let Some(t) = seen {
+            self.offer(out, DRINK_AT, here, t, true);
+            return;
+        }
+        let near = |(t, worth): (usize, f32)| (worth * nearness(self.cost(here, t)), t, worth);
+        let best = book.water(self).filter(|(t, _)| *t != here).map(near);
+        if let Some((_, t, worth)) = best.max_by(|a, b| a.0.total_cmp(&b.0)) {
+            let near = self.offer(out, DRINK_AT, here, t, false);
+            out.places[DRINK_AT][P_WATER_WAS] = near * worth;
+        }
+    }
+
+    /// The three best places to eat that are not beside each other.
+    fn offer_meals(&self, here: usize, mut meals: Vec<Meal>, out: &mut Senses) {
+        for q in EAT_AT {
+            let Some(k) = (0..meals.len()).max_by(|&a, &b| meals[a].0.total_cmp(&meals[b].0))
+            else {
+                return;
+            };
+            let (_, t, worth) = meals[k];
+            let near = self.offer(out, q, here, t, worth.is_none());
+            out.places[q][P_FOOD_WAS] = near * worth.unwrap_or(0.0);
+            let (x, y) = self.map.grid.place(t);
+            meals.retain(|m| {
+                let (mx, my) = self.map.grid.place(m.1);
+                (((mx - x).pow(2) + (my - y).pow(2)) as f64) > APART * APART
+            });
+        }
+    }
+
+    /// Home, or for whoever has none the nearest place with wood to build one.
+    fn offer_home(&self, i: usize, here: usize, out: &mut Senses) {
+        let home = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
+        if let Some(t) = home {
+            if t != here {
+                let near = self.offer(out, LIVE_AT, here, t, false);
+                let place = &mut out.places[LIVE_AT];
+                (place[P_MINE], place[P_HOME]) = (near, near);
+            }
+        } else if let Some(t) = usize::try_from(self.map.wood[here]).ok().filter(|&t| t != here) {
+            let near = self.offer(out, BUILD_AT, here, t, true);
+            out.places[BUILD_AT][P_WOOD] = near;
+        }
+    }
+
+    /// Someone of the family, first a partner, then who is hungriest; and the nearest of all others.
+    fn offer_company(&self, i: usize, here: usize, reach: f64, out: &mut Senses) {
+        let a = &self.agents;
+        let mut family = (f64::MAX, None);
+        let mut other = (f64::MAX, None);
+        self.crowd.each(a.x[i], a.y[i], reach, |j| {
+            if j == i || a.energy[j] <= 0.0 || a.carried[j] || self.tile(j) == here {
+                return;
+            }
+            let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
+            let kin = a.line[j] == a.line[i] || a.father[j] == a.uid[i] || a.father[i] == a.uid[j];
+            let full = a.energy[j] / a.cap[j];
+            if kin && full < family.0 {
+                family = (full, Some(j));
+            } else if !kin && d2 < other.0 {
+                other = (d2, Some(j));
+            }
+        });
+        // A partner is noticed from further than one can see.
+        let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
+        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1)] {
+            let Some(j) = j else { continue };
+            let near = self.offer(out, q, here, self.tile(j), true);
+            self.describe(i, j, near, &mut out.places[q]);
+            out.who[q] = j as i32;
+        }
+    }
+
+    /// The nearest animal. Returns where it is if it hunts.
+    fn offer_animal(&self, i: usize, here: usize, reach: f64, out: &mut Senses) -> Option<usize> {
+        let mut nearest = (f64::MAX, None);
+        self.each_animal_in_view(i, reach, |a, d2| {
+            let hunts = self.animals.kind[a] != GRAZER;
+            let d2 = if hunts { 0.1 * d2 } else { d2 };
+            if d2 < nearest.0 && self.animal_tile(a) != here {
+                nearest = (d2, Some(a));
+            }
+        });
+        let a = nearest.1?;
+        let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
+        let near = self.offer(out, ANIMAL, here, t, true);
+        out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
+        (kind != GRAZER).then_some(t)
+    }
+
+    /// Straight on, as far as one can walk, or away from a hunter. Turns where the way ends.
+    fn offer_onward(&self, here: usize, threat: Option<usize>, heading: &mut u8, out: &mut Senses) {
+        let (x, y) = self.map.grid.place(here);
+        if let Some(t) = threat {
+            let (tx, ty) = self.map.grid.place(t);
+            *heading = direction((x - tx) as f64, (y - ty) as f64) as u8;
+            out.places[ONWARD][P_ANIMAL + 1] = out.places[ANIMAL][P_NEAR];
+        }
+        let ahead = |way: u8| {
+            let (dx, dy) = (STEP_X[way as usize], STEP_Y[way as usize]);
+            let free = |k: &i32| {
+                let (px, py) = (x + dx * k, y + dy * k);
+                self.map.passable(px - dx, py - dy, px, py)
+                    && self.map.kind[self.map.grid.tile(px, py).unwrap()] > FRESH
+            };
+            (1..=AHEAD).take_while(free).last().map(|k| (k, (x + dx * k, y + dy * k)))
+        };
+        // Straight on if there is room, else the turn with the most of it.
+        let turns = [0, 1, 7, 2, 6, 3, 5, 4].map(|turn| (*heading - 1 + turn) % 8 + 1);
+        let best = turns.into_iter().filter_map(|way| ahead(way).map(|(k, to)| (k, way, to)));
+        let mut found: Option<(i32, u8, (i32, i32))> = None;
+        for (k, way, to) in best {
+            if found.is_none() || (found.unwrap().0 < 2 && k > found.unwrap().0) {
+                found = Some((k, way, to));
+            }
+        }
+        if let Some((_, way, (gx, gy))) = found {
+            *heading = way;
+            let t = self.map.grid.tile(gx, gy).unwrap();
+            out.goals[ONWARD] = t as i32;
+            out.places[ONWARD][P_NEAR] = nearness(self.cost(here, t));
+            out.places[ONWARD][P_ONWARD] = 1.0;
+        }
+    }
+
+    /// The step that brings i closer to a tile, or None when it is there.
+    pub fn step_towards(&self, i: usize, goal: usize) -> Option<u8> {
+        let here = self.tile(i);
+        if here == goal {
+            return None;
+        }
+        let (gx, gy) = self.map.grid.centre(goal);
+        let (px, py) = (self.agents.x[i], self.agents.y[i]);
+        let Some((_, way)) = self.paths.way(&self.map, here, goal) else {
+            return Some(direction(gx - px, gy - py) as u8);
+        };
+        if self.agents.blocked[i] {
+            return Some(way);
+        }
+        // To the middle of the next tile, so that nobody scrapes along cliffs.
+        let (x, y) = self.map.grid.place(here);
+        let (nx, ny) = (x + STEP_X[way as usize], y + STEP_Y[way as usize]);
+        Some(direction(nx as f64 + 0.5 - px, ny as f64 + 0.5 - py) as u8)
+    }
+}

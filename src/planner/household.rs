@@ -24,7 +24,7 @@ impl Planner {
         let harsh = cold && brightness(w.tick) < 0.2 || w.weather[0] > 0;
         let home = usize::try_from(a.home[i]).ok().filter(|&h| w.roof(h) > 0.0);
         let Some(home) = home else {
-            let spot = w.wood_near(t) && !w.can_drink(t) && self.sees_water(w, i);
+            let spot = w.map.wood_at(t) && !w.can_drink(t) && self.sees_water(w, i);
             return (full > 0.6 && a.age[i] >= ADULT && spot && w.can_build(i, t)).then_some(BUILD);
         };
         let (x, y) = w.map.grid.centre(home);

@@ -14,6 +14,7 @@ pub mod genes;
 pub mod hands;
 pub mod movement;
 pub mod parents;
+pub mod places;
 pub mod senses;
 pub mod views;
 
