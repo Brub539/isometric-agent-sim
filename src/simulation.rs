@@ -311,6 +311,8 @@ impl World {
             SPEAR | BOW | SHIELD => return self.arm(i, t, a),
             SHOOT => return self.shoot(i),
             LAY_DOWN => self.lay_down(i),
+            MARK => return self.put_up_mark(i, t),
+            OPEN => self.open_door(i),
             HEW | QUARRY => return self.win(i, t, a == QUARRY),
             LAY | HANG | RAZE => return self.work_near(i, a),
             _ => {}
@@ -358,6 +360,8 @@ impl World {
         }
         can[SHOOT as usize] = self.target(i).is_some();
         can[LAY_DOWN as usize] = self.is_armed(i);
+        can[MARK as usize] = self.can_mark(i, t);
+        can[OPEN as usize] = self.set.has(GROUPS) && self.at_the_door(i).is_some();
         can[HEW as usize] = self.can_win(i, t, false);
         can[QUARRY as usize] = self.can_win(i, t, true);
         can

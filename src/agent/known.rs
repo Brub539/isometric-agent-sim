@@ -53,6 +53,12 @@ impl World {
         self.known.get(i, j)
     }
 
+    /// Whoever strikes another is less of a friend to them, so quarrels can break up a group.
+    pub(super) fn estrange(&mut self, i: usize, j: usize) {
+        let how = self.known.get(i, j);
+        self.known.set(i, j, how * AFTER_BLOWS);
+    }
+
     /// Those who land together know each other already.
     pub(crate) fn introduce_bands(&mut self) {
         let n = self.agents.len();

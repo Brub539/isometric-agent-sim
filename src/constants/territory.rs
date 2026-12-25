@@ -5,7 +5,7 @@ pub const MEET_EVERY: i32 = 8;
 pub const TALKING: f64 = 4.0;
 /// Two who are together know each other half after 150 ticks, two and a half years of a body's life
 /// [scaled: about 50 hours make an acquaintance and 200 a friend, Hall 2018].
-pub const GETS_TO_KNOW: f32 = 0.036;
+pub const GETS_TO_KNOW: f32 = 0.045;
 /// Ticks between two rounds of forgetting, and what is left after each: half after 600 ticks apart,
 /// ten years of a body's life [chosen].
 pub const FORGET_EVERY: i32 = 64;
@@ -28,3 +28,20 @@ pub const TREADS: f32 = 0.2;
 pub const WEAR_EVERY: i32 = 32;
 pub const TRACKS_LAST: f32 = 0.895;
 pub const TRACKS_IN_RAIN: f32 = 0.70;
+
+/// A mark is a notched tree, a heap of stones, a skull on a stake: there is one for a block at most.
+/// How much of it a tick of work puts up or tears down, and what it costs in energy.
+pub const MARKS_UP: f32 = 0.1;
+pub const MARKS_DOWN: f32 = 0.2;
+/// What is left of one after WEAR_EVERY ticks, in dry weather and in a storm: half after half a year
+/// of seasons [chosen]. It is also gone, as a sign of somebody, when whoever made it is dead.
+pub const MARKS_LAST: f32 = 0.964;
+pub const MARKS_IN_RAIN: f32 = 0.90;
+/// So many people in view count as a crowd.
+pub const CROWD: f32 = 5.0;
+/// An unknown face catches the eye from this many times as far as a known one.
+pub const STRIKING: f64 = 2.0;
+/// Ticks for which a door that was opened for somebody stands open.
+pub const AJAR: i32 = 12;
+/// What is left of knowing each other, as one's own, after a blow.
+pub const AFTER_BLOWS: f32 = 0.5;

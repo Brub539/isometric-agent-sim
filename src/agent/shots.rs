@@ -66,7 +66,7 @@ impl World {
         let mut found: Option<(f64, usize)> = None;
         let a = &self.agents;
         self.crowd.each(a.x[i], a.y[i], self.range(i), |j| {
-            let there = j != i && a.energy[j] > 0.0 && !a.carried[j] && !self.akin(i, j);
+            let there = j != i && a.energy[j] > 0.0 && !a.carried[j] && self.strange(i, j);
             let d2 = self.apart2(i, j);
             if there && found.is_none_or(|best| (d2, j) < best) && self.odds_at_person(i, j) > 0.0 {
                 found = Some((d2, j));
@@ -152,6 +152,7 @@ impl World {
         }
         let wound = self.parry(j, ARROW * well, from, me);
         self.agents.harmed[j] = me;
+        self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.agents.pierced[j] = true;
         if wound > 0.0 {

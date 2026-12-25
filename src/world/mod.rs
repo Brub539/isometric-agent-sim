@@ -78,6 +78,8 @@ table! {
         wood: f64 = 0.0,
         /// The tick of the last blow on the door.
         struck: i32 = -1000,
+        /// The tick until which it stands open, because somebody inside opened it.
+        ajar: i32 = -1000,
     }
 }
 
@@ -157,6 +159,13 @@ pub enum Kind {
     Razed,
     /// A door in a wall gave way.
     Breached,
+    /// Somebody put up a mark, or tore down that of a stranger.
+    Marked,
+    Unmarked,
+    /// Somebody opened the door of its home for another, and somebody came to live in the home of
+    /// others by sleeping there.
+    LetIn,
+    MovedIn,
 }
 
 table! {

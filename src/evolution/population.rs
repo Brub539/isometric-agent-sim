@@ -41,6 +41,9 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
     } else {
         world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
         brain.notebook.spot_food(world, &s);
+        if world.set.has(GROUPS) {
+            brain.notebook.spot_strangers(world, &s);
+        }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
     brain.senses = s;
@@ -52,7 +55,7 @@ const STINT: u8 = 8;
 /// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
 const CHASE: u8 = 40;
 /// What is done once and then thought about again.
-const BRIEF: [u8; 6] = [BREAK, GIVE, HIT, HUNT, KINDLE, WOO];
+const BRIEF: [u8; 7] = [BREAK, GIVE, HIT, HUNT, KINDLE, OPEN, WOO];
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,

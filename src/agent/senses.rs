@@ -213,6 +213,7 @@ impl World {
             raise(place, k, near);
         }
         self.see_arms(i, j, near, place);
+        self.recognise(i, j, near, place);
     }
 
     fn see_who_is_here(&self, i: usize, out: &mut Senses) {

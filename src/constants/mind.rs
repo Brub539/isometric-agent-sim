@@ -43,7 +43,11 @@ pub const LAY_DOWN: u8 = 27;
 /// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
 pub const HEW: u8 = 28;
 pub const QUARRY: u8 = 29;
-pub const N_ACTIONS: usize = 30;
+/// Puts up a mark, or works on one of a friend, or tears down that of a stranger.
+pub const MARK: u8 = 30;
+/// Opens one's own door for whoever stands in front of it.
+pub const OPEN: u8 = 31;
+pub const N_ACTIONS: usize = 32;
 /// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
 /// take down what stands there. These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
@@ -106,7 +110,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 55;
+pub const PLACE: usize = 60;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -174,9 +178,16 @@ pub const P_YARD: usize = 52;
 /// How much warmer walls keep it, and whether the wind blows from there to here, or the other way.
 pub const P_LEE: usize = 53;
 pub const P_WIND: usize = 54;
+/// How well one knows whoever is there. Signs on the ground there of people one knows, oneself among
+/// them, and of strangers; how much of a mark stands there; and strangers seen there before.
+pub const P_KNOWN: usize = 55;
+pub const P_OURS: usize = 56;
+pub const P_THEIRS: usize = 57;
+pub const P_MARKED: usize = 58;
+pub const P_THEIRS_WAS: usize = 59;
 
 /// And what it feels of itself.
-pub const SELF: usize = 55;
+pub const SELF: usize = 59;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -243,6 +254,13 @@ pub const S_SHOT: usize = 49;
 pub const S_BOWS: usize = 50;
 pub const S_FOES: usize = 51;
 pub const S_BARE: usize = 52;
+
+/// How well one knows whomever a gift or a blow would go to, and how many grown people are in view
+/// that one knows, and that one doesn't.
+pub const S_FEEDS_KNOWN: usize = 55;
+pub const S_FACES_KNOWN: usize = 56;
+pub const S_FRIENDS: usize = 57;
+pub const S_STRANGERS: usize = 58;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

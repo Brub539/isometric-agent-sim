@@ -11,6 +11,7 @@ pub mod company;
 pub mod craft;
 pub mod crowd;
 pub mod dealings;
+pub mod eye_for_land;
 pub mod eye_for_walls;
 pub mod genes;
 pub mod hands;

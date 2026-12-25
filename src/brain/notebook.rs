@@ -44,6 +44,8 @@ pub struct Notebook {
     food: [Spot; SPOTS],
     water: [Spot; SPOTS],
     harm: [Spot; SPOTS],
+    /// Where there were strangers, or fresh signs of them.
+    strangers: [Spot; SPOTS],
     /// The store at home.
     store: Spot,
     /// Who they are, and what it thinks of them, from -1 to 1.
@@ -59,6 +61,7 @@ impl Default for Notebook {
             food: empty,
             water: empty,
             harm: empty,
+            strangers: empty,
             store: Spot::default(),
             people: [(-1, 0.0); PEOPLE],
             poison: 0.0,
@@ -119,6 +122,20 @@ impl Notebook {
             if place[P_RECALLED] == 0.0 && much > 0.2 {
                 let (x, y) = w.map.grid.centre(t);
                 note(&mut self.food, Spot { x, y, much, when: w.tick });
+            }
+        }
+    }
+
+    /// Notes where i sees strangers, or what they left.
+    pub fn spot_strangers(&mut self, w: &World, senses: &Senses) {
+        for (q, place) in senses.places.iter().enumerate().filter(|(q, _)| *q > 0) {
+            let Ok(t) = usize::try_from(senses.goals[q]) else { continue };
+            let near = place[P_NEAR].max(0.05);
+            let unknown = place[P_FORAGER] > 0.0 && place[P_KNOWN] < KNOWN * place[P_FORAGER];
+            let much = (place[P_THEIRS] / near).max(unknown as u8 as f32).min(1.0);
+            if place[P_RECALLED] == 0.0 && much > 0.3 {
+                let (x, y) = w.map.grid.centre(t);
+                note(&mut self.strangers, Spot { x, y, much, when: w.tick });
             }
         }
     }
@@ -202,10 +219,20 @@ impl Notebook {
 
     /// How badly it was hurt around a tile.
     pub fn harm_near(&self, w: &World, t: usize) -> f32 {
-        let (x, y) = w.map.grid.centre(t);
-        let close = |s: &&Spot| (s.x - x).abs() + (s.y - y).abs() < 2.0 * SAME;
-        self.harm.iter().filter(close).map(|s| s.much * (1.0 - ago(w, s.when))).fold(0.0, f32::max)
+        around(&self.harm, w, t)
     }
+
+    /// How much there was of strangers around a tile.
+    pub fn strangers_near(&self, w: &World, t: usize) -> f32 {
+        around(&self.strangers, w, t)
+    }
+}
+
+/// The strongest memory near a tile, less the older it is.
+fn around(spots: &[Spot], w: &World, t: usize) -> f32 {
+    let (x, y) = w.map.grid.centre(t);
+    let close = |s: &&Spot| (s.x - x).abs() + (s.y - y).abs() < 2.0 * SAME;
+    spots.iter().filter(close).map(|s| s.much * (1.0 - ago(w, s.when))).fold(0.0, f32::max)
 }
 
 fn recall<'a>(spots: &'a [Spot], w: &'a World) -> impl Iterator<Item = Recollection> + 'a {
