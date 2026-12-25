@@ -24,7 +24,7 @@ export class Layout {
     if (!works?.tile.length && !this.all.length) return;
     const { tile = [], wood = [], stone = [], gate = [], door = [], struck = [] } = works ?? {};
     const rows = [...tile.keys()].filter((k) => wood[k] + stone[k] > 0);
-    const known = rows.map((k) => [tile[k], wood[k].toFixed(2), stone[k].toFixed(2), gate[k], works.family[k]]).join();
+    const known = rows.map((k) => [tile[k], wood[k].toFixed(2), stone[k].toFixed(2), gate[k]]).join();
     if (known !== this.known || now.house !== this.house) this.build(now, rows);
     Object.assign(this, { known, house: now.house });
     this.all.forEach((piece) => {
@@ -36,7 +36,7 @@ export class Layout {
   /** Works out anew what joins what. */
   build(now, rows) {
     const { land } = this;
-    const { tile, wood, stone, gate, family } = now.works;
+    const { tile, wood, stone, gate } = now.works;
     const before = this.by;
     this.by = new Map(rows.map((k) => [tile[k], k]));
     this.high = new Map(rows.map((k) => [tile[k], Math.ceil(wood[k] + stone[k] - 1e-6)]));
@@ -51,7 +51,7 @@ export class Layout {
       const { swing = 0, blow = -9, passed = -9 } = (before.has(t) && kept.get(t)) || {};
       return {
         ring: gate[row] ? this.ring(t, (n) => gate[this.by.get(n)]) : null,
-        t, row, x, y, wood: wood[row], stone: stone[row], gate: gate[row], family: family[row], arms, straight,
+        t, row, x, y, wood: wood[row], stone: stone[row], gate: gate[row], arms, straight,
         tower: !gate[row] && loads >= TOWER && loads >= ABOVE + Math.max(...beside.filter((v) => v)), swing, blow, passed,
       };
     });
@@ -105,16 +105,21 @@ export class Layout {
   }
 
   /** The pieces as they are at this moment. */
-  look({ now, moves, families }, dt) {
+  look({ now, moves, groups }, dt) {
     for (const piece of this.all) {
       const goal = moves.time - piece.passed < PASSES ? 1 : 0;
       piece.swing += (goal - piece.swing) * (1 - Math.exp(-dt * 8));
       piece.open = piece.swing;
       const age = (moves.time - piece.blow) / TREMBLES;
       piece.jolt = age < 1 ? 0.12 * (1 - age) * Math.sin(age * 24) : 0;
-      if (piece.tower) piece.colour = rgb(families.colour(now, piece.family)).map((c) => c / 255);
+      if (piece.tower) piece.colour = rgb(groups.colour(groups.holder(piece.t, this.land.width))).map((c) => c / 255);
     }
     return this.all;
+  }
+
+  /** How high a wall on tile t reaches, or 0. */
+  top(t) {
+    return ((this.high?.get(t) ?? 0) / 2) * RISE;
   }
 
   /** How high above the ground somebody on tile t stands, in tiles. */

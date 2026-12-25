@@ -12,7 +12,7 @@ const FEW = 40; // clouds of dust
 export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
-const KILLED = ["animals", "people"];
+const KILLED = ["animals", "people", "fire"];
 const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
 const SERIOUS = 3;
 const SAME = 10; // tiles within which two raids are told of as one
@@ -25,13 +25,13 @@ const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
 const DROP = [0.45, 0.72, 0.85];
 const STEAM = [1.25, 1.27, 1.3]; // brighter than anything lit
-export const DRIES = DAY / 5; // ticks that ground stays dark where water was poured
 const ASHES = 40; // cold fires at any time
+const SHOWS = DAY / 4; // ticks for which arms on the ground can be seen
 const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {
-    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], stains: [], poured: [], seed: 0 });
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], fell: new Map(), poured: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -43,25 +43,27 @@ export class Past {
 
   home(t) {
     let home = this.homes.get(t);
-    if (!home) this.homes.set(t, (home = { line: undefined, was: null, passed: -9, blow: -9, since: -1e9, swing: 0 }));
+    if (!home) this.homes.set(t, (home = { owner: undefined, was: null, passed: -9, blow: -9, since: -1e9, swing: 0 }));
     return home;
   }
 
   /** After every tick: `before` and `now` are two looks at the world, `time` the seconds on the page. */
-  look(before, now, time, families) {
+  look(before, now, time, groups) {
     this.now = now;
     now.house.forEach((t, h) => {
       if (now.strength[h] <= 0) return;
       const home = this.home(t);
-      const line = now.owner[h] < 0 ? -1 : now.family[h];
-      const colour = line < 0 ? ORPHAN : families.colour(now, line);
-      if (home.line !== undefined && home.line !== line)
-        Object.assign(home, { was: home.colour, turned: time, since: now.tick });
-      Object.assign(home, { line, colour });
+      const [owner, group] = [now.owner[h], groups.homes.get(t)];
+      const colour = owner < 0 ? ORPHAN : groups.colour(group);
+      // A roof keeps a strip of its old colours only if others took the home.
+      const passes = home.owner !== undefined && home.owner !== owner && home.group !== group;
+      if (passes) Object.assign(home, { was: home.colour, turned: time, since: now.tick });
+      Object.assign(home, { owner, group, colour });
     });
     this.doorways(before, now, time);
-    this.deaths(before, now, families);
+    this.deaths(before, now, groups);
     this.burntOut(before, now, time);
+    this.dropped(now);
     this.age(now, time);
   }
 
@@ -79,35 +81,39 @@ export class Past {
     }
   }
 
+  /** Where arms came to lie of late. Grass soon hides them, or in the end they would lie everywhere. */
+  dropped(now) {
+    const heaps = new Map(now.arms ? Array.from(now.arms.tile, (t, k) => [t, now.arms.spear[k] + now.arms.bow[k] + now.arms.shield[k]]) : []);
+    for (const [t, much] of heaps) if (this.heaps && much > (this.heaps.get(t) ?? 0) + 0.05) this.fell.set(t, now.tick);
+    for (const [t, tick] of this.fell) if (now.tick - tick > SHOWS || !heaps.has(t)) this.fell.delete(t);
+    this.heaps = heaps;
+  }
+
   /** Where a fire was there is ash for a while. One that the rain put out hisses. */
   burntOut(before, now, time) {
     if (before === now) return;
     const burnt = now.tick - before.tick;
     this.poured = [];
+    now.doused?.forEach((wet, t) => wet > before.doused[t] + 0.02 && this.pour(t, before, now, time));
     before.fire.forEach((left, t) => {
       if (left <= 0) return;
       if (now.fire[t] <= 0) this.ashes.push({ t, since: now.tick, lasts: DAY / 3 });
       const drowned = (left - now.fire[t] - burnt) / left;
-      if (drowned <= 0.05) return;
-      this.douse(t, drowned, now, time);
-      this.pour(t, before, now, time);
+      if (drowned > 0.05) this.hiss(t, drowned, time);
     });
     this.ashes = this.ashes.filter((a) => now.tick - a.since < a.lasts && now.fire[a.t] <= 0).slice(-ASHES);
-    this.stains = this.stains.filter((s) => now.tick - s.since < DRIES).slice(-ASHES);
   }
 
-  /** Water on a fire, from the sky or a bucket: steam, by how much of the fire it took, and wet ground. */
-  douse(t, share, now, time) {
+  /** Water on a fire, from the sky or a bucket: steam, by how much of the fire it took. */
+  hiss(t, share, time) {
     const [x, y] = this.land.centre(t);
     for (let k = 0; k < 1 + 2 * share; k++)
       this.dust.push({ x: x + 0.3 * (this.random() - 0.5), y: y + 0.3 * (this.random() - 0.5), up: 0.15 + 0.2 * k, size: 0.22 + 0.12 * share, shows: false, born: time + 0.18 * k, turn: k, colour: STEAM });
-    if (now.weather[0] > 0) return; // everything is wet
-    this.stains = this.stains.filter((s) => s.t !== t);
-    this.stains.push({ t, since: now.tick });
   }
 
-  /** The water flies from the bucket of whoever has just emptied some of it beside a fire. */
-  pour(t, { pail: had }, now, time) {
+  /** Water was poured over a tile: it flies from the bucket of whoever has just emptied one beside it. */
+  pour(t, { pail: had, blaze }, now, time) {
+    if (blaze?.[t] > 0) this.hiss(t, blaze[t], time);
     const [x, y] = this.land.centre(t);
     now.pail?.forEach((left, i) => {
       const [dx, dy] = [x - now.px[i], y - now.py[i]];
@@ -119,14 +125,14 @@ export class Past {
     });
   }
 
-  deaths(before, now, families) {
+  deaths(before, now, groups) {
     if (before === now) return;
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] > 0 || now.uid[i] !== before.uid[i] || !(before.energy[i] > 0)) continue;
       const killed = KILLED.includes(DEATHS[now.died[i]]);
       const [x, y] = [before.px[i], before.py[i]];
       const tall = stature(before.age[i], before.size[i]);
-      const colour = families.of(now, i, -1);
+      const colour = groups.colour(before.group?.[i]);
       const heading = chance(now.uid[i], 5) * 6.28;
       this.fallen.push({ x, y, tall, colour, heading, killed, since: now.tick, row: i, uid: now.uid[i] });
     }
@@ -257,7 +263,7 @@ export class Past {
     const door = now.door[h];
     const age = (time - home.blow) / TREMBLES;
     const free = now.owner[h] < 0;
-    const goal = time - home.passed < PASSES ? 1 : free ? 0.35 : 0;
+    const goal = time - home.passed < PASSES || now.ajar?.[h] > now.tick ? 1 : free ? 0.35 : 0;
     home.swing += (goal - home.swing) * (1 - Math.exp(-dt * 9));
     const look = now.pile_look[t];
     return {

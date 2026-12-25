@@ -1,7 +1,7 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, POURS, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
+import { CLIMBS, CLINGS, DIPS, DRAWS, IDLE, MILKS, POSES, POURS, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
 import { ADULT, EVENTS, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
 import { aimed } from "./weapons.js";
@@ -22,6 +22,7 @@ const LEAP = 0.4; // tiles, and how high
 const [GIVES, HITS, HUNTS, BREAKS] = ["Give", "Hit", "Hunt", "Break in"].map((name) => act(name));
 const NOCK = 3; // ticks between two arrows, as in the engine
 const FIGHTS = [HITS, HUNTS, BREAKS]; // acts with a weapon up
+const GRAZER = 1;
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {
@@ -38,7 +39,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, pours: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -116,7 +117,7 @@ export class Moves {
   }
 
   go(view, i, body, dt) {
-    const { now } = view;
+    const { now, before } = view;
     const [x, y] = view.where(i);
     const [dx, dy] = [x - body.x, y - body.y];
     const far = Math.hypot(dx, dy);
@@ -127,6 +128,13 @@ export class Moves {
       if (does !== body.act) body.faces = undefined;
       [body.act, body.since] = [does, this.time];
       if (does === LAYS && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
+    }
+    // Taking and drinking are one act each, whatever is taken or drunk. What came of it says which it was.
+    if (now.pail?.[i] > before.pail?.[i]) Object.assign(body, { does: DIPS, did: this.time });
+    if (now.milked?.[i] > before.milked?.[i]) {
+      Object.assign(body, { does: MILKS, did: this.time });
+      const a = nearest(now, body);
+      if (a >= 0) this.turn(body, [now.ax[a], now.ay[a]], body.act);
     }
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
@@ -155,6 +163,7 @@ export class Moves {
   wanted(body, busy, stalks) {
     if (this.time - body.reels < REEL) return REELS;
     if (this.time - body.pours < POUR) return POURS((this.time - body.pours) / POUR);
+    if (this.time - body.did < HELD) return body.does((this.time * PACE) % 1);
     if (!busy) return stalks ? STALKS : IDLE;
     return body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
   }
@@ -204,6 +213,16 @@ export class Moves {
   shock(body) {
     return clamp(1 - (this.time - body.reels) / REEL);
   }
+}
+
+/** The grazer closest to a body, or -1. */
+function nearest(now, { x, y }) {
+  let [best, far] = [-1, 2];
+  now.ax.forEach((ax, a) => {
+    const off = Math.hypot(ax - x, now.ay[a] - y);
+    if (now.afood[a] > 0 && now.akind[a] === GRAZER && off < far) [best, far] = [a, off];
+  });
+  return best;
 }
 
 /** The heading of a step of the engine, 1 to 8. */

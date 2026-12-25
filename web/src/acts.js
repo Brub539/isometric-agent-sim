@@ -42,6 +42,9 @@ export const REELS = { lean: -0.45, crouch: 0.1, left: [-0.12, 0.62], right: [-0
 export const STALKS = { lean: 0.32, crouch: 0.2, left: [0.3, 0.42], right: [0.16, 0.78] }; // goes for the home of others
 /** Draws a bow: `k`, 0 to 1, how far. */
 export const DRAWS = (k) => ({ lean: -0.04, crouch: 0.05, left: [0.56, 0.52], right: [0.44 - 0.36 * k, 0.56] });
+/** Draws water with a bucket, and milks an animal. */
+export const DIPS = (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] });
+export const MILKS = (k) => ({ lean: 0.5, crouch: 0.6, left: [0.42, 0.24 + 0.08 * wave(k * 2)], right: [0.42, 0.24 + 0.08 * wave(k * 2 + 0.5)] });
 /** Swings a bucket forward and tips it: `k` from 0 to 1. */
 export const POURS = (k) => ({ lean: 0.25 * wave(k), crouch: 0, left: [0.4, 0.44], right: [0.2 + 0.34 * wave(k), 0.4 + 0.24 * wave(k)] });
 /** Climbs over what is in the way: one hand after the other. */

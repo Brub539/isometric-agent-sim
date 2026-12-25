@@ -1,10 +1,12 @@
 // The whole island in a corner, from straight above and turned like the large picture: a dot for each
-// settlement, in the colour of its largest family, a ring where a home is attacked, and a frame around what is in view there.
+// settlement, in the colour of its largest group, their land in a breath of it, a ring where a home is attacked, and a frame around what is in view there.
 
+import { BLOCK } from "./groups.js";
 import { light } from "./light.js";
 import { RAID_SHOWS } from "./past.js";
 import { Settlements } from "./settlements.js";
 
+const CLAIMS = 0.5; // how much the land shows whose it is
 const EDGE = 7; // pixels around the land
 const ALARM = "#d9342b"; // the ring around a raid
 const CLOSE = 5.5; // tiles across the screen around a raid, close enough for its roof to open
@@ -22,6 +24,8 @@ export class MiniMap {
     this.size = (wide / 2 - EDGE) / reach; // pixels for a tile
     const picture = document.createElement("canvas");
     this.picture = Object.assign(picture, { width: land.width, height: land.height });
+    const claims = document.createElement("canvas");
+    this.claims = Object.assign(claims, { width: Math.ceil(land.width / BLOCK), height: Math.ceil(land.height / BLOCK) });
   }
 
   /** Paints the land, a pixel for each tile. */
@@ -36,6 +40,15 @@ export class MiniMap {
       for (let k = 0; k < 3; k++) image.data[t * 4 + k] = pixels[t * 4 + k] + (250 - pixels[t * 4 + k]) * snow;
       image.data[t * 4 + 3] = land.offshore[t] ? 0 : 255;
     }
+    g.putImageData(image, 0, 0);
+  }
+
+  /** Paints who holds which land, a pixel for each block. */
+  claim() {
+    this.claimed = this.view.groups.seen;
+    const g = this.claims.getContext("2d");
+    const image = g.createImageData(this.claims.width, this.claims.height);
+    image.data.set(this.view.groups.claims(-1));
     g.putImageData(image, 0, 0);
   }
 
@@ -57,6 +70,10 @@ export class MiniMap {
     g.rotate(camera.now.turn);
     g.scale(size, size);
     g.drawImage(this.picture, -this.middle[0], -this.middle[1], land.width, land.height);
+    if (this.claimed !== view.groups.seen) this.claim();
+    g.globalCompositeOperation = "source-atop"; // not on the sea
+    g.globalAlpha = CLAIMS;
+    g.drawImage(this.claims, -this.middle[0], -this.middle[1], this.claims.width * BLOCK, this.claims.height * BLOCK);
     g.restore();
     const { dark } = light(view.now.tick, view.season(), view.storm);
     g.globalCompositeOperation = "source-atop";
@@ -70,11 +87,11 @@ export class MiniMap {
       g.lineTo(...this.place(...camera.under(x * camera.wide, y * camera.high)));
     g.closePath();
     g.stroke();
-    for (const { x, y, count, line } of this.settlements.of(view.now))
-      this.dot(g, x, y, 2 + Math.sqrt(count) / 2, view.families.colour(view.now, line));
+    for (const { x, y, count, group } of this.settlements.of(view.now))
+      this.dot(g, x, y, 2 + Math.sqrt(count) / 2, view.groups.colour(group));
     this.pulse(g);
     const i = view.selected;
-    if (i >= 0) this.dot(g, ...view.moves.place(i), 4, view.families.of(view.now, i, i));
+    if (i >= 0) this.dot(g, ...view.moves.place(i), 4, view.groups.of(view.now, i, i));
   }
 
   /** Where a home is under attack a slow ring goes out. */

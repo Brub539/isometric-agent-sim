@@ -1,4 +1,4 @@
-// The people: rounded bodies with eyes, feet and hands, in the colour of their family.
+// The people: rounded bodies with eyes, feet and hands, in the colour of their group.
 
 import { Model, Rows } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
@@ -16,14 +16,14 @@ const ASHES = [126, 124, 128];
 const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
 const FIST = 0.075;
-const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK] = Array(15).keys();
+const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT] = Array(16).keys();
 
 const SHAPE = `
 layout(location = 6) in vec4 pose; // steps, lean, crouch, lying
 layout(location = 7) in vec4 hands; // left: forward, up; right: forward, up
 layout(location = 8) in vec4 held; // food: its colour and size. Below 0 a tool
 layout(location = 9) in vec4 gear; // spear, bow, shield, and how far they are raised
-layout(location = 10) in vec4 load; // a bucket, how full it is, and how much of a load of wood and of stone
+layout(location = 10) in vec4 load; // a bucket, how full it is, and how much of a load of wood and of stone, or -1 with a young tree
 void main() {
   vec3 p = point, n = facing;
   float side = p.x < 0.0 ? -1.0 : 1.0;
@@ -61,6 +61,7 @@ void main() {
   // A load rests on the shoulder.
   if (part == ${TIMBER}.0) p = load.z > 0.0 ? vec3(p.x, p.y, p.z * (0.35 + 0.65 * load.z)) + vec3(0.2, 0.86, 0) : vec3(0);
   if (part == ${ROCK}.0) p = load.w > 0.0 ? p * (0.45 + 0.55 * load.w) + vec3(0, 0.4, 0.42) : vec3(0);
+  if (part == ${SHOOT}.0) p = load.w < 0.0 ? p + vec3(-0.31, hands.y, hands.x) : vec3(0);
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
   if (part == ${TOOL}.0) p *= held.w < 0.0 && load.x <= 0.0 ? 1.0 : 0.0;
@@ -108,6 +109,9 @@ function loads(solid) {
   solid.part(TIMBER);
   for (const [x, y] of [[0, 0], [0.13, 0.01], [0.06, 0.11]]) solid.rod([x, y, -0.55], [x, y, 0.55], [0.062, 0.058], "#8f6a48", { sides: 6 });
   solid.part(ROCK).box([-0.16, -0.12, -0.13], [0.16, 0.12, 0.13], "#b4b0a8");
+  solid.part(SHOOT).ball([0, -0.05, 0], [0.065, 0.06, 0.065], "#6b4f36", { sides: 6, rows: 3 });
+  solid.rod([0, 0, 0], [0, 0.24, 0], [0.018, 0.012], "#7d6655", { sides: 4, caps: false });
+  for (const [x, y, z] of [[-0.09, 0.26, 0.02], [0.08, 0.3, 0.04], [0, 0.36, -0.05], [0.01, 0.22, 0.08]]) solid.ball([x, y, z], [0.06, 0.05, 0.06], "#7fae5a", { sides: 5, rows: 2 });
   return solid;
 }
 
@@ -150,8 +154,8 @@ export class People {
       const [x, y] = moves.place(i);
       if (!view.camera.sees(x, y)) continue;
       const tall = stature(now.age[i], now.size[i]);
-      const family = rgb(view.families.of(now, i, view.selected));
-      const colour = mix(mix(family, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
+      const group = rgb(view.groups.of(now, i, view.selected));
+      const colour = mix(mix(group, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
       const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
@@ -191,11 +195,11 @@ export class People {
 const gear = (now, i, body) => [now.spear?.[i] ?? 0, now.bow?.[i] ?? 0, now.shield?.[i] ?? 0, body.aims];
 
 /** What somebody carries that is no food: a bucket and its water, and a load of wood or stone. */
-const burden = ({ bucket, pail, load, rock }, i) => [
+const burden = ({ bucket, pail, load, rock, shoot }, i) => [
   bucket?.[i] ?? 0,
   pail?.[i] ?? 0,
   rock?.[i] ? 0 : (load?.[i] ?? 0),
-  rock?.[i] ? load[i] : 0,
+  rock?.[i] ? load[i] : shoot?.[i] ? -1 : 0,
 ];
 
 /** What is in someone's hands: food in its colour, or else a tool. */

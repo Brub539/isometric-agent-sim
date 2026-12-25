@@ -122,6 +122,18 @@ export class Engine {
     return this.answer();
   }
 
+  /** Who belongs together: for each row the row of one of its group, or -1. */
+  groups() {
+    this.calls.groups();
+    return this.answer().slice();
+  }
+
+  /** After groups(): for each block of land who holds it, the tile of its mark or -1, how plain that is, whose. */
+  land() {
+    this.calls.land();
+    return this.answer().slice();
+  }
+
   /** What happened between people since the last call: [kind, who, whom, tile], see EVENTS in names.js. */
   events() {
     this.calls.events();

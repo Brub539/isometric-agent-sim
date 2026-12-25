@@ -6,6 +6,7 @@ import { Picture } from "./gl.js";
 import { snow } from "./land.js";
 import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
 import { clamp, rgb } from "./theme.js";
+import { fierce } from "./wildfire.js";
 
 const COLOURS = {
   [SEA]: "#e3d6ae", // its floor
@@ -22,9 +23,12 @@ const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
 const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles away the home is
 const TILLED = rgb("#8a6a4a"); // and of a plot
+const CHAR = rgb("#3a332e"); // where a fire went through
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
+const [BARE, ALIVE] = [Object.values(COLOURS).map(rgb), Object.keys(COLOURS).map((kind) => LIVING.includes(+kind))]; // by kind
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
+const SOOT = 0.8; // how black a tile is that has just burnt
 const SHINES = [2, 4]; // tiles that a fire lights up, the smallest and the largest
 const BEHIND_WALLS = 0.45; // share of its light that comes out of a home
 const EBB = 0.3; // of DROP: how far a pool falls before its last tile is dry
@@ -37,48 +41,62 @@ export class Ground {
     this.colours = new Picture(gl, 0, width, height);
     this.state = new Picture(gl, 1, width, height);
     this.painted = -Infinity;
-    this.bare = Array.from(land.kind, (kind) => rgb(COLOURS[kind]));
-    this.pixels = new Uint8Array(width * height * 4);
+    [this.base, this.pixels] = [0, 1].map(() => new Uint8Array(width * height * 4));
+    this.rest = [0, 1, 2, 3].map(() => new Float32Array(width * height)); // colours before they blend, and what grows
     this.marks = new Uint8Array(width * height * 4);
   }
 
   /** `now`: what was read of the world. `mean`: C at the shore on these days. */
   look(now, mean) {
     this.mark(now);
-    if (Math.abs(now.tick - this.painted) < REPAINT) return;
-    this.painted = now.tick;
-    this.paint(now, mean);
-    this.fresh = true;
+    const due = Math.abs(now.tick - this.painted) >= REPAINT;
+    if (due) {
+      this.painted = now.tick;
+      this.paint(now, mean);
+    }
+    if (due || (now.char.size && now.tick !== this.charred)) this.char(now);
   }
 
   /** Every tile a little like its neighbours, so that one ground passes into the next. */
   paint(now, mean) {
-    const { land, bare, pixels } = this;
-    const growth = new Float32Array(bare.length);
+    const { land, base, rest } = this;
+    const { width: w, height: h, kind } = land;
+    const [red, green, blue, growth] = rest;
+    growth.fill(0);
     now.plant.forEach((t, k) => {
       growth[t] = clamp(now.biomass[k] - 0.12);
     });
     const worn = this.worn(now);
-    const own = [0, 1, 2].map(() => new Float32Array(bare.length));
-    bare.forEach((colour, t) => {
-      const living = LIVING.includes(land.kind[t]);
-      const moist = living ? Math.min(1, 0.35 + now.moist[t] * 1.4) : 1;
-      for (let k = 0; k < 3; k++) own[k][t] = DRY[k] + (colour[k] - DRY[k]) * moist;
-    });
-    const around = own.map((channel) => this.blur(channel));
-    const green = this.blur(growth);
-    bare.forEach((_, t) => {
-      const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * green[t]) : 0;
-      const trodden = worn[t];
-      const tilled = 0.75 * (now.beds.get(t) ?? 0);
-      for (let k = 0; k < 3; k++) {
-        let c = own[k][t] * 0.4 + around[k][t] * 0.6;
+    for (let t = 0; t < kind.length; t++) {
+      const moist = ALIVE[kind[t]] ? Math.min(1, 0.35 + now.moist[t] * 1.4) : 1;
+      const own = BARE[kind[t]];
+      red[t] = DRY[0] + (own[0] - DRY[0]) * moist;
+      green[t] = DRY[1] + (own[1] - DRY[1]) * moist;
+      blue[t] = DRY[2] + (own[2] - DRY[2]) * moist;
+    }
+    const around = rest.map((channel) => blur(channel, w, h));
+    for (let k = 0; k < 3; k++) {
+      const [own, near, thick] = [rest[k], around[k], around[3]];
+      for (let t = 0; t < own.length; t++) {
+        const lush = kind[t] > SAND ? Math.min(0.45, 0.9 * thick[t]) : 0;
+        let c = own[t] * 0.4 + near[t] * 0.6;
         c += (LUSH[k] - c) * lush;
-        c += (TRODDEN[k] - c) * trodden;
-        pixels[t * 4 + k] = c + (TILLED[k] - c) * tilled;
+        base[t * 4 + k] = c + (TRODDEN[k] - c) * worn[t];
       }
-      pixels[t * 4 + 3] = land.kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
-    });
+      for (const [t, left] of now.beds) base[t * 4 + k] += (TILLED[k] - base[t * 4 + k]) * 0.75 * left;
+    }
+    for (let t = 0; t < kind.length; t++) base[t * 4 + 3] = kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
+  }
+
+  /** Blackens what burnt, and hands the picture over. A fire spreads faster than the ground is painted. */
+  char(now) {
+    const { base, pixels } = this;
+    this.charred = now.tick;
+    pixels.set(base);
+    for (const [t, left] of now.char) {
+      for (let k = 0; k < 3; k++) pixels[t * 4 + k] += (CHAR[k] - base[t * 4 + k]) * SOOT * left;
+      pixels[t * 4 + 3] *= 1 - SOOT * left;
+    }
     this.colours.load(pixels);
   }
 
@@ -98,33 +116,17 @@ export class Ground {
     return worn;
   }
 
-  /** The mean over the square around each tile: first along the rows, then along the columns. */
-  blur(channel) {
-    const { width: w, height: h } = this.land;
-    const pass = (from, step, place, end) =>
-      from.map((_, t) => {
-        const at = place(t);
-        const low = Math.max(-BLEND, -at);
-        const high = Math.min(BLEND, end - 1 - at);
-        let sum = 0;
-        for (let k = low; k <= high; k++) sum += from[t + k * step];
-        return sum / (high - low + 1);
-      });
-    const rows = pass(channel, 1, (t) => t % w, w);
-    return pass(rows, w, (t) => (t / w) | 0, h);
-  }
-
   /** What may change with every tick. */
   mark(now) {
     const { marks } = this;
     const { width: w, height: h } = this.land;
     marks.fill(0);
     for (let t = 0; t < now.ice.length; t++) if (now.ice[t]) marks[t * 4 + 2] = 255;
+    now.doused?.forEach((wet, t) => (marks[t * 4 + 3] = 255 * wet));
     this.pools(now);
-    now.fire.forEach((left, t) => {
-      if (left <= 0) return;
+    const lit = (t, hot, strong) => {
       const [x, y] = [t % w, (t / w) | 0];
-      const [reach, strong] = [Math.round(SHINES[0] + (SHINES[1] - SHINES[0]) * heat(left)), 0.45 + 0.55 * lives(left)];
+      const reach = Math.round(SHINES[0] + (SHINES[1] - SHINES[0]) * hot);
       const out = now.home[t] >= 0 && now.strength[now.home[t]] >= 2 ? BEHIND_WALLS : 1;
       for (let v = Math.max(0, y - reach); v <= Math.min(h - 1, y + reach); v++)
         for (let u = Math.max(0, x - reach); u <= Math.min(w - 1, x + reach); u++) {
@@ -133,7 +135,9 @@ export class Ground {
           const bright = 255 * near * strong * (u === x && v === y ? 1 : out);
           marks[at] = Math.max(marks[at], bright); // the list keeps no less than 0
         }
-    });
+    };
+    now.fire.forEach((left, t) => left > 0 && lit(t, heat(left), 0.45 + 0.55 * lives(left)));
+    now.blaze?.forEach((hot, t) => hot > 0 && lit(t, 0.4 * fierce(hot), 0.35 + 0.5 * fierce(hot)));
     this.state.load(marks);
   }
 
@@ -163,4 +167,31 @@ export class Ground {
     this.colours.drop();
     this.state.drop();
   }
+}
+
+/** The mean over the square around each tile: first along the rows, then along the columns. */
+function blur(channel, w, h) {
+  const [rows, all] = [new Float32Array(channel.length), new Float32Array(channel.length)];
+  const pass = (from, to, step, across, lines, n) => {
+    for (let line = 0; line < lines; line++) {
+      const first = line * across;
+      let sum = 0;
+      let count = 0;
+      for (let k = 0; k < BLEND; k++, count++) sum += from[first + k * step];
+      for (let k = 0; k < n; k++) {
+        if (k + BLEND < n) {
+          sum += from[first + (k + BLEND) * step];
+          count++;
+        }
+        if (k > BLEND) {
+          sum -= from[first + (k - BLEND - 1) * step];
+          count--;
+        }
+        to[first + k * step] = sum / count;
+      }
+    }
+  };
+  pass(channel, rows, 1, w, h, w);
+  pass(rows, all, w, 1, w, h);
+  return all;
 }

@@ -6,15 +6,16 @@ import { HUT } from "./house.js";
 import { RIDGE } from "./plots.js";
 import { COPY, Solid, programs } from "./solids.js";
 import { chance, clamp } from "./theme.js";
+import { spread } from "./wildfire.js";
 
-const LOAD = 80; // ticks that a load of wood burns, as in the engine
-const FULL = 400; // and as much as a fire holds
-const DYING = 30; // ticks before the end from which flames sink into the coals
+const LOAD = 40; // ticks that a load of wood burns, as in the engine
+const FULL = 200; // and as much as a fire holds
+const DYING = 20; // ticks before the end from which flames sink into the coals
 const SIZES = [0.42, 0.84]; // height of the flames in tiles, over next to no wood and over all it holds
 const INDOORS = 0.42; // the most that fits under a roof
 const LEAST = 8; // pixels
 const GLOW = 3; // reach of the glow around a fire, in heights of its flames
-const [TONGUES, SPARKS, COALS] = [9, 20, 40]; // parts: tongues first, sparks from 20, coals 40
+const [TONGUES, SPARKS, COALS, SMOKE] = [9, 20, 40, 60]; // parts: tongues first, sparks from 20, coals 40, smoke from 60
 const LOOSE = 6; // tongues from this one on break off and rise
 const SIMPLER = 24; // tiles across the screen from which on flames are drawn with fewer corners
 
@@ -55,15 +56,19 @@ function tongue(solid, sides, rows) {
   return solid.weave(sides, rows, at, "#ffffff");
 }
 
-function flames({ tongues, sides, rows, sparks }) {
+function flames({ tongues, sides, rows, sparks, coals = true, smoke = 0 }) {
   const solid = new Solid();
-  solid.part(COALS).ball([0, 0.02, 0], [0.27, 0.1, 0.27], "#ffffff", { sides: 9, rows: 2, to: 0.5 });
+  if (coals) solid.part(COALS).ball([0, 0.02, 0], [0.27, 0.1, 0.27], "#ffffff", { sides: 9, rows: 2, to: 0.5 });
   for (let k = 0; k < tongues; k++) tongue(solid.part(k), sides, rows);
   for (let k = 0; k < sparks; k++) solid.part(SPARKS + k).ball([0, 0, 0], [0.014, 0.022, 0.014], "#ffffff", { sides: 3, rows: 2 });
+  for (let k = 0; k < smoke; k++) solid.part(SMOKE + k).ball([0, 0, 0], [0.3, 0.26, 0.3], "#ffffff", { sides: 7, rows: 4 });
   return solid;
 }
 
-/** spot.w is how high the flames stand. dress: heat, loads of wood, how much they still live, a turn. */
+/**
+ * spot.w is how high the flames stand. dress: heat, loads of wood, how much they still live, a turn. A fire
+ * that got away has less than no wood: -1, or -2 where smoke rises from it.
+ */
 const LICKING = `
 layout(location = 0) in vec3 point;
 layout(location = 1) in vec3 facing;
@@ -85,7 +90,16 @@ void main() {
   heat = dress.r;
   float angle = k * 2.4 + seed;
   vec2 way = vec2(sin(angle), cos(angle));
-  if (part >= ${COALS}.0) {
+  if (part >= ${SMOKE}.0) {
+    // Smoke rises from what burns in the open, spreads and thins out.
+    kind = 3.0;
+    float age = fract(time * 0.2 + k * 0.25 + seed);
+    up = age;
+    float puff = (0.75 + 0.35 * size) / size; // as large over a small flame
+    p *= (0.5 + 3.4 * age) * life * puff * (dress.g < -1.5 ? 1.0 : 0.0);
+    p.y += 0.6 + 2.4 * age * puff;
+    p.xz += (way * 0.25 * age + vec2(0.9, 0.3) * age * age) * puff;
+  } else if (part >= ${COALS}.0) {
     kind = 2.0;
     p.xz *= 0.8 + 0.35 * heat;
   } else if (part >= ${SPARKS}.0) {
@@ -100,7 +114,7 @@ void main() {
     float first = k < 0.5 ? 1.0 : 0.0;
     float beat = time * (4.6 + 0.7 * mod(k, 4.0)) + k * 1.9 + seed;
     float high = mix(0.5 + 0.16 * sin(k * 3.1 + seed), 0.86, first) * (0.84 + 0.16 * sin(beat) + 0.07 * sin(beat * 2.7));
-    float wide = mix(0.8, 1.25, first), foot = 0.05, out_ = mix(0.17, 0.0, first);
+    float wide = mix(0.8, 1.25, first), foot = dress.g < 0.0 ? -0.1 : 0.05, out_ = mix(0.17, 0.0, first);
     // Some break off, rise and vanish.
     if (k >= ${LOOSE}.0) {
       float age = fract(time * 0.85 + k * 0.37 + seed);
@@ -130,10 +144,15 @@ const FLAME = `
 in vec3 n, at;
 in float up, kind, heat, life;
 uniform vec3 eye;
-uniform float time;
+uniform float time, dark;
 out vec4 colour;
 void main() {
   float through = abs(dot(normalize(n), normalize(eye - at)));
+  if (kind > 2.5) {
+    float there = 0.4 * through * through * through * smoothstep(0.0, 0.15, up) * (1.0 - up);
+    colour = vec4(mix(vec3(0.36, 0.33, 0.31), vec3(0.1, 0.09, 0.1), dark) * there, there);
+    return;
+  }
   if (kind > 1.5) {
     float beat = 0.5 + 0.5 * sin(at.x * 31.0 + time * 1.3) * sin(at.z * 27.0 - time * 1.7);
     colour = vec4(mix(vec3(0.3, 0.07, 0.03), vec3(1.0, 0.45, 0.1), beat * (0.45 + 0.55 * life)), 1);
@@ -146,7 +165,7 @@ void main() {
   float hot = through * through * (1.25 - 0.95 * up) + 0.12;
   vec3 seen = mix(vec3(0.93, 0.24, 0.05), vec3(1.0, 0.56, 0.12), smoothstep(0.12, 0.45, hot));
   seen = mix(seen, vec3(1.0, 0.9, 0.52), smoothstep(0.45, 0.95, hot));
-  float there = smoothstep(0.02, 0.5, through) * (1.0 - 0.45 * smoothstep(0.5, 1.1, up)) * 0.88;
+  float there = smoothstep(-0.03, 0.1, up) * smoothstep(0.02, 0.5, through) * (1.0 - 0.45 * smoothstep(0.5, 1.1, up)) * 0.88;
   colour = vec4(seen * there, there * 0.8);
 }`;
 
@@ -162,7 +181,7 @@ void main() {
   vec3 way = normalize(eye - spot.xyz);
   vec3 right = normalize(vec3(way.z, 0, -way.x)), up = cross(way, right);
   off = point.xy;
-  strong = 0.4 + 0.6 * dress.b;
+  strong = (0.4 + 0.6 * dress.b) * (dress.g < 0.0 ? 0.5 : 1.0); // many small ones burn side by side
   vec3 at = spot.xyz + way * spot.w * ${GLOW}.0; // before the ground, not cut by it
   gl_Position = view * vec4(at + (right * point.x + up * point.y) * spot.w * ${GLOW}.0, 1);
 }`;
@@ -186,8 +205,9 @@ export class Fires {
     this.logs = new Model(gl, logs(), COPY);
     this.near = new Model(gl, flames({ tongues: TONGUES, sides: 8, rows: 7, sparks: 12 }), COPY);
     this.far = new Model(gl, flames({ tongues: 4, sides: 5, rows: 4, sparks: 0 }), COPY);
-    this.glow = new Model(gl, new Solid().face(square, "#ffffff"), COPY);
-    this.rows = new Rows(COPY);
+    [this.glow, this.gleam] = [0, 1].map(() => new Model(gl, new Solid().face(square, "#ffffff"), COPY));
+    this.wild = new Model(gl, flames({ tongues: 5, sides: 6, rows: 4, sparks: 2, coals: false, smoke: 4 }), COPY);
+    [this.rows, this.ablaze] = [new Rows(COPY), new Rows(COPY)];
   }
 
   gather(view) {
@@ -213,6 +233,9 @@ export class Fires {
     this.logs.load(this.rows);
     this.rows.length = this.burning;
     [this.flames, this.glow].forEach((model) => model.load(this.rows));
+    this.ablaze.clear();
+    spread(view, this.ablaze, camera.spans > SIMPLER);
+    [this.wild, this.gleam].forEach((model) => model.load(this.ablaze));
   }
 
   draw(scene) {
@@ -223,17 +246,18 @@ export class Fires {
 
   /** Call after everything that is solid and the water: one sees through flames. */
   shine(scene) {
-    if (!this.burning) return;
+    if (!this.burning && !this.ablaze.length) return;
     const { gl } = this;
     gl.enable(gl.BLEND);
     gl.depthMask(false);
     this.flame.use(scene);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.flames.draw();
+    if (this.burning) this.flames.draw();
+    if (this.ablaze.length) this.wild.draw();
     if (scene.dark > 0.05) {
       this.halo.use(scene);
       gl.blendFunc(gl.ONE, gl.ONE);
-      this.glow.draw();
+      for (const glow of [this.glow, this.gleam]) if (glow.copies) glow.draw();
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);
