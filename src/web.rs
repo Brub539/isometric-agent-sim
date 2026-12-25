@@ -199,7 +199,8 @@ pub extern "C" fn events() -> bool {
 pub extern "C" fn goals() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
-        p.numbers = island.brains.iter().map(|b| b.as_ref().map_or(-1.0, |b| b.goal as f32)).collect();
+        p.numbers =
+            island.brains.iter().map(|b| b.as_ref().map_or(-1.0, |b| b.goal as f32)).collect();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

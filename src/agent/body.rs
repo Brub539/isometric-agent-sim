@@ -55,7 +55,11 @@ impl World {
     /// What tiredness takes away, from 0 to 1. It is hardly felt until late.
     pub fn weary(&self, i: usize) -> f64 {
         let tired = self.agents.tired[i];
-        if self.set.has(SLEEPING) { tired * tired } else { tired }
+        if self.set.has(SLEEPING) {
+            tired * tired
+        } else {
+            tired
+        }
     }
 
     /// Swimming and rain wet the skin, and air and fire dry it.

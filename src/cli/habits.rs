@@ -10,7 +10,7 @@ use isosim_engine::settings::*;
 use isosim_engine::world::paths::effort;
 use rayon::prelude::*;
 
-use super::{Done, all};
+use super::{all, Done};
 
 const ISLANDS: u64 = 24;
 /// Ticks before an arrival that count as the way there.

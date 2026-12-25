@@ -8,7 +8,7 @@ use isosim_engine::evolution::population::Creature;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::PARTS;
 
-use super::{error, mean, Done, all};
+use super::{all, error, mean, Done};
 
 /// Islands, and the first of their seeds. Nothing was ever tuned or chosen on these.
 const ISLANDS: u64 = 48;

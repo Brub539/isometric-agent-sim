@@ -12,7 +12,7 @@ use isosim_engine::settings::*;
 use isosim_engine::world::Kind;
 use rayon::prelude::*;
 
-use super::{mean, Done, all};
+use super::{all, mean, Done};
 
 const ISLANDS: usize = 20;
 const SIZE: usize = 128;

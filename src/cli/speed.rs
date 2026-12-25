@@ -10,7 +10,7 @@ use isosim_engine::settings::*;
 use isosim_engine::training::ppo::*;
 use rayon::prelude::*;
 
-use super::{Done, all};
+use super::{all, Done};
 
 pub fn run(path: &str) -> Done {
     let brains = stock::load(Path::new(path))?;

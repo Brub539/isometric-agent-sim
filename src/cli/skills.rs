@@ -6,7 +6,7 @@ use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
-use super::{error, mean, Done, all};
+use super::{all, error, mean, Done};
 
 const EVERY: u32 = (1 << SKILLS.len()) - 1;
 const ISLANDS: u64 = 24;

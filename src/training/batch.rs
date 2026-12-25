@@ -153,8 +153,9 @@ impl Batch {
             let truths = truths(&island.people.world, self.terms.truth);
             for (i, row) in island.rows.iter_mut().enumerate() {
                 let brain = island.people.senses(i);
-                let after = brain
-                    .map_or([0.0; critic::VIEWS], |b| critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i])));
+                let after = brain.map_or([0.0; critic::VIEWS], |b| {
+                    critic::value(critic, &critic::view(&b.senses, &b.memory, &truths[i]))
+                });
                 weigh(row, after, &credit);
             }
             std::mem::take(&mut island.rows)

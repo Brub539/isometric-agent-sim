@@ -89,18 +89,20 @@ impl World {
         self.find_yards(t);
     }
 
-    /// How much warmer walls beside tile t keep it: most of all one where the wind comes from.
+    /// How much warmer walls beside tile t keep it: most of all one where the wind comes from. A fence
+    /// with a door stands around its tile, so it is a wall on every side of it.
     #[inline]
     pub fn lee(&self, t: usize) -> f64 {
         if self.works.tile.is_empty() {
             return 0.0;
         }
         let (x, y) = self.map.grid.place(t);
+        let own = if self.footing(t) > 0.0 { 0.0 } else { self.rise(t).min(1.0) };
         let behind = SIDES[self.map.wind];
         let shelter = |(sx, sy): (i32, i32)| {
             let Some(n) = self.map.grid.tile(x + sx, y + sy) else { return 0.0 };
             let most = if (sx, sy) == (-behind.0, -behind.1) { LEE } else { LEE_ASIDE };
-            most * self.rise(n).min(1.0)
+            most * self.rise(n).min(1.0).max(own)
         };
         SIDES.into_iter().map(shelter).sum()
     }

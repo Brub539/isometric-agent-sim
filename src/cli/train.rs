@@ -15,7 +15,7 @@ use isosim_engine::evolution::stock;
 use isosim_engine::settings::*;
 use isosim_engine::training::ppo::*;
 
-use super::{page, Done, all};
+use super::{all, page, Done};
 
 /// Millions of steps after which the brain is saved. Training ends with the last.
 const SAVES: [f64; 13] = [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 28.0, 36.0, 48.0];

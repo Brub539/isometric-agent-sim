@@ -83,7 +83,7 @@ impl World {
         if shut || cliff || low + mine - high - hurdle > TOO_HIGH {
             return Step::Shut;
         }
-// A gentle slope is no climb, up or down, but what stands on it is one from either side.
+        // A gentle slope is no climb, up or down, but what stands on it is one from either side.
         let rises = high - low;
         let up = rises - rises.clamp(-1.0, 1.0) + hurdle - mine;
         if up <= 0.0 {
