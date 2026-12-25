@@ -11,7 +11,7 @@ const AROUND_CAMP: i32 = 6;
 const LOOKED_AT: usize = 200;
 /// People in a family, on average: a couple, their children, and sometimes the mother's mother.
 const FAMILY: usize = 5;
-/// Families in a band [real: bands of hunter-gatherers hold about 28 people, Hill et al. 2011].
+/// Families in a band [real: bands of hunter-gatherers hold a few dozen people, Hill et al. 2011].
 const BAND: usize = 6;
 /// Tiles between the landing places of two bands.
 const APART: i32 = 20;
