@@ -13,13 +13,17 @@ use crate::evolution::stock;
 use crate::settings::*;
 use crate::training::batch::island;
 use crate::training::ppo::*;
+use crate::training::school::*;
 
 const ALL: u32 = (1 << PARTS.len()) - 1;
 
 #[derive(Default)]
 struct Page {
     island: Option<Population>,
-    trainer: Option<Trainer>,
+    teacher: Option<Teacher>,
+    /// The round of all teachers together, and how many people are left on islands that ended.
+    all: Round,
+    kept: f64,
     /// Where the last answer lies: address, length, bytes per number, and whether signed (1) or a
     /// fraction (2).
     answer: [usize; 4],
@@ -94,70 +98,105 @@ pub unsafe extern "C" fn begin(
     })
 }
 
-/// Opens a school of so many islands. `from` holds nothing for an untrained brain, GENES numbers for
-/// a brain, or STATE numbers to go on where a school stopped.
+/// Opens a school: one of several teachers of the same brain, with so many islands. `from` holds
+/// nothing for an untrained brain, GENES numbers for a brain, or STATE numbers to go on where a
+/// school stopped. `winters`: how far summer and winter lie apart at first, 1 for as far as in the
+/// end. `again`: the share of islands that begin some time before everyone died on another one.
 ///
 /// # Safety
 /// `from` must point at `n` numbers.
 #[no_mangle]
-pub unsafe extern "C" fn open_school(seed: f64, islands: usize, from: *const f32, n: usize) {
+pub unsafe extern "C" fn open_school(
+    seed: f64,
+    islands: usize,
+    from: *const f32,
+    n: usize,
+    winters: f64,
+    again: f64,
+) {
     let from = std::slice::from_raw_parts(from, n);
-    let kept = 6_000 * islands; // a phone has little room
-    let recipe = Recipe { islands, kept, ..RECIPE };
+    let recipe = Recipe { mild: winters, epochs: EPOCHS, ..RECIPE };
     let mut trainer = Trainer::untrained(seed as u64, recipe, ALL, WHOLE);
     match n {
         GENES => trainer.go_on_from(from),
         STATE => trainer.resume(from),
         _ => {}
     }
-    on(|p| p.trainer = Some(trainer))
+    trainer.swing = trainer.swing.max(winters);
+    on(|p| p.teacher = Some(Teacher::new(trainer, islands, again)))
 }
 
-/// Lands the people of the next batch. Returns the seed of its first island.
+/// Lets one island live on for so many ticks. Answers how much was decided in this round so far.
 #[no_mangle]
-pub extern "C" fn begin_batch() -> f64 {
-    on(|p| p.trainer.as_mut().map_or(0.0, |t| t.begin_batch() as f64))
+pub extern "C" fn live(ticks: usize) -> usize {
+    on(|p| p.teacher.as_mut().map_or(0, |t| t.live(ticks)))
 }
 
-/// Lets the batch live on for so many ticks. Says whether it is over.
+/// Ends the round. Answers with what came of it for this teacher, as `Round::told`.
 #[no_mangle]
-pub extern "C" fn live(ticks: usize) -> bool {
-    on(|p| p.trainer.as_mut().is_none_or(|t| t.live(ticks)))
-}
-
-/// Learns from the batch. Answers with the ticks lived in it, the lives that ended, how long its
-/// islands lasted and how many people were left on each.
-#[no_mangle]
-pub extern "C" fn learn() -> bool {
+pub extern "C" fn weigh() -> bool {
     on(|p| {
-        let Some(trainer) = &mut p.trainer else { return false };
-        let b = trainer.learn();
-        p.numbers = [b.lived, b.deaths, b.lasted, b.left].map(|v| v as f32).to_vec();
+        let Some(t) = &mut p.teacher else { return false };
+        p.numbers = t.weigh().told().map(|v| v as f32).to_vec();
+        p.numbers.push(t.kept as f32);
         tell(&mut p.answer, p.numbers[..].column())
     })
+}
+
+/// What came of the round for all teachers together, and how much of it one step of learning looks
+/// at. Answers how many steps it takes to look at everything once.
+///
+/// # Safety
+/// `all` must point at as many numbers as `weigh` answers with.
+#[no_mangle]
+pub unsafe extern "C" fn together(all: *const f32) -> usize {
+    let all = std::slice::from_raw_parts(all, Round::TOLD + 1);
+    on(|p| {
+        let told = std::array::from_fn(|k| all[k] as f64);
+        (p.all, p.kept) = (Round::from_told(told), all[Round::TOLD] as f64);
+        (p.all.decided as usize / RECIPE.look).max(1)
+    })
+}
+
+/// Everything will be looked at once more, in a new order.
+#[no_mangle]
+pub extern "C" fn shuffle() {
+    on(|p| p.teacher.as_mut().map(Teacher::shuffle));
+}
+
+/// Answers with what this teacher finds in the k-th of `of` parts of what was decided.
+#[no_mangle]
+pub extern "C" fn find(k: usize, of: usize) -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.find(k, of, &p.all);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Takes the step that all teachers found together.
+///
+/// # Safety
+/// `found` must point at FOUND numbers.
+#[no_mangle]
+pub unsafe extern "C" fn step(found: *mut f32) {
+    let found = std::slice::from_raw_parts_mut(found, FOUND);
+    on(|p| p.teacher.as_mut().map(|t| t.take(found)));
+}
+
+/// Life goes on, with what was learned.
+#[no_mangle]
+pub extern "C" fn go_on() {
+    on(|p| p.teacher.as_mut().map(|t| t.go_on(&p.all, p.kept)));
 }
 
 /// All that the school has learned. It begins with the brain.
 #[no_mangle]
 pub extern "C" fn learned() -> bool {
     on(|p| {
-        let Some(trainer) = &p.trainer else { return false };
-        p.numbers = trainer.state();
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.trainer.state();
         tell(&mut p.answer, p.numbers[..].column())
-    })
-}
-
-/// Several schools teach one brain: each goes on from the mean of what all have learned.
-///
-/// # Safety
-/// `state` must point at STATE numbers.
-#[no_mangle]
-pub unsafe extern "C" fn agree(state: *const f32) {
-    let state = std::slice::from_raw_parts(state, STATE);
-    on(|p| {
-        if let Some(trainer) = &mut p.trainer {
-            trainer.resume(state)
-        }
     })
 }
 

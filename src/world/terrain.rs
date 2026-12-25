@@ -42,7 +42,7 @@ impl Grid {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Land {
     pub grid: Grid,
     pub level: Vec<i8>,

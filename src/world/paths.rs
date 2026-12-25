@@ -59,6 +59,21 @@ struct Known {
     doors: Vec<(i32, i32)>,
 }
 
+/// A copy finds its ways anew when it needs them: those already found hold no facts, and there are
+/// many.
+impl Clone for Paths {
+    fn clone(&self) -> Self {
+        Paths {
+            steps: self.steps.clone(),
+            past: self.past.clone(),
+            to: RefCell::new(self.steps.iter().map(|_| None).collect()),
+            raised: self.raised.clone(),
+            walls: self.walls.clone(),
+            past_walls: RefCell::default(),
+        }
+    }
+}
+
 /// Is a tile beside one of these doors, or in it?
 fn beside(doors: &[(i32, i32)], (x, y): (i32, i32)) -> bool {
     doors.iter().any(|&(dx, dy)| (dx - x).abs() <= 1 && (dy - y).abs() <= 1)

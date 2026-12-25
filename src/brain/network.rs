@@ -2,7 +2,7 @@
 //! so what is learned about one holds for all; memory feeds back into them.
 
 use super::genome::*;
-use super::math::{add_scaled, dot, squash};
+use super::math::{blend, dot, gather, squash};
 use super::packed::Packed;
 use crate::constants::*;
 use crate::rng::Rng;
@@ -23,25 +23,14 @@ impl Default for Thought {
     }
 }
 
-#[inline(always)]
-fn add(sum: &mut [f32; HIDDEN], g: &[f32; GENES], row: usize, x: f32) {
-    let at = SENSE + row * HIDDEN;
-    add_scaled(sum, x, &g[at..at + HIDDEN]);
-}
-
 pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Thought) {
     let mut shared = [0.0; HIDDEN];
-    for &(k, x) in s.me() {
-        add(&mut shared, g, PLACE + k as usize, x);
-    }
-    for (k, &x) in memory.iter().enumerate() {
-        add(&mut shared, g, PLACE + SELF + k, x);
-    }
+    let sense = &g[SENSE..ACT];
+    gather(&mut shared, &sense[PLACE * HIDDEN..], s.me());
+    blend(&mut shared, sense[(PLACE + SELF) * HIDDEN..].as_chunks().0, memory);
     let look = |place: &[(u16, f32)]| {
         let mut sum = shared;
-        for &(k, x) in place {
-            add(&mut sum, g, k as usize, x);
-        }
+        gather(&mut sum, sense, place);
         sum.map(squash)
     };
     for q in 0..PLACES {
@@ -60,9 +49,7 @@ pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Tho
         }
     }
     let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();
-    for (k, &h) in out.hidden[0].iter().enumerate() {
-        add_scaled(&mut acts, h, &g[ACT + k * SPOT..ACT + (k + 1) * SPOT]);
-    }
+    blend(&mut acts, g[ACT..ACT_BIAS].as_chunks().0, &out.hidden[0]);
     for (a, sum) in acts.iter().enumerate() {
         out.logits[action(a)] = sum * SHARP;
     }
@@ -88,9 +75,7 @@ pub fn action(a: usize) -> usize {
 /// What memory holds after this tick: some of what it held, and some of what the hidden units say.
 pub fn store(g: &[f32; GENES], memory: &[f32; MEMORY], here: &[f32; HIDDEN]) -> [f32; MEMORY] {
     let mut news = [0.0; MEMORY];
-    for (k, &h) in here.iter().enumerate() {
-        add_scaled(&mut news, h, &g[STORE + k * MEMORY..STORE + (k + 1) * MEMORY]);
-    }
+    blend(&mut news, g[STORE..KEEP].as_chunks().0, here);
     std::array::from_fn(|m| {
         let keep = keep(g[KEEP + m]);
         keep * memory[m] + (1.0 - keep) * squash(news[m])

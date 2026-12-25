@@ -91,7 +91,12 @@ impl World {
         near.map(|j| (j, false))
     }
 
-    pub(super) fn nearest_animal(&self, i: usize, reach: f64, fits: impl Fn(usize) -> bool) -> Option<usize> {
+    pub(super) fn nearest_animal(
+        &self,
+        i: usize,
+        reach: f64,
+        fits: impl Fn(usize) -> bool,
+    ) -> Option<usize> {
         let mut found: Option<(f64, usize)> = None;
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let d2 = self.gap2(i, a);

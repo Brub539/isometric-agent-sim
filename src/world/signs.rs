@@ -16,6 +16,7 @@ pub struct Trail {
 
 const NONE: Trail = Trail { uid: -1, row: 0, fresh: 0.0 };
 
+#[derive(Clone)]
 pub struct Signs {
     pub cols: usize,
     pub rows: usize,

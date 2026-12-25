@@ -56,6 +56,7 @@ const STINT: u8 = 8;
 const CHASE: u8 = 40;
 /// What is done once and then thought about again.
 const BRIEF: [u8; 6] = [BREAK, GIVE, HIT, HUNT, KINDLE, WOO];
+#[derive(Clone)]
 pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
@@ -160,6 +161,12 @@ impl Population {
         for brain in self.brains.iter_mut().flatten() {
             brain.genome.copy_from_slice(&genome[..]);
         }
+    }
+
+    /// From here on chance goes another way.
+    pub fn stir(&mut self, seed: u64) {
+        self.world.rng = Rng::from_seed(seed);
+        self.dice = Rng::from_seed(seed ^ 0xB4A1_4D1C_E000);
     }
 
     fn child_of(&mut self, a: usize, b: usize) -> Option<Genome> {

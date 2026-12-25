@@ -2,6 +2,7 @@
 
 /// People or animals sorted by the block of tiles they are in, so that neighbours are found without asking
 /// everyone.
+#[derive(Clone)]
 pub struct Crowd {
     cols: usize,
     rows: usize,

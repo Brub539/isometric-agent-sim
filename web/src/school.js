@@ -1,68 +1,40 @@
-// Trains a brain in the background, batch by batch, with the same compiled engine as a computer uses.
+// Trains a brain in the background with the same compiled engine as a computer uses, on as many cores as there
+// are. What the teachers do among themselves is in teacher.js; this side hires them, hears of every round, and
+// goes on without one that is lost.
 
-const ISLANDS = 16; // in a batch, shared out over the workers
-const STRIDE = 20; // ticks between two reports of how far a batch is
+import { teacher } from "./teacher.js";
 
-/**
- * One of several that teach the same brain. In a worker it runs from its own text, so it can use
- * nothing from around it. It is told { wasm, seed, islands, from, stride } once, then { state } to
- * go on from. For each batch it tells { brain, seed } of its first island, { tick } as it goes, and
- * at the end { did, state }.
- */
-function teacher(port, rest = () => null) {
-  let calls, stride;
-  const answer = () => {
-    const [at, n] = new Uint32Array(calls.memory.buffer, calls.answer(), 2);
-    return new Float32Array(calls.memory.buffer, at, n).slice();
-  };
-  const hand = (numbers, use) => {
-    const at = calls.take(numbers.length * 4);
-    new Float32Array(calls.memory.buffer, at, numbers.length).set(numbers);
-    use(at);
-    calls.give_back(at, numbers.length * 4);
-  };
-  const learned = () => (calls.learned(), answer());
-  port.onmessage = async ({ data }) => {
-    if (data.wasm) {
-      calls = (await WebAssembly.instantiate(data.wasm, {})).instance.exports;
-      stride = data.stride;
-      hand(data.from, (at) => calls.open_school(data.seed, data.islands, at, data.from.length));
-    } else hand(data.state, (at) => calls.agree(at));
-    const brain = learned().slice(0, calls.genes_each());
-    port.postMessage({ brain, seed: calls.begin_batch() });
-    for (let tick = stride; !calls.live(stride); tick += stride) {
-      port.postMessage({ tick });
-      await rest();
-    }
-    calls.learn();
-    const did = answer();
-    port.postMessage({ did, state: learned() });
-  };
-}
+const ENOUGH = 48_000; // decisions in a round
+const LOOKS = 4; // times that each is looked at
+const DRIFT = 0.1; // how different choices may become in a round before learning from it stops
+const SLICE = 25; // ticks that an island lives on at a time
+
+/** Lets messages that wait have their turn. A timer is slower, but nothing can push in before it, so now and
+ * then it is one. */
+const breathe = `(() => {
+  const { port1, port2 } = new MessageChannel();
+  let [go, last] = [null, 0];
+  port1.onmessage = () => go();
+  return () => new Promise((then) => {
+    const now = performance.now();
+    if (now - last > 200) return void ((last = now), setTimeout(then));
+    go = then;
+    port2.postMessage(0);
+  });
+})()`;
 
 /** The same thing without a worker, for pages that may not have any. It holds the page up a little. */
 function onThePage(hear) {
   const port = { postMessage: (data) => hear({ data }) };
-  teacher(port, () => new Promise((go) => setTimeout(go)));
+  teacher(port, () => new Promise((go) => setTimeout(go, 8)));
   return {
-    postMessage: (data) => setTimeout(() => port.onmessage({ data })),
-    terminate: () => (port.onmessage = port.postMessage = () => {}),
+    postMessage: (data) => setTimeout(() => port.onmessage?.({ data })),
+    terminate: () => (port.postMessage = port.onmessage = () => new Promise(() => {})),
   };
 }
 
-function mean(states) {
-  const sum = new Float32Array(states[0].length);
-  for (const state of states) {
-    for (let k = 0; k < sum.length; k++) sum[k] += state[k] / states.length;
-  }
-  return sum;
-}
-
 export class School {
-  /**
-   * `on` hears of every batch: `begins({ brain, seed })`, `goes(tick)`, and `ends(result)` with
-   * { state, steps, life, lasted, left }.
-   */
+  /** `on` hears `ends(round)` after every round, with { state, decided, lived, deaths, ended, empty, landed, left, kept, took, time }. */
   constructor(wasm, on, cores = navigator.hardwareConcurrency || 2) {
     Object.assign(this, { wasm, on, count: Math.min(8, Math.max(1, cores - 1)), teachers: [] });
   }
@@ -72,59 +44,56 @@ export class School {
   }
 
   /** `from`: nothing for an untrained brain, the genes of one, or the state of an earlier school. */
-  begin(from = new Float32Array(1), seed = Math.floor(Math.random() * 1e9)) {
+  begin({ from = new Float32Array(1), seed = Math.floor(Math.random() * 1e9), islands = 16, winters = 0.3 } = {}) {
     this.close();
-    [this.answers, this.heard] = [[], false];
-    const url = URL.createObjectURL(new Blob([`(${teacher})(self)`], { type: "text/javascript" }));
-    const alone = () => this.open && !this.heard && this.alone(from, seed);
+    Object.assign(this, { ways: { seed, islands, winters }, state: from });
+    this.hire(this.count);
+  }
+
+  hire(count) {
+    this.ready = 0;
+    const { seed, islands, winters } = this.ways;
     try {
-      this.teachers = Array.from({ length: this.count }, (_, k) => {
+      if (!count) throw new Error("no workers");
+      const url = URL.createObjectURL(new Blob([`(${teacher})(self, ${breathe})`], { type: "text/javascript" }));
+      this.teachers = Array.from({ length: count }, (_, k) => {
         const worker = new Worker(url);
         worker.onmessage = (e) => this.hear(k, e.data);
-        worker.onerror = alone;
+        worker.onerror = () => this.lose(k);
         return worker;
       });
     } catch {
-      this.alone(from, seed);
-      return;
+      count = 1;
+      this.teachers = [onThePage((e) => this.hear(0, e.data))];
+      this.alone = true;
     }
-    const islands = Math.ceil(ISLANDS / this.count);
-    this.tell((k) => ({ wasm: this.wasm, seed: seed + k, islands, from, stride: STRIDE }));
+    const upTo = (k) => Math.floor((k * Math.max(islands, count)) / count);
+    this.teachers.forEach((t, k) => {
+      const open = { wasm: this.wasm, seed: seed + k * 7919, islands: this.alone ? 4 : upTo(k + 1) - upTo(k) };
+      Object.assign(open, { from: this.state, winters, slice: this.alone ? 2 : SLICE });
+      t.postMessage({ open: { ...open, enough: this.alone ? ENOUGH / 4 : ENOUGH, looks: LOOKS, drift: DRIFT } });
+    });
   }
 
-  alone(from, seed) {
-    this.close();
-    this.teachers = [onThePage((e) => this.hear(0, e.data))];
-    this.tell(() => ({ wasm: this.wasm, seed, islands: 4, from, stride: 2 }));
-  }
-
-  tell(message) {
-    this.teachers.forEach((t, k) => t.postMessage(message(k)));
-  }
-
-  /** The first teacher's first island is the one on show. */
   hear(k, message) {
     if (!this.open) return;
-    this.heard = true;
-    if (message.state) this.agree(k, message);
-    else if (k > 0) return;
-    else if (message.brain) this.on.begins(message);
-    else this.on.goes(message.tick);
+    if (message.open && ++this.ready === this.teachers.length) this.meet();
+    if (message.round) this.end(message);
   }
 
-  /** When all have ended their batch, they agree on the mean of what they learned and go on. */
-  agree(k, answer) {
-    this.answers[k] = answer;
-    if (this.answers.filter(Boolean).length < this.teachers.length) return;
-    const all = this.answers;
-    this.answers = [];
-    const [steps, deaths, lasted, left] = [0, 1, 2, 3].map((n) =>
-      all.reduce((sum, a) => sum + a.did[n], 0),
-    );
-    const state = mean(all.map((a) => a.state));
-    const life = steps / Math.max(1, deaths);
-    this.on.ends({ state, steps, life, lasted: lasted / all.length, left: left / all.length });
-    if (this.open) this.tell(() => ({ state }));
+  /** Everyone is there. The first leads, and gets a line to each of the others. */
+  meet() {
+    const [lead, ...others] = this.teachers;
+    const lines = others.map(() => new MessageChannel());
+    others.forEach((o, k) => o.postMessage({ lead: lines[k].port1 }, [lines[k].port1]));
+    const ports = lines.map((l) => l.port2);
+    lead.postMessage({ meet: ports }, ports);
+  }
+
+  end({ round, state, ...rest }) {
+    this.state = state;
+    const [decided, , , lived, deaths, ended, empty, landed, left, kept] = round;
+    this.on.ends({ state, decided, lived, deaths, ended, empty, landed, left, kept, ...rest });
   }
 
   close() {

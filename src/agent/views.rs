@@ -10,6 +10,7 @@ const REACH: usize = SIGHT as usize;
 pub const SPAN: usize = 2 * REACH + 1;
 
 /// A tile in sight if no hill is in the way: how far off it is, and the tiles on the line to it.
+#[derive(Clone)]
 struct Line {
     far: (i32, i32),
     between: Vec<(i32, i32)>,
@@ -84,6 +85,7 @@ fn behind() -> &'static Vec<Vec<(i32, i32)>> {
     })
 }
 
+#[derive(Clone)]
 pub struct Views {
     pub rows: Vec<[u32; SPAN]>,
 }
@@ -186,6 +188,7 @@ impl Thing {
 }
 
 /// One bit per tile, with a margin on the left so that windows never start before a row.
+#[derive(Clone)]
 pub struct Marks {
     stride: usize,
     bits: Vec<u64>,

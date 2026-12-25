@@ -69,6 +69,7 @@ macro_rules! find {
 macro_rules! table {
     ($(#[$doc:meta])* $name:ident { $($(#[$note:meta])* $field:ident: $t:ty = $blank:expr,)* }) => {
         $(#[$doc])*
+        #[derive(Clone)]
         pub struct $name {
             $($(#[$note])* pub $field: Vec<$t>,)*
         }

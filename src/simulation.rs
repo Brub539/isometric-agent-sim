@@ -16,6 +16,7 @@ use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
 
+#[derive(Clone)]
 pub struct World {
     pub set: Settings,
     pub map: Land,

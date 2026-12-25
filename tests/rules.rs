@@ -700,5 +700,8 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
             w.step(&vec![REST; w.agents.len()]);
         }
     }
-    assert!(full > 5 && empty > 2 && homeless > 5, "{full} full, {empty} empty, {homeless} without");
+    assert!(
+        full > 5 && empty > 2 && homeless > 5,
+        "{full} full, {empty} empty, {homeless} without"
+    );
 }
