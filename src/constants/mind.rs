@@ -196,7 +196,9 @@ pub const RAIDS: u32 = 1 << 20;
 pub const SLEEPING: u32 = 1 << 21;
 /// Rain wets the skin, and wind blows away its warmth.
 pub const EXPOSED: u32 = 1 << 22;
-pub const PARTS: [&str; 23] = [
+/// Walls, doors and towers.
+pub const WALLS: u32 = 1 << 23;
+pub const PARTS: [&str; 24] = [
     "ageing",
     "night",
     "temperature",
@@ -220,4 +222,5 @@ pub const PARTS: [&str; 23] = [
     "raids",
     "sleep",
     "exposure",
+    "walls",
 ];

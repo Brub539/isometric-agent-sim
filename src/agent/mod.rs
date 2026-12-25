@@ -108,6 +108,8 @@ table! {
         /// It did what it tried to do.
         worked: bool = false,
         blocked: bool = false,
+        /// Ticks for which it has been climbing what is in its way.
+        climbed: f64 = 0.0,
         /// Why it died this tick, or LIVING.
         died: u8 = 0,
         /// 1 + the mother's row for a child of this tick.

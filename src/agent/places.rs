@@ -38,8 +38,8 @@ type Meal = (f64, usize, Option<Recollection>);
 
 impl World {
     /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
-    fn cost(&self, here: usize, there: usize) -> f64 {
-        self.paths.way(&self.map, here, there).map_or_else(
+    fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
+        self.way(i, here, there).map_or_else(
             || {
                 let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(there));
                 1.5 * (((x - gx).pow(2) + (y - gy).pow(2)) as f64).sqrt()
@@ -50,8 +50,15 @@ impl World {
 
     /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only
     /// remembered.
-    fn offer(&self, out: &mut Senses, q: usize, here: usize, there: usize, seen: bool) -> f32 {
-        let near = nearness(self.cost(here, there));
+    fn offer(
+        &self,
+        out: &mut Senses,
+        q: usize,
+        (i, here): (usize, usize),
+        there: usize,
+        seen: bool,
+    ) -> f32 {
+        let near = nearness(self.cost(i, here, there));
         let place = &mut out.places[q];
         out.goals[q] = there as i32;
         place[P_NEAR] = near;
@@ -123,15 +130,15 @@ impl World {
             let worth = old.much as f64 * (1.0 - old.ago as f64);
             meals.push((worth / (2.0 + away(old.tile)), old.tile, Some(old)));
         }
-        self.offer_water(here, water.1, book, out);
-        self.offer_meals(here, meals, out);
+        self.offer_water((i, here), water.1, book, out);
+        self.offer_meals((i, here), meals, out);
         self.offer_home(i, here, book, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {
-            self.offer(out, WARM_AT, here, t, true);
+            self.offer(out, WARM_AT, (i, here), t, true);
         }
-        self.offer_onward(here, threat, heading, out);
+        self.offer_onward((i, here), threat, heading, out);
         for q in 1..PLACES {
             if let Ok(t) = usize::try_from(out.goals[q]) {
                 out.places[q][P_HARM_WAS] = book.harm_near(self, t);
@@ -139,29 +146,35 @@ impl World {
         }
     }
 
-    fn offer_water(&self, here: usize, seen: Option<usize>, book: &Notebook, out: &mut Senses) {
+    fn offer_water(
+        &self,
+        (i, here): (usize, usize),
+        seen: Option<usize>,
+        book: &Notebook,
+        out: &mut Senses,
+    ) {
         if let Some(t) = seen {
-            self.offer(out, DRINK_AT, here, t, true);
+            self.offer(out, DRINK_AT, (i, here), t, true);
             return;
         }
-        let near = |old: Recollection| (nearness(self.cost(here, old.tile)), old);
+        let near = |old: Recollection| (nearness(self.cost(i, here, old.tile)), old);
         let best = book.water(self).filter(|old| old.tile != here).map(near);
         if let Some((_, old)) = best.max_by(|a, b| a.0.total_cmp(&b.0)) {
-            let near = self.offer(out, DRINK_AT, here, old.tile, false);
+            let near = self.offer(out, DRINK_AT, (i, here), old.tile, false);
             out.places[DRINK_AT][P_WATER_WAS] = near * old.much;
             out.places[DRINK_AT][P_AGO] = old.ago;
         }
     }
 
     /// The three best places to eat that are not beside each other.
-    fn offer_meals(&self, here: usize, mut meals: Vec<Meal>, out: &mut Senses) {
+    fn offer_meals(&self, (i, here): (usize, usize), mut meals: Vec<Meal>, out: &mut Senses) {
         for q in EAT_AT {
             let Some(k) = (0..meals.len()).max_by(|&a, &b| meals[a].0.total_cmp(&meals[b].0))
             else {
                 return;
             };
             let (_, t, old) = meals[k];
-            let near = self.offer(out, q, here, t, old.is_none());
+            let near = self.offer(out, q, (i, here), t, old.is_none());
             if let Some(old) = old {
                 out.places[q][P_FOOD_WAS] = near * old.much;
                 out.places[q][P_AGO] = old.ago;
@@ -199,7 +212,7 @@ impl World {
         let home = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
         if let Some(t) = home {
             if t != here {
-                let near = self.offer(out, LIVE_AT, here, t, false);
+                let near = self.offer(out, LIVE_AT, (i, here), t, false);
                 let place = &mut out.places[LIVE_AT];
                 (place[P_MINE], place[P_HOME]) = (near, near);
                 place[P_RAIDED] = self.hears_raid(here, t) as u8 as f32;
@@ -210,11 +223,11 @@ impl World {
             return;
         }
         if let Some(t) = self.empty_home(here) {
-            self.offer(out, LIVE_AT, here, t, true);
+            self.offer(out, LIVE_AT, (i, here), t, true);
         }
         let wood = usize::try_from(self.map.wood[here]).ok().filter(|&t| t != here);
         if let Some(t) = wood {
-            let near = self.offer(out, BUILD_AT, here, t, true);
+            let near = self.offer(out, BUILD_AT, (i, here), t, true);
             out.places[BUILD_AT][P_WOOD] = near * self.map.wood_at(t) as u8 as f32;
         }
     }
@@ -241,7 +254,7 @@ impl World {
         let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
         for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1)] {
             let Some(j) = j else { continue };
-            let near = self.offer(out, q, here, self.tile(j), true);
+            let near = self.offer(out, q, (i, here), self.tile(j), true);
             self.describe(i, j, near, &mut out.places[q]);
             out.who[q] = j as i32;
         }
@@ -259,14 +272,20 @@ impl World {
         });
         let a = nearest.1?;
         let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
-        let near = self.offer(out, ANIMAL, here, t, true);
+        let near = self.offer(out, ANIMAL, (i, here), t, true);
         out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
         out.prey = a as i32;
         (kind != GRAZER).then_some(t)
     }
 
     /// Straight on, as far as one can walk, or away from a hunter. Turns where the way ends.
-    fn offer_onward(&self, here: usize, threat: Option<usize>, heading: &mut u8, out: &mut Senses) {
+    fn offer_onward(
+        &self,
+        (i, here): (usize, usize),
+        threat: Option<usize>,
+        heading: &mut u8,
+        out: &mut Senses,
+    ) {
         let (x, y) = self.map.grid.place(here);
         if let Some(t) = threat {
             let (tx, ty) = self.map.grid.place(t);
@@ -278,6 +297,7 @@ impl World {
             let free = |k: &i32| {
                 let (px, py) = (x + dx * k, y + dy * k);
                 self.map.passable(px - dx, py - dy, px, py)
+                    && self.clear_ahead((px - dx, py - dy), (px, py), i)
                     && self.map.kind[self.map.grid.tile(px, py).unwrap()] > FRESH
             };
             (1..=AHEAD).take_while(free).last().map(|k| (k, (x + dx * k, y + dy * k)))
@@ -295,7 +315,7 @@ impl World {
             *heading = way;
             let t = self.map.grid.tile(gx, gy).unwrap();
             out.goals[ONWARD] = t as i32;
-            out.places[ONWARD][P_NEAR] = nearness(self.cost(here, t));
+            out.places[ONWARD][P_NEAR] = nearness(self.cost(i, here, t));
             out.places[ONWARD][P_ONWARD] = 1.0;
         }
     }
@@ -315,10 +335,10 @@ impl World {
         }
         let (gx, gy) = self.map.grid.centre(goal);
         let (px, py) = (self.agents.x[i], self.agents.y[i]);
-        let Some((_, way)) = self.paths.way(&self.map, here, goal) else {
+        let Some((_, way)) = self.way(i, here, goal) else {
             return Some(direction(gx - px, gy - py) as u8);
         };
-        if self.agents.blocked[i] {
+        if self.agents.blocked[i] || self.beside_wall(here) {
             return Some(way);
         }
         // To the middle of the next tile, so that nobody scrapes along cliffs.

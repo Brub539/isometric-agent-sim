@@ -12,7 +12,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Event, Homes, Plants, Tiles};
+use crate::world::{Animals, Event, Homes, Plants, Tiles, Works};
 
 pub struct World {
     pub set: Settings,
@@ -21,6 +21,7 @@ pub struct World {
     pub plants: Plants,
     pub animals: Animals,
     pub homes: Homes,
+    pub works: Works,
     pub agents: Agents,
     /// What happened between people in the last tick.
     pub events: Vec<Event>,
@@ -59,6 +60,7 @@ impl World {
             plants: Plants::new(0),
             animals: Animals::new(0),
             homes: Homes::new(0),
+            works: Works::new(0),
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
@@ -106,6 +108,7 @@ impl World {
             "agents" => self.agents.column(name),
             "animals" => self.animals.column(name),
             "homes" => self.homes.column(name),
+            "works" => self.works.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -216,6 +219,10 @@ impl World {
             return;
         }
         let a = if self.agents.asleep[i] > 0 { SLEEP } else { a };
+        // A climb counts only while one keeps at it.
+        if a != self.agents.last_action[i] {
+            self.agents.climbed[i] = 0.0;
+        }
         self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);

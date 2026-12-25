@@ -90,6 +90,18 @@ impl World {
         self.views.clear(self.tile(i), dx, dy).then_some(d2)
     }
 
+    /// Is there anything between two tiles that hides one from the other? It says nothing of how far.
+    pub fn clear_view(&self, from: usize, to: usize) -> bool {
+        let ((x, y), (tx, ty)) = (self.map.grid.place(from), self.map.grid.place(to));
+        let (dx, dy) = (tx - x, ty - y);
+        dx.abs().max(dy.abs()) <= SIGHT && self.views.clear(from, dx, dy)
+    }
+
+    /// Everything that can be seen from everywhere, to compare.
+    pub fn views_of_all(&self) -> Vec<[u32; super::views::SPAN]> {
+        self.views.rows.clone()
+    }
+
     /// The tile underfoot and the body. The places one could go to come from `sense_places`.
     pub fn sense(&self, i: usize, out: &mut Senses) {
         *out = Senses::default();
