@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
+use crate::brain::notebook::Notebook;
 use crate::brain::{Brain, PLACES_KNOWN, TASTES, WATCHES};
 use crate::rng::Rng;
 use crate::settings::*;
@@ -34,7 +35,12 @@ pub struct Customs {
 fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
     let mut s = std::mem::take(&mut brain.senses);
     world.sense(i, &mut s);
-    world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
+    if mind & PLACES_KNOWN == 0 {
+        world.sense_places(i, &Notebook::default(), &mut brain.heading, &mut s);
+    } else {
+        world.sense_places(i, &brain.notebook, &mut brain.heading, &mut s);
+        brain.notebook.spot_food(world, &s);
+    }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
     brain.senses = s;
 }

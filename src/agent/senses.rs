@@ -1,6 +1,7 @@
 //! What a mind is told: nine places, each described in the same words, and what it feels of its own
 //! body.
 
+use super::views::shown;
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::animals::CHASING;
@@ -112,7 +113,7 @@ impl World {
         spot[P_COVER] = self.in_cover(here) as u8 as f32;
         spot[P_STONE] = self.stones_at(here) as u8 as f32;
         if let Some((_, food)) = self.within_reach(i, here) {
-            spot[P_PLANT + food.look as usize] = (0.5 + 0.5 * food.amount.min(1.0)) as f32;
+            spot[P_PLANT + food.look as usize] = shown(food.amount as f32);
         }
         spot[P_WATER] = self.drinks_from(i, here).is_some() as u8 as f32;
         spot[P_FIRE] = (self.tiles.fire[here] > 0) as u8 as f32;

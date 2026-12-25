@@ -2,6 +2,7 @@
 //! who was good or bad to it. One look is enough, which no slow change of connections can match.
 
 use crate::agent::senses::Senses;
+use crate::agent::views::NOTHING;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -9,13 +10,31 @@ use crate::simulation::World;
 const SPOTS: usize = 6;
 const SAME: f64 = 3.0;
 const PEOPLE: usize = 8;
+/// Food in a store that counts as full.
+const LARDER: f32 = 5.0;
 
 #[derive(Clone, Copy, Default)]
 struct Spot {
     x: f64,
     y: f64,
-    /// How much was there, fading with time.
-    worth: f32,
+    /// How much was there when it last looked, from 0 to 1, and when that was.
+    much: f32,
+    when: i32,
+}
+
+/// A place as it is remembered: how much was there, and how long ago that was, from 0 to 1.
+#[derive(Clone, Copy)]
+pub struct Recollection {
+    pub tile: usize,
+    pub much: f32,
+    pub ago: f32,
+}
+
+/// Ticks after which a memory is about two thirds of the way from fresh to old.
+const LONG_AGO: f32 = 400.0;
+
+fn ago(w: &World, when: i32) -> f32 {
+    1.0 - (-((w.tick - when) as f32) / LONG_AGO).exp()
 }
 
 #[derive(Clone)]
@@ -25,6 +44,8 @@ pub struct Notebook {
     food: [Spot; SPOTS],
     water: [Spot; SPOTS],
     harm: [Spot; SPOTS],
+    /// The store at home.
+    store: Spot,
     /// Who they are, and what it thinks of them, from -1 to 1.
     people: [(i32, f32); PEOPLE],
     poison: f64,
@@ -38,19 +59,22 @@ impl Default for Notebook {
             food: empty,
             water: empty,
             harm: empty,
+            store: Spot::default(),
             people: [(-1, 0.0); PEOPLE],
             poison: 0.0,
         }
     }
 }
 
-/// Notes a place, over the one nearby or else over the least of the others.
-fn note(spots: &mut [Spot; SPOTS], x: f64, y: f64, worth: f32) {
-    let near = |s: &Spot| s.worth > 0.0 && (s.x - x).abs() + (s.y - y).abs() < SAME;
-    let least = |a: &usize, b: &usize| spots[*a].worth.total_cmp(&spots[*b].worth);
-    let k = (0..SPOTS).find(|&k| near(&spots[k])).or_else(|| (0..SPOTS).min_by(least)).unwrap();
-    if near(&spots[k]) || worth > spots[k].worth {
-        spots[k] = Spot { x, y, worth: worth.max(spots[k].worth) };
+/// Notes a place, over the one nearby or else over the oldest or poorest of the others.
+fn note(spots: &mut [Spot; SPOTS], new: Spot) {
+    let near = |s: &Spot| s.much > 0.0 && (s.x - new.x).abs() + (s.y - new.y).abs() < SAME;
+    let value = |s: &Spot| s.much * (-((new.when - s.when) as f32) / LONG_AGO).exp();
+    let least = |a: &usize, b: &usize| value(&spots[*a]).total_cmp(&value(&spots[*b]));
+    let known = (0..SPOTS).find(|&k| near(&spots[k]));
+    let k = known.or_else(|| (0..SPOTS).min_by(least)).unwrap();
+    if known.is_some() || new.much > value(&spots[k]) {
+        spots[k] = new;
     }
 }
 
@@ -65,23 +89,54 @@ impl Notebook {
             self.lean(look as usize, verdict, 0.4);
         }
         self.poison = a.poison[i];
-        let (x, y) = (a.x[i], a.y[i]);
-        for s in self.food.iter_mut().chain(&mut self.water).chain(&mut self.harm) {
-            s.worth *= 0.9998;
-        }
-        if look >= 0 {
-            note(&mut self.food, x, y, 1.0);
+        let (x, y, when) = (a.x[i], a.y[i], w.tick);
+        self.look_again(w, x, y);
+        if a.home[i] == w.tile(i) as i32 {
+            let much = (w.tiles.pile[w.tile(i)] as f32 / LARDER).min(1.0);
+            self.store = Spot { x, y, much, when };
         }
         if a.last_action[i] == DRINK_UP && a.worked[i] {
-            note(&mut self.water, x, y, 1.0);
+            note(&mut self.water, Spot { x, y, much: 1.0, when });
         }
         if a.hurt[i] > a.felt[i] + 0.02 {
-            note(&mut self.harm, x, y, 1.0);
+            note(&mut self.harm, Spot { x, y, much: 1.0, when });
         }
         for (uid, verdict) in [(a.helped[i], 1.0), (a.harmed[i], -1.0)] {
             if uid >= 0 {
                 self.judge(uid, verdict);
             }
+        }
+    }
+
+    /// Notes the food that i sees and does not dislike.
+    pub fn spot_food(&mut self, w: &World, senses: &Senses) {
+        for (goal, place) in senses.goals.iter().zip(&senses.places) {
+            let Ok(t) = usize::try_from(*goal) else { continue };
+            let thing = &w.things[t];
+            let liked = |look: u8| look != NOTHING && self.taste(look) >= 0.0;
+            let leaves = if liked(thing.plant) { thing.leaves } else { 0.0 };
+            let much = leaves.max(if liked(thing.pile) { thing.heap } else { 0.0 }).min(1.0);
+            if place[P_RECALLED] == 0.0 && much > 0.2 {
+                let (x, y) = w.map.grid.centre(t);
+                note(&mut self.food, Spot { x, y, much, when: w.tick });
+            }
+        }
+    }
+
+    /// Whoever stands at a place it remembers sees what is there now.
+    fn look_again(&mut self, w: &World, x: f64, y: f64) {
+        let here = |s: &&mut Spot| s.much > 0.0 && (s.x - x).abs() + (s.y - y).abs() < 1.5;
+        let most = |s: &Spot, of: &dyn Fn(usize) -> f32| {
+            let t = s.y as usize * w.set.w + s.x as usize;
+            let mut most = of(t);
+            w.map.grid.sides(t, |n| most = most.max(of(n)));
+            most.min(1.0)
+        };
+        for s in self.food.iter_mut().filter(here) {
+            (s.much, s.when) = (most(s, &|t| w.things[t].leaves.max(w.things[t].heap)), w.tick);
+        }
+        for s in self.water.iter_mut().filter(here) {
+            (s.much, s.when) = (most(s, &|t| w.things[t].water), w.tick);
         }
     }
 
@@ -136,24 +191,31 @@ impl Notebook {
         self.tastes.get(look as usize).copied().unwrap_or(0.0)
     }
 
-    pub fn food<'a>(&'a self, w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
+    pub fn food<'a>(&'a self, w: &'a World) -> impl Iterator<Item = Recollection> + 'a {
         recall(&self.food, w)
     }
 
-    pub fn water<'a>(&'a self, w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
+    pub fn water<'a>(&'a self, w: &'a World) -> impl Iterator<Item = Recollection> + 'a {
         recall(&self.water, w)
+    }
+
+    /// What was in the store at tile t, if it has been there.
+    pub fn store(&self, w: &World, t: usize) -> Option<Recollection> {
+        recall(std::slice::from_ref(&self.store), w).find(|store| store.tile == t)
     }
 
     /// How badly it was hurt around a tile.
     pub fn harm_near(&self, w: &World, t: usize) -> f32 {
         let (x, y) = w.map.grid.centre(t);
         let close = |s: &&Spot| (s.x - x).abs() + (s.y - y).abs() < 2.0 * SAME;
-        self.harm.iter().filter(close).map(|s| s.worth).fold(0.0, f32::max)
+        self.harm.iter().filter(close).map(|s| s.much * (1.0 - ago(w, s.when))).fold(0.0, f32::max)
     }
 }
 
-/// The tiles of the places it still remembers, and how much was there.
-fn recall<'a>(spots: &'a [Spot], w: &'a World) -> impl Iterator<Item = (usize, f32)> + 'a {
-    let tile = |s: &Spot| (s.y as usize * w.set.w + s.x as usize, s.worth);
-    spots.iter().filter(|s| s.worth > 0.05).map(tile)
+fn recall<'a>(spots: &'a [Spot], w: &'a World) -> impl Iterator<Item = Recollection> + 'a {
+    spots.iter().filter(|s| s.much > 0.0).map(|s| Recollection {
+        tile: s.y as usize * w.set.w + s.x as usize,
+        much: s.much,
+        ago: ago(w, s.when),
+    })
 }

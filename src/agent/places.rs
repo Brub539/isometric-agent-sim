@@ -3,8 +3,8 @@
 //! way.
 
 use super::senses::{direction, raise, Senses};
-use super::views::NOTHING;
-use crate::brain::notebook::Notebook;
+use super::views::{shown, NOTHING};
+use crate::brain::notebook::{Notebook, Recollection};
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -21,6 +21,8 @@ const ONWARD: usize = 11;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
+/// Less food than this is not worth a walk.
+const MORSEL: f64 = 0.08;
 /// Cost of a way, in tiles of grass, that halves how near a place feels.
 const HALFWAY: f64 = 6.0;
 /// Tiles that one looks ahead when going on into the unknown.
@@ -32,7 +34,7 @@ fn nearness(cost: f64) -> f32 {
 
 /// A place to eat: how good it looks from here, the tile, and what the notebook says if it is out
 /// of sight.
-type Meal = (f64, usize, Option<f32>);
+type Meal = (f64, usize, Option<Recollection>);
 
 impl World {
     /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
@@ -59,17 +61,17 @@ impl World {
         }
         let thing = self.things[there];
         if thing.plant != NOTHING {
-            raise(place, P_PLANT + thing.plant as usize, near * thing.leaves);
+            raise(place, P_PLANT + thing.plant as usize, near * shown(thing.leaves));
         }
         if thing.pile != NOTHING {
-            raise(place, P_PLANT + thing.pile as usize, near);
+            raise(place, P_PLANT + thing.pile as usize, near * shown(thing.heap));
         }
         place[P_CAVE] = near * thing.cave as u8 as f32;
         place[P_WATER] = near * thing.water;
         place[P_FIRE] = near * thing.fire as u8 as f32;
         if thing.home > 0.0 {
             place[P_HOME] = near * (0.5 + 0.5 * thing.home);
-            place[P_STORE] = near * (thing.pile != NOTHING) as u8 as f32;
+            place[P_STORE] = near * thing.heap.min(1.0);
         }
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(there) as u8 as f32;
@@ -101,23 +103,29 @@ impl World {
                 fire = (far, Some(t));
             }
             let taste = |look: u8| 1.0 + 0.9 * book.taste(look) as f64;
-            let plant =
-                if thing.plant == NOTHING { 0.0 } else { thing.leaves as f64 * taste(thing.plant) };
-            let pile = if thing.pile == NOTHING { 0.0 } else { taste(thing.pile) };
-            if plant.max(pile) > 0.3 {
-                meals.push((plant.max(pile) / (2.0 + far), t, None));
+            let of = |look: u8, amount: f32| {
+                if look == NOTHING {
+                    0.0
+                } else {
+                    amount as f64 * taste(look)
+                }
+            };
+            let worth = of(thing.plant, thing.leaves).max(of(thing.pile, thing.heap));
+            if worth > MORSEL {
+                meals.push((worth.min(2.0) / (2.0 + far), t, None));
             }
         });
         let away = |t: usize| {
             let (x, y) = self.map.grid.place(t);
             (((x - x0).pow(2) + (y - y0).pow(2)) as f64).sqrt()
         };
-        for (t, worth) in book.food(self).filter(|(t, _)| away(*t) > reach) {
-            meals.push((worth as f64 / (2.0 + away(t)), t, Some(worth)));
+        for old in book.food(self).filter(|old| away(old.tile) > reach) {
+            let worth = old.much as f64 * (1.0 - old.ago as f64);
+            meals.push((worth / (2.0 + away(old.tile)), old.tile, Some(old)));
         }
         self.offer_water(here, water.1, book, out);
         self.offer_meals(here, meals, out);
-        self.offer_home(i, here, cave.1, out);
+        self.offer_home(i, here, cave.1, book, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {
@@ -136,11 +144,12 @@ impl World {
             self.offer(out, DRINK_AT, here, t, true);
             return;
         }
-        let near = |(t, worth): (usize, f32)| (worth * nearness(self.cost(here, t)), t, worth);
-        let best = book.water(self).filter(|(t, _)| *t != here).map(near);
-        if let Some((_, t, worth)) = best.max_by(|a, b| a.0.total_cmp(&b.0)) {
-            let near = self.offer(out, DRINK_AT, here, t, false);
-            out.places[DRINK_AT][P_WATER_WAS] = near * worth;
+        let near = |old: Recollection| (nearness(self.cost(here, old.tile)), old);
+        let best = book.water(self).filter(|old| old.tile != here).map(near);
+        if let Some((_, old)) = best.max_by(|a, b| a.0.total_cmp(&b.0)) {
+            let near = self.offer(out, DRINK_AT, here, old.tile, false);
+            out.places[DRINK_AT][P_WATER_WAS] = near * old.much;
+            out.places[DRINK_AT][P_AGO] = old.ago;
         }
     }
 
@@ -151,9 +160,12 @@ impl World {
             else {
                 return;
             };
-            let (_, t, worth) = meals[k];
-            let near = self.offer(out, q, here, t, worth.is_none());
-            out.places[q][P_FOOD_WAS] = near * worth.unwrap_or(0.0);
+            let (_, t, old) = meals[k];
+            let near = self.offer(out, q, here, t, old.is_none());
+            if let Some(old) = old {
+                out.places[q][P_FOOD_WAS] = near * old.much;
+                out.places[q][P_AGO] = old.ago;
+            }
             let (x, y) = self.map.grid.place(t);
             meals.retain(|m| {
                 let (mx, my) = self.map.grid.place(m.1);
@@ -163,13 +175,23 @@ impl World {
     }
 
     /// Home, or for whoever has none a cavern, or the nearest place with wood.
-    fn offer_home(&self, i: usize, here: usize, cave: Option<usize>, out: &mut Senses) {
+    fn offer_home(
+        &self,
+        i: usize,
+        here: usize,
+        cave: Option<usize>,
+        book: &Notebook,
+        out: &mut Senses,
+    ) {
         let home = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
         if let Some(t) = home {
             if t != here {
                 let near = self.offer(out, LIVE_AT, here, t, false);
                 let place = &mut out.places[LIVE_AT];
                 (place[P_MINE], place[P_HOME]) = (near, near);
+                if let Some(store) = book.store(self, t) {
+                    (place[P_FOOD_WAS], place[P_AGO]) = (near * store.much, store.ago);
+                }
             }
             return;
         }

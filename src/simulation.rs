@@ -14,9 +14,6 @@ use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Event, Homes, Plants, Tiles};
 
-/// How a plant with nothing but its roots looks, next to 0.5 for one with a first leaf.
-const BARE: f32 = 0.2;
-
 pub struct World {
     pub set: Settings,
     pub map: Land,
@@ -143,7 +140,8 @@ impl World {
         let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
         let pile = self.tiles.pile_look[t];
         let thing = Thing {
-            leaves: if leaves > 0.0 { (0.5 + 0.5 * leaves) as f32 } else { BARE },
+            leaves: leaves as f32,
+            heap: if pile >= 0 { self.tiles.pile[t] as f32 } else { 0.0 },
             plant: if plant >= 0 { self.plants.look[plant as usize] } else { NOTHING },
             pile: if pile >= 0 { pile as u8 } else { NOTHING },
             water: self.water_shown(t),

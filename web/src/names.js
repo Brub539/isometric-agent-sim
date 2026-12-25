@@ -22,7 +22,7 @@ export const SENSES = {
   Fire: [21],
   Land: [22, 25, 26, 27, 36, 37],
   Near: [23],
-  Recalled: [24, 28, 29, 30, 31],
+  Recalled: [24, 28, 29, 30, 31, 39],
 };
 
 /** What it can choose, and which of the engine's choices belong to each: places first, then acts. */
