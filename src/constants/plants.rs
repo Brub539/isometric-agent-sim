@@ -37,6 +37,8 @@ pub const SPROUT: f64 = 0.15;
 pub const WITHERED: f64 = 0.04;
 /// Ticks between updates of one plant.
 pub const PLANT_EVERY: i32 = 10;
+/// Ticks between updates of one heap of food.
+pub const PILE_EVERY: i32 = 10;
 /// Logistic growth per tick with everything it needs.
 pub const PLANT_RATE: f64 = 0.008;
 /// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the

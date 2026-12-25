@@ -24,16 +24,16 @@ impl World {
 
     /// Rain, water, nutrients that come back, grass that grows.
     pub fn renew_soil(&mut self) {
-        if self.tick % SOIL_EVERY != 0 {
+        if self.tick % self.every(SOIL_EVERY) != 0 {
             return;
         }
         self.renew_water();
-        let wetness = self.wetness();
+        let (wetness, ticks) = (self.wetness(), self.every(SOIL_EVERY) as f64);
         for t in 0..self.map.kind.len() {
             let aim = (self.map.rain[t] * wetness).min(1.0);
-            self.tiles.moist[t] += 0.12 * (aim - self.tiles.moist[t]);
+            self.tiles.moist[t] += ticks * SOAKS * (aim - self.tiles.moist[t]);
             if self.map.kind[t] > FRESH {
-                self.tiles.rich[t] += RENEWAL * (1.0 - self.tiles.rich[t]);
+                self.tiles.rich[t] += ticks * RENEWAL * (1.0 - self.tiles.rich[t]);
                 self.rot_dung(t);
                 if self.set.has(STOCKS) {
                     self.dry_off(t);
@@ -53,7 +53,7 @@ impl World {
         let g = self.tiles.grass[t].max(0.02);
         let rate = (1.0 - self.tiles.tilled[t])
             * self.grass_rate(t)
-            * SOIL_EVERY as f64
+            * self.every(SOIL_EVERY) as f64
             * self.tiles.moist[t]
             / 0.5;
         self.tiles.grass[t] = (g + rate * g * (1.0 - g)).min(1.0);
@@ -108,10 +108,10 @@ impl World {
     }
 
     pub fn rot_piles(&mut self) {
-        const EVERY: usize = 10;
-        for t in (self.tick as usize % EVERY..self.tiles.pile.len()).step_by(EVERY) {
+        let every = self.every(PILE_EVERY) as usize;
+        for t in (self.tick as usize % every..self.tiles.pile.len()).step_by(every) {
             if self.tiles.pile_look[t] >= 0 {
-                self.shrink_pile(t, EVERY as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)));
+                self.shrink_pile(t, every as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)));
             }
         }
     }

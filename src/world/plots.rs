@@ -21,7 +21,7 @@ impl World {
         if tilled <= 0.0 {
             return;
         }
-        let left = tilled * (1.0 - SOIL_EVERY as f64 / TILLED_LASTS);
+        let left = tilled * (1.0 - self.every(SOIL_EVERY) as f64 / TILLED_LASTS);
         self.tiles.tilled[t] = if left < 0.01 { 0.0 } else { left };
         if self.weather[0] <= 0 {
             return;
@@ -33,7 +33,7 @@ impl World {
             }
         });
         if let Some(n) = down.filter(|_| self.tiles.work[t] < 0) {
-            let some = WASHES * tilled * self.tiles.rich[t];
+            let some = self.every(SOIL_EVERY) as f64 * WASHES * tilled * self.tiles.rich[t];
             self.tiles.rich[t] -= some;
             if self.map.kind[n] > FRESH {
                 self.tiles.rich[n] = (self.tiles.rich[n] + some).min(1.0);

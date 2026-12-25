@@ -16,7 +16,7 @@ impl World {
         w.food[a] = w.food[a].min(ANIMAL_FULL);
         w.range_x[a] += (w.x[a] - w.range_x[a]) / RANGE_DRIFT;
         w.range_y[a] += (w.y[a] - w.range_y[a]) / RANGE_DRIFT;
-        if (self.tick + a as i32) % LOOKS_EVERY == 0 {
+        if (self.tick + a as i32) % self.every(LOOKS_EVERY) == 0 {
             self.get_used_to_people(a);
             self.animals.lure[a] = self.what_draws(a);
         }
@@ -40,7 +40,7 @@ impl World {
 
     /// Dung breaks down into the ground, as far as that has room for it.
     pub(super) fn rot_dung(&mut self, t: usize) {
-        let some = (BREAKS_DOWN * self.tiles.dung[t]).min((1.0 - self.tiles.rich[t]).max(0.0));
+        let some = (self.every(SOIL_EVERY) as f64 * BREAKS_DOWN * self.tiles.dung[t]).min((1.0 - self.tiles.rich[t]).max(0.0));
         if some > 0.0 {
             self.tiles.dung[t] -= some;
             self.tiles.rich[t] += some;
@@ -55,7 +55,7 @@ impl World {
             true => SOOTHED * if young { YOUNG_LEARN } else { 1.0 },
             false => -FORGETS,
         };
-        self.calm_by(a, change * LOOKS_EVERY as f64);
+        self.calm_by(a, change * self.every(LOOKS_EVERY) as f64);
     }
 
     fn calm_by(&mut self, a: usize, change: f64) {
