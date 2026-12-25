@@ -52,10 +52,8 @@ impl World {
             || self.agents.home[i] == self.homes.tile[h] as i32
     }
 
-    /// Whoever has a home can only work on that one, or move into a better one when no grown-up of
-    /// the household is in.
-    /// Others may begin one on bare ground, where there is a yard's room around it: a home on a plant
-    /// would only cost everybody that plant.
+    /// One works on one's own home, begins another anywhere on dry ground, or moves into a better one
+    /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
         if !self.set.has(HOMES) || !dry {
@@ -71,16 +69,10 @@ impl World {
                 let free = self.may_enter(i, t) && self.guards(h) == 0;
                 housed < self.homes.strength[h] && free
             }
-            None => housed <= 0.0 && self.tiles.plant_at[t] < 0 && !self.home_within(t, YARD),
+            // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
+            // wide. The old home stays with those who still live there, or stands open to anybody.
+            None => true,
         }
-    }
-
-    fn home_within(&self, t: usize, reach: i32) -> bool {
-        let (x, y) = self.map.grid.place(t);
-        let mut around = (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (dx, dy)));
-        around.any(|(dx, dy)| {
-            self.map.grid.tile(x + dx, y + dy).is_some_and(|n| self.tiles.home[n] >= 0)
-        })
     }
 
     /// Begins a home, or makes the one that stands here stronger. A windbreak goes up out of anything, a
@@ -192,9 +184,15 @@ impl World {
         }
     }
 
-    /// Has i just finished a step of its home, so that it is time to think again?
+    /// Has i just finished a step of its home, so that it is time to think again? With wood at hand a
+    /// windbreak is not the end of it: its poles are the first of a hut.
     pub fn has_built(&self, i: usize) -> bool {
-        self.home_on(self.tile(i)).is_some_and(|h| self.homes.done[h] == self.tick - 1)
+        let t = self.tile(i);
+        let wood = self.map.wood_at(t) || self.agents.load[i] > 0.0 && !self.agents.rock[i];
+        self.home_on(t).is_some_and(|h| {
+            let goes_on = wood && self.homes.strength[h] < HUT;
+            self.homes.done[h] == self.tick - 1 && !goes_on
+        })
     }
 
     /// How much of a flame the walls of the home on tile t keep off.
@@ -203,9 +201,6 @@ impl World {
     }
 
     pub(super) fn found_home(&mut self, t: usize) -> usize {
-        if self.tiles.plant_at[t] >= 0 {
-            self.uproot(self.tiles.plant_at[t] as usize);
-        }
         let empty = (0..self.homes.len()).find(|&h| self.homes.strength[h] <= 0.0);
         let h = empty.unwrap_or_else(|| self.homes.push());
         self.homes.clear(h);

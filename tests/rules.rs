@@ -6,7 +6,7 @@ use isosim_engine::planner::Planner;
 use isosim_engine::rng::Rng;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
-use isosim_engine::world::plants::{FIRST, SOWN};
+use isosim_engine::world::plants::{Seed, FIRST, SOWN};
 use isosim_engine::world::Kind;
 
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
@@ -239,9 +239,6 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     let h = w.home_on(t).unwrap();
     assert_eq!(w.homes.strength[h], HOUSE);
     assert!(w.feels(0, t, 0.0) - outside >= 0.9 * HOME_WARMTH[3]);
-    assert!(!w.can_build(0, t + 1), "one home for each household");
-    let f = w.tiles.plant_at.iter().rposition(|&f| f >= 0).unwrap();
-    assert!(!w.can_build(1, f), "a plant is in the way");
     w.agents.home[1] = t as i32;
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
@@ -774,4 +771,21 @@ fn the_weather_does_not_undo_a_home_as_fast_as_one_builds() {
         ticks += 1;
         assert!(ticks < 100, "it never becomes a hut");
     }
+}
+
+#[test]
+fn a_shelter_stands_beside_a_plant_or_a_neighbour_and_one_can_move_on() {
+    let mut w = world(3, AGEING | WEATHER);
+    let t = meet(&mut w, 3);
+    let u = [t + 1, t - 1, t + 48, t - 48].into_iter().find(|&u| w.map.kind[u] > FRESH).unwrap();
+    if w.tiles.plant_at[u] < 0 {
+        w.sprout(u, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, SOWN);
+    }
+    let plant = w.tiles.plant_at[u];
+    building(&mut w, t, WINDBREAK);
+    building(&mut w, u, WINDBREAK);
+    assert_eq!(w.tiles.plant_at[u], plant, "a tile is wide enough for both");
+    assert_eq!(w.agents.home[0], u as i32);
+    let old = w.home_on(t).unwrap();
+    assert!(w.homes.owner[old] < 0 && w.may_enter(1, t), "what one leaves stands open");
 }
