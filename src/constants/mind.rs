@@ -301,7 +301,8 @@ pub const WALLS: u32 = 1 << 23;
 pub const WEAPONS: u32 = 1 << 24;
 /// Grazers eat gardens.
 pub const HERDS: u32 = 1 << 25;
-/// Dying costs all the wellbeing one had, instead of the same for everyone. See `World::reward`.
+/// Dying costs all the wellbeing one had, instead of the same for everyone, and being born brings
+/// it. See `World::reward`.
 pub const WHOLE_LOSS: u32 = 1 << 26;
 /// Children go on counting for their parents when they are grown, and after a parent's death.
 pub const LINEAGE: u32 = 1 << 27;

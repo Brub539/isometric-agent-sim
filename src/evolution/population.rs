@@ -75,6 +75,14 @@ pub struct Population {
     dice: Rng,
 }
 
+/// The rows of those parents of j who are alive.
+fn parents(w: &World, j: usize) -> impl Iterator<Item = usize> + '_ {
+    let a = &w.agents;
+    let both = [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])];
+    let rows = both.into_iter().filter_map(|(row, uid)| Some((usize::try_from(row).ok()?, uid)));
+    rows.filter(|&(p, uid)| a.uid[p] == uid && a.energy[p] > 0.0).map(|(p, _)| p)
+}
+
 impl Population {
     /// Founders are drawn from the stock. Without one they have random brains.
     pub fn new(set: Settings, seed: u64, stock: Vec<Creature>, customs: Customs) -> Self {
@@ -196,6 +204,9 @@ impl Population {
         }
         self.care();
         self.births();
+        if self.world.set.has(WHOLE_LOSS) {
+            self.welcome();
+        }
         self.look_back();
     }
 
@@ -210,13 +221,20 @@ impl Population {
             young.sort_unstable_by_key(|&j| -a.uid[j]);
         }
         for j in young {
-            for (row, uid) in [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])] {
-                let parent =
-                    usize::try_from(row).ok().filter(|&p| a.uid[p] == uid && a.energy[p] > 0.0);
-                if let Some(p) = parent {
-                    self.rewards[p] += KINSHIP as f32 * self.rewards[j];
-                    self.loves[p] += KINSHIP as f32 * self.loves[j];
-                }
+            for p in parents(&self.world, j) {
+                self.rewards[p] += KINSHIP as f32 * self.rewards[j];
+                self.loves[p] += KINSHIP as f32 * self.loves[j];
+            }
+        }
+    }
+
+    /// Whoever is born brings its parents all the wellbeing it has, just as it takes that away when
+    /// it dies. Otherwise a child that dies young would leave them worse off than if it had never
+    /// lived, and in hard times nobody would want any.
+    fn welcome(&mut self) {
+        for i in (0..self.brains.len()).filter(|&i| self.world.agents.born[i] > 0) {
+            for p in parents(&self.world, i) {
+                self.rewards[p] += (KINSHIP * self.comfort[i]) as f32;
             }
         }
     }
