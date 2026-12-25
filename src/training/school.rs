@@ -30,12 +30,14 @@ const GOALS: f64 = 0.25;
 /// step.
 const NEWS: f64 = 0.1;
 
-/// Ticks between two moments of an island that are saved, and how many are kept until it ends. So a
-/// moment to begin from again lies 400 to 600 ticks before the last one died.
+/// Ticks between two moments of an island that are saved, and ticks that an island lives on when it
+/// begins from one of them.
 const SAVE: i32 = 200;
-const SAVED: usize = 3;
+const REPLAY: i32 = 400;
+/// Rounds after which a saved moment is given up, because the critic has learned since.
+const STALE: u32 = 100;
 /// How many such moments a teacher keeps.
-const BANK: usize = 6;
+const BANK: usize = 8;
 
 /// Something that was done to an island from outside, and the tick after which it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -61,6 +63,10 @@ pub struct Story {
 /// A moment in the life of an island.
 #[derive(Clone)]
 struct Saved {
+    /// How wrong the critic was in the ticks that came after it, next to what is usual, and the round
+    /// in which that was.
+    wrong: f64,
+    round: u32,
     people: Population,
     story: Story,
 }
@@ -70,7 +76,10 @@ pub struct Ground {
     pub number: u32,
     island: Island,
     pub story: Story,
-    saved: Vec<Saved>,
+    /// The last moment that was saved, and the squares of the critic's surprises since then with how
+    /// many there were.
+    saved: Option<Saved>,
+    wrong: (f64, f64),
     /// Whether it began from a saved moment.
     pub again: bool,
     /// How many people were left when the island before it ended, or -1 for the first.
@@ -89,10 +98,14 @@ impl Ground {
 
 pub struct Teacher {
     pub trainer: Trainer,
-    /// Share of the islands that begin from a moment some time before everyone died on another one.
+    /// Share of the islands that begin from a moment of another one, after which the critic was most
+    /// wrong (after prioritized level replay, Jiang et al. 2021). Which moments those are is found
+    /// out and not written down anywhere: whatever is rare, or not yet understood.
     pub again: f64,
     grounds: Vec<Ground>,
     bank: Vec<Saved>,
+    /// The mean square of the critic's surprises.
+    usual: f64,
     count: u32,
     /// The brains of the rounds that some story still needs.
     pub brains: BTreeMap<u32, Genome>,
@@ -147,6 +160,7 @@ impl Teacher {
             again,
             grounds: vec![],
             bank: vec![],
+            usual: 0.0,
             count: 0,
             turn: 0,
             rows: vec![],
@@ -185,13 +199,25 @@ impl Teacher {
         self.count += 1;
         let number = self.count;
         if !self.bank.is_empty() && t.dice.unit() < self.again {
-            let Saved { mut people, mut story } = self.bank[t.dice.below(self.bank.len())].clone();
+            // The one where it was most wrong, and each only once.
+            let worst = (0..self.bank.len())
+                .max_by(|&a, &b| self.bank[a].wrong.total_cmp(&self.bank[b].wrong));
+            let Saved { mut people, mut story, .. } = self.bank.swap_remove(worst.unwrap());
             let (tick, seed) = (people.world.tick, (t.dice.unit() * 9e15) as u64);
             people.teach(&t.genome);
             people.stir(seed);
             story.turns.extend([(tick, Turn::Taught(self.rounds)), (tick, Turn::Stirred(seed))]);
-            let island = Island::of(people);
-            return Ground { number, island, story, saved: vec![], again: true, before: -1 };
+            let mut island = Island::of(people);
+            island.until = (tick + REPLAY).min(LASTS);
+            return Ground {
+                number,
+                island,
+                story,
+                saved: None,
+                wrong: (0.0, 0.0),
+                again: true,
+                before: -1,
+            };
         }
         let size = SIZES[t.dice.below(SIZES.len())];
         let set =
@@ -206,7 +232,7 @@ impl Teacher {
         };
         let kind = (story.swing, story.stage);
         let island = Island::like(set, kind, story.seed, &t.genome, terms);
-        Ground { number, island, story, saved: vec![], again: false, before: -1 }
+        Ground { number, island, story, saved: None, wrong: (0.0, 0.0), again: false, before: -1 }
     }
 
     /// Lets one island live on for so many ticks. Returns how much was decided in this round so far.
@@ -215,7 +241,7 @@ impl Teacher {
         let k = self.turn;
         self.turn = (k + 1) % self.grounds.len();
         for _ in 0..ticks {
-            let Ground { island, story, saved, .. } = &mut self.grounds[k];
+            let Ground { island, story, saved, wrong, .. } = &mut self.grounds[k];
             let before = (island.lived, island.deaths);
             island.tick(&self.trainer.critic, terms);
             self.round.lived += island.lived - before.0;
@@ -224,10 +250,21 @@ impl Teacher {
             if island.over {
                 self.end(k, terms);
             } else if self.again > 0.0 && island.people.world.tick % SAVE == 0 {
-                if saved.len() == SAVED {
-                    saved.remove(0);
+                let now = Saved {
+                    people: island.people.clone(),
+                    story: story.clone(),
+                    wrong: 0.0,
+                    round: self.rounds,
+                };
+                let (last, (sum, n)) = (saved.replace(now), std::mem::take(wrong));
+                if let Some(last) = last.filter(|_| n > 0.0) {
+                    let wrong = (sum / n / self.usual.max(1e-12)).sqrt();
+                    self.bank.push(Saved { wrong, round: self.rounds, ..last });
+                    let (now, order) = (self.rounds, |s: &Saved| s.wrong);
+                    self.bank.retain(|s| now - s.round < STALE);
+                    self.bank.sort_by(|a, b| order(b).total_cmp(&order(a)));
+                    self.bank.truncate(BANK);
                 }
-                saved.push(Saved { people: island.people.clone(), story: story.clone() });
             }
         }
         self.round.decided as usize
@@ -253,19 +290,17 @@ impl Teacher {
         {
             self.kept += NEWS * (left / island.landed - self.kept);
         }
-        if left == 0.0 && !ground.saved.is_empty() {
-            if self.bank.len() == BANK {
-                self.bank.remove(0);
-            }
-            self.bank.push(ground.saved.swap_remove(0));
-        }
     }
 
     /// Ends the round: weighs all that was decided in it.
     pub fn weigh(&mut self) -> Round {
         let terms = self.terms();
-        for Ground { island, .. } in &mut self.grounds {
-            self.rows.extend(island.weigh(&self.trainer.critic, &terms.credit, terms.truth));
+        for Ground { island, wrong, .. } in &mut self.grounds {
+            let rows = island.weigh(&self.trainer.critic, &terms.credit, terms.truth);
+            for m in rows.iter().flatten() {
+                *wrong = (wrong.0 + (m.advantage as f64).powi(2), wrong.1 + 1.0);
+            }
+            self.rows.extend(rows);
         }
         if self.trainer.recipe.blind {
             self.deal_out();
@@ -278,6 +313,7 @@ impl Teacher {
         self.round.decided = all().count() as f64;
         self.round.sum = all().sum();
         self.round.squares = all().map(|a| a * a).sum();
+        self.usual += 0.05 * (self.round.squares / self.round.decided.max(1.0) - self.usual);
         self.round
     }
 
