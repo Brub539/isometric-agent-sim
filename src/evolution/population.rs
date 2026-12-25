@@ -196,10 +196,15 @@ impl Population {
         Some(genome)
     }
 
-    /// Newborn i gets the genes of two of the living, whoever they are.
-    fn draw_genes(&mut self, i: usize) {
-        let living: Vec<usize> =
-            (0..self.brains.len()).filter(|&j| j != i && self.brains[j].is_some()).collect();
+    /// Newborn i gets the genes of two of the living, whoever they are. Those who died in this tick
+    /// may still have a brain, and don't count. False if nobody is left.
+    fn draw_genes(&mut self, i: usize) -> bool {
+        let lives =
+            |&j: &usize| j != i && self.brains[j].is_some() && self.world.agents.energy[j] > 0.0;
+        let living: Vec<usize> = (0..self.brains.len()).filter(lives).collect();
+        if living.is_empty() {
+            return false;
+        }
         let (a, b) = (living[self.dice.below(living.len())], living[self.dice.below(living.len())]);
         let genes = self
             .world
@@ -207,6 +212,7 @@ impl Population {
         self.world.reshape(i, genes);
         let genome = self.child_of(a, b).unwrap();
         self.begin(i, genome);
+        true
     }
 
     pub fn tick(&mut self) {
@@ -324,8 +330,7 @@ impl Population {
                 self.begin(i, brain);
                 continue;
             }
-            if self.customs.lottery {
-                self.draw_genes(i);
+            if self.customs.lottery && self.draw_genes(i) {
                 continue;
             }
             let genome = self.unborn[born as usize - 1].take();
