@@ -7,6 +7,7 @@ pub mod climate;
 pub mod doors;
 pub mod homes;
 pub mod hunting;
+pub mod passage;
 pub mod paths;
 pub mod plants;
 pub mod relief;
@@ -15,6 +16,7 @@ pub mod soil;
 pub mod sunlight;
 pub mod terrain;
 pub mod water;
+pub mod works;
 
 table! {
     /// What changes on the ground, one row a tile. A tile is `y * width + x`.
@@ -34,6 +36,8 @@ table! {
         pile_bitter: f64 = 0.0,
         /// The row of the home that stands here, or -1.
         home: i32 = -1,
+        /// The row of the wall, door or tower that stands here, or -1.
+        work: i32 = -1,
         /// Ticks that a fire here still burns.
         fire: i32 = 0,
     }
@@ -70,6 +74,27 @@ table! {
         wood: f64 = 0.0,
         /// The tick of the last blow on the door.
         struck: i32 = -1000,
+    }
+}
+
+table! {
+    /// One row for every tile that people have raised. One without loads is an empty row.
+    Works {
+        tile: u32 = 0,
+        /// Loads of each. A blow or a fire can leave a part of one, which stands as high as before.
+        wood: f64 = 0.0,
+        stone: f64 = 0.0,
+        /// It has a doorway, and how much of the door is left: 0 for none, 1 for a sound one.
+        gate: bool = false,
+        door: f64 = 0.0,
+        /// Who raised it: a uid, the family, and the tile of their home or -1. Whoever is of that
+        /// family or lives in that home knows how its latch opens.
+        owner: i32 = -1,
+        family: i32 = -1,
+        household: i32 = -1,
+        /// The tick of the last blow on it.
+        struck: i32 = -1000,
+        since: i32 = 0,
     }
 }
 

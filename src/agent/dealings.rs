@@ -32,9 +32,9 @@ impl World {
     pub fn may_stack(&self, i: usize, t: usize) -> bool {
         self.in_hands(i).is_none()
             && self.map.wood_at(t)
-            && self.home_on(t).is_some_and(|h| {
-                self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE
-            })
+            && self
+                .home_on(t)
+                .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
     }
 
     /// Puts a handful of food by for later, or with free hands a load of wood.

@@ -183,7 +183,9 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-pub const PARTS: [&str; 20] = [
+/// Walls, doors and towers.
+pub const WALLS: u32 = 1 << 20;
+pub const PARTS: [&str; 21] = [
     "ageing",
     "night",
     "temperature",
@@ -204,4 +206,5 @@ pub const PARTS: [&str; 20] = [
     "fighting",
     "homes",
     "hints",
+    "walls",
 ];

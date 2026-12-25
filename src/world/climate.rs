@@ -1,6 +1,5 @@
 //! Rain, seasons, storms and droughts, and a climate that slowly wanders.
 
-use super::paths::Paths;
 use super::relief::blur;
 use super::terrain::{Grid, SIDES as WINDS};
 use crate::constants::*;
@@ -59,9 +58,7 @@ impl World {
 
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
-        let v = self.map.warmth[t]
-            + self.climate[0]
-            + SEASON_SWING * self.season()
+        let v = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season()
             - HARD_COLD * (self.winter - 1.0)
             + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 {
@@ -150,7 +147,7 @@ impl World {
         }
         if changed {
             self.map.find_wood();
-            self.paths = Paths::new(&self.map);
+            self.paths.renew(&self.map);
         }
     }
 }

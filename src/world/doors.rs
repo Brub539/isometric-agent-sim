@@ -14,14 +14,14 @@ impl World {
     /// Is there a wall between two tiles that nobody can reach through?
     pub fn walled(&self, t: usize, u: usize) -> bool {
         let shut = |t: usize| self.home_on(t).is_some_and(|h| self.shut(h));
-        t != u && (shut(t) || shut(u))
+        t != u && (shut(t) || shut(u) || self.out_of_arm(t, u))
     }
 
     /// Can i strike at j? Out of the door of its own home it can, though nobody can strike in.
     pub fn reaches(&self, i: usize, j: usize) -> bool {
         let (t, u) = (self.tile(i), self.tile(j));
         let inside = self.home_on(t).is_some_and(|h| self.belongs(i, h));
-        !self.walled(t, u) || inside && self.home_on(u).is_none()
+        !self.walled(t, u) || inside && self.home_on(u).is_none() && !self.out_of_arm(t, u)
     }
 
     /// How many grown members of its household are in home h and could stand up to someone.
@@ -82,7 +82,8 @@ impl World {
     /// Wedges the door shut from inside with wood from the pile.
     pub(super) fn bar(&mut self, i: usize, h: usize, work: f64) {
         let barred = self.homes.door[h] > self.sound_door(h);
-        let most = (self.homes.wood[h] / BAR_WOOD).min(self.sound_door(h) + BAR - self.homes.door[h]);
+        let most =
+            (self.homes.wood[h] / BAR_WOOD).min(self.sound_door(h) + BAR - self.homes.door[h]);
         let some = work.min(most).max(0.0);
         self.homes.door[h] += some;
         self.homes.wood[h] -= some * BAR_WOOD;
