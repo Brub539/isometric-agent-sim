@@ -7,19 +7,23 @@ use crate::constants::*;
 use crate::simulation::World;
 
 impl World {
-    /// Everything on tile t that burns, from 0 to 1.
-    pub fn fuel(&self, t: usize) -> f64 {
+    /// What burns on tile t apart from what people built there, from 0 to 1.
+    fn fuel_around(&self, t: usize) -> f64 {
         let leaves = match self.tiles.plant_at[t] {
             f if f >= 0 => self.leaves(f as usize).min(1.0),
             _ => 0.0,
         };
-        let wall = self.work_on(t).map_or(0.0, |k| self.works.wood[k].min(1.0));
-        let wood = (self.roof(t).min(1.0) * (1.0 - self.fireproof(t))).max(wall);
         let all = FUEL_GRASS * self.tiles.grass[t]
             + FUEL_LEAVES * leaves
-            + FUEL_TREES * self.tiles.trees[t]
-            + FUEL_WOOD * wood;
+            + FUEL_TREES * self.tiles.trees[t];
         all.min(1.0)
+    }
+
+    /// Everything on tile t that burns, from 0 to 1.
+    pub fn fuel(&self, t: usize) -> f64 {
+        let wall = self.work_on(t).map_or(0.0, |k| self.works.wood[k].min(1.0));
+        let wood = (self.roof(t).min(1.0) * (1.0 - self.fireproof(t))).max(wall);
+        (self.fuel_around(t) + FUEL_WOOD * wood).min(1.0)
     }
 
     /// How dry tile t is, from 0 to 1. Under a roof or on a wall it does not matter what the ground
@@ -120,7 +124,11 @@ impl World {
         self.feed_soil(t, ASH * heat);
         for i in 0..self.agents.len() {
             if self.agents.energy[i] > 0.0 && self.tile(i) == t {
-                self.agents.hurt[i] += SCORCHES * heat;
+                // A home burns in one spot, and whoever is awake steps out of it. Grass and trees burn
+                // all around.
+                let awake = self.agents.asleep[i] <= 0;
+                let hot = if awake { heat.min(self.fuel_around(t)) } else { heat };
+                self.agents.hurt[i] += SCORCHES * hot;
                 self.agents.asleep[i] = 0;
                 if self.agents.hurt[i] >= 1.0 {
                     self.die(i, BURNT);

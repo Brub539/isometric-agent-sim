@@ -120,6 +120,30 @@ fn a_home_burns_down_unless_somebody_pours() {
 }
 
 #[test]
+fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
+    let hurt = |grass: f64, asleep: i32| {
+        let (mut w, t) = meadow(0);
+        w.agents.home[0] = t as i32;
+        while w.roof(t) < SOUND_HUT {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+            w.build(0, t);
+        }
+        if let Ok(f) = usize::try_from(w.tiles.plant_at[t]) {
+            w.uproot(f);
+        }
+        (w.tiles.grass[t], w.tiles.trees[t], w.agents.hurt[0]) = (grass, 0.0, 0.0);
+        w.set_ablaze(t);
+        w.agents.asleep[0] = asleep;
+        (0..10).for_each(|_| w.burn_on());
+        (w.agents.hurt[0], w.agents.asleep[0])
+    };
+    assert_eq!(hurt(0.0, 0).0, 0.0);
+    let (wound, asleep) = hurt(0.0, 20);
+    assert!(wound > 0.0 && wound < 0.1 && asleep == 0, "one tick of it wakes: {wound}");
+    assert!(hurt(1.0, 0).0 > 0.1, "grass burns all around");
+}
+
+#[test]
 fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
     let (mut w, t) = meadow(0);
     let can = w.possible(0);
