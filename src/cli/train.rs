@@ -1,5 +1,6 @@
 //! Trains an untrained brain on all cores and saves it along the way. Stopped at any time, it goes on
 //! from the last save when started again. At the end it opens the page with the new brains.
+//! MILLIONS=200 before the command: so many million steps instead of 48.
 //!
 //! blind: praise and blame are dealt out at random. The name of a part of the mind (memory, tastes,
 //! places) or of the world (night, sleep, homes) switches that part off. Several can be named.
@@ -16,8 +17,10 @@ use isosim_engine::training::{island::SIZES, ppo::*, school::*};
 
 use super::{all, page, Done};
 
-/// Millions of steps after which the brain is saved. Training ends with the last.
+/// Millions of steps after which the brain is saved. Training ends with the last, unless more are
+/// asked for: then one more is saved every so often.
 const SAVES: [f64; 13] = [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 40.0, 48.0];
+const THEN: f64 = 24.0;
 /// Teachers, islands of each, decisions in a round, and ticks that an island lives on at a time.
 const TEACHERS: u64 = 4;
 const ISLANDS: usize = 6;
@@ -49,12 +52,16 @@ pub fn run(args: &[String]) -> Done {
     let steps = |teachers: &[Teacher]| teachers[0].trainer.steps as f64 / 1e6;
 
     let last = SAVES[SAVES.len() - 1];
-    let end = std::env::var("MILLIONS").map_or(Ok(last), |v| v.parse::<f64>())?.min(last);
+    let end = std::env::var("MILLIONS").map_or(Ok(last), |v| v.parse::<f64>())?;
+    let later = (1..).map(|k| last + THEN * k as f64);
+    let mut saves: Vec<f64> = SAVES.into_iter().chain(later.take_while(|&at| at < end)).collect();
+    saves.retain(|&at| at < end);
+    saves.push(end);
     let done = steps(&teachers);
     if done > 0.0 {
         println!("goes on from {done:.1}M steps");
     }
-    let mut saves = SAVES.iter().filter(|&&at| at == 0.0 || at > done).peekable();
+    let mut saves = saves.iter().filter(|&&at| at == 0.0 || at > done).peekable();
     let mut log = fs::File::options().create(true).append(true).open(out.join("log.txt"))?;
     let without: Vec<&str> = args.iter().skip(2).map(String::as_str).collect();
     let mut story = Story::open(out, seed, &without)?;
@@ -81,13 +88,6 @@ pub fn run(args: &[String]) -> Done {
             (clock, news, lived, deaths) = (Instant::now(), at, 0.0, 0.0);
         }
         if at >= end {
-            if !SAVES.contains(&end) {
-                stock::save(
-                    &out.join(format!("m{end:04.1}.stock")),
-                    &[stock::one(&teachers[0].trainer.genome)],
-                )?;
-                story.save(end)?;
-            }
             return page::run(out, true);
         }
         // Smaller steps towards the end.
