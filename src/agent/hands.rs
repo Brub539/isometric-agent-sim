@@ -61,10 +61,11 @@ impl World {
         self.in_hands(i).map(|food| (Source::Hands, food))
     }
 
-    /// What i would eat here: what it holds if that is more than what lies or grows here.
+    /// What i would eat here: what lies or grows here, and what it holds only where there is hardly
+    /// anything. So whoever finds food on the way comes home with full hands.
     fn meal(&self, i: usize, t: usize) -> Option<(Source, Food)> {
         let here = self.within_reach(i, t)?;
-        let held = self.in_hands(i).filter(|held| held.amount > here.1.amount);
+        let held = self.in_hands(i).filter(|_| here.1.amount < SCRAPS);
         Some(held.map_or(here, |held| (Source::Hands, held)))
     }
 
@@ -210,7 +211,9 @@ impl World {
         if from == Source::Hands || room <= 0.0 || (holds >= 0 && holds != food.look as i8) {
             return;
         }
-        let some = food.portion(HANDFUL.min(food.amount).min(room));
+        // Picking goes by the handful. What lies in a heap is gathered up in one go.
+        let most = if from == Source::Pile { food.amount } else { HANDFUL.min(food.amount) };
+        let some = food.portion(most.min(room));
         self.remove(i, t, from, some.amount);
         self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
         self.agents.worked[i] = true;

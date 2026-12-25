@@ -1,5 +1,7 @@
 //! What hands can do. Each act gives something at once, and more the longer it is kept up.
 
+/// Less food than this on the ground is passed over by whoever holds some.
+pub const SCRAPS: f64 = 0.1;
 /// Biomass a reference body can carry in a net, and gathers in a tick.
 pub const HANDS: f64 = 1.5;
 pub const HANDFUL: f64 = 0.2;
