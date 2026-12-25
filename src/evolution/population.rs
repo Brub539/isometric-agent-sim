@@ -252,7 +252,7 @@ impl Population {
             }
             brain.prey = if choice == ANIMAL { brain.senses.prey } else { -1 };
             brain.busy = match actions[i] {
-                act if BRIEF.contains(&act) => 0,
+                act if BRIEF.contains(&act) && !world.aims(i, act) => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
                 _ => STINT - 1,
             };

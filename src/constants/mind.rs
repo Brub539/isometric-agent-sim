@@ -27,7 +27,16 @@ pub const LAY_BY: u8 = 19;
 pub const HUNT: u8 = 20;
 /// Strikes the door of others.
 pub const BREAK: u8 = 21;
-pub const N_ACTIONS: usize = 22;
+/// Works on a spear, on a bow with its arrows, or on a shield, where there is wood; or takes up a
+/// better one that lies here.
+pub const SPEAR: u8 = 22;
+pub const BOW: u8 = 23;
+pub const SHIELD: u8 = 24;
+/// Shoots at the nearest stranger in view.
+pub const SHOOT: u8 = 25;
+/// Puts down all weapons.
+pub const LAY_DOWN: u8 = 26;
+pub const N_ACTIONS: usize = 27;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -60,7 +69,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 40;
+pub const PLACE: usize = 46;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -105,8 +114,17 @@ pub const P_HARM_WAS: usize = 37;
 pub const P_GUARDS: usize = 38;
 pub const P_RAIDED: usize = 39;
 
+/// Weapons of whoever is there, whether a shield there is turned towards me, the odds that my arrow
+/// would hit there, and whether weapons lie on the ground.
+pub const P_SPEAR: usize = 40;
+pub const P_BOW: usize = 41;
+pub const P_SHIELD: usize = 42;
+pub const P_COVERED: usize = 43;
+pub const P_SHOT: usize = 44;
+pub const P_ARMS: usize = 45;
+
 /// And what it feels of itself.
-pub const SELF: usize = 43;
+pub const SELF: usize = 51;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -156,6 +174,18 @@ pub const S_GUARDS: usize = 40;
 pub const S_DOOR: usize = 41;
 pub const S_WOOD: usize = 42;
 
+/// How sound the spear, the bow and the shield are that it carries, and how full the quiver is.
+pub const S_SPEAR: usize = 43;
+pub const S_BOW: usize = 44;
+pub const S_SHIELD: usize = 45;
+pub const S_ARROWS: usize = 46;
+/// An arrow struck me just now; how many strangers could hit me with an arrow now, and how many
+/// with a blow; and whether any of those stands where my shield does not cover me.
+pub const S_SHOT: usize = 47;
+pub const S_BOWS: usize = 48;
+pub const S_FOES: usize = 49;
+pub const S_BARE: usize = 50;
+
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
 pub const NIGHT: u32 = 1 << 1;
@@ -183,7 +213,9 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-pub const PARTS: [&str; 20] = [
+/// Places 20 to 26 are given out to epics that are being built beside this one.
+pub const WEAPONS: u32 = 1 << 21;
+pub const PARTS: [&str; 22] = [
     "ageing",
     "night",
     "temperature",
@@ -204,4 +236,6 @@ pub const PARTS: [&str; 20] = [
     "fighting",
     "homes",
     "hints",
+    "walls",
+    "weapons",
 ];

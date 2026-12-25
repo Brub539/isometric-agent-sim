@@ -2,7 +2,8 @@
 //! from the last save when started again. At the end it opens the page with the new brains.
 //!
 //! blind: praise and blame are dealt out at random. plain: no hint of what a tool, a home or a store
-//! is worth. The name of a part of the mind (memory, tastes, places) switches that part off.
+//! is worth. The name of a part of the mind (memory, tastes, places) or of the world (weapons, fire
+//! and so on) switches that part off.
 
 use std::fs;
 use std::io::Write;
@@ -22,10 +23,11 @@ const SAVES: [f64; 13] = [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 2
 pub fn run(args: &[String]) -> Done {
     let out = Path::new(args.first().map_or("runs/1", String::as_str));
     let seed: u64 = args.get(1).map_or(Ok(1), |v| v.parse())?;
-    let asked = |what: &str| args.get(2).is_some_and(|v| v == what);
+    let asked = |what: &str| args.iter().skip(2).any(|v| v == what);
     fs::create_dir_all(out)?;
 
-    let parts = ALL & !if asked("plain") { HINTS } else { 0 };
+    let without = PARTS.iter().enumerate().filter(|part| asked(part.1)).map(|(k, _)| 1 << k);
+    let parts = without.fold(ALL & !if asked("plain") { HINTS } else { 0 }, |all, k: u32| all & !k);
     let off = FACULTIES.iter().position(|part| asked(part)).map_or(0, |k| 1 << k);
     let recipe = Recipe { blind: asked("blind"), ..RECIPE };
     let mut trainer = Trainer::untrained(seed, recipe, parts, WHOLE & !off);

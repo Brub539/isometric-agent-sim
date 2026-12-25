@@ -159,7 +159,7 @@ impl World {
 
     pub fn take(&mut self, i: usize, t: usize) {
         let Some((from, food)) = self.within_reach(i, t) else { return };
-        let room = HANDS * self.agents.mass[i] - self.agents.held[i];
+        let room = (self.arms_full(i) - self.agents.held[i]).max(0.0);
         let holds = self.agents.held_look[i];
         if from == Source::Hands || room <= 0.0 || (holds >= 0 && holds != food.look as i8) {
             return;

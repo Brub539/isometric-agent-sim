@@ -35,7 +35,7 @@ impl World {
         let load = 1.0 - 0.2 * self.agents.held[i] / HANDS;
         let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit
+        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i)
     }
 
     /// What the slope ahead does to the cost of a step.
@@ -55,6 +55,7 @@ impl World {
         let kind = self.ground_at(t);
         let v = self.stride(i, kind);
         let hill = self.slope(i, t, a);
+        self.agents.facing[i] = a as u8;
         let (x, y) = (self.agents.x[i], self.agents.y[i]);
         let (nx, ny) = (x + DX[a] * v, y + DY[a] * v);
         let mut far = v;

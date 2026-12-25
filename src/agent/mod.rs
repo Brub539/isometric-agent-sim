@@ -17,7 +17,9 @@ pub mod movement;
 pub mod parents;
 pub mod places;
 pub mod senses;
+pub mod shots;
 pub mod views;
+pub mod weapons;
 
 table! {
     /// Everyone, one row each. A row without energy is empty, and the next child may get it.
@@ -47,6 +49,17 @@ table! {
         held_bitter: f64 = 0.0,
         /// Sharpness of its stone tool, from 0 to 1.
         tool: f64 = 0.0,
+        /// How sound its spear, bow and shield are, from 0 for none to 1, and its arrows.
+        spear: f64 = 0.0,
+        bow: f64 = 0.0,
+        shield: f64 = 0.0,
+        arrows: f64 = 0.0,
+        /// The way it faces, as a compass step, and ticks until it can shoot again.
+        facing: u8 = 1,
+        nocks: i32 = 0,
+        /// It shot this tick, so its shield is down; it was shot this tick.
+        drawn: bool = false,
+        pierced: bool = false,
         /// What it tastes this tick.
         bitter: f64 = 0.0,
         sweet: f64 = 0.0,
