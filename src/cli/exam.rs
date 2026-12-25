@@ -26,8 +26,10 @@ pub fn run(paths: &[String]) -> Done {
     // Brains trained without a part of the mind are examined without it.
     let off = FACULTIES.iter().position(|part| *part == paths[0]);
     let mind = WHOLE & !off.map_or(0, |k| 1 << k);
-    for path in &paths[off.is_some() as usize..] {
-        let all = sit(&stock::load(Path::new(path))?, mind, ALL);
+    let world = PARTS.iter().position(|part| *part == paths[0]);
+    let parts = ALL & !world.map_or(0, |k| 1 << k);
+    for path in &paths[(off.is_some() || world.is_some()) as usize..] {
+        let all = sit(&stock::load(Path::new(path))?, mind, parts);
         let (lives, people) = columns(&all);
         let mut sum = Marks::default();
         all.iter().for_each(|m| sum.add(m));

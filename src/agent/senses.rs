@@ -112,6 +112,7 @@ impl World {
             out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
         });
         self.feel(i, &mut out.me, here);
+        self.feel_arms(i, &mut out.me);
         self.reach_out(i, out);
     }
 
@@ -125,7 +126,7 @@ impl World {
             me[S_FEEDS_CHILD] = flag(self.parent_of(i, j) && a.age[j] < ADULT);
             me[S_FEEDS_KIN] = flag(a.line[i] == a.line[j]);
         }
-        if let Some(j) = self.neighbour(i) {
+        if let Some(j) = self.foe(i) {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
@@ -197,6 +198,7 @@ impl World {
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);
         }
+        self.see_arms(i, j, near, place);
     }
 
     fn see_who_is_here(&self, i: usize, out: &mut Senses) {
