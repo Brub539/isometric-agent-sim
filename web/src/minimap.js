@@ -1,72 +1,81 @@
-// The whole island in a corner, with a frame around the part that the large picture shows.
+// The whole island in a corner, from straight above and turned like the large picture, with a frame
+// around what is in view there.
 
-import { SEA } from "./names.js";
-import { maker } from "./sprites.js";
-
-const EDGE = 6;
+const EDGE = 7; // pixels around the land
 
 export class MiniMap {
-  constructor(view, wide, scale) {
-    const [left, top, right, bottom] = view.island.shores(1);
-    this.view = view;
-    this.wide = wide;
-    this.size = (wide - 2 * EDGE) / (right - left);
-    this.high = Math.ceil((bottom - top) * this.size + 2 * EDGE);
-    this.origin = [EDGE - left * this.size, EDGE - top * this.size];
-    this.scale = scale;
+  /** `ground`: the Ground whose colours it shows. `wide`: pixels along each side. */
+  constructor(view, ground, wide) {
+    const { land } = view;
+    Object.assign(this, { view, ground, wide });
+    const { x, y } = land.middle();
+    const reach = Math.max(...land.rim().map(([a, b]) => Math.hypot(a - x, b - y)));
+    this.middle = [x, y];
+    this.size = (wide / 2 - EDGE) / reach; // pixels for a tile
+    const picture = document.createElement("canvas");
+    this.picture = Object.assign(picture, { width: land.width, height: land.height });
   }
 
-  /** Paints the land, once it has its colours. */
+  /** Paints the land, a pixel for each tile. */
   paint() {
-    const { island } = this.view;
-    const k = this.scale;
-    this.ground = maker.canvas(Math.round(this.wide * k), Math.round(this.high * k));
-    const g = this.ground.getContext("2d");
-    g.setTransform(k, 0, 0, k, this.origin[0] * k, this.origin[1] * k);
-    island.backToFront((t) => island.kind[t] !== SEA && island.tile(g, t, this.size));
+    this.painted = this.ground.painted;
+    const { land } = this.view;
+    const g = this.picture.getContext("2d");
+    const image = g.createImageData(land.width, land.height);
+    image.data.set(this.ground.pixels);
+    for (let t = 0; t < land.kind.length; t++) image.data[t * 4 + 3] = land.offshore[t] ? 0 : 255;
+    g.putImageData(image, 0, 0);
   }
 
   place(x, y) {
-    const { island } = this.view;
-    const [px, py] = island.place(x, y, island.ground(this.view.tileAt(x, y)), this.size);
-    return [px + this.origin[0], py + this.origin[1]];
+    const [sin, cos] = this.angle;
+    const [dx, dy] = [x - this.middle[0], y - this.middle[1]];
+    const half = this.wide / 2;
+    return [half + (dx * cos - dy * sin) * this.size, half + (dx * sin + dy * cos) * this.size];
   }
 
-  draw(g, blend) {
-    const { view } = this;
-    const { camera, island } = view;
-    if (!this.ground) this.paint();
-    g.clearRect(0, 0, this.wide, this.high);
-    g.drawImage(this.ground, 0, 0, this.wide, this.high);
-    const s = view.selected;
-    if (s >= 0) {
-      g.fillStyle = view.families.of(view.now, s, s);
-      g.strokeStyle = "#ffffff";
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(...this.place(...view.where(s, blend)), 4, 0, 7);
-      g.fill();
-      g.stroke();
-    }
-    const k = this.size / camera.size;
-    const [x, y] = island.place(camera.x, camera.y, 1.5, this.size);
-    const [w, h] = [camera.wide * k, camera.high * k];
+  draw(g) {
+    const { view, wide, size } = this;
+    const { camera, land } = view;
+    if (this.painted !== this.ground.painted) this.paint();
+    this.angle = [Math.sin(camera.now.turn), Math.cos(camera.now.turn)];
+    g.clearRect(0, 0, wide, wide);
+    g.save();
+    g.translate(wide / 2, wide / 2);
+    g.rotate(camera.now.turn);
+    g.scale(size, size);
+    g.drawImage(this.picture, -this.middle[0], -this.middle[1], land.width, land.height);
+    g.restore();
     g.strokeStyle = "#ffffff";
     g.lineWidth = 1.5;
-    g.strokeRect(x + this.origin[0] - w / 2, y + this.origin[1] - h / 2, w, h);
+    g.beginPath();
+    for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]])
+      g.lineTo(...this.place(...camera.under(x * camera.wide, y * camera.high)));
+    g.closePath();
+    g.stroke();
+    if (view.selected >= 0) this.dot(g, view.selected);
+  }
+
+  dot(g, i) {
+    const { view } = this;
+    g.fillStyle = view.families.of(view.now, i, i);
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(...this.place(...view.moves.place(i)), 4, 0, 7);
+    g.fill();
+    g.stroke();
   }
 
   /** Whether the large picture leaves out enough of the island for this map to be of use. */
   get needed() {
     const { camera } = this.view;
-    return camera.wide / camera.size < ((this.wide - 2 * EDGE) / this.size) * 0.8;
+    return camera.now.far < camera.farthest * 0.6;
   }
 
   /** The point of the island under a point of this map. */
   under(px, py) {
-    const [x, y] = [px - this.origin[0], py - this.origin[1]];
-    const a = (x * 2) / this.size;
-    const b = (y * 4) / this.size;
-    return [(a + b) / 2, (b - a) / 2];
+    const [sin, cos] = this.angle;
+    const [a, b] = [px, py].map((p) => (p - this.wide / 2) / this.size);
+    return { x: this.middle[0] + a * cos + b * sin, y: this.middle[1] + b * cos - a * sin };
   }
 }

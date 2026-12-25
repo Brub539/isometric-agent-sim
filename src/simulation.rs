@@ -111,7 +111,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon pool)
+                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon pool cave)
             }
             _ => None,
         }

@@ -1,0 +1,136 @@
+// The animals: a hunter that lies in wait, one that runs its prey down, and grazers.
+
+import { Model, Rows } from "./gl.js";
+import { Solid, programs } from "./solids.js";
+
+const WIDE = 12; // numbers for each of them
+const SIZE = [0.62, 0.62, 0.7]; // of each kind: from nose to tail, in tiles
+const GRAZER = 2;
+const [BODY, HEAD, LEG] = [0, 1, 2]; // legs are parts 2 to 5
+const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another animal
+const STRIDE = 1.6; // steps to a tile
+
+const SHAPE = `
+layout(location = 6) in vec4 gait; // steps, how fast, head down, lying
+void main() {
+  vec3 p = point, n = facing;
+  if (part >= ${LEG}.0) {
+    float swing = sin((gait.x + (part == 2.0 || part == 5.0 ? 0.0 : 0.5)) * 6.2832) * 0.5 * gait.y;
+    float hip = 0.36, s = sin(swing), c = cos(swing);
+    p.yz = vec2(hip + (p.y - hip) * c, p.z + (hip - p.y) * s);
+    p.y = mix(p.y, max(p.y, 0.27), gait.w);
+  }
+  if (part == ${HEAD}.0) {
+    float s = sin(gait.z), c = cos(gait.z);
+    vec2 neck = vec2(0.45, 0.3), q = p.yz - neck;
+    p.yz = neck + vec2(q.x * c - q.y * s, q.y * c + q.x * s);
+    n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
+  }
+  p.y += 0.03 * abs(sin(gait.x * 6.2832)) * gait.y - 0.26 * gait.w;
+  settle(p, n, visible(spot.w, 6.0));
+}`;
+
+const round = { sides: 7, rows: 5 };
+const slim = { sides: 5, caps: false };
+
+/** Legs, then the body; each kind adds what sets it apart. */
+function beast(hide, pale, { thick, deep, legs }) {
+  const solid = new Solid();
+  [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([x, z], k) => {
+    const at = [x * thick * 0.6, 0, z * 0.27];
+    solid.part(LEG + k).rod([at[0], 0.4, at[2]], at, [legs * 1.4, legs], hide, slim);
+  });
+  solid.part(BODY).ball([0, 0.46, 0], [thick, deep, 0.42], hide, { sides: 8, rows: 6 });
+  return solid.ball([0, 0.4, 0], [thick * 0.8, deep * 0.85, 0.36], pale, { sides: 7, rows: 5 });
+}
+
+function eyes(solid, x, y, z, colour) {
+  for (const side of [-1, 1]) solid.ball([side * x, y, z], [0.022, 0.026, 0.022], colour, { sides: 4, rows: 2 });
+  return solid;
+}
+
+function ears(solid, y, z, high, colour) {
+  for (const x of [-0.07, 0.07])
+    solid.rod([x, y, z], [x * 1.3, y + high, z - 0.02], [0.045, 0], colour, { sides: 4, caps: false });
+  return solid;
+}
+
+function stalker() {
+  const solid = beast("#a07c50", "#d9b988", { thick: 0.15, deep: 0.15, legs: 0.04 });
+  solid.rod([0, 0.5, -0.38], [0, 0.42, -0.62], [0.035, 0.03], "#a07c50", slim);
+  solid.rod([0, 0.42, -0.62], [0, 0.56, -0.78], [0.03, 0.02], "#6d5033", slim);
+  solid.part(HEAD).ball([0, 0.56, 0.44], [0.115, 0.105, 0.12], "#a07c50", round);
+  solid.ball([0, 0.52, 0.54], [0.06, 0.045, 0.055], "#e6cfa5", { sides: 6, rows: 3 });
+  return eyes(ears(solid, 0.63, 0.42, 0.08, "#6d5033"), 0.05, 0.585, 0.535, "#22201a");
+}
+
+function chaser() {
+  const solid = beast("#777d88", "#b9bec7", { thick: 0.15, deep: 0.17, legs: 0.04 });
+  solid.rod([0, 0.5, -0.36], [0, 0.32, -0.68], [0.07, 0.02], "#6b717c", slim);
+  solid.part(HEAD).ball([0, 0.6, 0.42], [0.115, 0.11, 0.13], "#777d88", round);
+  solid.rod([0, 0.57, 0.5], [0, 0.54, 0.68], [0.06, 0.035], "#b9bec7", { sides: 6 });
+  return eyes(ears(solid, 0.68, 0.4, 0.12, "#5a606b"), 0.055, 0.63, 0.52, "#22201a");
+}
+
+function grazer() {
+  const solid = beast("#b98a58", "#ead6b4", { thick: 0.15, deep: 0.16, legs: 0.03 });
+  solid.ball([0, 0.54, -0.41], [0.04, 0.06, 0.04], "#f4ead6", { sides: 5, rows: 3 });
+  solid.part(HEAD).rod([0, 0.48, 0.3], [0, 0.8, 0.44], [0.085, 0.06], "#b98a58", slim);
+  solid.ball([0, 0.84, 0.48], [0.075, 0.075, 0.12], "#b98a58", round);
+  for (const side of [-1, 1]) {
+    solid.rod([side * 0.04, 0.9, 0.44], [side * 0.13, 1.08, 0.38], [0.016, 0.012], "#74553a", slim);
+    solid.rod([side * 0.09, 0.99, 0.41], [side * 0.08, 1.12, 0.48], [0.012, 0.004], "#74553a", slim);
+  }
+  return eyes(solid, 0.06, 0.865, 0.53, "#22201a");
+}
+
+export class Animals {
+  constructor(gl) {
+    this.programs = programs(gl, SHAPE);
+    this.kinds = [stalker(), chaser(), grazer()].map((solid) => ({
+      model: new Model(gl, solid, WIDE),
+      rows: new Rows(WIDE),
+    }));
+    this.bodies = [];
+  }
+
+  gather(view, dt) {
+    const { now } = view;
+    this.kinds.forEach(({ rows }) => rows.clear());
+    for (let a = 0; a < now.ax.length; a++) {
+      if (now.afood[a] <= 0) this.bodies[a] = null;
+      else this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
+    }
+    this.kinds.forEach(({ model, rows }) => model.load(rows));
+  }
+
+  /** Where animal a is at this moment, and what its legs and head do there. */
+  pose({ now, before, blend, land }, a, dt) {
+    const known = before.afood[a] > 0;
+    const step = [now.ax[a] - before.ax[a], now.ay[a] - before.ay[a]];
+    const far = Math.hypot(...step);
+    const k = known && far < JUMP ? blend - 1 : 0;
+    const [x, y] = [now.ax[a] + step[0] * k, now.ay[a] + step[1] * k];
+    const moves = known && far > 0.01 && far < JUMP;
+    const way = moves ? Math.atan2(step[0], step[1]) : null;
+    const body = (this.bodies[a] ||= { heading: way ?? a, steps: a * 0.37, speed: 0, down: 0 });
+    const ease = 1 - Math.exp(-6 * dt);
+    if (way !== null) {
+      const off = way - body.heading;
+      body.heading += Math.atan2(Math.sin(off), Math.cos(off)) * ease;
+      body.steps = (body.steps + Math.min(0.12, far * STRIDE * dt * 20)) % 1;
+    }
+    const kind = now.akind[a];
+    body.speed += ((moves ? 1 : 0) - body.speed) * ease;
+    body.down += ((moves ? 0 : 1) - body.down) * ease * 0.3;
+    const grazes = kind === GRAZER ? 1.5 * body.down : 0;
+    const lies = kind === GRAZER ? 0 : body.down;
+    const spot = [x, land.at(x, y), y, SIZE[kind]];
+    return [...spot, 1, 1, 1, body.heading, body.steps, body.speed, grazes, lies];
+  }
+
+  draw(scene) {
+    (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
+    this.kinds.forEach(({ model }) => model.draw());
+  }
+}

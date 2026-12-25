@@ -1,0 +1,91 @@
+// Forest: trees in groups wherever the ground is forest and nobody has built. Scenery, but it stands
+// for something real: wood to build with, and cover.
+
+import { Model, Rows } from "./gl.js";
+import { FOREST } from "./names.js";
+import { COPY, STANDING, Solid, own, programs } from "./solids.js";
+import { chance, mix, rgb } from "./theme.js";
+
+const WOOD = "#6b4f3a";
+const COLD = 14; // C, yearly mean, below which firs grow
+const EACH = 3; // trees on a tile of forest, at most
+const EVERY = 40; // ticks after which their leaves are coloured anew
+const YARD = 1; // tiles around a home without trees
+const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
+const LEAVES = [["#6f9f56", "#8fb35f"], ["#4a7a63", "#5b8a6c"]].map((pair) => pair.map(rgb));
+const AUTUMN = ["#c9a24f", "#bd7c40"].map(rgb);
+
+function broadleaf() {
+  const solid = new Solid();
+  solid.rod([0, 0, 0], [0, 0.6, 0], [0.09, 0.06], WOOD, { sides: 5, caps: false });
+  solid.ball([0, 0.95, 0], [0.44, 0.42, 0.44], own(), { sides: 7, rows: 5 });
+  solid.ball([0.24, 0.72, 0.14], [0.28, 0.24, 0.28], own("#e6ece2"), { sides: 6, rows: 4 });
+  return solid.ball([-0.22, 0.78, -0.16], [0.27, 0.24, 0.27], own("#e6ece2"), { sides: 6, rows: 4 });
+}
+
+function fir() {
+  const solid = new Solid();
+  solid.rod([0, 0, 0], [0, 0.3, 0], [0.08, 0.07], WOOD, { sides: 5, caps: false });
+  for (const [low, wide, high] of [[0.22, 0.4, 0.82], [0.58, 0.31, 1.1], [0.92, 0.21, 1.4]])
+    solid.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 7 });
+  return solid;
+}
+
+export class Trees {
+  constructor(gl) {
+    this.programs = programs(gl, STANDING);
+    this.kinds = [broadleaf(), fir()].map((solid) => ({
+      model: new Model(gl, solid, COPY),
+      rows: new Rows(COPY),
+    }));
+  }
+
+  gather({ now, land, year }) {
+    const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
+    const known = this.land === land && this.homes === homes;
+    if (known && Math.abs(now.tick - this.tick) < EVERY) return;
+    Object.assign(this, { land, homes, tick: now.tick });
+    const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
+    const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
+    this.kinds.forEach(({ rows }) => rows.clear());
+    land.kind.forEach((kind, t) => {
+      if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn);
+    });
+    this.kinds.forEach(({ model, rows }) => model.load(rows));
+  }
+
+  /** Whether a tile lies around a home or before the mouth of a cavern. */
+  yard(t, built) {
+    for (let y = -YARD; y <= YARD; y++)
+      for (let x = -YARD; x <= YARD; x++) {
+        if (built.has(t + y * this.land.width + x)) return true;
+      }
+    const [x, y] = this.land.centre(t);
+    return this.land.caves.some((cave) => {
+      const [u, v] = this.land.centre(cave);
+      const way = this.land.outlook(cave);
+      return Math.hypot(x - u - 1.5 * Math.sin(way), y - v - 1.5 * Math.cos(way)) < 2.6;
+    });
+  }
+
+  grow(t, autumn) {
+    const { land } = this;
+    const kind = land.warmth[t] < COLD ? 1 : 0;
+    const number = Math.round(EACH * chance((t % land.width) >> 1, (t / land.width) >> 1) ** 0.7);
+    for (let k = 0; k < number; k++) {
+      const [x, y] = land.centre(t).map((c, side) => c + chance(t, 10 + 2 * k + side) - 0.5);
+      const size = 0.75 + 0.5 * chance(t, 30 + k);
+      const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
+      const turns = kind ? 0 : autumn * (0.5 + 0.5 * chance(t, 50 + k));
+      const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
+      this.kinds[kind].rows.add(x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6);
+    }
+  }
+
+  draw(scene) {
+    const program = scene.shading ? this.programs.shade : this.programs.lit;
+    const clearing = [...scene.interest.slice(0, 2), CLEARED, scene.interest[2]];
+    program.use({ ...scene, sway: 1, nearby: 1e4, clearing });
+    this.kinds.forEach(({ model }) => model.draw());
+  }
+}

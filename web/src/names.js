@@ -2,12 +2,12 @@
 
 export const [SEA, FRESH, SAND, GRASS, FOREST, MARSH, ROCK, SNOW] = Array(8).keys();
 export const DAY = 400; // ticks
+export const DAWN_TO_DUSK = 0.6; // of a day
 export const LIFE_YEAR = 60; // ticks
 export const ADULT = 840; // ticks
 
 export const YEAR = 1200; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
-export const STAGES = ["Windbreak", "Windbreak", "Hut", "House"]; // by whole units of strength
 
 /** What happens between people, in the order of the engine. */
 export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave"];

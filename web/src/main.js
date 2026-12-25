@@ -3,10 +3,12 @@
 import { KEPT, memory, network } from "./brain.js";
 import { el, ready, theme } from "./dom.js";
 import { Engine } from "./engine.js";
+import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
-import { inside } from "./home.js";
-import { LIFE_YEAR, SEASONS, STAGES, YEAR } from "./names.js";
+import { LIFE_YEAR, SEASONS, YEAR } from "./names.js";
+import { Pace } from "./pace.js";
 import { results } from "./results.js";
+import { Scene } from "./scene.js";
 import { gestures } from "./gestures.js";
 import { Training } from "./training.js";
 import { WorldView } from "./world.js";
@@ -14,10 +16,14 @@ import { WorldView } from "./world.js";
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
 const ISLAND = { size: 80, founders: 160 };
-const FRAME = 13; // milliseconds a frame may spend on the simulation
+const FRAME = 10; // milliseconds a frame may spend on the simulation
+const NEAR = 9; // tiles across the screen around someone who is followed, at most
+const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
+const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
-let engine, view, training;
+let engine, view, scene, training;
+const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
@@ -32,6 +38,7 @@ async function load(name) {
 function begin(seed, brain = training.brain) {
   engine.begin({ ...ISLAND, seed }, brain);
   view.begin();
+  scene.begin(view.land);
   Object.assign(page, { seed, owed: 0, thoughts: [], map: null, fitted: false, over: false });
   visit(-1);
   follow(-1);
@@ -51,21 +58,22 @@ function follow(i) {
   page.focus = null;
   document.body.classList.toggle("watching", i >= 0);
   if (i >= 0) {
-    view.camera.size = Math.max(view.camera.size, 46);
+    view.camera.fly({ far: Math.min(view.camera.goal.far, view.camera.span(NEAR)) });
     think();
   }
 }
 
-/** Opens the home on tile t, or closes it with -1. */
+/** Flies to the home or cavern on tile t and lifts its roof, or closes it with -1. */
 function visit(t) {
   view.home = t;
-  document.body.classList.toggle("visiting", t >= 0);
   if (t < 0) return;
-  view.camera.size = Math.max(view.camera.size, 46);
-  view.camera.aim((t % engine.width) + 0.5, Math.floor(t / engine.width) + 0.5);
+  const { camera, land } = view;
+  const [x, y] = land.centre(t);
+  const mouth = land.cave[t] ? { turn: land.outlook(t) + 0.35 } : {}; // no looking through the hill
+  camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt, ...mouth });
 }
 
-/** What a tap on the island opens: a person, or else a home, or nothing. */
+/** What a tap on the island opens: a person, or else a home or cavern, or nothing. */
 function tap(x, y) {
   const i = view.at(x, y);
   visit(i >= 0 ? -1 : view.homeAt(x, y));
@@ -92,7 +100,6 @@ function advance(dt) {
     page.owed -= 1;
     view.look();
     view.mark(engine.events());
-    if (view.home < 0 && document.body.classList.contains("visiting")) visit(-1);
     if (view.selected >= 0) think();
     else if (document.body.classList.contains("watching")) follow(-1);
   }
@@ -108,24 +115,24 @@ function frame(ms) {
   last = ms;
   if (document.body.dataset.view !== "island") return;
   const blend = page.playing && !page.over ? advance(dt) : 1;
-  const [g, wide, high] = ready($("world"));
+  const { clientWidth: wide, clientHeight: high } = $("world");
   if (!wide) return;
-  if (!page.fitted) view.camera.fit(wide, high);
+  view.step(blend, dt);
+  view.camera.step(wide, high, dt);
+  if (!page.fitted) view.camera.fit();
   page.fitted = true;
-  view.draw(g, wide, high, blend, dt);
-  drawMap(blend);
+  scene.fit(pace.after(dt));
+  scene.draw(view, dt);
+  drawMap();
   if (view.selected >= 0) drawBrain(ms);
-  else if (view.home >= 0) drawHome(ms);
   if (ms - told > 300) tell((told = ms));
 }
 
-function drawMap(blend) {
+function drawMap() {
   const canvas = $("map");
-  page.map ||= new MiniMap(view, 150, Math.min(3, devicePixelRatio || 1));
+  page.map ||= new MiniMap(view, scene.ground, MAP);
   canvas.hidden = !page.map.needed;
-  if (canvas.hidden) return;
-  canvas.style.height = `${page.map.high}px`;
-  page.map.draw(ready(canvas)[0], blend);
+  if (!canvas.hidden) page.map.draw(ready(canvas)[0]);
 }
 
 function drawBrain(ms) {
@@ -135,14 +142,6 @@ function drawBrain(ms) {
   const state = { tick, weights, focus: page.focus, time: ms / 1000 };
   page.unitAt = network(...ready($("network")), theme(), state);
   memory(...ready($("memory")), theme(), { ticks: page.thoughts });
-}
-
-function drawHome(ms) {
-  const home = view.indoors();
-  const title = $("home").querySelector("h1");
-  title.textContent = STAGES[Math.floor(home.strength)];
-  title.style.setProperty("--family", home.colour);
-  page.guestAt = inside(...ready($("home").querySelector("canvas")), theme(), home, ms / 1000);
 }
 
 function tell() {
@@ -168,8 +167,6 @@ function wire() {
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);
-  $("home").querySelector("button").onclick = () => visit(-1);
-  $("home").querySelector("canvas").onclick = (e) => follow(page.guestAt?.(e.offsetX, e.offsetY) ?? -1);
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (name) => {
     page.speed = SPEEDS[name];
@@ -180,13 +177,14 @@ function wire() {
   );
   choose("4×");
   gestures($("world"), {
-    pan: (dx, dy) => ((view.follow = false), view.camera.pan(dx, dy)),
+    pan: (from, to) => ((view.follow = false), view.camera.pan(from, to)),
+    turn: (around, over) => view.camera.turn(around, over),
     zoom: (factor, x, y) => view.camera.zoom(factor, x, y),
     tap,
   });
   $("map").onpointerdown = (e) => {
     view.follow = false;
-    view.camera.aim(...page.map.under(e.offsetX, e.offsetY));
+    view.camera.fly(page.map.under(e.offsetX, e.offsetY));
   };
   $("network").onclick = (e) => {
     const unit = page.unitAt?.(e.offsetX, e.offsetY);
@@ -212,12 +210,15 @@ async function main() {
   results($("results"), findings, tip);
   $("views").hidden = !findings.length;
   wire();
+  show("island");
+  const gl = connect($("world"));
+  if (!gl) return void ($("clock").textContent = "This page needs WebGL 2");
+  scene = new Scene(gl);
   training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
     teach: (brain, least) => ((page.over = false), engine.share(brain, least)),
     restart: (brain) => begin(page.seed, brain),
   });
   begin(page.seed);
-  show("island");
   requestAnimationFrame(frame);
 }
 
