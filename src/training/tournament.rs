@@ -9,14 +9,14 @@
 
 use rayon::prelude::*;
 
-use super::batch::{Stage, LASTS, ROOM_FOR_ONE};
+use super::batch::{Stage, ROOM_FOR_ONE};
 use super::ppo::{Recipe, Trainer};
 use super::school::{round, Teacher};
 use crate::brain::genome::Genome;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::rng::Rng;
-use crate::settings::Settings;
+use crate::settings::*;
 
 #[derive(Clone, Copy)]
 pub struct Rules {
@@ -24,8 +24,10 @@ pub struct Rules {
     /// Steps of each brain between two judgings, and in all.
     pub steps: f64,
     pub end: f64,
-    /// Islands of a judging.
-    pub islands: usize,
+    /// Islands of a judging, and years that it lasts, in the first half and in the second. What pays
+    /// late only counts where people live long enough for it.
+    pub islands: [usize; 2],
+    pub years: [i32; 2],
     /// How many of the weakest go on from as many of the strongest. At 0 all learn by themselves.
     pub give_way: usize,
     /// They only do if they are behind by so many standard errors, or it would be luck.
@@ -39,7 +41,8 @@ pub const RULES: Rules = Rules {
     brains: 8,
     steps: 4e6,
     end: 24e6,
-    islands: 32,
+    islands: [32, 24],
+    years: [2, 5],
     give_way: 2,
     clearly: 1.5,
     enough: 12_000,
@@ -65,7 +68,7 @@ pub struct Branch {
     /// Which brain it went on from at the end of the last stretch. Usually itself.
     pub from: usize,
     pub recipe: (f32, f32, f32, [Stage; 4]),
-    /// Person-ticks lived by each who landed, as a share of the time, with its standard error.
+    /// What the judging said, with its standard error.
     pub lived: f64,
     pub error: f64,
 }
@@ -122,7 +125,9 @@ impl Tournament {
         let parts = self.players[0].teacher.trainer.parts;
         let mind = self.players[0].teacher.trainer.mind;
         let seed = (self.dice.unit() * 1e9) as u64 + 1_000_000_000;
-        let said = judge(&genomes, seed, rules.islands, (parts, mind));
+        let late = (2.0 * until > rules.end) as usize;
+        let long = (rules.islands[late], rules.years[late]);
+        let said = judge(&genomes, seed, long, (parts, mind));
         for (k, (p, said)) in self.players.iter_mut().zip(&said).enumerate() {
             p.told.push(*said);
             let r = &p.recipe;
@@ -227,12 +232,12 @@ fn any_stage(dice: &mut Rng) -> Stage {
     }
 }
 
-/// How much of two years with full winters is lived by whom lands, for each brain: the mean over the
-/// islands, the same for all, and its standard error.
+/// People over so many years with full winters, as a share of those who landed, for each brain: the
+/// mean over the islands, the same for all, and its standard error.
 pub fn judge(
     brains: &[Genome],
     seed: u64,
-    islands: usize,
+    (islands, years): (usize, i32),
     (parts, mind): (u32, u32),
 ) -> Vec<(f64, f64)> {
     let set = Settings { w: SIZE, h: SIZE, founders: SIZE * SIZE / ROOM_FOR_ONE, parts };
@@ -242,11 +247,11 @@ pub fn judge(
         let mut p = Population::new(set, seed + (job % islands) as u64, stock, customs);
         p.world.swing = 1.0;
         let (landed, mut lived) = (p.world.alive() as f64, 0.0);
-        while p.world.tick < LASTS && p.world.alive() > 0 {
+        while p.world.tick < years * YEAR && p.world.alive() > 0 {
             p.tick();
             lived += p.world.alive() as f64;
         }
-        lived / landed / LASTS as f64
+        lived / landed / (years * YEAR) as f64
     };
     let all: Vec<f64> =
         (0..brains.len() * islands).into_par_iter().with_max_len(1).map(live).collect();
