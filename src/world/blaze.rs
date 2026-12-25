@@ -14,7 +14,7 @@ impl World {
             _ => 0.0,
         };
         let wall = self.work_on(t).map_or(0.0, |k| self.works.wood[k].min(1.0));
-        let wood = self.roof(t).min(1.0).max(wall);
+        let wood = (self.roof(t).min(1.0) * (1.0 - self.fireproof(t))).max(wall);
         let all = FUEL_GRASS * self.tiles.grass[t]
             + FUEL_LEAVES * leaves
             + FUEL_TREES * self.tiles.trees[t]
@@ -111,7 +111,8 @@ impl World {
         }
         if let Some(h) = self.home_on(t) {
             // What is left of it falls in when homes age.
-            self.homes.strength[h] = (self.homes.strength[h] - BURNS_WOOD * heat).max(1e-9);
+            let burns = BURNS_WOOD * heat * (1.0 - self.fireproof(t));
+            self.homes.strength[h] = (self.homes.strength[h] - burns).max(1e-9);
         }
         self.feed_soil(t, ASH * heat);
         for i in 0..self.agents.len() {

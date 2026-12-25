@@ -201,6 +201,7 @@ fn arrows_spare_the_family_and_stop_at_hills_and_closed_doors() {
     w.look_again();
     let t = 10 * 32 + 13;
     while w.roof(t) < HOUSE {
+        (w.agents.load[1], w.agents.rock[1]) = (1.0, false);
         w.build(1, t);
     }
     assert!(w.target(0).is_none(), "the door is shut");

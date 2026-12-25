@@ -62,6 +62,9 @@ fn hold(w: &mut World, i: usize, amount: f64) {
 /// The first forager builds until a house stands on tile t.
 fn house(w: &mut World, t: usize) {
     while w.roof(t) < HOUSE {
+        if w.roof(t) >= SOUND_HUT {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+        }
         assert!(w.build(0, t) > 0.0);
     }
 }
@@ -235,7 +238,7 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     }
     let h = w.home_on(t).unwrap();
     assert_eq!(w.homes.strength[h], HOUSE);
-    assert!(w.feels(0, t, 0.0) - outside >= 0.9 * HOME_WARMTH * HOUSE);
+    assert!(w.feels(0, t, 0.0) - outside >= 0.9 * HOME_WARMTH[3]);
     assert!(!w.can_build(0, t + 1), "one home for each household");
     w.agents.home[1] = t as i32;
     w.die(0, STARVED);
@@ -282,7 +285,7 @@ fn a_storm_soaks_whoever_has_no_roof() {
     w.weather[0] = 100;
     act_for(&mut w, 40, &rest);
     assert!(w.agents.soaked[0] == 0.0, "a roof keeps dry");
-    assert!(w.feels(0, t, 0.0) - wet > HOME_WARMTH * HOUSE + WIND_CHILL);
+    assert!(w.feels(0, t, 0.0) - wet > HOME_WARMTH[3] + WIND_CHILL);
 }
 
 /// Two strangers: the first at home in a house, the second before its door.
@@ -563,7 +566,9 @@ fn everything_alive_has_a_parent_or_was_here_first() {
                 && before.plants.from[f] == now.plants.from[f];
             if !here_before {
                 let from = now.plants.from[f];
-                assert!(from == SOWN || from >= 0 && before.tiles.plant_at[from as usize] >= 0);
+                // The parent may have come up in this very tick.
+                let grew = |w: &World| w.tiles.plant_at[from as usize] >= 0;
+                assert!(from == SOWN || from >= 0 && (grew(before) || grew(now)));
                 born[2] += 1;
             }
         }
@@ -719,4 +724,52 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         "{full} full, {empty} empty, {homeless} without"
     );
     assert!(fenced > 5 && laden > 5, "{fenced} fences and {laden} loads");
+}
+
+/// How many ticks somebody with bare hands builds on tile t until its home is so strong, with a load
+/// on the shoulder whenever one is needed.
+fn building(w: &mut World, t: usize, strength: f64) -> usize {
+    let mut ticks = 0;
+    while w.roof(t) < strength {
+        w.agents.tool[0] = 0.0;
+        if w.roof(t) >= SOUND_HUT {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, true);
+        }
+        assert!(w.build(0, t) > 0.0);
+        ticks += 1;
+    }
+    ticks
+}
+
+#[test]
+fn a_windbreak_is_quick_a_hut_takes_wood_and_a_house_takes_load_after_load() {
+    let mut w = world(2, AGEING | WEATHER);
+    let t = meet(&mut w, 2);
+    let here = |w: &World| w.feels(0, t, 0.0);
+    let open = here(&w);
+    assert!(building(&mut w, t, WINDBREAK) <= 7);
+    let h = w.home_on(t).unwrap();
+    assert!(!w.shut(h) && here(&w) > open + 3.0, "warmer, and open to all");
+    let hut = building(&mut w, t, SOUND_HUT);
+    assert!((15..70).contains(&hut) && w.shut(h), "{hut} ticks");
+    let (door, warm) = (w.homes.door[h], here(&w));
+    w.agents.load[0] = 0.0;
+    let house = building(&mut w, t, HOUSE - 1e-9);
+    assert!(house >= 90, "{house} ticks of setting stones");
+    assert!(w.homes.door[h] > 4.0 * door && here(&w) > warm + 5.0);
+    assert!(w.fireproof(t) > 0.7 && w.homes.rock[h] > 11.0);
+}
+
+#[test]
+fn the_weather_does_not_undo_a_home_as_fast_as_one_builds() {
+    let mut w = world(2, AGEING | WEATHER);
+    let t = meet(&mut w, 2);
+    let mut ticks = 0;
+    while w.roof(t) < SOUND_HUT - SLIGHT {
+        w.agents.tool[0] = 0.0;
+        assert!(w.build(0, t) > 0.0);
+        w.age_homes();
+        ticks += 1;
+        assert!(ticks < 100, "it never becomes a hut");
+    }
 }

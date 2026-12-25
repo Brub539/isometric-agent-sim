@@ -102,6 +102,7 @@ fn a_home_burns_down_unless_somebody_pours() {
         let (mut w, t) = meadow(0);
         w.agents.home[0] = t as i32;
         while w.roof(t) < HOUSE {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
             w.build(0, t);
         }
         w.set_ablaze(t);

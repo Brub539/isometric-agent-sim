@@ -90,6 +90,13 @@ table! {
         door: f64 = 0.0,
         /// Firewood by the wall, in loads.
         wood: f64 = 0.0,
+        /// Loads of wood and of stone in the walls of a house, HOUSE_LOADS together when it is done.
+        timber: f64 = 0.0,
+        rock: f64 = 0.0,
+        /// How much of a load from the trees beside it has been set in so far.
+        cut: f64 = 0.0,
+        /// The tick in which a step was finished: a windbreak, a hut, a load set in.
+        done: i32 = -1000,
         /// The tick of the last blow on the door.
         struck: i32 = -1000,
         /// The tick until which it stands open, because somebody inside opened it.

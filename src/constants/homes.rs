@@ -1,33 +1,63 @@
-//! Homes. One act builds and mends them, and every bit of strength helps at once.
+//! Homes, in three steps that are not alike: a windbreak out of what lies about, a hut of wood, and a
+//! house, which takes loads of timber and stone, carried there one by one. Every bit of work helps
+//! at once: between two steps everything lies between what the two have.
 
-/// Strength of a windbreak, a hut and a house.
+/// Strength of a windbreak, a hut and a house, and that of a hut just finished: below HUT its door no
+/// longer shuts, so now and then it has to be mended.
+pub const WINDBREAK: f64 = 1.0;
 pub const HUT: f64 = 2.0;
+pub const SOUND_HUT: f64 = 2.25;
 pub const HOUSE: f64 = 3.0;
-/// Strength that a tick of work adds with wood or reeds at hand, and its share without.
-pub const BUILDING: f64 = 0.05;
+/// Ticks of work with bare hands that a windbreak takes, and a hut on top of that. A good tool halves
+/// them [chosen].
+pub const WINDBREAK_WORK: f64 = 6.0;
+pub const HUT_WORK: f64 = 18.0;
+/// Loads of wood or stone that make a house out of a hut, and ticks it takes to set one in. With
+/// cutting and carrying some 250 ticks for one person [chosen: ten times a hut].
+pub const HOUSE_LOADS: f64 = 12.0;
+pub const SETTING: f64 = 8.0;
+/// So much may be missing from a windbreak or a hut before there is anything to mend.
+pub const SLIGHT: f64 = 0.05;
+/// The share of its pace that work on a hut has without wood at hand, and the loads that a hut takes
+/// out of the trees around it.
 pub const NO_WOOD: f64 = 0.3;
-/// Strength lost in a tick, and how many times that in a storm, and beside water in a wet season.
-pub const WEAR: f64 = 1.0 / 2500.0;
+pub const HUT_WOOD: f64 = 1.5;
+/// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So a house
+/// wants three or four loads a year.
+pub const LASTS: [f64; 3] = [400.0, 2000.0, 5000.0];
+/// How many times that wear a storm brings, and water beside it in a wet season.
 pub const STORM_WEAR: f64 = 8.0;
 pub const FLOOD_WEAR: f64 = 6.0;
 /// Rain, next to its long mean, that makes waters rise.
 pub const FLOODS_ABOVE: f64 = 1.25;
-/// C that each unit of strength keeps out of the cold.
-pub const HOME_WARMTH: f64 = 5.0;
-/// C that a fire gives on top for each of them, when walls keep its heat in.
-pub const HEARTH: f64 = 3.0;
+
+/// What nothing, a windbreak, a hut and a house give. C that they keep out of the cold:
+pub const HOME_WARMTH: [f64; 4] = [0.0, 4.0, 9.0, 16.0];
+/// C that a fire gives on top, when walls keep its heat in:
+pub const HEARTH: [f64; 4] = [0.0, 1.0, 4.0, 9.0];
+/// People that fit in:
+pub const ROOM: [f64; 4] = [2.0, 3.0, 5.0, 12.0];
+/// The share of rot that they keep away from food:
+pub const KEEPS: [f64; 4] = [0.0, 0.1, 0.5, 0.95];
+/// What a sound door withstands. A blow of a reference body with bare hands takes BREAKS:
+pub const DOORS: [f64; 4] = [0.0, 0.0, 0.7, 3.0];
+/// How much of a flame a house of nothing but stone keeps off.
+pub const STONE_KEEPS_FIRE: f64 = 0.8;
+
+/// What a home of so much strength gives, by one of these tables.
+#[inline]
+pub fn gives(table: &[f64; 4], strength: f64) -> f64 {
+    const AT: [f64; 4] = [0.0, WINDBREAK, SOUND_HUT, HOUSE];
+    let below = (1..3).filter(|&k| strength >= AT[k]).count();
+    let share = ((strength - AT[below]) / (AT[below + 1] - AT[below])).clamp(0.0, 1.0);
+    table[below] + share * (table[below + 1] - table[below])
+}
+
 /// Tiles around a home where no other can be begun.
 pub const YARD: i32 = 2;
-/// People that fit under a windbreak that is just begun, and how many more for each unit of
-/// strength.
-pub const ROOM: f64 = 2.0;
-pub const ROOM_EACH: f64 = 2.0;
-/// Share of the rot that each unit of strength keeps away from food under the roof.
-pub const KEEPS: f64 = 0.32;
 /// Whoever is struck at home and is this badly wounded is out of the door.
 pub const DRIVEN_OUT: f64 = 0.4;
-/// What a blow of a reference body with bare hands takes from a door. A sound one withstands 1 in a
-/// hut and 1.5 in a house.
+/// What a blow of a reference body with bare hands takes from a door.
 pub const BREAKS: f64 = 0.08;
 /// What a bar adds to a door, and the loads of wood that takes.
 pub const BAR: f64 = 1.0;
