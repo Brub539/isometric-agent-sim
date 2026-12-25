@@ -105,6 +105,7 @@ fn beside(w: &mut World, a: usize) -> usize {
     (w.agents.x[i], w.agents.y[i]) = (w.animals.x[a], w.animals.y[a]);
     w.agents.held_look[i] = -1;
     w.agents.held[i] = 0.0;
+    w.look_again_quick();
     i
 }
 

@@ -64,7 +64,7 @@ pub const RECIPE: Recipe = Recipe {
     years: 0,
     rare: 1.25,
     first: 0,
-    mild: 1.0,
+    mild: 0.3,
 };
 /// The parts that come after `Recipe::first`.
 const LATER: u32 = WEAPONS | WALLS;

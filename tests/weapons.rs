@@ -78,6 +78,7 @@ fn beast(w: &mut World, x: f64, y: f64) {
     let a = 0;
     (w.animals.x[a], w.animals.y[a], w.animals.kind[a]) = (x, y, GRAZER);
     (w.animals.food[a], w.animals.hurt[a], w.animals.age[a]) = (50.0, 0.0, GROWN_AT);
+    w.look_again_quick();
 }
 
 /// Lets trees or reeds stand on a tile.

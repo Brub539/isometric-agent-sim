@@ -462,7 +462,10 @@ fn frost_takes_the_leaves_and_leaves_the_roots() {
         w.tend_plants();
     }
     assert!(fed(&w) < 0.5 * before, "{} of {before}", fed(&w));
-    let most = w.plants.biomass.iter().fold(0.0f64, |m, &b| m.max(b));
+    // Some coasts never freeze.
+    let froze = |f: &usize| w.growing_warmth(w.plants.tile[*f] as usize) <= 0.0;
+    let most = (0..w.plants.len()).filter(froze).fold(0.0f64, |m, f| m.max(w.plants.biomass[f]));
+    assert!(most > 0.0);
     assert!(most <= ROOTS + FROSTPROOF + 0.05, "the best plant still holds {most}");
 }
 
