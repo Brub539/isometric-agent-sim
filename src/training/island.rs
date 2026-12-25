@@ -16,6 +16,8 @@ pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// Ticks after which a people that still lives is left alone: two years.
 pub const LASTS: i32 = 2 * YEAR;
+/// Ticks of the new year that are still lived where only a winter is.
+const SPRING: i32 = DAY / 4;
 
 /// What a decision was made from.
 #[derive(Clone)]
@@ -87,6 +89,29 @@ pub struct Credit {
     pub far: f32,
 }
 
+/// How far people are when an island begins. Exams and the page only know landings.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Stage {
+    Landing,
+    /// Homes and stores by lot, some time between high summer and the first weeks of winter.
+    Settled,
+    /// The same in late summer, and lived only until the next spring.
+    Autumn,
+}
+
+impl Stage {
+    pub const ALL: [Stage; 3] = [Stage::Landing, Stage::Settled, Stage::Autumn];
+
+    /// Brings a landing to this stage.
+    pub fn set(self, world: &mut World) {
+        match self {
+            Stage::Landing => {}
+            Stage::Settled => world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
+            Stage::Autumn => world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
+        }
+    }
+}
+
 /// How people live on the islands that they learn from.
 #[derive(Clone, Copy)]
 pub struct Terms {
@@ -96,16 +121,15 @@ pub struct Terms {
     pub truth: bool,
     /// How far summer and winter lie apart, but on some islands they are as they will be.
     pub swing: f64,
-    /// Some islands begin where people have lived for a while. See `World::begin_lived_in`.
-    pub lived_in: bool,
+    /// The stages of life in which islands begin. Each is drawn as often as it stands here.
+    pub stages: [Stage; 4],
 }
 
 impl Island {
-    /// An island of any kind: how far summer and winter lie apart on it, and whether people have
-    /// lived there for a while.
+    /// An island of any kind: how far summer and winter lie apart on it, and how far people are.
     pub fn like(
         set: Settings,
-        (swing, lived_in): (f64, bool),
+        (swing, stage): (f64, Stage),
         seed: u64,
         genome: &Genome,
         terms: Terms,
@@ -113,10 +137,9 @@ impl Island {
         let customs = Customs { mind: terms.mind, frozen: true, ..Customs::default() };
         let mut people = Population::new(set, seed, vec![stock::one(genome)], customs);
         people.world.swing = swing;
-        if lived_in {
-            people.world.begin_lived_in();
-        }
-        Island::of(people)
+        stage.set(&mut people.world);
+        let until = if stage == Stage::Autumn { YEAR + SPRING } else { LASTS };
+        Island { until, ..Island::of(people) }
     }
 
     /// An island where people live already.

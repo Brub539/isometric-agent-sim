@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use rayon::prelude::*;
 
 use super::critic;
-use super::island::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
+use super::island::{Island, Moment, Stage, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::lesson::relive;
 use super::ppo::*;
 use crate::brain::genome::{Genome, GENES};
@@ -26,8 +26,6 @@ use crate::simulation::World;
 pub const FOUND: usize = GENES + critic::SIZE + 2;
 /// Of the islands that land, the share that has the seasons which all will have in the end.
 const GOALS: f64 = 0.25;
-/// And the share that people have lived on for a while, if any.
-const LIVED_IN: f64 = 0.25;
 /// An island counts for so much in what `kept` says, and moves the seasons by so much of a whole
 /// step.
 const NEWS: f64 = 0.1;
@@ -53,7 +51,7 @@ pub enum Turn {
 pub struct Story {
     pub set: Settings,
     pub swing: f64,
-    pub lived_in: bool,
+    pub stage: Stage,
     pub seed: u64,
     /// The round of the brain that they landed with.
     pub round: u32,
@@ -160,7 +158,8 @@ impl Teacher {
             let mut ground = t.land();
             // The first ones end early, one after the other. From then on it is never the same time
             // of the year everywhere.
-            ground.island.until = (LASTS * (k as i32 + 1) / islands as i32).max(1);
+            let (now, end) = (ground.world().tick, ground.island.until);
+            ground.island.until = (now + (end - now) * (k as i32 + 1) / islands as i32).max(1);
             t.grounds.push(ground);
         }
         t
@@ -174,7 +173,7 @@ impl Teacher {
             credit: r.credit,
             truth: r.truth,
             swing: t.swing,
-            lived_in: r.lived_in,
+            stages: r.stages,
         }
     }
 
@@ -200,12 +199,12 @@ impl Teacher {
         let story = Story {
             set,
             swing: if t.dice.unit() < GOALS { 1.0 } else { t.swing },
-            lived_in: terms.lived_in && t.dice.unit() < LIVED_IN,
+            stage: terms.stages[t.dice.below(terms.stages.len())],
             seed: (t.dice.unit() * 9e15) as u64,
             round: self.rounds,
             turns: vec![],
         };
-        let kind = (story.swing, story.lived_in);
+        let kind = (story.swing, story.stage);
         let island = Island::like(set, kind, story.seed, &t.genome, terms);
         Ground { number, island, story, saved: vec![], again: false, before: -1 }
     }
@@ -248,7 +247,10 @@ impl Teacher {
         self.round.left += left;
         // The first ones end before their time and say nothing, unless they are empty. Those that
         // began again were chosen because it was hard there.
-        if !ground.again && (left == 0.0 || island.until == LASTS) {
+        if !ground.again
+            && ground.story.stage == Stage::Landing
+            && (left == 0.0 || island.until == LASTS)
+        {
             self.kept += NEWS * (left / island.landed - self.kept);
         }
         if left == 0.0 && !ground.saved.is_empty() {
@@ -349,6 +351,19 @@ impl Teacher {
         self.kept = kept;
         self.rows.clear();
         self.round = Round::default();
+        self.teach();
+    }
+
+    /// Goes on from what another teacher has learned so far, on its own islands.
+    pub fn follow(&mut self, state: &[f32], recipe: Recipe) {
+        self.trainer.resume(state);
+        self.trainer.recipe = recipe;
+        self.teach();
+    }
+
+    /// Everyone on the islands gets the brain as it is now.
+    fn teach(&mut self) {
+        let t = &self.trainer;
         self.rounds += 1;
         self.brains.insert(self.rounds, t.genome.clone());
         for Ground { island, story, .. } in &mut self.grounds {
@@ -400,13 +415,21 @@ pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
     let mut told = [0.0; Round::TOLD];
     rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
     let all = Round::from_told(told);
+    study(teachers, &all);
+    let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
+    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
+    all
+}
+
+/// Learns together from what was decided in this round.
+fn study(teachers: &mut [Teacher], all: &Round) {
     let recipe = teachers[0].trainer.recipe;
     let steps = (all.decided as usize / recipe.look).max(1);
     for _ in 0..recipe.epochs {
         teachers.iter_mut().for_each(Teacher::shuffle);
         let mut drift = 0.0;
         for k in 0..steps {
-            let found = teachers.par_iter_mut().with_max_len(1).map(|t| t.find(k, steps, &all));
+            let found = teachers.par_iter_mut().with_max_len(1).map(|t| t.find(k, steps, all));
             let add = |mut a: Vec<f32>, b: Vec<f32>| {
                 a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
                 a
@@ -420,9 +443,16 @@ pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
             break;
         }
     }
-    let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
-    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
-    all
+}
+
+/// One round of a teacher without islands: learns from decisions already weighed, wherever they were
+/// lived. See `delay`.
+pub fn learn_from(teacher: &mut Teacher, rows: Vec<Vec<Moment>>) {
+    teacher.rows = rows;
+    let mut all = teacher.weigh();
+    all.lived = teacher.rows.iter().flatten().map(|m| m.ticks as f64).sum();
+    study(std::slice::from_mut(teacher), &all);
+    teacher.go_on(&all, teacher.kept);
 }
 
 impl Story {
@@ -442,7 +472,7 @@ impl Story {
     pub fn write(&self, now: i32) -> Vec<f64> {
         let s = &self.set;
         let mut all = vec![now as f64, s.w as f64, s.founders as f64, s.parts as f64, self.swing];
-        all.extend([self.lived_in as u8 as f64, self.seed as f64, self.round as f64]);
+        all.extend([self.stage as u8 as f64, self.seed as f64, self.round as f64]);
         for &(tick, turn) in &self.turns {
             let (kind, what) = match turn {
                 Turn::Taught(round) => (1.0, round as f64),
@@ -454,7 +484,7 @@ impl Story {
     }
 
     pub fn read(all: &[f64]) -> Option<(Self, i32)> {
-        let (&[now, w, founders, parts, swing, lived_in, seed, round], turns) =
+        let (&[now, w, founders, parts, swing, stage, seed, round], turns) =
             all.split_first_chunk()?;
         let turn = |t: &[f64]| {
             let turn = match t[1] as u8 {
@@ -467,7 +497,7 @@ impl Story {
         let story = Story {
             set: Settings { w: size, h: size, founders: founders as usize, parts: parts as u32 },
             swing,
-            lived_in: lived_in > 0.0,
+            stage: *Stage::ALL.get(stage as usize)?,
             seed: seed as u64,
             round: round as u32,
             turns: turns.chunks_exact(3).map(turn).collect(),
@@ -495,9 +525,7 @@ impl Tale {
         let landed = vec![stock::one(&self.brains[&s.round])];
         let mut people = Population::new(s.set, s.seed, landed, customs);
         people.world.swing = s.swing;
-        if s.lived_in {
-            people.world.begin_lived_in();
-        }
+        s.stage.set(&mut people.world);
         self.go_on(&mut people);
         people
     }

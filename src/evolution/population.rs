@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
-use crate::agent::places::{ANIMAL, FAMILY, MEET};
+use crate::agent::places::{ANIMAL, EAT_AT, FAMILY, MEET};
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
@@ -71,6 +71,10 @@ const STINT: u8 = 8;
 const CHASE: u8 = 40;
 /// Ticks for which one goes on building: about what a hut takes. It ends when there is no more to do.
 const WALLS_UP: u8 = 40;
+/// For trials only.
+pub static PICKS_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+/// Ticks for which one goes on filling its hands, from one plant in sight to the next.
+const ARMFUL: u8 = 40;
 /// The largest wound at once, and the share of what it has left that all wounds together may take,
 /// for which nobody stops to think in the middle of a hunt: a few kicks, but no teeth.
 const KICKED: f64 = 0.1;
@@ -314,11 +318,12 @@ impl Population {
             // So does a stranger, a hunter or too many kicks, in the middle of a hunt.
             let (before, about) = brain.began;
             let calm = calm
-                && (brain.job != HUNT
+                && (!matches!(brain.job, HUNT | TAKE)
                     || a.hurt[i] - before <= BEARS * (1.0 - before)
                         && world.dangers_near(i) <= about);
             if brain.busy > 0 && calm {
                 let next = match (usize::try_from(brain.prey), usize::try_from(brain.goal)) {
+                    _ if brain.job == TAKE => world.gather_on(i, &brain.meals),
                     (Ok(prey), _) if brain.job == HUNT => world.hunt_on(i, prey),
                     (Ok(prey), _) => {
                         world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
@@ -366,11 +371,21 @@ impl Population {
                     world.agents.stalks[i] = world.animals.uid[a];
                 }
             }
+            // One goes on picking until the hands are full.
+            if PICKS_ON.load(std::sync::atomic::Ordering::Relaxed)
+                && actions[i] == TAKE
+                && world.takes_food(i, world.within_reach(i, world.tile(i)))
+            {
+                brain.job = TAKE;
+                brain.meals = EAT_AT.map(|q| brain.senses.goals[q]);
+                brain.began = (world.agents.hurt[i], world.dangers_near(i));
+            }
             brain.busy = match actions[i] {
                 act if BRIEF.contains(&act) && brain.job != HUNT && !world.aims(i, act) => 0,
                 // Whatever is put down lies there after one tick.
                 LAY_BY if world.home_on(world.tile(i)).is_none() => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
+                TAKE if brain.job == TAKE => ARMFUL - 1,
                 _ if brain.job != REST => JOB - 1,
                 HEW => HAUL - 1,
                 BUILD => WALLS_UP - 1,

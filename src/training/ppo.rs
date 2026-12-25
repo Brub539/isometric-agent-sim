@@ -3,7 +3,7 @@
 
 use super::adam::Adam;
 use super::critic;
-use super::island::{Credit, Horizon, Moment};
+use super::island::{Credit, Horizon, Moment, Stage};
 use crate::brain::genome::*;
 use crate::rng::Rng;
 
@@ -25,8 +25,8 @@ pub struct Recipe {
     pub truth: bool,
     /// How far summer and winter lie apart at first, 1 for as far as in the end.
     pub mild: f64,
-    /// One island in four begins where people have lived for a while.
-    pub lived_in: bool,
+    /// The stages of life in which islands begin. Each is drawn as often as it stands here.
+    pub stages: [Stage; 4],
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -46,7 +46,7 @@ pub const RECIPE: Recipe = Recipe {
     blind: false,
     truth: true,
     mild: 0.3,
-    lived_in: false,
+    stages: [Stage::Landing; 4],
 };
 /// The share of people left after two years above which seasons get harder, that below which they get
 /// milder, and by how much.
