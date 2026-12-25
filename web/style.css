@@ -236,6 +236,10 @@ body[data-view="island"].watching #brain {
   padding: 76px 16px 24px;
   overflow-y: auto;
 }
+#results p {
+  grid-column: 1 / -1;
+  color: var(--soft);
+}
 article {
   padding: 16px 18px;
   border-radius: 16px;

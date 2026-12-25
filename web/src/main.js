@@ -233,7 +233,7 @@ async function main() {
   view = new WorldView(engine);
   const findings = JSON.parse(new TextDecoder().decode(found));
   results($("results"), findings, tip);
-  $("views").hidden = !findings.length;
+  $("views").hidden = !findings.cards.length;
   wire();
   show("island");
   const gl = connect($("world"));

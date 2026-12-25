@@ -19,6 +19,6 @@ function card({ title, key, mark, kind, ...data }, tip) {
 }
 
 /** Fills the view. Returns nothing: each chart paints itself when its box has a size. */
-export function results(box, list, tip) {
-  box.replaceChildren(...list.map((data) => card(data, tip)));
+export function results(box, { note, cards }, tip) {
+  box.replaceChildren(el("p", {}, note), ...cards.map((data) => card(data, tip)));
 }

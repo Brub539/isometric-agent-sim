@@ -6,7 +6,28 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 **See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to watch their brain at work, tap a home to look inside, or press **Train** to train a brain right there.
 
-@RESULTS@
+## What came of it
+
+Three trainings of 48 million steps from three different starts, each examined on the same 48 islands that nothing was ever tuned on. People are never told what to do. What is rewarded is being well, having children, and children who stay well.
+
+| | Untrained | Trained | Random praise |
+| --- | --- | --- | --- |
+| Ticks lived | 296, 333, 278 | **1,754, 1,592, 1,535** | 356 |
+| Islands with people after four years, of 48 | 0, 0, 0 | **48, 46, 46** | 0 |
+| Share of a people that a winter takes | @W0@ | @W1@ | @WB@ |
+| Deaths dealt by people | 55%, 50%, 47% | 7%, 30%, 18% | 26% |
+
+- **It learns in the same order each time.** Tools and fire first, then living through winter, then homes and stores, and last of all robbery.
+- **Violence goes and comes back.** Killing falls from half of all deaths to between 1 and 6%. Once there are stores to take, robbery returns in all three, though nothing rewards it. It pays the robber and costs the people: with it an island holds 7 to 23% fewer.
+- **Gifts carry people.** With them an island holds 8, 20 and 18% more (standard error 5 to 6). Nothing rewards them either.
+- **Homes need a hint.** @PLAIN@
+- **What matters most** is fire, tools and farming: without each, an island holds about half as many. Memory, taste, company and homes follow.
+- **The world stays hard.** Even trained peoples lose a third or more of their members in an average winter.
+
+@LASTS@
+
+Everything above comes from the commands in this repository, and [results](results) holds what they printed.
+
 
 ## Train on your computer
 
