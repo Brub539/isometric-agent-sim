@@ -18,7 +18,8 @@ use isosim_engine::training::ppo::*;
 use super::{all, page, Done};
 
 /// Millions of steps after which the brain is saved. Training ends with the last.
-const SAVES: [f64; 13] = [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 20.0, 28.0, 36.0, 48.0];
+const SAVES: [f64; 14] =
+    [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 40.0, 56.0, 72.0];
 
 pub fn run(args: &[String]) -> Done {
     let out = Path::new(args.first().map_or("runs/1", String::as_str));
