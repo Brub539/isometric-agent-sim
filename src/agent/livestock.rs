@@ -39,6 +39,35 @@ impl World {
         WORK_COST
     }
 
+    /// Is there dung here that i has room for?
+    pub fn finds_dung(&self, i: usize, t: usize) -> bool {
+        let room = ARMFUL * self.agents.mass[i] - self.agents.dung[i];
+        self.set.has(HERDS) && self.tiles.dung[t] > A_PAT && room > 0.0
+    }
+
+    pub fn gather_dung(&mut self, i: usize, t: usize) -> f64 {
+        if !self.finds_dung(i, t) {
+            return 0.0;
+        }
+        let room = ARMFUL * self.agents.mass[i] - self.agents.dung[i];
+        let some = FORKFUL.min(self.tiles.dung[t]).min(room);
+        self.tiles.dung[t] -= some;
+        self.agents.dung[i] += some;
+        self.agents.worked[i] = true;
+        WORK_COST
+    }
+
+    /// Whoever works a garden digs in the dung that lies there and what it carries.
+    pub(super) fn dig_in(&mut self, i: usize, t: usize) {
+        let mut room = FORKFUL.min(1.0 - self.tiles.rich[t]).max(0.0);
+        for heap in [&mut self.tiles.dung[t], &mut self.agents.dung[i]] {
+            let some = room.min(*heap);
+            *heap -= some;
+            room -= some;
+            self.tiles.rich[t] += some;
+        }
+    }
+
     /// How many others stand within a few tiles of animal a, from 0 to 1.
     fn herd_around(&self, a: usize) -> f32 {
         let w = &self.animals;
@@ -49,12 +78,11 @@ impl World {
         ((0..w.len()).filter(beside).count() as f32 / HERD_OF).min(1.0)
     }
 
-    /// Grass on tile t as a mind sees it, from 0 to 1.
-    pub(super) fn shown_grass(&self, t: usize) -> f32 {
+    /// Grass and dung on tile t as a mind sees them from as near as that.
+    pub(super) fn describe_ground(&self, t: usize, near: f32, place: &mut [f32; PLACE]) {
         if self.set.has(HERDS) {
-            self.tiles.grass[t] as f32
-        } else {
-            0.0
+            place[P_GRASS] = near * self.tiles.grass[t] as f32;
+            place[P_DUNG] = near * (self.tiles.dung[t] / ARMFUL).min(1.0) as f32;
         }
     }
 
@@ -75,6 +103,7 @@ impl World {
             return;
         }
         me[S_SOIL] = self.tiles.rich[here] as f32;
+        me[S_DUNG] = (self.agents.dung[i] / ARMFUL) as f32;
         let Some(a) = self.wild_neighbour(i).filter(|&a| self.animals.kind[a] == GRAZER) else {
             return;
         };

@@ -21,7 +21,7 @@ pub const FACULTIES: [&str; 3] = ["memory", "tastes", "places"];
 pub const WHOLE: u32 = (1 << FACULTIES.len()) - 1;
 
 /// A choice, with all it was made from besides the senses.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Choice {
     /// What memory held before.
     pub memory: [f32; MEMORY],
@@ -29,6 +29,12 @@ pub struct Choice {
     pub act: u8,
     /// The odds of doing just this.
     pub chance: f32,
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: 0, chance: 0.0 }
+    }
 }
 
 #[derive(Clone)]

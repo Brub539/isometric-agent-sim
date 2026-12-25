@@ -12,7 +12,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Event, Homes, Plants, Tiles, Works};
+use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
 
 pub struct World {
     pub set: Settings,
@@ -21,6 +21,7 @@ pub struct World {
     pub plants: Plants,
     pub animals: Animals,
     pub homes: Homes,
+    pub arms: Arms,
     pub works: Works,
     pub agents: Agents,
     /// What happened between people in the last tick.
@@ -42,6 +43,7 @@ pub struct World {
     // Helpers that hold no facts of their own.
     pub fires: Vec<u32>,
     pub(crate) free_plants: Vec<u32>,
+    pub(crate) arms_free: Vec<u32>,
     /// What there is to see on each tile, kept up to date by `mark`.
     pub(crate) things: Vec<Thing>,
     pub(crate) marks: Marks,
@@ -60,6 +62,7 @@ impl World {
             plants: Plants::new(0),
             animals: Animals::new(0),
             homes: Homes::new(0),
+            arms: Arms::new(0),
             works: Works::new(0),
             agents: Agents::new(0),
             events: vec![],
@@ -72,6 +75,7 @@ impl World {
             looks: [0; LOOKS],
             fires: vec![],
             free_plants: vec![],
+            arms_free: vec![],
             things: vec![Thing::default(); set.w * set.h],
             marks: Marks::new(set.w, set.h),
             views: Views::new(grid, &map.level),
@@ -108,6 +112,7 @@ impl World {
             "agents" => self.agents.column(name),
             "animals" => self.animals.column(name),
             "homes" => self.homes.column(name),
+            "arms" => self.arms.column(name),
             "works" => self.works.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
@@ -166,6 +171,18 @@ impl World {
         self.court();
     }
 
+    /// Notes again who and what is where, after somebody moved things by hand.
+    pub fn look_again(&mut self) {
+        self.views = Views::new(self.map.grid, &self.map.level);
+        self.paths = Paths::new(&self.map);
+        self.look_around();
+    }
+
+    /// The same, where only people were moved.
+    pub fn look_again_quick(&mut self) {
+        self.look_around();
+    }
+
     /// One tick, in which forager i does actions[i].
     pub fn step(&mut self, actions: &[u8]) {
         self.forget_tick();
@@ -187,6 +204,7 @@ impl World {
         self.burn_down();
         self.rot_piles();
         self.age_homes();
+        self.wear_arms();
         self.tend_plants();
         self.tick += 1;
         self.look_around();
@@ -208,21 +226,25 @@ impl World {
         a.ate.fill(-1);
         a.worked.fill(false);
         a.blocked.fill(false);
+        a.drawn.fill(false);
+        a.pierced.fill(false);
         a.felt.copy_from_slice(&a.hurt);
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
         let t = self.tile(i);
+        // A sleeper does nothing, not even in the tick in which it surfaces.
+        let a = if self.agents.asleep[i] > 0 { REST } else { a };
+        // A climb counts only while one keeps at it.
+        if a != self.agents.last_action[i] {
+            self.agents.climbed[i] = 0.0;
+        }
+        self.agents.last_action[i] = if self.agents.asleep[i] > 0 { SLEEP } else { a };
         let why = self.live(i, t, lit);
         if why != LIVING {
             self.die(i, why);
             return;
         }
-        // A climb counts only while one keeps at it.
-        if a != self.agents.last_action[i] {
-            self.agents.climbed[i] = 0.0;
-        }
-        self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
@@ -233,12 +255,13 @@ impl World {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
             cost = self.walk(i, t, a as usize);
-        } else {
+        } else if !self.set.has(SLEEPING) {
             self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
         if mother.is_none() {
             self.float(i, t);
         }
+        self.nock(i, a);
         cost += self.use_hands(i, a);
         if self.agents.died[i] != LIVING {
             return;
@@ -263,12 +286,17 @@ impl World {
             BREAK => return self.break_door(i),
             HUNT => return self.slay(i),
             DRAW_MILK => return self.milk(i),
+            GATHER => return self.gather_dung(i, t),
             MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
+            SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
+            SPEAR | BOW | SHIELD => return self.arm(i, t, a),
+            SHOOT => return self.shoot(i),
+            LAY_DOWN => self.lay_down(i),
             _ => {}
         }
         0.0
@@ -291,15 +319,19 @@ impl World {
             self.agents.water[i] < 0.95 * WATER_FULL && self.drinks_from(i, t).is_some();
         can[TAKE as usize] = food.is_some_and(|(from, food)| {
             let fits = holds < 0 || holds == food.look as i8;
-            from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
+            from != crate::agent::hands::Source::Hands
+                && fits
+                && self.agents.held[i] < self.arms_full(i)
         });
-        let someone = self.neighbour(i).is_some();
+        let someone = self.foe(i).is_some();
         can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && someone;
-        can[BREAK as usize] = self.set.has(FIGHTING) && self.strange_home(i).is_some();
-        can[HUNT as usize] = self.wild_neighbour(i).is_some();
+        can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
+        can[SLEEP as usize] = self.can_sleep(i, t);
+        can[HUNT as usize] = self.game(i).is_some();
         can[DRAW_MILK as usize] = self.milch(i).is_some();
+        can[GATHER as usize] = self.finds_dung(i, t);
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);
@@ -307,11 +339,17 @@ impl World {
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && garden;
+        for act in [SPEAR, BOW, SHIELD] {
+            can[act as usize] = self.can_arm(i, t, act);
+        }
+        can[SHOOT as usize] = self.target(i).is_some();
+        can[LAY_DOWN as usize] = self.is_armed(i);
         can
     }
 
     pub fn die(&mut self, i: usize, why: u8) {
         self.drop_held(i);
+        self.lay_down(i);
         self.bequeath(i);
         self.feed_soil(self.tile(i), 0.3);
         self.agents.energy[i] = 0.0;

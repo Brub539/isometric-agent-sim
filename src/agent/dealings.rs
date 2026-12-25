@@ -1,6 +1,5 @@
 //! What hands do to others: gifts, stores and blows.
 
-use super::hands::Food;
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::Kind;
@@ -9,11 +8,20 @@ impl World {
     /// Whom the hands of i would touch: whoever it last walked up to if that one is still within
     /// reach, or else the nearest.
     pub fn neighbour(&self, i: usize) -> Option<usize> {
+        self.nearest_within(i, REACH)
+    }
+
+    /// Whom a blow of i would land on, chosen in the same way.
+    pub fn foe(&self, i: usize) -> Option<usize> {
+        self.nearest_within(i, self.blow_reach(i))
+    }
+
+    fn nearest_within(&self, i: usize, reach: f64) -> Option<usize> {
         let mut found: Option<(bool, f64, usize)> = None;
-        self.crowd.each(self.agents.x[i], self.agents.y[i], REACH, |j| {
+        self.crowd.each(self.agents.x[i], self.agents.y[i], reach, |j| {
             let d2 = self.apart2(i, j);
             let met = self.agents.uid[j] == self.agents.meets[i];
-            if j != i && d2 < REACH * REACH && self.agents.energy[j] > 0.0 && self.reaches(i, j) {
+            if j != i && d2 < reach * reach && self.agents.energy[j] > 0.0 && self.reaches(i, j) {
                 let best = (!met, d2, j);
                 if found.is_none_or(|f| best < f) {
                     found = Some(best);
@@ -77,29 +85,11 @@ impl World {
         self.agents.worked[i] = true;
     }
 
-    /// The animal that the hands of i would touch: the one it last went after if that is within reach,
-    /// or else the nearest.
-    pub fn wild_neighbour(&self, i: usize) -> Option<usize> {
-        let mut found: Option<(bool, f64, usize)> = None;
-        for a in 0..self.animals.len() {
-            let ex = self.animals.x[a] - self.agents.x[i];
-            let ey = self.animals.y[a] - self.agents.y[i];
-            let d2 = ex * ex + ey * ey;
-            let other = self.set.has(HERDS) && self.animals.uid[a] != self.agents.stalks[i];
-            let best = (other, d2, a);
-            let closer = d2 < REACH * REACH && found.is_none_or(|found| best < found);
-            if closer && self.animals.food[a] > 0.0 {
-                found = Some(best);
-            }
-        }
-        found.map(|(_, _, a)| a)
-    }
-
     /// Forager i snatches what j holds, if its own hands are free. The rest falls to the ground.
     fn rob(&mut self, i: usize, j: usize) {
         let Some(food) = self.in_hands(j) else { return };
         let free = self.in_hands(i).is_none();
-        let some = food.amount.min(HANDS * self.agents.mass[i]);
+        let some = food.amount.min(self.arms_full(i));
         if free {
             self.hold(i, food.portion(some));
             self.note(Kind::Robbed, self.agents.uid[i], self.agents.uid[j], self.tile(i));
@@ -108,25 +98,39 @@ impl World {
         self.drop_held(j);
     }
 
-    /// How hard j strikes, next to a rested reference body with bare hands.
-    fn power(&self, j: usize) -> f64 {
+    /// How hard j strikes with a stone, next to a rested reference body with bare hands.
+    fn pounds(&self, j: usize) -> f64 {
         let a = &self.agents;
         let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
-        a.mass[j] * (1.0 - 0.5 * a.tired[j]) * tool
+        a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
     }
 
-    /// Strikes someone, who loses what it holds and strikes back. Nobody can strike back at a blow
-    /// out of a door. Returns the energy it took.
+    /// How hard j strikes with the best it has in its hands.
+    fn power(&self, j: usize) -> f64 {
+        let fit = 1.0 - 0.5 * self.weary(j);
+        self.pounds(j).max(self.agents.mass[j] * fit * self.spear_blow(j))
+    }
+
+    /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
+    /// came out of a door. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
-        let Some(j) = self.neighbour(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
+        let Some(j) = self.foe(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
         let out_of_door = self.walled(self.tile(i), self.tile(j));
-        if !out_of_door {
-            self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
+        let a = &self.agents;
+        let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
+        let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
+        let (power, awake) = (self.power(i), a.asleep[j] <= 0);
+        self.turn_to(i, there);
+        if !out_of_door && awake && apart2 < self.blow_reach(j).powi(2) {
+            let back = STRUCK_BACK * BLOW * self.power(j);
+            self.agents.hurt[i] += self.parry(i, back, there, whom);
         }
-        self.agents.hurt[j] += BLOW * self.power(i);
-        self.agents.harmed[j] = self.agents.uid[i];
-        self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
-        if !out_of_door {
+        let wound = self.parry(j, BLOW * power, here, me);
+        self.agents.hurt[j] += wound;
+        self.agents.harmed[j] = me;
+        self.agents.asleep[j] = 0;
+        self.note(Kind::Struck, me, whom, self.tile(j));
+        if !out_of_door && apart2 < REACH * REACH && wound > 0.0 {
             self.rob(i, j);
         }
         if self.agents.hurt[j] >= 1.0 {
@@ -139,29 +143,34 @@ impl World {
 
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
-        let Some(h) = self.strange_home(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
-        self.batter(i, h, self.power(i));
-        self.wear_blow(i)
+        let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
+        self.batter(i, h, self.pounds(i));
+        self.wear_tool(i)
     }
 
-    /// Strikes the nearest animal. Returns the energy it took.
+    /// Strikes the nearest animal, or shoots at it from further off. Returns the energy it took.
     pub fn slay(&mut self, i: usize) -> f64 {
-        let Some(a) = self.wild_neighbour(i) else { return 0.0 };
-        let kind = self.animals.kind[a] as usize;
-        self.animals.hurt[a] += STRIKE * self.power(i);
-        self.alarm(a);
-        if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
-            let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
-            self.animals.food[a] = 0.0;
-            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 };
-            self.lay(self.animal_tile(a), meat);
-            self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
+        let Some((a, by_arrow)) = self.game(i) else { return 0.0 };
+        if by_arrow {
+            return self.shoot_animal(i, a);
         }
+        self.turn_to(i, (self.animals.x[a], self.animals.y[a]));
+        self.wound_animal(i, a, STRIKE * self.power(i));
+        self.fight_back(a, i);
         self.wear_blow(i)
     }
 
-    /// What a blow costs whoever deals it: the edge of the tool, and energy.
+    /// What a blow costs whoever deals it: the edge of the spear or the tool, and energy.
     fn wear_blow(&mut self, i: usize) -> f64 {
+        if self.agents.spear[i] <= 0.0 {
+            return self.wear_tool(i);
+        }
+        self.agents.spear[i] = (self.agents.spear[i] - SPEAR_WEAR).max(0.0);
+        self.agents.worked[i] = true;
+        STRIKE_COST
+    }
+
+    fn wear_tool(&mut self, i: usize) -> f64 {
         self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
         self.agents.worked[i] = true;
         STRIKE_COST

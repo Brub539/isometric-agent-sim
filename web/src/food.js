@@ -30,8 +30,9 @@ export class Food {
     this.rows = new Rows(COPY);
   }
 
-  gather({ now, land, moves }) {
+  gather({ now, land, moves, camera }) {
     this.rows.clear();
+    if (camera.distant) return this.model.load(this.rows);
     now.pile.forEach((amount, t) => {
       if (now.pile_look[t] < 0 || amount <= 0) return;
       const indoors = now.home[t] >= 0;
@@ -39,7 +40,7 @@ export class Food {
       const way = land.outlook(t) + (3 * Math.PI) / 4; // to a corner at the back of the home
       const out = indoors ? CORNER - size : 0;
       const [x, y] = land.centre(t).map((c, k) => c + out * (k ? Math.cos(way) : Math.sin(way)));
-      this.rows.add(x, land.at(x, y), y, size, ...FOOD[now.pile_look[t]], t);
+      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...FOOD[now.pile_look[t]], t);
     });
     for (const { from, to, part, look } of moves.handovers()) {
       const [x, y] = [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part];

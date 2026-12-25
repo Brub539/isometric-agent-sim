@@ -68,6 +68,7 @@ impl World {
                 self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
                 self.draw(pool, BUCKET);
             }
+            self.dig_in(i, t);
             let f = self.tiles.plant_at[t] as usize;
             self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
             self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);

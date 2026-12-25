@@ -112,6 +112,9 @@ impl Planner {
         if let Some(act) = self.beware(w, i) {
             return act;
         }
+        if w.set.has(SLEEPING) && a.tired[i] > 0.6 && !w.swims(t) {
+            return SLEEP;
+        }
         if water < 0.9 && w.drinks_from(i, t).is_some() {
             return DRINK_UP;
         }

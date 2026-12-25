@@ -115,6 +115,7 @@ impl World {
             self.describe_animal(a, 1.0, &mut out.places[0]);
         }
         self.feel(i, &mut out.me, here);
+        self.feel_arms(i, &mut out.me);
         self.reach_out(i, out);
         self.feel_animals(i, &mut out.me, here);
     }
@@ -129,10 +130,11 @@ impl World {
             me[S_FEEDS_CHILD] = flag(self.parent_of(i, j) && a.age[j] < ADULT);
             me[S_FEEDS_KIN] = flag(a.line[i] == a.line[j]);
         }
-        if let Some(j) = self.neighbour(i) {
+        if let Some(j) = self.foe(i) {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
+            me[S_FACES_ASLEEP] = flag(a.asleep[j] > 0);
         }
         if let Some(h) = self.strange_home(i) {
             me[S_RAIDS] = (self.tiles.pile[self.homes.tile[h] as usize] / LARDER).min(1.0) as f32;
@@ -170,7 +172,7 @@ impl World {
         spot[P_UNDERFOOT] = 1.0;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
-        spot[P_GRASS] = self.shown_grass(here);
+        self.describe_ground(here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
@@ -196,10 +198,12 @@ impl World {
             (P_HUNGRY, a.energy[j] < 0.4 * a.cap[j]),
             (P_LADEN, a.held[j] > 0.0),
             (P_SICK, a.sick[j] > 0),
+            (P_ASLEEP, a.asleep[j] > 0),
         ];
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);
         }
+        self.see_arms(i, j, near, place);
     }
 
     fn see_who_is_here(&self, i: usize, out: &mut Senses) {
@@ -255,13 +259,14 @@ impl World {
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
-        o[S_SWIMS] = flag(self.map.kind[here] == SEA || self.tiles.wet[here]);
+        o[S_SWIMS] = flag(self.swims(here));
         o[S_HOLDS] = (a.held[i] / (HANDS * mass)) as f32;
         o[S_TOOL] = a.tool[i] as f32;
         o[S_HELPED] = flag(a.helped[i] >= 0);
         o[S_STRUCK] = flag(a.harmed[i] >= 0);
         o[S_ATE] = flag(a.ate[i] >= 0);
         o[S_WORKED] = flag(a.worked[i]);
+        o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
     }
 }

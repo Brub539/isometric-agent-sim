@@ -31,11 +31,23 @@ function fir() {
   return solid;
 }
 
+/** The same from afar, where nobody could count the leaves: a quarter of the corners. */
+function shapes() {
+  const far = new Solid().rod([0, 0, 0], [0, 0.6, 0], [0.09, 0.07], WOOD, { sides: 3, caps: false });
+  far.ball([0, 0.86, 0], [0.5, 0.48, 0.5], own("#f3f5f1"), { sides: 6, rows: 3 });
+  const fir = new Solid().rod([0, 0, 0], [0, 0.3, 0], [0.08, 0.07], WOOD, { sides: 3, caps: false });
+  for (const [low, wide, high] of [[0.22, 0.4, 1.0], [0.75, 0.27, 1.4]])
+    fir.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 5, caps: false });
+  return [far, fir];
+}
+
 export class Trees {
   constructor(gl) {
     this.programs = programs(gl, STANDING);
-    this.kinds = [broadleaf(), fir()].map((solid) => ({
-      model: new Model(gl, solid, COPY),
+    const simple = shapes();
+    this.kinds = [broadleaf(), fir()].map((solid, k) => ({
+      near: new Model(gl, solid, COPY),
+      far: new Model(gl, simple[k], COPY),
       rows: new Rows(COPY),
       all: [],
     }));
@@ -44,10 +56,12 @@ export class Trees {
   /** Only those that can be seen are drawn. */
   gather(view) {
     this.plant(view);
-    for (const { model, rows, all } of this.kinds) {
+    for (const kind of this.kinds) {
+      const { rows, all } = kind;
+      kind.model = view.camera.distant ? kind.far : kind.near;
       rows.clear();
       for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
-      model.load(rows);
+      kind.model.load(rows);
     }
   }
 

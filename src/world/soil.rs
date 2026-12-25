@@ -33,6 +33,7 @@ impl World {
             self.tiles.moist[t] += 0.12 * (aim - self.tiles.moist[t]);
             if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += RENEWAL * (1.0 - self.tiles.rich[t]);
+                self.rot_dung(t);
                 self.grow_grass(t);
             }
         }

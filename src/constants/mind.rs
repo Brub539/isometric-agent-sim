@@ -27,9 +27,22 @@ pub const LAY_BY: u8 = 19;
 pub const HUNT: u8 = 20;
 /// Strikes the door of others.
 pub const BREAK: u8 = 21;
+/// Lies down to sleep.
+pub const SLEEP: u8 = 22;
+/// Works on a spear, on a bow with its arrows, or on a shield, where there is wood; or takes up a
+/// better one that lies here.
+pub const SPEAR: u8 = 23;
+pub const BOW: u8 = 24;
+pub const SHIELD: u8 = 25;
+/// Shoots at the nearest stranger in view.
+pub const SHOOT: u8 = 26;
+/// Puts down all weapons.
+pub const LAY_DOWN: u8 = 27;
 /// Drinks from an animal that stands still for it.
-pub const DRAW_MILK: u8 = 22;
-pub const N_ACTIONS: usize = 23;
+pub const DRAW_MILK: u8 = 28;
+/// Takes up dung.
+pub const GATHER: u8 = 29;
+pub const N_ACTIONS: usize = 30;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -62,7 +75,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 46;
+pub const PLACE: usize = 53;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -106,17 +119,29 @@ pub const P_HARM_WAS: usize = 37;
 /// How many grown members of the household are in a home, and whether its door is being struck.
 pub const P_GUARDS: usize = 38;
 pub const P_RAIDED: usize = 39;
+/// Someone there is asleep.
+pub const P_ASLEEP: usize = 40;
+
+/// Weapons of whoever is there, whether a shield there is turned towards me, the odds that my arrow
+/// would hit there, and whether weapons lie on the ground.
+pub const P_SPEAR: usize = 41;
+pub const P_BOW: usize = 42;
+pub const P_SHIELD: usize = 43;
+pub const P_COVERED: usize = 44;
+pub const P_SHOT: usize = 45;
+pub const P_ARMS: usize = 46;
+
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
-/// stand with it. And grass and hay on that ground.
-pub const P_CALM: usize = 40;
-pub const P_YOUNG: usize = 41;
-pub const P_IN_MILK: usize = 42;
-pub const P_HERD: usize = 43;
-pub const P_GRASS: usize = 44;
-pub const P_HAY: usize = 45;
+/// stand with it. And the grass and the dung on that ground.
+pub const P_CALM: usize = 47;
+pub const P_YOUNG: usize = 48;
+pub const P_IN_MILK: usize = 49;
+pub const P_HERD: usize = 50;
+pub const P_GRASS: usize = 51;
+pub const P_DUNG: usize = 52;
 
 /// And what it feels of itself.
-pub const SELF: usize = 51;
+pub const SELF: usize = 61;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -165,17 +190,33 @@ pub const S_GUARDS: usize = 40;
 /// How much that door withstands, or one's own when at home, and how much wood is by the wall there.
 pub const S_DOOR: usize = 41;
 pub const S_WOOD: usize = 42;
+/// Whoever a blow would land on is asleep, and how wet one's own skin is.
+pub const S_FACES_ASLEEP: usize = 43;
+pub const S_SOAKED: usize = 44;
+
+/// How sound the spear, the bow and the shield are that it carries, and how full the quiver is.
+pub const S_SPEAR: usize = 45;
+pub const S_BOW: usize = 46;
+pub const S_SHIELD: usize = 47;
+pub const S_ARROWS: usize = 48;
+/// An arrow struck me just now; how many strangers could hit me with an arrow now, and how many
+/// with a blow; and whether any of those stands where my shield does not cover me.
+pub const S_SHOT: usize = 49;
+pub const S_BOWS: usize = 50;
+pub const S_FOES: usize = 51;
+pub const S_BARE: usize = 52;
+
 /// The grazer that a blow would land on: that there is one, how used to people it is, whether it is
 /// young, whether it has milk, how fat it is, and how many stand with it.
-pub const S_PREY: usize = 43;
-pub const S_PREY_CALM: usize = 44;
-pub const S_PREY_YOUNG: usize = 45;
-pub const S_PREY_MILK: usize = 46;
-pub const S_PREY_FAT: usize = 47;
-pub const S_PREY_HERD: usize = 48;
-/// How rich the soil underfoot is, and how much hay it holds.
-pub const S_SOIL: usize = 49;
-pub const S_HAY: usize = 50;
+pub const S_PREY: usize = 53;
+pub const S_PREY_CALM: usize = 54;
+pub const S_PREY_YOUNG: usize = 55;
+pub const S_PREY_MILK: usize = 56;
+pub const S_PREY_FAT: usize = 57;
+pub const S_PREY_HERD: usize = 58;
+/// How rich the soil underfoot is, and how much dung it carries.
+pub const S_SOIL: usize = 59;
+pub const S_DUNG: usize = 60;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -204,14 +245,20 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
+/// Doors can be broken.
+pub const RAIDS: u32 = 1 << 20;
+/// Only sleep takes tiredness away.
+pub const SLEEPING: u32 = 1 << 21;
+/// Rain wets the skin, and wind blows away its warmth.
+pub const EXPOSED: u32 = 1 << 22;
 /// Walls, doors and towers.
-pub const WALLS: u32 = 1 << 20;
-/// Kept for weapons, which come from another epic.
-pub const WEAPONS: u32 = 1 << 21;
-/// Grazers eat gardens and what lies in the open, get used to people, give milk, and live by the
-/// grass of the season.
-pub const HERDS: u32 = 1 << 22;
-pub const PARTS: [&str; 23] = [
+pub const WALLS: u32 = 1 << 23;
+/// Spears, bows and shields.
+pub const WEAPONS: u32 = 1 << 24;
+/// Grazers eat gardens and what lies in the open, get used to people, give milk and dung, and live
+/// by the grass of the season.
+pub const HERDS: u32 = 1 << 25;
+pub const PARTS: [&str; 26] = [
     "ageing",
     "night",
     "temperature",
@@ -232,6 +279,9 @@ pub const PARTS: [&str; 23] = [
     "fighting",
     "homes",
     "hints",
+    "raids",
+    "sleep",
+    "exposure",
     "walls",
     "weapons",
     "herds",

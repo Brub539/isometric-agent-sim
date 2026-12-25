@@ -1,7 +1,7 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLINGS, IDLE, POSES, REELS, TAKES, between } from "./acts.js";
+import { CLIMBS, CLINGS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
 import { ADULT, EVENTS } from "./names.js";
 import { chance, clamp } from "./theme.js";
 
@@ -11,6 +11,10 @@ const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
 const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
+const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
+const LEAP = 0.4; // tiles, and how high
+const [GIVES, HITS, BREAKS] = [12, 13, 21]; // acts, as in the engine
+const FIGHTS = [13, 20, 21]; // acts with a weapon up: a blow, hunting, breaking a door
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {
@@ -27,26 +31,53 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
-  /** Notes what happened between people, by their uids, so that they turn to each other. */
-  mark(events, now) {
-    const dealings = events.filter(([kind]) => ["gave", "struck", "robbed"].includes(EVENTS[kind]));
-    if (!dealings.length) return;
-    const rows = new Map(Array.from(now.uid, (uid, i) => [uid, i]));
-    for (const [kind, who, whom] of dealings) {
+  /**
+   * Notes what happened, by uids, so that people turn to each other and to the doors they strike.
+   * `rows` finds the row of a uid.
+   */
+  mark(events, now, rows) {
+    for (const [kind, who, whom, t] of events) {
+      const name = EVENTS[kind];
       const [i, j] = [rows.get(who), rows.get(whom)];
-      if (i === undefined || j === undefined) continue;
-      const [a, b] = [this.body(now, i), this.body(now, j)];
-      const way = Math.atan2(b.x - a.x, b.y - a.y);
-      Object.assign(a, { faces: way, act: EVENTS[kind] === "gave" ? 12 : 13, since: this.time });
-      if (EVENTS[kind] === "gave") {
-        Object.assign(b, { faces: way + Math.PI, act: -1, since: this.time });
-        this.gifts.push({ from: a, to: b, since: this.time, look: a.holds ?? 0 });
-      } else Object.assign(b, { faces: way + Math.PI, reels: this.time });
+      const a = i === undefined ? null : this.body(now, i);
+      const b = j === undefined ? null : this.body(now, j);
+      if (name === "raided" && a) this.turn(a, this.land.centre(t), BREAKS);
+      if (name === "stole" && a) this.pass(this.heap(t), a, now.held_look[i]);
+      if (name === "drivenOut" && b) Object.assign(b, { thrown: this.time, reels: this.time });
+      if (!a || !b) continue;
+      if (name === "gave") {
+        this.turn(a, [b.x, b.y], GIVES);
+        this.turn(b, [a.x, a.y], -1);
+        this.pass(a, b, a.holds ?? 0);
+      }
+      if (name === "struck") {
+        this.turn(a, [b.x, b.y], HITS);
+        this.turn(b, [a.x, a.y], b.act);
+        b.reels = this.time;
+      }
+      if (name === "robbed") this.pass(b, a, now.held_look[i]);
     }
+  }
+
+  /** Turns a body to a point, to do something there. */
+  turn(body, [x, y], act) {
+    Object.assign(body, { faces: Math.atan2(x - body.x, y - body.y), act, since: this.time });
+  }
+
+  /** Food goes from one place to another through the air. */
+  pass(from, to, look) {
+    if (look >= 0) this.gifts.push({ from: { x: from.x, y: from.y }, to, since: this.time, look });
+  }
+
+  /** Where the food of a home lies: in a corner at the back. */
+  heap(t) {
+    const [x, y] = this.land.centre(t);
+    const way = this.land.outlook(t) + (3 * Math.PI) / 4;
+    return { x: x + 0.6 * Math.sin(way), y: y + 0.6 * Math.cos(way) };
   }
 
   /** One frame on. `where(i)` is where i is at this moment. */
@@ -80,15 +111,19 @@ export class Moves {
     const busy = this.time - body.since < HELD;
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
-    const sleeps = act === 0 && !walking && !busy && view.dark;
+    const sleeps = act === 22;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
-    body.pose = between(body.pose, this.wanted(body, busy), ease(14, dt));
+    const armed = busy && FIGHTS.includes(body.act);
+    const stalks = view.stalks(i);
+    body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
+    body.pose = between(body.pose, now.climbed?.[i] > 0 ? CLIMBS(this.time * PACE) : this.wanted(body, busy, stalks), ease(14, dt));
+    body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
     this.sit(now, i, body, dt);
   }
 
-  wanted(body, busy) {
+  wanted(body, busy, stalks) {
     if (this.time - body.reels < REEL) return REELS;
-    if (!busy) return IDLE;
+    if (!busy) return stalks ? STALKS : IDLE;
     return body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
   }
 
@@ -125,6 +160,12 @@ export class Moves {
   /** Food on its way from one pair of hands to the other: `part`, 0 to 1, of the way is done. */
   handovers() {
     return this.gifts.map((gift) => ({ ...gift, part: (this.time - gift.since) / HELD }));
+  }
+
+  /** How high a body is above its footing: thrown out of a home, or climbing. In tiles. */
+  flight(body) {
+    const part = clamp((this.time - body.thrown) / THROWN);
+    return LEAP * Math.sin(part * Math.PI) + (body.climbs ?? 0);
   }
 
   /** How hard a body was just struck, from 1 to 0. */

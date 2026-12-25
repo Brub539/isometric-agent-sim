@@ -58,3 +58,16 @@ pub const FEEDING: f64 = 0.02;
 /// it leaves them alone.
 pub const FEED_WORTH: f64 = 0.5;
 pub const REFUSES: f64 = 0.3;
+
+/// Units of energy that a grazer gets out of grass for each unit of nutrients in it: the same as in
+/// plants, PLANT_ENERGY / HARVEST_NUTRIENT.
+pub const GRASS_NUTRIENT: f64 = 400.0;
+/// Share of what is in its gut that it drops in a tick, and the share of dung on the ground that
+/// the soil takes in at each update of it.
+pub const DROPS: f64 = 1.0 / 200.0;
+pub const BREAKS_DOWN: f64 = 0.02;
+/// Dung in the arms of a grown body, what it gathers in a tick, and digs into a garden in one.
+pub const ARMFUL: f64 = 0.30;
+pub const FORKFUL: f64 = 0.05;
+/// Less than this is not worth stooping for.
+pub const A_PAT: f64 = 0.02;

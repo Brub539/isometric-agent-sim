@@ -3,10 +3,10 @@
 export const HIDDEN = 32;
 export const MEMORY = 16;
 export const WAYS = 11; // places it can choose to go to
-export const OUT = 14; // acts done on the spot, rest among them
-export const PLACE = 40; // numbers a brain gets about one place
+export const OUT = 20; // acts done on the spot, rest among them
+export const PLACE = 47; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 43; // numbers it gets about its own body
+export const SELF = 53; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
@@ -86,6 +86,13 @@ export class Engine {
 
   /** One list of the world by its name in the engine. */
   get(name) {
+    const found = this.find(name);
+    if (!found) throw new Error(`a world has no ${name}`);
+    return found;
+  }
+
+  /** The same, or undefined where this world has none. */
+  find(name) {
     let place = this.names[name];
     if (!place) {
       const bytes = new TextEncoder().encode(name);
@@ -93,7 +100,12 @@ export class Engine {
       new Uint8Array(this.calls.memory.buffer, at, bytes.length).set(bytes);
       place = this.names[name] = [at, bytes.length];
     }
-    if (!this.calls.column(...place)) throw new Error(`a world has no ${name}`);
+    return this.calls.column(...place) ? this.answer() : undefined;
+  }
+
+  /** The tile each forager is walking to, or -1. */
+  goals() {
+    this.calls.goals();
     return this.answer();
   }
 

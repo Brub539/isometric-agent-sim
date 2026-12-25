@@ -127,7 +127,7 @@ impl World {
         }
         if far < 0.8 && self.animals.pause[a] == 0 {
             self.animals.pause[a] = 5;
-            if self.bite(self.animals.prey[a], BITE[kind] * self.grown(a)) {
+            if self.bite(a, self.animals.prey[a], BITE[kind] * self.grown(a)) {
                 self.animals.food[a] = (self.animals.food[a] + KILL_MEAL).min(ANIMAL_FULL);
                 (self.animals.mode[a], self.animals.clock[a]) = (TIRED, KILL_SLEEP);
             }
@@ -135,9 +135,12 @@ impl World {
     }
 
     /// Says whether it killed.
-    fn bite(&mut self, prey: i32, wound: f64) -> bool {
+    fn bite(&mut self, a: usize, prey: i32, wound: f64) -> bool {
         if prey >= 0 {
             let i = prey as usize;
+            self.agents.asleep[i] = 0;
+            let from = (self.animals.x[a], self.animals.y[a]);
+            let wound = self.parry(i, wound, from, -2 - a as i32);
             self.agents.hurt[i] += wound / (0.4 + 0.6 * self.agents.mass[i]);
             let dead = self.agents.hurt[i] >= 1.0;
             if dead {

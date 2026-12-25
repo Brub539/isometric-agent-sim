@@ -5,6 +5,7 @@ import { Solid, programs } from "./solids.js";
 
 const WIDE = 12; // numbers for each of them
 const SIZE = [0.62, 0.7]; // of each kind: from nose to tail, in tiles
+const GROWN_AT = 400; // ticks, as in the engine
 const GRAZER = 1;
 const [BODY, HEAD, LEG] = [0, 1, 2]; // legs are parts 2 to 5
 const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another animal
@@ -75,11 +76,20 @@ function grazer() {
   return eyes(solid, 0.06, 0.865, 0.53, "#22201a");
 }
 
+/** What is left of a beast from afar: a body, a neck or a tail, and legs in pairs. */
+function speck(hide, neck) {
+  const solid = new Solid().part(BODY).ball([0, 0.46, 0], [0.16, 0.17, 0.43], hide, { sides: 6, rows: 3 });
+  for (const z of [0.27, -0.27]) solid.rod([0, 0.4, z], [0, 0, z], [0.09, 0.05], hide, { sides: 3, caps: false });
+  return solid.part(HEAD).rod([0, 0.48, 0.3], [0, neck, 0.46], [0.09, 0.07], hide, { sides: 4 });
+}
+
 export class Animals {
   constructor(gl) {
     this.programs = programs(gl, SHAPE);
-    this.kinds = [hunter(), grazer()].map((solid) => ({
-      model: new Model(gl, solid, WIDE),
+    const specks = [speck("#777d88", 0.62), speck("#b98a58", 0.95)];
+    this.kinds = [hunter(), grazer()].map((solid, k) => ({
+      near: new Model(gl, solid, WIDE),
+      far: new Model(gl, specks[k], WIDE),
       rows: new Rows(WIDE),
     }));
     this.bodies = [];
@@ -92,7 +102,10 @@ export class Animals {
       if (now.afood[a] <= 0) this.bodies[a] = null;
       else if (view.camera.sees(now.ax[a], now.ay[a])) this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
     }
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    for (const kind of this.kinds) {
+      kind.model = view.camera.distant ? kind.far : kind.near;
+      kind.model.load(kind.rows);
+    }
   }
 
   /** Where animal a is at this moment, and what its legs and head do there. */
@@ -116,7 +129,8 @@ export class Animals {
     body.down += ((moves ? 0 : 1) - body.down) * ease * 0.3;
     const grazes = kind === GRAZER ? 1.5 * body.down : 0;
     const lies = kind === GRAZER ? 0 : body.down;
-    const spot = [x, land.at(x, y), y, SIZE[kind]];
+    const grown = Math.min(1, now.aage[a] / GROWN_AT);
+    const spot = [x, land.at(x, y), y, SIZE[kind] * (0.5 + 0.5 * grown)];
     return [...spot, 1, 1, 1, body.heading, body.steps, body.speed, grazes, lies];
   }
 

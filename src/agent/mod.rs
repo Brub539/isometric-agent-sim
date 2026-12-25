@@ -18,7 +18,9 @@ pub mod movement;
 pub mod parents;
 pub mod places;
 pub mod senses;
+pub mod shots;
 pub mod views;
+pub mod weapons;
 
 table! {
     /// Everyone, one row each. A row without energy is empty, and the next child may get it.
@@ -41,6 +43,10 @@ table! {
         felt: f64 = 0.0,
         poison: f64 = 0.0,
         tired: f64 = 0.0,
+        /// How wet its skin is, from 0 to 1.
+        soaked: f64 = 0.0,
+        /// Ticks until it surfaces from sleep, or 0 if it is awake.
+        asleep: i32 = 0,
         /// Food in the hands: its look or -1, biomass, poison and bitterness.
         held_look: i8 = -1,
         held: f64 = 0.0,
@@ -48,6 +54,17 @@ table! {
         held_bitter: f64 = 0.0,
         /// Sharpness of its stone tool, from 0 to 1.
         tool: f64 = 0.0,
+        /// How sound its spear, bow and shield are, from 0 for none to 1, and its arrows.
+        spear: f64 = 0.0,
+        bow: f64 = 0.0,
+        shield: f64 = 0.0,
+        arrows: f64 = 0.0,
+        /// The way it faces, as a compass step, and ticks until it can shoot again.
+        facing: u8 = 1,
+        nocks: i32 = 0,
+        /// It shot this tick, so its shield is down; it was shot this tick.
+        drawn: bool = false,
+        pierced: bool = false,
         /// What it tastes this tick.
         bitter: f64 = 0.0,
         sweet: f64 = 0.0,
@@ -101,6 +118,8 @@ table! {
         /// The uid of the animal it last went after, or -1, and the energy it has had from milk.
         stalks: i32 = -1,
         milked: f64 = 0.0,
+        /// Dung that it carries, as nutrients.
+        dung: f64 = 0.0,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

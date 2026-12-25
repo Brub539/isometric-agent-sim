@@ -22,6 +22,29 @@ impl World {
         }
         self.browse(a);
         self.feed(a);
+        let t = self.animal_tile(a);
+        let drops = DROPS * self.animals.waste[a];
+        self.animals.waste[a] -= drops;
+        self.tiles.dung[t] += drops;
+    }
+
+    /// The nutrients in what a grazer has eaten come out of the ground it stands on. Whatever it
+    /// drops, it has taken from somewhere.
+    pub(super) fn swallow_grass(&mut self, a: usize, t: usize, energy: f64) {
+        if self.set.has(HERDS) {
+            let nutrients = (energy / GRASS_NUTRIENT).min(self.tiles.rich[t]);
+            self.tiles.rich[t] -= nutrients;
+            self.animals.waste[a] += nutrients;
+        }
+    }
+
+    /// Dung breaks down into the ground, as far as that has room for it.
+    pub(super) fn rot_dung(&mut self, t: usize) {
+        let some = (BREAKS_DOWN * self.tiles.dung[t]).min((1.0 - self.tiles.rich[t]).max(0.0));
+        if some > 0.0 {
+            self.tiles.dung[t] -= some;
+            self.tiles.rich[t] += some;
+        }
     }
 
     fn get_used_to_people(&mut self, a: usize) {
@@ -119,6 +142,7 @@ impl World {
         }
         self.plants.biomass[f] -= bite;
         self.animals.food[a] += bite * PLANT_ENERGY;
+        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
         self.mark(t);
     }
 
@@ -132,6 +156,7 @@ impl World {
         let bite = (FEEDING * self.grown(a)).min(self.tiles.pile[t]);
         self.shrink_pile(t, bite);
         self.animals.food[a] += bite * PLANT_ENERGY * FEED_WORTH;
+        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
         if self.nearest_person_to(a, USED_TO, false).is_some() {
             self.calm_by(a, FED_CALM);
         }

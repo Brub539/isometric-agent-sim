@@ -99,7 +99,7 @@ export class Solid {
     if (!caps) return this;
     for (const [end, j] of [[b, 0], [a, 1]]) {
       const rim = Array.from({ length: sides }, (_, i) => at(i, j)[0]);
-      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim : rim.toReversed(), colour);
+      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim.toReversed() : rim, colour);
     }
     return this;
   }
@@ -170,29 +170,35 @@ void main() {
   }
   float snow = snowy * texture(ground, at.xz / size).a * smoothstep(0.35, 0.75, up.y);
   colour = vec4(shine(mix(seen, vec3(0.95, 0.965, 0.98), snow), at, up, open), 1);
+#ifdef VEILS
+  colour.a = 1.0 - fade;
+#endif
 #endif
 }`;
 
 /**
  * The two programs of a kind of solid: one to see it, one for its shadow. `shape` is a main for the
- * corners that ends in settle(). A solid that `fades` lets go of single pixels.
+ * corners that ends in settle(). A solid that `fades` lets go of single pixels; through one that `veils`
+ * one sees what is behind it, if it is drawn last and blended.
  */
-export function programs(gl, shape, { fades = false } = {}) {
+export function programs(gl, shape, { fades = false, veils = false } = {}) {
   const shade = fades ? `#define SHADE\n#define FADES\n${FRAGMENT}` : "void main() {}";
   return {
-    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : "") + FRAGMENT),
+    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : veils ? "#define VEILS\n" : "") + FRAGMENT),
     shade: new Program(gl, VERTEX + shape, shade),
   };
 }
 
 export const COPY = 8; // numbers for each copy of a solid that stands still: its spot and its dress
 
-/** For solids that stand still. Leaves sway: the higher, the more. */
+/** For solids that stand still. Leaves sway: the higher, the more. A size below 0 is one that does not
+ * go away in the distance. */
 export const STANDING = `
 uniform float sway, nearby;
 uniform vec4 clearing;
 void main() {
-  float size = spot.w * (1.0 - smoothstep(nearby * 0.75, nearby, distance(eye, spot.xyz)));
+  float gone = spot.w < 0.0 ? 0.0 : smoothstep(nearby * 0.75, nearby, distance(eye, spot.xyz));
+  float size = abs(spot.w) * (1.0 - gone);
   // Whatever stands between the eye and what is being looked at makes way.
   vec2 way = normalize(eye.xz - clearing.xy), off = spot.xz - clearing.xy;
   float before = dot(off, way), beside = abs(dot(off, vec2(-way.y, way.x)));

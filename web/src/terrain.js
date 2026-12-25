@@ -116,7 +116,7 @@ export class Terrain {
   draw(scene, sees) {
     (scene.shading ? this.shade : this.lit).use(scene);
     let run = null;
-    for (const { x, y, first, count } of [...(scene.shading ? this.coarse : this.fine), { count: 0 }]) {
+    for (const { x, y, first, count } of [...(scene.shading || scene.distant ? this.coarse : this.fine), { count: 0 }]) {
       const seen = count && sees(x, y, BLOCK * 0.75);
       if (seen && run) run.count += count;
       else if (seen) run = { first, count };
