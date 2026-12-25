@@ -11,7 +11,7 @@ isosim page OUT                                open the page with the brains of 
 isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live and breed
 isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands
 isosim habits STOCK...                         how people walk, and what they do for nothing
-isosim parts STOCK                             what each part of the mind and of the world is worth
+isosim parts STOCK [PART...]                   what each part of the mind and of the world is worth
 isosim skills                                  what each skill is worth to written rules
 isosim speed STOCK                             steps a second";
 
@@ -24,7 +24,7 @@ fn main() -> ExitCode {
         Some("breed") if rest.len() >= 4 => cli::breed::run(rest),
         Some("exam") if !rest.is_empty() => cli::exam::run(rest),
         Some("habits") if !rest.is_empty() => cli::habits::run(rest),
-        Some("parts") if !rest.is_empty() => cli::exam::parts(&rest[0]),
+        Some("parts") if !rest.is_empty() => cli::exam::parts(rest),
         Some("skills") => cli::skills::run(),
         Some("speed") if !rest.is_empty() => cli::speed::run(&rest[0]),
         _ => {

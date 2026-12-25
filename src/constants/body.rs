@@ -60,7 +60,7 @@ pub const HUDDLE_WARMTH: f64 = 0.4;
 
 /// 9 litres, 15% of the body: losing it all is fatal [real].
 pub const WATER_FULL: f64 = 100.0;
-/// What a grown newcomer has left, so that thirst matters early in every life [chosen].
+/// What someone who lands has left, so that thirst matters early in every life [chosen].
 pub const ARRIVE_THIRSTY: f64 = 40.0;
 /// A tick: 3 litres a day [real].
 pub const WATER_LOSS: f64 = 0.083;
