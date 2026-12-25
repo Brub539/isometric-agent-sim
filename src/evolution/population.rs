@@ -319,7 +319,7 @@ impl Population {
             brain.prey = if choice == ANIMAL { brain.senses.prey } else { -1 };
             brain.busy = match actions[i] {
                 act if BRIEF.contains(&act) && !world.aims(i, act) => 0,
-                // At home one empties the hands, and elsewhere puts down one handful at a time.
+                // Whatever is put down lies there after one tick.
                 LAY_BY if world.home_on(world.tile(i)).is_none() => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
                 _ if brain.job != REST => JOB - 1,
