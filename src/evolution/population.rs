@@ -63,6 +63,8 @@ pub struct Population {
     comfort: Vec<f64>,
     /// What the last tick brought each.
     pub rewards: Vec<f32>,
+    /// The part of it that is for children conceived, by oneself or by one's children.
+    pub loves: Vec<f32>,
     /// Who decided on something in the last tick, instead of walking on.
     pub thought: Vec<bool>,
     /// Genes of children not yet born, by the row of the mother.
@@ -81,6 +83,7 @@ impl Population {
             actions: vec![],
             comfort: vec![],
             rewards: vec![],
+            loves: vec![],
             thought: vec![],
             unborn: vec![],
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
@@ -133,13 +136,14 @@ impl Population {
         self.actions.resize(n, REST);
         self.comfort.resize(n, 0.0);
         self.rewards.resize(n, 0.0);
+        self.loves.resize(n, 0.0);
         self.thought.resize(n, false);
     }
 
     fn begin(&mut self, i: usize, genome: Genome) {
         self.brains[i] = Some(Box::new(Brain::new(genome)));
         self.comfort[i] = self.world.comfort(i);
-        self.rewards[i] = 0.0;
+        (self.rewards[i], self.loves[i]) = (0.0, 0.0);
     }
 
     /// Everyone, and whoever is born from now on, goes on with this brain. What they remember and
@@ -184,6 +188,7 @@ impl Population {
         self.make_room();
         for i in (0..self.brains.len()).filter(|&i| self.brains[i].is_some()) {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
+            self.loves[i] = self.world.love(i) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
         self.care();
@@ -194,12 +199,20 @@ impl Population {
     /// What happens to children matters to their parents.
     fn care(&mut self) {
         let a = &self.world.agents;
-        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.age[j] < ADULT) {
+        let always = self.world.set.has(LINEAGE);
+        let counts = |&j: &usize| self.brains[j].is_some() && (always || a.age[j] < ADULT);
+        let mut young: Vec<usize> = (0..a.len()).filter(counts).collect();
+        if always {
+            // The youngest first, so that what happens to grandchildren has reached their parents.
+            young.sort_unstable_by_key(|&j| -a.uid[j]);
+        }
+        for j in young {
             for (row, uid) in [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])] {
                 let parent =
                     usize::try_from(row).ok().filter(|&p| a.uid[p] == uid && a.energy[p] > 0.0);
                 if let Some(p) = parent {
                     self.rewards[p] += KINSHIP as f32 * self.rewards[j];
+                    self.loves[p] += KINSHIP as f32 * self.loves[j];
                 }
             }
         }

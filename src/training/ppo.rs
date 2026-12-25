@@ -42,7 +42,10 @@ pub const RECIPE: Recipe = Recipe {
     epochs: 10,
     rate: 1e-3,
     credit: Credit {
-        views: [Horizon { gamma: 0.998, lambda: 0.95 }, Horizon { gamma: 0.9995, lambda: 0.99 }],
+        views: [
+            Horizon { gamma: 0.998, lambda: 0.95, aim: 0.95 },
+            Horizon { gamma: 0.9995, lambda: 0.99, aim: 0.99 },
+        ],
         far: 0.0,
     },
     clip: 0.2,
