@@ -8,7 +8,7 @@ use crate::simulation::World;
 use crate::world::Kind;
 
 /// What an exam measures. The first SKILLS of them are the skills that a people can pick up.
-pub const MEASURES: [&str; 13] = [
+pub const MEASURES: [&str; 15] = [
     "safe food",
     "tools",
     "fire",
@@ -22,6 +22,8 @@ pub const MEASURES: [&str; 13] = [
     "held off",
     "stored",
     "children",
+    "blows",
+    "killed",
 ];
 pub const SKILLS: usize = 7;
 const SAFE: usize = 0;
@@ -37,6 +39,8 @@ const BREAKS_IN: usize = 9;
 const HOLDS: usize = 10;
 const STORES: usize = 11;
 const GROWN: usize = 12;
+const BLOWS: usize = 13;
+const KILLS: usize = 14;
 
 /// Ticks without a blow after which whoever tried to break in has given up.
 const GIVEN_UP: i32 = 40;
@@ -75,8 +79,8 @@ impl Marks {
     /// time that grown-ups are free of poison, have a sharp tool, and have a fire near or a roof
     /// overhead when it is cold; the share of plant food that somebody tended; gifts, robberies,
     /// gifts to other families, thefts from stores and homes attacked in a life; the share of those
-    /// homes that held; days of food at home for each person as winter begins; and children who grew
-    /// up on an island.
+    /// homes that held; days of food at home for each person as winter begins; children who grew up
+    /// on an island; blows in a life; and the share of deaths that people dealt.
     pub fn measures(&self) -> [f64; MEASURES.len()] {
         std::array::from_fn(|k| self.met[k] / self.asked[k].max(1.0))
     }
@@ -113,6 +117,7 @@ impl Marks {
         }
         for i in (0..a.len()).filter(|&i| a.died[i] != LIVING) {
             self.lives += 1.0;
+            self.see(KILLS, a.died[i] == FOUGHT);
             self.asked[FARMS] += a.picked[i];
             self.met[FARMS] += a.crops[i];
         }
@@ -124,11 +129,12 @@ impl Marks {
                     self.met[KIND] += (line(e.who) != line(e.whom)) as u8 as f64;
                 }
                 Kind::Robbed => self.met[ROBS] += 1.0,
+                Kind::Struck => self.met[BLOWS] += 1.0,
                 Kind::Stole => self.met[STEALS] += 1.0,
                 _ => {}
             }
         }
-        for what in [GIVES, ROBS, KIND, STEALS, BREAKS_IN] {
+        for what in [GIVES, ROBS, KIND, STEALS, BREAKS_IN, BLOWS] {
             self.asked[what] = self.lives;
         }
         if w.tick % YEAR == YEAR / 2 {
