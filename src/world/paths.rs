@@ -50,7 +50,54 @@ pub struct Paths {
     /// Is there a wall on a tile, and how many are there within reach of it?
     raised: Vec<bool>,
     walls: Vec<u16>,
-    past_walls: RefCell<HashMap<Trip, Box<Ways>>>,
+    past_walls: RefCell<HashMap<Trip, Box<Known>>>,
+}
+
+/// Ways past walls, and where the doors stand that open to whoever they are for.
+struct Known {
+    ways: Ways,
+    doors: Vec<(i32, i32)>,
+}
+
+/// Is a tile beside one of these doors, or in it?
+fn beside(doors: &[(i32, i32)], (x, y): (i32, i32)) -> bool {
+    doors.iter().any(|&(dx, dy)| (dx - x).abs() <= 1 && (dy - y).abs() <= 1)
+}
+
+impl Known {
+    /// Do these ways still hold after the steps from tile n came to cost `new` and not `old`? They do
+    /// when none of them uses a step that got dearer, and no step that got cheaper is a better one.
+    fn hold(
+        &self,
+        grid: Grid,
+        goal: usize,
+        n: usize,
+        old: &[u16; AROUND],
+        new: &[u16; AROUND],
+    ) -> bool {
+        let ((x, y), (gx, gy)) = (grid.place(n), grid.place(goal));
+        let cell = |x: i32, y: i32| {
+            let (cx, cy) = (x - gx + REACH, y - gy + REACH);
+            let inside = (0..SPAN as i32).contains(&cx) && (0..SPAN as i32).contains(&cy);
+            inside.then_some(cy as usize * SPAN + cx as usize)
+        };
+        let Some(here) = cell(x, y) else { return true };
+        if old == new {
+            return true;
+        }
+        if beside(&self.doors, (x, y)) {
+            return false;
+        }
+        (1..AROUND).filter(|&a| old[a] != new[a]).all(|a| {
+            if new[a] > old[a] {
+                return self.ways.step[here] != a as u8 || self.ways.cost[here] == NO_WAY;
+            }
+            let Some(there) = cell(x + STEP_X[a], y + STEP_Y[a]) else { return true };
+            let way = self.ways.cost[there].saturating_add(new[a]);
+            (self.ways.cost[here], self.ways.step[here]) < (way, a as u8)
+                || self.ways.cost[there] == NO_WAY
+        })
+    }
 }
 
 /// What a step costs in time and effort, next to one tile of level grass.
@@ -92,13 +139,15 @@ impl Paths {
     }
 
     /// Tile t has been raised or lowered, or its door has. `there`: something stands on it now.
-    fn changed(&mut self, grid: Grid, t: usize, there: bool) {
+    /// `old`: what the steps from the tiles around it cost before. Ways that this does not touch are
+    /// kept.
+    fn changed(&mut self, grid: Grid, t: usize, there: bool, old: &[(usize, [u16; AROUND])]) {
         let (x, y) = grid.place(t);
-        let near = |goal: usize| {
-            let (gx, gy) = grid.place(goal);
-            (gx - x).abs() <= REACH && (gy - y).abs() <= REACH
-        };
-        self.past_walls.get_mut().retain(|trip, _| !near(trip.0 as usize));
+        let past = &self.past;
+        self.past_walls.get_mut().retain(|trip, known| {
+            let goal = trip.0 as usize;
+            old.iter().all(|(n, old)| known.hold(grid, goal, *n, old, &past[*n]))
+        });
         if self.raised[t] == there {
             return;
         }
@@ -160,6 +209,10 @@ impl Paths {
                         continue;
                     };
                     let (k, sum) = (fy as usize * SPAN + fx as usize, so_far + step);
+                    if sum == ways.cost[k] && dearest == DEAREST_CLIMB {
+                        // One of two ways alike, whichever was found first.
+                        ways.step[k] = ways.step[k].min(a as u8);
+                    }
                     if sum < ways.cost[k] {
                         (ways.cost[k], ways.step[k]) = (sum, a as u8);
                         lists[sum as usize % dearest].push((sum, k as u16));
@@ -209,14 +262,16 @@ impl World {
             self.paths.past = self.paths.steps.clone();
         }
         let (x, y) = self.map.grid.place(t);
+        let mut old = vec![];
         for a in 0..AROUND {
             let Some(n) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
+            old.push((n, self.paths.past[n]));
             let nobody = Who::Kin(-2, -2);
             let new = |a: usize| if a == 0 { NO_WAY } else { self.step_cost(n, a, nobody) };
             let costs = std::array::from_fn(new);
             self.paths.past[n] = costs;
         }
-        self.paths.changed(self.map.grid, t, self.tiles.work[t] >= 0);
+        self.paths.changed(self.map.grid, t, self.tiles.work[t] >= 0, &old);
     }
 
     /// Finds all ways anew, because the ground has changed.
@@ -260,8 +315,7 @@ impl World {
         }
         // Only a step into, out of or past a door of one's own is other than for a stranger.
         let cost = |t: usize, a: usize| {
-            let (x, y) = map.grid.place(t);
-            if mine.iter().any(|&(dx, dy)| (dx - x).abs() <= 1 && (dy - y).abs() <= 1) {
+            if beside(&mine, map.grid.place(t)) {
                 self.step_cost(t, a, who)
             } else {
                 paths.past[t][a]
@@ -271,9 +325,11 @@ impl World {
         if kept.len() > KEPT {
             kept.clear();
         }
-        let ways = kept
-            .entry((there as u32, keys))
-            .or_insert_with(|| Box::new(paths.spread(map, there, DEAREST_CLIMB, cost)));
+        let known = kept.entry((there as u32, keys)).or_insert_with(|| {
+            let ways = paths.spread(map, there, DEAREST_CLIMB, cost);
+            Box::new(Known { ways, doors: mine.clone() })
+        });
+        let ways = &known.ways;
         let k = (y - gy + REACH) as usize * SPAN + (x - gx + REACH) as usize;
         (ways.cost[k] != NO_WAY).then(|| (ways.cost[k] as f64 / FINE, ways.step[k]))
     }
