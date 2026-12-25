@@ -163,7 +163,7 @@ impl World {
         STRIKE_COST
     }
 
-    fn wear_tool(&mut self, i: usize) -> f64 {
+    pub(crate) fn wear_tool(&mut self, i: usize) -> f64 {
         self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
         self.agents.worked[i] = true;
         STRIKE_COST

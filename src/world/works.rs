@@ -301,7 +301,7 @@ impl World {
             self.wear_work(k, wood, stone, uid);
             return WORK_COST;
         }
-        let harm = HACKS * self.power(i);
+        let harm = HACKS * self.pounds(i);
         self.works.struck[k] = self.tick;
         self.note(Kind::Raided, uid, self.works.owner[k], t);
         if self.works.gate[k] && self.works.door[k] > 0.0 {
@@ -314,7 +314,7 @@ impl World {
         } else {
             self.wear_work(k, harm, 0.0, uid);
         }
-        self.wear_blow(i)
+        self.wear_tool(i)
     }
 
     /// Works out anew which ground around tile t is closed to strangers, and how large it is.
