@@ -27,7 +27,8 @@ impl World {
             && same_species(&self.agents.genes[i], &self.agents.genes[j])
     }
 
-    /// Finds the nearest partner for everyone who could have a child now.
+    /// Finds a partner for everyone who could have a child now: whoever it last walked up to, or
+    /// else the nearest.
     pub fn court(&mut self) {
         for i in 0..self.agents.len() {
             self.agents.mate[i] = -1;
@@ -37,15 +38,20 @@ impl World {
             if !self.agents.ready[i] {
                 continue;
             }
-            let mut best = (COURTING * COURTING, usize::MAX);
+            let mut best = (true, COURTING * COURTING, usize::MAX);
             self.crowd.each(self.agents.x[i], self.agents.y[i], COURTING, |j| {
-                let near = (self.apart2(i, j), j);
-                if self.agents.ready[j] && near < best && self.suited(i, j) {
+                let met = self.agents.uid[j] == self.agents.meets[i];
+                let near = (!met, self.apart2(i, j), j);
+                if self.agents.ready[j]
+                    && near < best
+                    && near.1 < COURTING * COURTING
+                    && self.suited(i, j)
+                {
                     best = near;
                 }
             });
-            if best.1 != usize::MAX {
-                self.agents.mate[i] = best.1 as i32;
+            if best.2 != usize::MAX {
+                self.agents.mate[i] = best.2 as i32;
             }
         }
     }

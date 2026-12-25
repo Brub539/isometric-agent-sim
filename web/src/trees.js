@@ -7,12 +7,15 @@ import { COPY, STANDING, Solid, own, programs } from "./solids.js";
 import { chance, mix, rgb } from "./theme.js";
 
 const WOOD = "#6b4f3a";
+const TWIG = "#7d6655";
 const COLD = 14; // C, yearly mean, below which firs grow
+const BARREN = 2; // place of the leafless among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
 const EVERY = 40; // ticks after which their leaves are coloured anew
 const YARD = 1; // tiles around a home without trees
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
 const LEAVES = [["#6f9f56", "#8fb35f"], ["#4a7a63", "#5b8a6c"]].map((pair) => pair.map(rgb));
+const BARE = [0.63, 0.93]; // of the year: from when until when leaves are gone, give or take
 const AUTUMN = ["#c9a24f", "#bd7c40"].map(rgb);
 
 function broadleaf() {
@@ -31,6 +34,29 @@ function fir() {
   return solid;
 }
 
+// Where the boughs of a leafless tree end.
+const BOUGHS = [[0.32, 1.02, 0.12], [-0.3, 1.08, 0.18], [-0.1, 0.98, -0.32], [0.05, 1.32, 0.03]];
+
+/** Leafless, with twigs for whoever is near. */
+function barren() {
+  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.085, 0.055], TWIG, { sides: 5, caps: false });
+  BOUGHS.forEach(([x, y, z], k) => {
+    const [foot, thin] = [0.42 + 0.06 * k, { sides: 4, caps: false }];
+    solid.rod([0, foot, 0], [x, y, z], [0.042, 0.01], TWIG, thin);
+    const fork = [x * 0.5, (foot + y) / 2, z * 0.5];
+    solid.rod(fork, [x * 0.55 - z * 0.6, y + 0.04, z * 0.55 + x * 0.6], [0.026, 0.006], TWIG, thin);
+    solid.rod(fork, [x * 1.25 + z * 0.3, y - 0.22, z * 1.25 - x * 0.3], [0.022, 0.006], TWIG, thin);
+  });
+  return solid;
+}
+
+function barrenFar() {
+  const thin = { sides: 3, caps: false };
+  const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.09, 0.07], TWIG, thin);
+  for (const [x, y, z] of BOUGHS) solid.rod([0, 0.48, 0], [x, y, z], [0.06, 0.015], TWIG, thin);
+  return solid;
+}
+
 /** The same from afar, where nobody could count the leaves: a quarter of the corners. */
 function shapes() {
   const far = new Solid().rod([0, 0, 0], [0, 0.6, 0], [0.09, 0.07], WOOD, { sides: 3, caps: false });
@@ -38,14 +64,14 @@ function shapes() {
   const fir = new Solid().rod([0, 0, 0], [0, 0.3, 0], [0.08, 0.07], WOOD, { sides: 3, caps: false });
   for (const [low, wide, high] of [[0.22, 0.4, 1.0], [0.75, 0.27, 1.4]])
     fir.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 5, caps: false });
-  return [far, fir];
+  return [far, fir, barrenFar()];
 }
 
 export class Trees {
   constructor(gl) {
     this.programs = programs(gl, STANDING);
     const simple = shapes();
-    this.kinds = [broadleaf(), fir()].map((solid, k) => ({
+    this.kinds = [broadleaf(), fir(), barren()].map((solid, k) => ({
       near: new Model(gl, solid, COPY),
       far: new Model(gl, simple[k], COPY),
       rows: new Rows(COPY),
@@ -75,7 +101,7 @@ export class Trees {
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
-      if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn);
+      if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn, year);
     });
   }
 
@@ -88,7 +114,7 @@ export class Trees {
     return false;
   }
 
-  grow(t, autumn) {
+  grow(t, autumn, year) {
     const { land } = this;
     const kind = land.warmth[t] < COLD ? 1 : 0;
     const number = Math.round(EACH * chance((t % land.width) >> 1, (t / land.width) >> 1) ** 0.7);
@@ -98,14 +124,16 @@ export class Trees {
       const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
       const turns = kind ? 0 : autumn * (0.5 + 0.5 * chance(t, 50 + k));
       const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
-      this.kinds[kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
+      const shift = 0.05 * (chance(t, 80 + k) - 0.5); // not all on one day
+      const bare = !kind && year > BARE[0] + shift && year < BARE[1] + shift;
+      this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
     }
   }
 
   draw(scene) {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     const clearing = [...scene.interest.slice(0, 2), CLEARED, scene.interest[2]];
-    program.use({ ...scene, sway: 1, nearby: 1e4, clearing });
+    program.use({ ...scene, snowy: 1, sway: 1, nearby: 1e4, clearing });
     this.kinds.forEach(({ model }) => model.draw());
   }
 }

@@ -151,6 +151,12 @@ pub enum Kind {
     Pierced,
     /// A shield stopped a blow or an arrow.
     Blocked,
+    /// A load was put on a wall, and a wall is gone: taken down by whoever knows how it is tied,
+    /// broken, or worn out (then nobody did it).
+    Raised,
+    Razed,
+    /// A door in a wall gave way.
+    Breached,
 }
 
 table! {

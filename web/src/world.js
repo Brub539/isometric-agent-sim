@@ -2,13 +2,14 @@
 // which home is open.
 
 import { Camera } from "./camera.js";
-import { DAWN_TO_DUSK, DAY, YEAR } from "./names.js";
+import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
 import { Families } from "./families.js";
 import { HUT } from "./house.js";
 import { Land } from "./land.js";
 import { Layout } from "./layout.js";
 import { Moves, stature } from "./moves.js";
 import { Past } from "./past.js";
+import { Arrows } from "./weapons.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
 const SEES_IN = 6; // tiles across the screen from which on the home in the middle opens
@@ -23,13 +24,14 @@ const SIZE_GENE = 4;
 const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
-  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died"),
+  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows climbed"));
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed"));
+const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
@@ -53,6 +55,7 @@ export class WorldView {
     this.moves = new Moves(this.land);
     Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
+    this.arrows = new Arrows(this.land);
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
@@ -63,8 +66,10 @@ export class WorldView {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
     for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
-    const raised = WORKS.map((name) => [name, this.engine.find(`works.${name}`)?.slice()]);
-    if (raised[0][1]?.length) now.works = Object.fromEntries(raised);
+    for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
+      const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
+      if (table[0][1]?.length) now[name] = Object.fromEntries(table);
+    }
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
@@ -91,6 +96,7 @@ export class WorldView {
       return i === undefined ? null : [this.now.px[i], this.now.py[i], i];
     };
     this.past.mark(events, this.now, this.moves.time, where);
+    this.arrows.mark(events, this, rows);
   }
 
   select(i) {
@@ -103,6 +109,7 @@ export class WorldView {
   step(blend, dt) {
     this.blend = blend;
     this.moves.step(this, dt);
+    this.arrows.step(this);
     const ease = 1 - Math.exp(-dt * OPENS);
     this.storm += ((this.now.weather[0] > 0 ? 1 : 0) - this.storm) * ease * 0.3;
     this.clear += ((this.selected >= 0 || this.home >= 0 ? 1 : 0) - this.clear) * ease;

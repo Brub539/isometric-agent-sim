@@ -52,15 +52,22 @@ impl World {
     }
 
     /// The reward for the last tick: how much better i is than it was.
-    /// Dying costs 1.
+    /// Dying costs 1, or, with WHOLE_LOSS, that and all the comfort there was. The second is the
+    /// same as being paid for every tick by how well one is, plus 1 for being alive at all, and
+    /// nothing once dead: paying for changes only pays sooner (Ng, Harada and Russell 1999).
     pub fn reward(&self, i: usize, before: f64) -> f64 {
         if self.agents.died[i] != LIVING {
-            return -1.0;
+            return if self.set.has(WHOLE_LOSS) { -1.0 - before } else { -1.0 };
         }
-        let mut r = self.comfort(i) - before - self.agents.windfall[i];
-        if self.agents.conceived[i] > 0 {
-            r += LOVE;
+        self.comfort(i) - before - self.agents.windfall[i] + self.love(i)
+    }
+
+    /// The part of the reward that is for having conceived.
+    pub fn love(&self, i: usize) -> f64 {
+        if self.agents.conceived[i] > 0 && self.agents.died[i] == LIVING {
+            LOVE
+        } else {
+            0.0
         }
-        r
     }
 }

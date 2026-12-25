@@ -71,7 +71,8 @@ impl World {
     /// How well plants grow in the warmth of these days, from 0 below 5 C to 1 at 25 C: the real
     /// idea of growing degrees. The night does not count.
     pub fn growing_warmth(&self, t: usize) -> f64 {
-        let mean = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season();
+        let mean =
+            self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season() + self.lee(t);
         ((mean - 5.0) / 20.0).clamp(0.0, 1.0)
     }
 
@@ -147,7 +148,7 @@ impl World {
         }
         if changed {
             self.map.find_wood();
-            self.paths.renew(&self.map);
+            self.renew_ways();
         }
     }
 }

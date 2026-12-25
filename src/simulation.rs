@@ -25,6 +25,8 @@ pub struct World {
     pub homes: Homes,
     pub arms: Arms,
     pub works: Works,
+    /// How many tiles the closed ground has that each tile belongs to, or 0. Empty without walls.
+    pub yards: Vec<u16>,
     pub agents: Agents,
     /// What happened between people in the last tick.
     pub events: Vec<Event>,
@@ -68,6 +70,7 @@ impl World {
             homes: Homes::new(0),
             arms: Arms::new(0),
             works: Works::new(0),
+            yards: vec![],
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
@@ -214,6 +217,7 @@ impl World {
         self.rot_piles();
         self.age_homes();
         self.wear_arms();
+        self.age_works();
         self.tend_plants();
         self.tick += 1;
         self.look_around();
@@ -286,6 +290,9 @@ impl World {
     /// What mouth and hands do where i stands now. Returns the energy it took.
     fn use_hands(&mut self, i: usize, a: u8) -> f64 {
         let t = self.tile(i);
+        if let TAKE | HIT | HUNT | BREAK = a {
+            self.agents.load[i] = 0.0; // they take both hands
+        }
         match a {
             EAT => self.eat(i, t),
             DRINK_UP => self.drink(i, t),
@@ -304,6 +311,8 @@ impl World {
             SPEAR | BOW | SHIELD => return self.arm(i, t, a),
             SHOOT => return self.shoot(i),
             LAY_DOWN => self.lay_down(i),
+            HEW | QUARRY => return self.win(i, t, a == QUARRY),
+            LAY | HANG | RAZE => return self.work_near(i, a),
             _ => {}
         }
         0.0
@@ -349,6 +358,8 @@ impl World {
         }
         can[SHOOT as usize] = self.target(i).is_some();
         can[LAY_DOWN as usize] = self.is_armed(i);
+        can[HEW as usize] = self.can_win(i, t, false);
+        can[QUARRY as usize] = self.can_win(i, t, true);
         can
     }
 
