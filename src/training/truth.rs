@@ -5,8 +5,9 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::passage::Who;
 
-pub const TRUTH: usize = 12;
+pub const TRUTH: usize = 13;
 pub type Truth = [f32; TRUTH];
 
 const HAS_HOME: usize = 0;
@@ -23,6 +24,8 @@ const YEARS_LEFT: usize = 8;
 const CROWDED: usize = 9;
 const GRAZERS: usize = 10;
 const EXPECTS: usize = 11;
+/// What grows behind doors in walls that open to it.
+const FENCED: usize = 12;
 
 /// The truth about everyone on an island, a row for each.
 pub fn tell(w: &World) -> Vec<Truth> {
@@ -45,6 +48,13 @@ pub fn tell(w: &World) -> Vec<Truth> {
             t[DOOR] = w.homes.door[h] as f32;
             t[STORE] = (w.tiles.pile[tile] * PLANT_ENERGY / a.cap[i]).min(4.0) as f32 / 2.0;
             t[WOOD] = w.homes.wood[h] as f32 / 4.0;
+        }
+    }
+    for k in (0..w.works.len()).filter(|&k| w.works.gate[k] && w.works.door[k] > 0.0) {
+        let Ok(f) = usize::try_from(w.tiles.plant_at[w.works.tile[k] as usize]) else { continue };
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && w.knows_latch(Who::Person(i), k)) {
+            let food = (w.plants.biomass[f] * PLANT_ENERGY / a.cap[i]) as f32;
+            all[i][FENCED] = (all[i][FENCED] + food / 2.0).min(2.0);
         }
     }
     for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0 && a.age[j] < ADULT) {

@@ -20,6 +20,8 @@ pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// One island in so many has the seasons that all will have in the end.
 const GOALS: usize = 4;
+/// And which of every four begins where people have lived for a while.
+const LIVED_IN: usize = 2;
 /// Ticks after which a people that still lives is left alone: two years.
 pub const LASTS: i32 = 2 * YEAR;
 
@@ -97,6 +99,8 @@ pub struct Terms {
     pub years: i32,
     /// How far summer and winter lie apart, but on every fourth island they are as they will be.
     pub swing: f64,
+    /// Some islands begin where people have lived for a while. See `World::begin_lived_in`.
+    pub lived_in: bool,
     /// Share of all stretches that is kept to learn from.
     pub share: f64,
 }
@@ -160,10 +164,10 @@ impl Batch {
             outcome.lasted += i.people.world.tick as f64 / n;
             outcome.left += i.people.world.alive() as f64 / n;
         }
-        let mild =
-            || self.islands.iter().enumerate().filter(|(k, _)| k % GOALS != 0).map(|(_, i)| i);
-        let landed: f64 = mild().map(|i| i.landed).sum();
-        outcome.kept = mild().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
+        let mild = |k: usize| k % GOALS != 0 && !(self.terms.lived_in && k % GOALS == LIVED_IN);
+        let some = || self.islands.iter().enumerate().filter(|(k, _)| mild(*k)).map(|(_, i)| i);
+        let landed: f64 = some().map(|i| i.landed).sum();
+        outcome.kept = some().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
         let weighed = |island: &mut Island| {
             let truths = truths(&island.people.world, self.terms.truth);
             for (i, row) in island.rows.iter_mut().enumerate() {
@@ -202,6 +206,9 @@ impl Island {
         let everyone = vec![stock::one(genome)];
         let mut people = Population::new(island(k, terms.parts), seed, everyone, customs);
         people.world.swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
+        if terms.lived_in && k % GOALS == LIVED_IN {
+            people.world.begin_lived_in();
+        }
         let landed = people.world.alive() as f64;
         Island {
             people,
