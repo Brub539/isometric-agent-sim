@@ -47,7 +47,7 @@ pub const FROST_BITES: f64 = 0.015;
 /// Biomass of a plant that frost cannot get at: nuts, roots and tubers. It feeds a few people through
 /// the winter and not many [chosen: without it few people starve as surely as many, and sooner or
 /// later every people dies out].
-pub const FROSTPROOF: f64 = 0.20;
+pub const FROSTPROOF: f64 = 0.10;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.

@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use super::{mean, Done, ALL};
 
 const ISLANDS: usize = 20;
-const SIZE: usize = 96;
+const SIZE: usize = 128;
 /// How brains change from parent to child.
 const MUTATION: Mutation = Mutation { odds: 0.004, size: 0.3 };
 /// Lines printed over the whole time, how many of them come with a save, and creatures in each.

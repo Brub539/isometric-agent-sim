@@ -331,6 +331,70 @@ fn winter_is_colder_and_grows_less_than_summer() {
     assert!(coldest.1 < 0.5 * warmest.1);
 }
 
+/// However hard the winter, what lies in the ground stays, and it is little.
+#[test]
+fn frost_takes_the_leaves_and_leaves_the_roots() {
+    let mut w = world(0, CLIMATE);
+    (w.tick, w.winter) = (3 * YEAR / 4, HARD);
+    let fed = |w: &World| (0..w.plants.len()).map(|f| w.leaves(f)).sum::<f64>();
+    let before = fed(&w);
+    for _ in 0..YEAR / 8 {
+        w.tick += 1;
+        w.tend_plants();
+    }
+    assert!(fed(&w) < 0.5 * before, "{} of {before}", fed(&w));
+    let most = w.plants.biomass.iter().fold(0.0f64, |m, &b| m.max(b));
+    assert!(most <= ROOTS + FROSTPROOF + 0.05, "the best plant still holds {most}");
+}
+
+#[test]
+fn one_winter_in_five_is_hard() {
+    let mut w = world(0, 0);
+    let mut hard = 0;
+    for _ in 0..300 {
+        w.tick = YEAR / 2;
+        w.change_weather();
+        hard += (w.winter > 1.0) as i32;
+        w.tick = 0;
+        w.change_weather();
+        assert_eq!(w.winter, 1.0, "it ends in spring");
+    }
+    assert!((40..=80).contains(&hard), "{hard} of 300");
+}
+
+/// Every valley can feed people, also on the dry side of an island.
+#[test]
+fn rivers_water_their_banks() {
+    for seed in 1..=8 {
+        let set = Settings { w: 96, h: 96, founders: 0, parts: EVERYTHING };
+        let map = World::new(set, seed).map;
+        for t in (0..map.kind.len()).filter(|&t| map.kind[t] == FRESH) {
+            map.grid.sides(t, |n| assert!(map.kind[n] <= FRESH || map.rain[n] >= BANKS[0]));
+        }
+    }
+}
+
+#[test]
+fn a_wounded_hunter_keeps_away_from_people() {
+    let met = |wound: f64| {
+        let mut w = world(4, 0);
+        meet(&mut w, 1);
+        let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == HUNTER).unwrap();
+        (w.animals.food[a], w.animals.hurt[a], w.animals.age[a]) = (0.5 * HUNGRY, wound, GROWN_AT);
+        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + 2.0, w.agents.y[0]);
+        w.tick = MORNING + 40;
+        let mut closest = f64::MAX;
+        for _ in 0..12 {
+            w.step(&vec![REST; w.agents.len()]);
+            let (ex, ey) = (w.animals.x[a] - w.agents.x[0], w.animals.y[a] - w.agents.y[0]);
+            closest = closest.min(ex.hypot(ey));
+        }
+        closest
+    };
+    assert!(met(0.0) < 1.0, "a healthy one comes for them");
+    assert!(met(2.0 * WARY) > 1.5);
+}
+
 /// Lives on under hand-written rules, and looks at the world before and after every tick.
 fn live(size: usize, people: usize, ticks: usize, mut look: impl FnMut(&World, &World)) -> World {
     let set = Settings { w: size, h: size, founders: people, parts: EVERYTHING };
