@@ -34,6 +34,7 @@ const FOLLOWED = Object.entries({
 /** What only some worlds have. */
 const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims"));
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
+const TREES = ["tile", "size"]; // that people planted
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
@@ -69,7 +70,7 @@ export class WorldView {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
     for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
-    for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
+    for (const [name, columns] of [["works", WORKS], ["arms", ARMS], ["trees", TREES]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }

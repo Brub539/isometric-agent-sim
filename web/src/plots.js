@@ -31,6 +31,7 @@ export class Fields {
 
   read(now) {
     now.plant.forEach((t, k) => kept(now, k) && this.last.set(t, now.tick));
+    now.trees?.tile.forEach((t, k) => now.trees.size[k] > 0 && this.last.set(t, now.tick));
     now.beds = new Map();
     for (const [t, tick] of this.last) {
       const left = 1 - (now.tick - tick) / BARE;
