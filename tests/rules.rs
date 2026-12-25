@@ -639,3 +639,40 @@ fn hunters_and_grazers_last_beside_each_other() {
     }
     assert!(lasting >= 3, "ten years on, hunters and grazers live on {lasting} of 4 islands");
 }
+
+/// Whatever a child brought its parents by being conceived and born, its death takes back, however
+/// short or hungry its life was. So nobody gains by having many who die, or loses by one that lived.
+#[test]
+fn a_child_is_worth_the_life_it_has_and_nothing_more() {
+    use isosim_engine::evolution::population::{Customs, Population};
+    let parts = (1 << PARTS.len()) - 1;
+    let set = Settings { w: 48, h: 48, founders: 60, parts };
+    let mut done = vec![];
+    for seed in 1..9 {
+        let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
+        // For each child: what it was paid in all, and by the tick for being alive and well.
+        let mut sums: std::collections::BTreeMap<i32, [f64; 2]> = Default::default();
+        for _ in 0..900 {
+            p.tick();
+            let (w, a) = (&p.world, &p.world.agents);
+            for i in 0..a.len() {
+                // A child that has none itself is paid for itself alone.
+                if a.born[i] > 0 {
+                    sums.insert(a.uid[i], [1.0 + w.comfort(i), 0.0]);
+                } else if let Some(sum) = sums.get_mut(&a.uid[i]) {
+                    sum[0] += p.rewards[i] as f64;
+                    if a.died[i] != LIVING {
+                        done.push(sums.remove(&a.uid[i]).unwrap());
+                    } else {
+                        sum[1] += 0.002 * (1.0 + w.comfort(i));
+                    }
+                }
+            }
+        }
+    }
+    assert!(done.len() > 10, "only {} children died", done.len());
+    for [left, lived] in done {
+        assert!(left.abs() < 1e-3, "{left} is left over");
+        assert!(lived >= 0.0, "a life was worth {lived}");
+    }
+}

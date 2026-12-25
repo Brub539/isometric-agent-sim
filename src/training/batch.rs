@@ -62,9 +62,6 @@ struct Island {
     until: i32,
 }
 
-/// The discount at which conceiving weighs what `World::love` says.
-const USUAL: f32 = 0.998;
-
 /// How far ahead one looks, and how praise and blame are handed back to earlier decisions.
 #[derive(Clone, Copy, Debug)]
 pub struct Horizon {
@@ -241,12 +238,8 @@ impl Island {
             self.deaths += died as u8 as f64;
             let Some(m) = self.rows[i].last_mut().filter(|m| !m.last) else { continue };
             m.last = died;
-            let (all, love) = (self.people.rewards[i], self.people.loves[i]);
             for (sum, view) in m.rewards.iter_mut().zip(terms.credit.views) {
-                // Being well for a tick is worth 1 - gamma, so that a whole life of it is worth the
-                // same however far one looks. A child conceived must shrink with it.
-                let scale = (1.0 - view.gamma) / (1.0 - USUAL);
-                *sum += view.gamma.powi(m.ticks) * (all + (scale - 1.0) * love);
+                *sum += view.gamma.powi(m.ticks) * self.people.rewards[i];
             }
             m.ticks += 1;
         }
