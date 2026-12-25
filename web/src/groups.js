@@ -3,7 +3,7 @@
 
 import { rgb } from "./theme.js";
 
-const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243"];
+const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243", "#d23f38"];
 const PLAIN = "#f3ead9"; // whoever keeps to themselves
 const EVERY = 20; // ticks between two looks
 const FEWEST = 3; // people that are a group
