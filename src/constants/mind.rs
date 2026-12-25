@@ -4,7 +4,7 @@ use super::walls::NEAR_TILES;
 
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
-/// Eats what is underfoot or what is held, whichever is more.
+/// Eats what is underfoot, or what is held where there is hardly anything.
 pub const EAT: u8 = 9;
 /// From water that is here, from an animal that stands still for it, or from its bucket.
 pub const DRINK_UP: u8 = 10;

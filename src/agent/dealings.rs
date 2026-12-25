@@ -57,7 +57,7 @@ impl World {
         self.is_armed(i) && self.in_hands(i).is_none() && self.may_store(i, t)
     }
 
-    /// Puts a handful of food by for later, or with free hands a load of wood.
+    /// Puts all it holds by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
         if self.may_stack(i, t) {
             // Wood brought along goes on the pile in one go, as far as there is room.
@@ -77,9 +77,8 @@ impl World {
             return self.lay_down(i);
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
-        let amount = HANDFUL.min(food.amount);
-        self.use_held(i, amount);
-        self.lay(t, food.portion(amount));
+        self.use_held(i, food.amount);
+        self.lay(t, food);
         self.agents.worked[i] = true;
     }
 
