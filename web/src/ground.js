@@ -1,6 +1,7 @@
 // What the ground looks like, tile by tile: its colour, its snow, the glow of fires, water and ice.
 // Two small pictures with one pixel a tile hold it all; the graphics card blends between the pixels.
 
+import { heat, lives } from "./fires.js";
 import { Picture } from "./gl.js";
 import { snow } from "./land.js";
 import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
@@ -24,7 +25,7 @@ const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles a
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
-const SHINES = 3; // tiles that a fire lights up
+const SHINES = [2, 4]; // tiles that a fire lights up, the smallest and the largest
 const BEHIND_WALLS = 0.45; // share of its light that comes out of a home
 const EBB = 0.3; // of DROP: how far a pool falls before its last tile is dry
 export const DROP = 0.6; // tiles that the surface of a dry pool lies below its banks
@@ -123,12 +124,13 @@ export class Ground {
     now.fire.forEach((left, t) => {
       if (left <= 0) return;
       const [x, y] = [t % w, (t / w) | 0];
+      const [reach, strong] = [Math.round(SHINES[0] + (SHINES[1] - SHINES[0]) * heat(left)), 0.45 + 0.55 * lives(left)];
       const out = now.home[t] >= 0 && now.strength[now.home[t]] >= 2 ? BEHIND_WALLS : 1;
-      for (let v = Math.max(0, y - SHINES); v <= Math.min(h - 1, y + SHINES); v++)
-        for (let u = Math.max(0, x - SHINES); u <= Math.min(w - 1, x + SHINES); u++) {
-          const near = 1 - Math.hypot(u - x, v - y) / (SHINES + 0.5);
+      for (let v = Math.max(0, y - reach); v <= Math.min(h - 1, y + reach); v++)
+        for (let u = Math.max(0, x - reach); u <= Math.min(w - 1, x + reach); u++) {
+          const near = 1 - Math.hypot(u - x, v - y) / (reach + 0.5);
           const at = (v * w + u) * 4;
-          const bright = 255 * near * (u === x && v === y ? 1 : out);
+          const bright = 255 * near * strong * (u === x && v === y ? 1 : out);
           marks[at] = Math.max(marks[at], bright); // the list keeps no less than 0
         }
     });

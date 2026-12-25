@@ -23,11 +23,13 @@ const HANDOVER = 3.5; // seconds in which a roof takes on new colours
 const TREMBLES = 0.5; // seconds that a home does after a blow
 const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
+const STEAM = [0.93, 0.94, 0.95];
+const ASHES = 40; // cold fires at any time
 const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {
-    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], seed: 0 });
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -57,6 +59,7 @@ export class Past {
     });
     this.doorways(before, now, time);
     this.deaths(before, now, families);
+    this.burntOut(before, now, time);
     this.age(now, time);
   }
 
@@ -72,6 +75,18 @@ export class Past {
         this.layout.pass(t, time);
       }
     }
+  }
+
+  /** Where a fire was there is ash for a while. One that the rain put out hisses. */
+  burntOut(before, now, time) {
+    if (before === now) return;
+    before.fire.forEach((left, t) => {
+      if (left <= 0 || now.fire[t] > 0) return;
+      this.ashes.push({ t, since: now.tick, lasts: DAY / 3 });
+      const [x, y] = this.land.centre(t);
+      if (left > now.tick - before.tick) this.dust.push({ x, y, up: 0.15, size: 0.3, shows: false, born: time, turn: 0, colour: STEAM });
+    });
+    this.ashes = this.ashes.filter((a) => now.tick - a.since < a.lasts && now.fire[a.t] <= 0).slice(-ASHES);
   }
 
   deaths(before, now, families) {
