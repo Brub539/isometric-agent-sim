@@ -1,5 +1,5 @@
 //! Peoples live, breed and die on their own, without newcomers and without any cap. Prints how they
-//! fare as time goes on, and saves the last of them. lottery: whose genes are passed on is chance.
+//! fare as time goes on, and saves some of them on the way. lottery: whose genes are passed on is chance.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -17,8 +17,9 @@ const ISLANDS: usize = 20;
 const SIZE: usize = 96;
 /// How brains change from parent to child.
 const MUTATION: Mutation = Mutation { odds: 0.02, size: 0.3 };
-/// Lines printed over the whole time, and creatures saved at its end.
-const LINES: usize = 20;
+/// Lines printed over the whole time, how many of them come with a save, and creatures in each.
+const LINES: usize = 50;
+const SAVES: usize = 10;
 const SAVED: usize = 64;
 
 /// One island over some time.
@@ -60,6 +61,7 @@ fn live(p: &mut Population, ticks: usize) -> Span {
 pub fn run(args: &[String]) -> Done {
     let (out, seed, days): (_, u64, usize) =
         (Path::new(&args[0]), args[2].parse()?, args[3].parse()?);
+    std::fs::create_dir_all(out)?;
     let mut founders = stock::load(Path::new(&args[1]))?;
     if founders.len() == 1 {
         founders = stock::varied(&founders[0].brain[..], SAVED, MUTATION, seed);
@@ -72,8 +74,9 @@ pub fn run(args: &[String]) -> Done {
 
     println!("day lasting alive least most generation life leading new_leaders genes");
     let mut leaders = vec![-1; ISLANDS];
-    for line in 1..=LINES {
-        let ticks = days * DAY as usize / LINES;
+    let lines = LINES.min(days);
+    for line in 1..=lines {
+        let ticks = days * DAY as usize / lines;
         let spans: Vec<Span> =
             islands.par_iter_mut().with_max_len(1).map(|p| live(p, ticks)).collect();
         let there: Vec<&Span> = spans.iter().filter(|s| s.alive > 1.0).collect();
@@ -88,7 +91,7 @@ pub fn run(args: &[String]) -> Done {
             (0..BODY_GENES).map(|g| format!("{:.2}", mean(&of(&|s| s.genes[g])))).collect();
         println!(
             "{} {} {:.0} {:.0} {:.0} {:.1} {life:.0} {:.2} {changed} {}",
-            line * days / LINES,
+            line * days / lines,
             there.len(),
             mean(&alive),
             alive.iter().copied().fold(f64::MAX, f64::min),
@@ -97,9 +100,12 @@ pub fn run(args: &[String]) -> Done {
             mean(&of(&|s| s.leading)),
             genes.join(" ")
         );
+        if line % (lines / SAVES).max(1) == 0 {
+            let all: Vec<Creature> = islands.iter().flat_map(Population::creatures).collect();
+            let every = (all.len() / SAVED).max(1);
+            let some: Vec<Creature> = all.into_iter().step_by(every).collect();
+            stock::save(&out.join(format!("day{:04}.stock", line * days / lines)), &some)?;
+        }
     }
-    let all: Vec<Creature> = islands.iter().flat_map(Population::creatures).collect();
-    let every = (all.len() / SAVED).max(1);
-    stock::save(out, &all.into_iter().step_by(every).collect::<Vec<_>>())?;
     Ok(())
 }

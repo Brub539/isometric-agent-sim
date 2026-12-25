@@ -1,5 +1,6 @@
 //! What the rules of the world promise.
 
+use isosim_engine::agent::senses::Senses;
 use isosim_engine::constants::*;
 use isosim_engine::planner::Planner;
 use isosim_engine::rng::Rng;
@@ -224,6 +225,28 @@ fn strangers_must_break_in() {
     }
     w.agents.energy[0] = 0.0;
     assert!(w.may_enter(1, t), "a broken home without a guard is open");
+}
+
+#[test]
+fn a_mind_knows_whom_its_hands_would_reach() {
+    let mut w = world(3, AGEING);
+    meet(&mut w, 3);
+    w.agents.mother[2] = w.agents.uid[0];
+    w.agents.energy[2] = 0.2 * w.agents.cap[2];
+    hold(&mut w, 0, 0.5);
+    let load = 0.5 * HANDS * w.agents.mass[1];
+    hold(&mut w, 1, load);
+    w.agents.x[2] += 0.5;
+    let mut s = Senses::default();
+    w.sense(0, &mut s);
+    assert_eq!((s.feeds, s.faces), (1, 1), "nobody else is family");
+    w.agents.line[2] = w.agents.line[0];
+    w.sense(0, &mut s);
+    assert_eq!((s.feeds, s.faces), (2, 1), "food for the hungry one, a blow for the nearest");
+    assert!(s.me[S_FEEDS] > 0.7 && s.me[S_FEEDS_KIN] == 1.0);
+    assert!((s.me[S_FACES] - 0.5).abs() < 1e-6 && s.me[S_FACES_KIN] == 0.0);
+    w.give(0);
+    assert_eq!(w.agents.helped[2], w.agents.uid[0]);
 }
 
 #[test]
