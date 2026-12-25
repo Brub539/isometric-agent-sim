@@ -292,7 +292,7 @@ export class Works {
       if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
       const [x, y] = land.centre(t);
       const bare = snow(land.warmth[t], view.mean) < 0.4 ? 1 : 0;
-      if (bare > 0 && camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, bare, 0, 0, 1, 0, 0, 0, 0);
+      if (bare > 0 && camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y) + 0.015, y, 1, 1, 1, 1, 0, bare, 0, 0, 1, 0, 0, 0, 0);
     });
   }
 
