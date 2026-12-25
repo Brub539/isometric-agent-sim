@@ -34,15 +34,15 @@ pub struct Recipe {
 
 pub const RECIPE: Recipe = Recipe {
     islands: 16,
-    kept: 100_000,
+    kept: 300_000,
     look: 4_000,
-    epochs: 3,
+    epochs: 10,
     rate: 1e-3,
     gamma: 0.998,
     lambda: 0.95,
     clip: 0.2,
     entropy: 0.01,
-    drift: 0.03,
+    drift: 0.1,
     blind: false,
 };
 /// Decisions in a row that memory is trained through.

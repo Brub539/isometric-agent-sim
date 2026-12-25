@@ -97,7 +97,7 @@ pub unsafe extern "C" fn begin(
 #[no_mangle]
 pub unsafe extern "C" fn open_school(seed: f64, islands: usize, from: *const f32, n: usize) {
     let from = std::slice::from_raw_parts(from, n);
-    let kept = RECIPE.kept / 2 * islands / RECIPE.islands;
+    let kept = 6_000 * islands; // a phone has little room
     let recipe = Recipe { islands, kept, ..RECIPE };
     let mut trainer = Trainer::untrained(seed as u64, recipe, ALL, WHOLE);
     match n {
