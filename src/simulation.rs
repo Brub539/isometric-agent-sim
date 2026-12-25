@@ -62,7 +62,7 @@ impl World {
             homes: Homes::new(0),
             agents: Agents::new(0),
             events: vec![],
-            tick: 0,
+            tick: MORNING,
             next_uid: 0,
             weather: [0, 0],
             climate: [0.0; 2],

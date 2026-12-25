@@ -67,5 +67,7 @@ pub const RAIN_WANDERS: f64 = 0.22;
 pub const DAY: i32 = 400;
 /// Share of the day with the sun up.
 pub const DAYLIGHT: f64 = 0.6;
+/// The tick at which people land.
+pub const MORNING: i32 = DAY / 10;
 /// At noon a shadow is a third as long as its hill is high.
 pub const SUN_SLOPE: f64 = 3.0;
