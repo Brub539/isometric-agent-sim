@@ -54,6 +54,7 @@ impl Life {
     fn sense(&self, task: Task, s: &mut Senses) -> [bool; CHOICES] {
         *s = Senses::default();
         s.me[S_ONE] = 1.0;
+        s.goals = [0; PLACES];
         let mut can = [false; CHOICES];
         match task {
             Task::Fork { seen, .. } => {
