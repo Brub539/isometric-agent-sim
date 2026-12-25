@@ -251,14 +251,15 @@ async function main() {
   engine = await Engine.load(wasm);
   view = new WorldView(engine);
   const findings = JSON.parse(new TextDecoder().decode(found));
-  results($("results"), findings, tip);
+  const school = open(brains.buffer, engine.calls.genes_each());
+  results($("results"), findings, school.brains.at(-1), tip);
   $("views").hidden = !findings.cards.length;
   wire();
   show("island");
   const gl = connect($("world"));
   if (!gl) return void ($("clock").textContent = "This page needs WebGL 2");
   scene = new Scene(gl);
-  training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
+  training = new Training(engine, wasm, school, {
     restart: () => begin(page.seed),
     enter,
     show: (open) => show(open ? "train" : "island"),

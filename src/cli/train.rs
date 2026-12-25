@@ -7,12 +7,12 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::*;
-use isosim_engine::training::{ppo::*, school::*};
+use isosim_engine::training::{island::SIZES, ppo::*, school::*};
 
 use super::{all, page, Done};
 
@@ -49,13 +49,16 @@ pub fn run(args: &[String]) -> Done {
     let mut teachers: Vec<Teacher> = (0..TEACHERS).map(teacher).collect();
     let steps = |teachers: &[Teacher]| teachers[0].trainer.steps as f64 / 1e6;
 
-    let end = SAVES[SAVES.len() - 1];
+    let last = SAVES[SAVES.len() - 1];
+    let end = std::env::var("MILLIONS").map_or(Ok(last), |v| v.parse::<f64>())?.min(last);
     let done = steps(&teachers);
     if done > 0.0 {
         println!("goes on from {done:.1}M steps");
     }
     let mut saves = SAVES.iter().filter(|&&at| at == 0.0 || at > done).peekable();
     let mut log = fs::File::options().create(true).append(true).open(out.join("log.txt"))?;
+    let without: Vec<&str> = args.iter().skip(2).map(String::as_str).collect();
+    let mut story = Story::open(out, seed, &without)?;
     println!("  steps   life  winters  people left  steps/s");
     let (mut clock, mut news, mut lived, mut deaths) = (Instant::now(), done, 0.0, 0.0);
     loop {
@@ -64,6 +67,7 @@ pub fn run(args: &[String]) -> Done {
             let path = out.join(format!("m{save:04.1}.stock"));
             if !path.exists() {
                 stock::save(&path, &[stock::one(&teachers[0].trainer.genome)])?;
+                story.save(*save)?;
             }
         }
         if at >= news + NEWS || at >= end {
@@ -74,9 +78,17 @@ pub fn run(args: &[String]) -> Done {
             println!("{line}");
             writeln!(log, "{line}")?;
             stock::save_numbers(&saved, &teachers[0].trainer.state())?;
+            story.stop()?;
             (clock, news, lived, deaths) = (Instant::now(), at, 0.0, 0.0);
         }
         if at >= end {
+            if !SAVES.contains(&end) {
+                stock::save(
+                    &out.join(format!("m{end:04.1}.stock")),
+                    &[stock::one(&teachers[0].trainer.genome)],
+                )?;
+                story.save(end)?;
+            }
             return page::run(out, true);
         }
         // Smaller steps towards the end.
@@ -84,5 +96,53 @@ pub fn run(args: &[String]) -> Done {
         teachers.iter_mut().for_each(|t| t.trainer.recipe.rate = rate);
         let round = round(&mut teachers, ROUND, SLICE);
         (lived, deaths) = (lived + round.lived, deaths + round.deaths);
+        (story.lives, story.islands) = (story.lives + round.deaths, story.islands + round.ended);
+    }
+}
+
+/// How a training went, for whoever tells of it later: training.txt. First what it was, then for each
+/// brain that was saved the millions of steps, the seconds, the lives and the islands until then.
+struct Story {
+    file: fs::File,
+    before: f64,
+    clock: Instant,
+    lives: f64,
+    islands: f64,
+}
+
+impl Story {
+    /// Begins one, or goes on with the one that is there.
+    fn open(out: &Path, seed: u64, without: &[&str]) -> std::io::Result<Self> {
+        let path = out.join("training.txt");
+        let told = fs::read_to_string(&path).unwrap_or_default();
+        let mut file = fs::File::options().create(true).append(true).open(&path)?;
+        if told.is_empty() {
+            let began = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            writeln!(file, "began {began}")?;
+            let sizes = SIZES.map(|s| s.to_string()).join(" ");
+            writeln!(file, "seed {seed}\nwithout {}", without.join(" "))?;
+            writeln!(file, "cores {TEACHERS}\nsizes {sizes}")?;
+        }
+        let last = told.lines().rfind(|l| l.starts_with("save ") || l.starts_with("stop "));
+        let mut all = last.unwrap_or("").split(' ').skip(2).filter_map(|v| v.parse::<f64>().ok());
+        let mut next = || all.next();
+        let first = TEACHERS as f64 * ISLANDS as f64;
+        let (before, lives) = (next().unwrap_or(0.0), next().unwrap_or(0.0));
+        let islands = next().unwrap_or(first);
+        Ok(Story { file, before, clock: Instant::now(), lives, islands })
+    }
+
+    fn line(&mut self, what: &str) -> std::io::Result<()> {
+        let seconds = self.before + self.clock.elapsed().as_secs_f64();
+        writeln!(self.file, "{what} {seconds:.0} {:.0} {:.0}", self.lives, self.islands)
+    }
+
+    fn save(&mut self, millions: f64) -> std::io::Result<()> {
+        self.line(&format!("save {millions}"))
+    }
+
+    /// From here it goes on if somebody ends it now.
+    fn stop(&mut self) -> std::io::Result<()> {
+        self.line("stop -")
     }
 }
