@@ -38,6 +38,8 @@ impl World {
             let Some(t) = self.building_place(i) else { continue };
             let h = self.found_home(t);
             self.homes.strength[h] = HUT + (HOUSE - HUT) * self.rng.unit();
+            self.homes.timber[h] = HOUSE_LOADS;
+            self.count_loads(h);
             self.homes.door[h] = self.sound_door(h);
             self.move_into(i, h);
             // Whoever landed in the same family lives there too.

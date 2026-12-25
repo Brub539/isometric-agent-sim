@@ -73,7 +73,7 @@ impl World {
         let Some(h) = self.home_on(t) else { return true };
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
-        inside < ROOM + ROOM_EACH * self.homes.strength[h] && (self.belongs(i, h) || !self.shut(h))
+        inside < gives(&ROOM, self.homes.strength[h]) && (self.belongs(i, h) || !self.shut(h))
     }
 
     /// The home of others next to i whose door is shut.
@@ -102,11 +102,13 @@ impl World {
 
     /// What a door withstands without a bar: more in a house than in a hut.
     pub fn sound_door(&self, h: usize) -> f64 {
-        self.homes.strength[h] / HUT
+        gives(&DOORS, self.homes.strength[h])
     }
 
-    pub(super) fn needs_work(&self, h: usize) -> bool {
-        self.homes.strength[h] < HOUSE
+    pub(super) fn needs_work(&self, i: usize, h: usize) -> bool {
+        self.homes.strength[h] < SOUND_HUT - SLIGHT
+            || self.homes.strength[h] < HOUSE
+                && (self.agents.load[i] > 0.0 || self.map.wood_at(self.homes.tile[h] as usize))
             || self.homes.door[h] < self.sound_door(h)
             || self.homes.wood[h] > 0.0 && self.homes.door[h] < self.sound_door(h) + BAR
     }

@@ -328,10 +328,14 @@ fn wood_that_is_carried_feeds_a_fire_and_a_home() {
     }
     assert_eq!(w.agents.load[0], 0.0);
     assert!(w.tiles.fire[t] > 3 * FUEL - 40);
-    w.agents.load[0] = 1.0;
-    w.build(0, t);
-    let with = w.roof(t);
-    w.agents.load[0] = 0.0;
-    w.build(0, t);
-    assert!(w.roof(t) - with < 0.5 * with, "and without it building is slow");
+    while w.roof(t) < WINDBREAK {
+        w.build(0, t);
+    }
+    let mut builds = |load: f64| {
+        let before = w.roof(t);
+        w.agents.load[0] = load;
+        w.build(0, t);
+        w.roof(t) - before
+    };
+    assert!(builds(0.0) < 0.5 * builds(1.0), "without it building a hut is slow");
 }

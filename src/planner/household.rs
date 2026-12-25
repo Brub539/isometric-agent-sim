@@ -28,7 +28,7 @@ impl Planner {
         let far = ((x - a.x[i]).powi(2) + (y - a.y[i]).powi(2)).sqrt();
         if t == home {
             let spare = a.held[i] > 0.0 && full > 0.7 && w.may_store(i, t);
-            let weak = w.roof(t) < 0.9 * HOUSE && full > 0.5 && w.can_build(i, t);
+            let weak = w.roof(t) < SOUND_HUT - SLIGHT && full > 0.5 && w.can_build(i, t);
             let stay = harsh && full > 0.3;
             return if spare {
                 Some(LAY_BY)
