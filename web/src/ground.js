@@ -8,7 +8,7 @@ import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
 import { clamp, rgb } from "./theme.js";
 import { fierce } from "./wildfire.js";
 
-const COLOURS = {
+export const COLOURS = {
   [SEA]: "#e3d6ae", // its floor
   [FRESH]: "#c9bd97",
   [SAND]: "#eadbb2",

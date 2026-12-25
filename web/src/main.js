@@ -16,8 +16,8 @@ import { WorldView } from "./world.js";
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
 const ISLAND = { size: 128, people: 182 };
-const CATCH_UP = 4; // share of what it is behind a batch that is made up for in a second
 const FRAME = 10; // milliseconds a frame may spend on the simulation
+const HASTE = 28; // and while a story is told again
 const NEAR = 9; // tiles across the screen around someone who is followed, at most
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
 const LANDING = 17; // and around a band when it lands
@@ -41,7 +41,7 @@ async function load(name) {
 function land() {
   view.begin();
   scene.begin(view.land);
-  Object.assign(page, { owed: 0, thoughts: [], map: null, fitted: false, over: false, batch: null });
+  Object.assign(page, { owed: 0, thoughts: [], map: null, fitted: false, over: false });
   visit(-1);
   follow(-1);
   play(true);
@@ -53,11 +53,27 @@ function begin(seed) {
   land();
 }
 
-/** The first island of the batch that is being lived in the background, at the pace of that batch. */
-function beginBatch(island, count) {
-  engine.beginBatch(island);
+/** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
+async function enter(told, back) {
+  visiting(true);
+  $("clock").textContent = "Going there";
+  const until = engine.beginStory(told);
+  const once = () => new Promise((go) => requestAnimationFrame(go));
+  const behind = () => engine.get("tick")[0] < until;
+  for (page.telling = true; behind(); await once()) {
+    const start = performance.now();
+    while (behind() && performance.now() - start < HASTE) engine.tick();
+  }
+  page.telling = false;
+  engine.events();
   land();
-  page.batch = { count, tick: 0 };
+  $("back").onclick = () => (visiting(false), back());
+}
+
+function visiting(on) {
+  document.body.classList.toggle("visiting", on);
+  $("back").hidden = !on;
+  if (on) show("island");
 }
 
 function play(on) {
@@ -107,8 +123,7 @@ function show(name) {
 
 /** Runs the ticks that are due; returns how far the clock is on its way to the next one. */
 function advance(dt) {
-  const behind = page.batch ? page.batch.tick - view.now.tick : 0;
-  page.owed += dt * (page.batch ? Math.max(0, behind) * CATCH_UP : page.speed);
+  page.owed += dt * page.speed;
   const start = performance.now();
   while (page.owed >= 1 && !page.over && performance.now() - start < FRAME) {
     page.over = engine.tick() === 0;
@@ -128,7 +143,8 @@ function frame(ms) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (ms - last) / 1000);
   last = ms;
-  if (document.body.dataset.view !== "island") return;
+  if (document.body.dataset.view === "train") training.draw(ms);
+  if (document.body.dataset.view !== "island" || page.telling) return;
   const blend = page.playing && !page.over ? advance(dt) : 1;
   const { clientWidth: wide, clientHeight: high } = $("world");
   if (!wide) return;
@@ -171,9 +187,8 @@ function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
-  const batch = page.batch ? `Batch ${page.batch.count}\n` : "";
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("clock").textContent = `${batch}${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
+  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
@@ -241,8 +256,8 @@ async function main() {
   scene = new Scene(gl);
   training = new Training(engine, wasm, open(brains.buffer, engine.calls.genes_each()), {
     restart: () => begin(page.seed),
-    show: beginBatch,
-    goes: (tick) => page.batch && (page.batch.tick = tick),
+    enter,
+    show: (open) => show(open ? "train" : "island"),
   });
   begin(page.seed);
   requestAnimationFrame(frame);

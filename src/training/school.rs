@@ -8,11 +8,13 @@
 
 use std::collections::BTreeMap;
 
-use super::batch::{Island, Moment, Terms, LASTS, ROOM_FOR_ONE, SIZES};
+use super::batch::{Island, Moment, Scene, Terms, LASTS, ROOM_FOR_ONE, SIZES};
 use super::critic;
 use super::lesson::relive;
 use super::ppo::*;
 use crate::brain::genome::{Genome, GENES};
+use crate::brain::network::{odds, think, Thought};
+use crate::constants::CHOICES;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
@@ -37,6 +39,8 @@ const SAVE: i32 = 200;
 const SAVED: usize = 3;
 /// How many such moments a teacher keeps.
 const BANK: usize = 6;
+/// Moments that show how habits change, at most.
+const MOMENTS: usize = 256;
 
 /// Something that was done to an island from outside, and the tick after which it was.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,12 +72,26 @@ struct Saved {
     story: Story,
 }
 
-struct Ground {
+pub struct Ground {
+    /// Counts up with every island that a teacher has.
+    pub number: u32,
     island: Island,
-    story: Story,
+    pub story: Story,
     saved: Vec<Saved>,
     /// Whether it began from a saved moment.
-    again: bool,
+    pub again: bool,
+    /// How many people were left when the island before it ended, or -1 for the first.
+    pub before: i32,
+}
+
+impl Ground {
+    pub fn world(&self) -> &World {
+        &self.island.people.world
+    }
+
+    pub fn landed(&self) -> f64 {
+        self.island.landed
+    }
 }
 
 pub struct Teacher {
@@ -82,6 +100,9 @@ pub struct Teacher {
     pub again: f64,
     grounds: Vec<Ground>,
     bank: Vec<Saved>,
+    count: u32,
+    /// Some moments of the last round, to see how habits change.
+    moments: Vec<Box<Scene>>,
     /// The brains of the rounds that some story still needs.
     pub brains: BTreeMap<u32, Genome>,
     pub rounds: u32,
@@ -135,6 +156,8 @@ impl Teacher {
             again,
             grounds: vec![],
             bank: vec![],
+            count: 0,
+            moments: vec![],
             turn: 0,
             rows: vec![],
             stretches: vec![],
@@ -170,13 +193,16 @@ impl Teacher {
     fn land(&mut self) -> Ground {
         let terms = self.terms();
         let t = &mut self.trainer;
+        self.count += 1;
+        let number = self.count;
         if !self.bank.is_empty() && t.dice.unit() < self.again {
             let Saved { mut people, mut story } = self.bank[t.dice.below(self.bank.len())].clone();
             let (tick, seed) = (people.world.tick, (t.dice.unit() * 9e15) as u64);
             people.teach(&t.genome);
             people.stir(seed);
             story.turns.extend([(tick, Turn::Taught(self.rounds)), (tick, Turn::Stirred(seed))]);
-            return Ground { island: Island::of(people, seed), story, saved: vec![], again: true };
+            let island = Island::of(people, seed);
+            return Ground { number, island, story, saved: vec![], again: true, before: -1 };
         }
         let size = SIZES[t.dice.below(SIZES.len())];
         let set =
@@ -191,7 +217,7 @@ impl Teacher {
         };
         let kind = (story.swing, story.lived_in);
         let island = Island::like(set, kind, story.seed, &t.genome, terms);
-        Ground { island, story, saved: vec![], again: false }
+        Ground { number, island, story, saved: vec![], again: false, before: -1 }
     }
 
     /// Lets one island live on for so many ticks. Returns how much was decided in this round so far.
@@ -225,6 +251,7 @@ impl Teacher {
         let island = &mut ground.island;
         self.rows.extend(island.weigh(&self.trainer.critic, &terms.credit, terms.truth));
         let left = island.people.world.alive() as f64;
+        self.grounds[k].before = left as i32;
         self.round.ended += 1.0;
         self.round.empty += (left == 0.0) as u8 as f64;
         self.round.landed += island.landed;
@@ -319,6 +346,10 @@ impl Teacher {
             t.swing = (t.swing + step * all.ended / 12.0).clamp(t.recipe.mild, 1.0);
         }
         self.kept = kept;
+        let few = self.stretches.len() / MOMENTS + 1;
+        let some = self.stretches.iter().step_by(few);
+        self.moments =
+            some.filter_map(|&(r, at)| self.rows[r as usize][at as usize].scene.take()).collect();
         self.rows.clear();
         self.round = Round::default();
         self.rounds += 1;
@@ -338,14 +369,21 @@ impl Teacher {
         self.brains.retain(|&round, _| stories.iter().any(|s| taught(s, round)));
     }
 
-    /// The story of island k so far, the tick it is at, and how many are alive.
-    pub fn story(&self, k: usize) -> (&Story, i32, usize) {
-        let Ground { island, story, .. } = &self.grounds[k];
-        (story, island.people.world.tick, island.people.world.alive())
+    pub fn grounds(&self) -> &[Ground] {
+        &self.grounds
     }
 
-    pub fn islands(&self) -> impl Iterator<Item = &World> {
-        self.grounds.iter().map(|g| &g.island.people.world)
+    /// How often each choice is made with a brain, in the same moments of the last round: the mean of
+    /// its odds.
+    pub fn habits(&self, brain: &[f32; GENES]) -> [f32; CHOICES] {
+        let mut mean = [0.0; CHOICES];
+        let mut thought = Thought::default();
+        for m in &self.moments {
+            think(brain, &m.told, &m.choice.memory, &mut thought);
+            let p = odds(&thought.logits, &m.choice.can);
+            mean.iter_mut().zip(p).for_each(|(sum, p)| *sum += p / self.moments.len() as f32);
+        }
+        mean
     }
 
     /// A whole round of one teacher alone. `enough`: decisions after which it learns.
@@ -371,38 +409,98 @@ impl Teacher {
 }
 
 impl Story {
-    /// The island as it was at a tick, with everything that was done to it until then. `brain` knows
-    /// those of the rounds.
-    pub fn tell(&self, until: i32, mind: u32, brain: impl Fn(u32) -> Genome) -> Population {
-        let customs = Customs { mind, frozen: true, ..Customs::default() };
-        let landed = vec![stock::one(&brain(self.round))];
-        let mut people = Population::new(self.set, self.seed, landed, customs);
-        people.world.swing = self.swing;
-        if self.lived_in {
-            people.world.begin_lived_in();
+    /// All rounds whose brains it needs, each once.
+    pub fn rounds(&self) -> Vec<u32> {
+        let mut all = vec![self.round];
+        all.extend(self.turns.iter().filter_map(|t| match t.1 {
+            Turn::Taught(round) => Some(round),
+            _ => None,
+        }));
+        all.sort();
+        all.dedup();
+        all
+    }
+
+    /// As plain numbers, with the tick at which it has arrived.
+    pub fn write(&self, now: i32) -> Vec<f64> {
+        let s = &self.set;
+        let mut all = vec![now as f64, s.w as f64, s.founders as f64, s.parts as f64, self.swing];
+        all.extend([self.lived_in as u8 as f64, self.seed as f64, self.round as f64]);
+        for &(tick, turn) in &self.turns {
+            let (kind, what) = match turn {
+                Turn::Weighed => (0.0, 0.0),
+                Turn::Taught(round) => (1.0, round as f64),
+                Turn::Stirred(seed) => (2.0, seed as f64),
+            };
+            all.extend([tick as f64, kind, what]);
         }
-        let mut turns = self.turns.iter().peekable();
-        loop {
-            while let Some((_, turn)) = turns.next_if(|t| t.0 <= people.world.tick) {
-                people.turn(*turn, &brain);
-            }
-            if people.world.tick >= until {
-                return people;
-            }
-            people.tick();
-        }
+        all
+    }
+
+    pub fn read(all: &[f64]) -> Option<(Self, i32)> {
+        let (&[now, w, founders, parts, swing, lived_in, seed, round], turns) =
+            all.split_first_chunk()?;
+        let turn = |t: &[f64]| {
+            let turn = match t[1] as u8 {
+                0 => Turn::Weighed,
+                1 => Turn::Taught(t[2] as u32),
+                _ => Turn::Stirred(t[2] as u64),
+            };
+            (t[0] as i32, turn)
+        };
+        let size = w as usize;
+        let story = Story {
+            set: Settings { w: size, h: size, founders: founders as usize, parts: parts as u32 },
+            swing,
+            lived_in: lived_in > 0.0,
+            seed: seed as u64,
+            round: round as u32,
+            turns: turns.chunks_exact(3).map(turn).collect(),
+        };
+        Some((story, now as i32))
     }
 }
 
-impl Population {
-    /// Does to an island what a teacher did.
-    pub fn turn(&mut self, turn: Turn, brain: impl Fn(u32) -> Genome) {
-        match turn {
-            Turn::Weighed => (0..self.brains.len()).for_each(|i| {
-                self.senses(i);
-            }),
-            Turn::Taught(round) => self.teach(&brain(round)),
-            Turn::Stirred(seed) => self.stir(seed),
+/// A story that is being told again.
+pub struct Tale {
+    story: Story,
+    brains: BTreeMap<u32, Genome>,
+    /// How many of its turns have been taken.
+    taken: usize,
+}
+
+impl Tale {
+    pub fn new(story: Story, brains: BTreeMap<u32, Genome>) -> Self {
+        Tale { story, brains, taken: 0 }
+    }
+
+    pub fn begin(&mut self, mind: u32) -> Population {
+        let s = &self.story;
+        let customs = Customs { mind, frozen: true, ..Customs::default() };
+        let landed = vec![stock::one(&self.brains[&s.round])];
+        let mut people = Population::new(s.set, s.seed, landed, customs);
+        people.world.swing = s.swing;
+        if s.lived_in {
+            people.world.begin_lived_in();
+        }
+        self.go_on(&mut people);
+        people
+    }
+
+    /// After every tick: does to the island what the teacher did then.
+    pub fn go_on(&mut self, people: &mut Population) {
+        while let Some(&(tick, turn)) = self.story.turns.get(self.taken) {
+            if tick > people.world.tick {
+                return;
+            }
+            self.taken += 1;
+            match turn {
+                Turn::Weighed => (0..people.brains.len()).for_each(|i| {
+                    people.senses(i);
+                }),
+                Turn::Taught(round) => people.teach(&self.brains[&round]),
+                Turn::Stirred(seed) => people.stir(seed),
+            }
         }
     }
 }
@@ -433,7 +531,14 @@ mod tests {
             t.round(2_000, 25);
             for g in &t.grounds {
                 let tick = g.island.people.world.tick;
-                let told = g.story.tell(tick, WHOLE, |round| t.brains[&round].clone());
+                let (story, until) = Story::read(&g.story.write(tick)).unwrap();
+                let brains = story.rounds().iter().map(|r| (*r, t.brains[r].clone())).collect();
+                let mut tale = Tale::new(story, brains);
+                let mut told = tale.begin(WHOLE);
+                while told.world.tick < until {
+                    told.tick();
+                    tale.go_on(&mut told);
+                }
                 assert!(
                     all(&told) == all(&g.island.people),
                     "round {}: {:?}",

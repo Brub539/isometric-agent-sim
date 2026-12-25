@@ -11,6 +11,7 @@ use crate::evolution::groups::Watcher;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
+use crate::simulation::World;
 use crate::training::batch::island;
 use crate::training::ppo::*;
 use crate::training::school::*;
@@ -24,6 +25,9 @@ struct Page {
     /// The round of all teachers together, and how many people are left on islands that ended.
     all: Round,
     kept: f64,
+    story: Vec<f64>,
+    /// What is still to be done to the island, if it is one that a teacher has had.
+    tale: Option<Tale>,
     /// Where the last answer lies: address, length, bytes per number, and whether signed (1) or a
     /// fraction (2).
     answer: [usize; 4],
@@ -94,6 +98,7 @@ pub unsafe extern "C" fn begin(
     }
     on(|p| {
         p.island = Some(Population::new(set, seed as u64, stock, customs));
+        p.tale = None;
         p.watcher = Watcher::default();
     })
 }
@@ -200,6 +205,128 @@ pub extern "C" fn learned() -> bool {
     })
 }
 
+/// How often each choice is made with a brain, in moments of the last round: the mean of its odds.
+///
+/// # Safety
+/// `brain` must point at GENES numbers.
+#[no_mangle]
+pub unsafe extern "C" fn habits(brain: *const f32) -> bool {
+    let brain = std::slice::from_raw_parts(brain, GENES);
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        p.numbers = t.habits(brain.try_into().unwrap()).to_vec();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// An island at a glance, for a small picture: tiles along its side, the tick, how many are alive and
+/// how far summer and winter lie apart. Then three numbers for each of the living: where it is, and how
+/// full it is.
+fn at_a_glance(w: &World, out: &mut Vec<f32>) {
+    out.extend([w.set.w as f32, w.tick as f32, w.alive() as f32, w.swing as f32]);
+    let a = &w.agents;
+    for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
+        out.extend([a.x[i] as f32, a.y[i] as f32, (a.energy[i] / a.cap[i]) as f32]);
+    }
+}
+
+/// All islands of this teacher: for each its number, how many landed, whether it began again from a
+/// saved moment, how many were left on the one before it or -1, and then as `at_a_glance`.
+#[no_mangle]
+pub extern "C" fn glance() -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        p.numbers.clear();
+        for g in t.grounds() {
+            p.numbers.extend([
+                g.number as f32,
+                g.landed() as f32,
+                g.again as u8 as f32,
+                g.before as f32,
+            ]);
+            at_a_glance(g.world(), &mut p.numbers);
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The same for the one island of the page.
+#[no_mangle]
+pub extern "C" fn look_in() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers.clear();
+        p.events.clear();
+        at_a_glance(&island.world, &mut p.numbers);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// What kind of ground each tile has: on the island with this number, or with -1 on the one of the page.
+#[no_mangle]
+pub extern "C" fn ground(number: i32) -> bool {
+    on(|p| {
+        let of_teacher = |t: &Teacher| {
+            let g = t.grounds().iter().find(|g| g.number as i32 == number)?;
+            Some(g.world().map.kind.iter().map(|&k| k as f32).collect())
+        };
+        let kinds: Option<Vec<f32>> = match number {
+            -1 => p.island.as_ref().map(|i| i.world.map.kind.iter().map(|&k| k as f32).collect()),
+            _ => p.teacher.as_ref().and_then(of_teacher),
+        };
+        let Some(kinds) = kinds else { return false };
+        p.numbers = kinds;
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The story of an island until now, for `open_story` on another engine.
+#[no_mangle]
+pub extern "C" fn story(number: i32) -> bool {
+    on(|p| {
+        let Some(t) = &p.teacher else { return false };
+        let Some(g) = t.grounds().iter().find(|g| g.number as i32 == number) else { return false };
+        p.story = g.story.write(g.world().tick);
+        tell(&mut p.answer, p.story[..].column())
+    })
+}
+
+/// The brains that the last story needs, in the order of their rounds.
+#[no_mangle]
+pub extern "C" fn brains() -> bool {
+    on(|p| {
+        let (Some(t), Some((story, _))) = (&p.teacher, Story::read(&p.story)) else { return false };
+        p.numbers = story.rounds().iter().flat_map(|r| t.brains[r].iter().copied()).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Begins an island that a teacher has had, to live it again up to the same moment and on from there.
+/// Returns the tick of that moment.
+///
+/// # Safety
+/// `story` must point at the `n` numbers that `story` answered with, and `brains` at the `m` of
+/// `brains`.
+#[no_mangle]
+pub unsafe extern "C" fn open_story(
+    story: *const f64,
+    n: usize,
+    brains: *const f32,
+    m: usize,
+) -> i32 {
+    let story = std::slice::from_raw_parts(story, n);
+    let brains = std::slice::from_raw_parts(brains, m);
+    let Some((story, until)) = Story::read(story) else { return -1 };
+    let brain = |b: &[f32]| b.to_vec().into_boxed_slice().try_into().unwrap();
+    let brains = story.rounds().into_iter().zip(brains.chunks_exact(GENES).map(brain)).collect();
+    on(|p| {
+        let mut tale = Tale::new(story, brains);
+        p.island = Some(tale.begin(WHOLE));
+        (p.tale, p.watcher) = (Some(tale), Watcher::default());
+        until
+    })
+}
+
 /// Runs the island; returns how many are alive.
 #[no_mangle]
 pub extern "C" fn tick(times: usize) -> usize {
@@ -207,6 +334,9 @@ pub extern "C" fn tick(times: usize) -> usize {
         let Some(island) = &mut p.island else { return 0 };
         for _ in 0..times {
             island.tick();
+            if let Some(tale) = &mut p.tale {
+                tale.go_on(island);
+            }
             for e in &island.world.events {
                 p.events.extend([e.kind as i32, e.who, e.whom, e.tile as i32]);
             }
