@@ -6,6 +6,7 @@ use rayon::prelude::*;
 use super::critic;
 use super::ppo::STRETCH;
 use super::truth::{self, Truth, TRUTH};
+use crate::agent::comfort::KINSHIP;
 use crate::agent::senses::Senses;
 use crate::brain::genome::Genome;
 use crate::brain::Choice;
@@ -220,14 +221,43 @@ impl Island {
             self.deaths += died as u8 as f64;
             let Some(m) = self.rows[i].last_mut().filter(|m| !m.last) else { continue };
             m.last = died;
-            let reward = if died { -1.0 } else { self.people.rewards[i] };
+            let (all, love) = (self.people.rewards[i], self.people.loves[i]);
             for (sum, view) in m.rewards.iter_mut().zip(terms.credit.views) {
-                *sum += view.gamma.powi(m.ticks) * reward;
+                // Being well for a tick is worth 1 - gamma, so that a whole life of it is worth the
+                // same in each view. A child conceived must shrink with it.
+                let scale = (1.0 - view.gamma) / (1.0 - terms.credit.views[0].gamma);
+                *sum += view.gamma.powi(m.ticks) * (all + (scale - 1.0) * love);
             }
             m.ticks += 1;
         }
+        if self.people.world.set.has(LINEAGE) {
+            self.leave_children(&there, terms);
+        }
         self.lived += there.len() as f64;
         self.over = self.people.world.alive() == 0 || self.people.world.tick >= self.until;
+    }
+
+    /// Whoever died in this tick is credited with what the critic expects of the lives of the
+    /// children left behind.
+    fn leave_children(&mut self, there: &[usize], terms: Terms) {
+        let a = &self.people.world.agents;
+        for &i in there.iter().filter(|&&i| a.died[i] != LIVING) {
+            let mine = |j: usize| a.mother[j] == a.uid[i] || a.father[j] == a.uid[i];
+            let mut left = [0.0; critic::VIEWS];
+            for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0 && mine(j)) {
+                let Some(m) = self.rows.get(j).and_then(|r| r.last()).filter(|m| !m.last) else {
+                    continue;
+                };
+                // What was expected at its last choice, less what has come of it since.
+                for (v, view) in terms.credit.views.iter().enumerate() {
+                    left[v] += (m.value[v] - m.rewards[v]) / view.gamma.powi(m.ticks);
+                }
+            }
+            let Some(m) = self.rows[i].last_mut() else { continue };
+            for (v, view) in terms.credit.views.iter().enumerate() {
+                m.rewards[v] += KINSHIP as f32 * view.gamma.powi(m.ticks) * left[v];
+            }
+        }
     }
 }
 
