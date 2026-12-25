@@ -170,10 +170,7 @@ pub enum Kind {
     Breached,
     /// Fire took hold of a tile.
     Ablaze,
-    /// Somebody put up a mark, or tore down that of a stranger.
-    Marked,
-    Unmarked,
-    /// Somebody opened the door of its home for another, and somebody came to live in the home of
+    /// Somebody slipped into the home of others while its door was open, and somebody came to live in the home of
     /// others by sleeping there.
     LetIn,
     MovedIn,

@@ -23,6 +23,7 @@ impl World {
         let there = self.map.grid.tile(nx.floor() as i32, ny.floor() as i32);
         let free = there.is_some_and(|there| self.passes(self.tile(i), there, Who::Person(i)));
         if free {
+            self.through_door(i, self.tile(i), there.unwrap());
             (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }
         free
