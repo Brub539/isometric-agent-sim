@@ -279,7 +279,8 @@ impl World {
             can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
         }
         can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        can[DRINK_UP as usize] = self.drinks_from(i, t).is_some();
+        can[DRINK_UP as usize] =
+            self.agents.water[i] < 0.95 * WATER_FULL && self.drinks_from(i, t).is_some();
         can[TAKE as usize] = food.is_some_and(|(from, food)| {
             let fits = holds < 0 || holds == food.look as i8;
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass

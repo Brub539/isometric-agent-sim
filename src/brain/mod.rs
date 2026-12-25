@@ -44,7 +44,7 @@ pub struct Brain {
     /// The tile it is on its way to, or -1, ticks until it thinks again, and which way it goes when
     /// it goes nowhere in particular.
     pub goal: i32,
-    pub walks: u8,
+    pub busy: u8,
     pub heading: u8,
 }
 
@@ -58,7 +58,7 @@ impl Brain {
             thought: Thought::default(),
             choice: Choice::default(),
             goal: -1,
-            walks: 0,
+            busy: 0,
             heading: 1,
         }
     }

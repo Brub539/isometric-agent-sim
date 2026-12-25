@@ -39,8 +39,11 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
     brain.senses = s;
 }
 
-/// Ticks for which one goes on towards a goal before thinking again.
-const STRIDE: u8 = 8;
+/// Ticks for which one goes on with what was chosen before thinking again, be it a walk, a meal or
+/// a rest.
+const STINT: u8 = 8;
+/// What is done once and then thought about again.
+const BRIEF: [u8; 4] = [GIVE, HIT, KINDLE, WOO];
 /// Tiles from which one can make out what someone is eating.
 const WATCHING: f64 = 3.0;
 
@@ -194,7 +197,7 @@ impl Population {
         Some(brain)
     }
 
-    /// Everyone who is not on their way somewhere decides what to do. `thought` says who did.
+    /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
         let Population { world, brains, actions, customs, dice, thought, .. } = self;
         for (i, slot) in brains.iter_mut().enumerate() {
@@ -203,13 +206,17 @@ impl Population {
             if world.agents.energy[i] <= 0.0 {
                 continue;
             }
-            // Pain, a wall and arriving end a walk early.
+            // Pain, a wall, arriving and having enough end it early.
             let a = &world.agents;
             let calm = !a.blocked[i] && a.hurt[i] <= a.felt[i] + 1e-3 && !a.carried[i];
-            if brain.walks > 0 && calm {
-                if let Some(step) = world.step_towards(i, brain.goal as usize) {
-                    brain.walks -= 1;
-                    actions[i] = step;
+            if brain.busy > 0 && calm {
+                let next = match usize::try_from(brain.goal) {
+                    Ok(goal) => world.step_towards(i, goal),
+                    _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
+                };
+                if let Some(act) = next {
+                    brain.busy -= 1;
+                    actions[i] = act;
                     continue;
                 }
             }
@@ -222,16 +229,15 @@ impl Population {
             });
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             thought[i] = true;
-            brain.walks = 0;
-            actions[i] = match choice {
-                0 => REST,
+            (actions[i], brain.goal) = match choice {
+                0 => (REST, -1),
                 1..=WAYS => {
-                    brain.goal = brain.senses.goals[choice];
-                    brain.walks = STRIDE - 1;
-                    world.step_towards(i, brain.goal as usize).unwrap_or(REST)
+                    let goal = brain.senses.goals[choice];
+                    (world.step_towards(i, goal as usize).unwrap_or(REST), goal)
                 }
-                _ => (choice + 8 - WAYS) as u8,
+                _ => ((choice + 8 - WAYS) as u8, -1),
             };
+            brain.busy = if BRIEF.contains(&actions[i]) { 0 } else { STINT - 1 };
         }
     }
 
