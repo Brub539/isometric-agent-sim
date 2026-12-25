@@ -119,7 +119,7 @@ export class Past {
     const [cx, cy] = this.land.centre(t);
     const way = from ? Math.atan2(from[0] - cx, from[1] - cy) : this.land.outlook(t);
     const [x, y] = [cx + 0.72 * Math.sin(way), cy + 0.72 * Math.cos(way)];
-    this.cloud(x, y, 0.32, 0.3, time);
+    this.cloud(x, y, 0.32, 0.3, time, true);
     for (let k = 0; k < SPLINTERS; k++) this.throw(x, y, 0.4, way, 0.5, WOOD, now, time);
   }
 
@@ -130,7 +130,7 @@ export class Past {
     const [x, y] = [cx + HALF * Math.sin(way), cy + HALF * Math.cos(way)];
     for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, way, 1, BOARD, now, time, { long: 0.34, leaf: t, lasts: DAY * 2 });
     for (let k = 0; k < 7; k++) this.throw(x, y, 0.35, way, 1, WOOD, now, time);
-    for (let k = 0; k < 4; k++) this.cloud(x + 0.3 * this.random() - 0.15, y + 0.3 * this.random() - 0.15, 0.25, 0.5, time);
+    for (let k = 0; k < 4; k++) this.cloud(x + 0.3 * this.random() - 0.15, y + 0.3 * this.random() - 0.15, 0.25, 0.5, time, k === 0);
   }
 
   /** What is left of a home that is gone. */
@@ -153,8 +153,8 @@ export class Past {
     if (at) this.cloud(at[0], at[1], 0.12, 0.2, time);
   }
 
-  cloud(x, y, up, size, time) {
-    this.dust.push({ x, y, up, size, born: time, turn: this.random() * 6.28, colour: DIRT });
+  cloud(x, y, up, size, time, shows = false) {
+    this.dust.push({ x, y, up, size, shows, born: time, turn: this.random() * 6.28, colour: DIRT });
   }
 
   /** Something small flies off and comes to rest. `way`: where to; `force`: how far. */

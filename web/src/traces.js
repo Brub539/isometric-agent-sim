@@ -19,12 +19,12 @@ void main() {
 
 /** A cloud is never too small to be seen from afar, and thins out as it grows. */
 const CLOUD = `
-layout(location = 6) in vec4 age; // from 0 to 1
+layout(location = 6) in vec4 age; // how old, from 0 to 1, and its least size in pixels
 void main() {
   float grows = 1.0 - pow(1.0 - age.x, 3.0);
   vec3 p = point * (0.35 + 0.65 * grows);
   p.y += 0.5 * grows;
-  settle(p, facing, visible(spot.w, 11.0));
+  settle(p, facing, age.y > 0.0 ? visible(spot.w, age.y) : spot.w);
   fade = 0.45 + 0.55 * age.x;
 }`;
 
@@ -63,7 +63,7 @@ export class Traces {
     }
     for (const d of past.dust) {
       if (camera.sees(d.x, d.y))
-        this.clouds.rows.add(d.x, past.land.at(d.x, d.y) + d.up, d.y, d.size, ...d.colour, d.turn, (moves.time - d.born) / DUST_LASTS, 0, 0, 0);
+        this.clouds.rows.add(d.x, past.land.at(d.x, d.y) + d.up, d.y, d.size, ...d.colour, d.turn, (moves.time - d.born) / DUST_LASTS, d.shows ? 9 : 0, 0, 0);
     }
     for (const { model, rows } of [this.chips, this.clouds]) model.load(rows);
   }

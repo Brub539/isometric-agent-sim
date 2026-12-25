@@ -4,6 +4,7 @@
 
 import { FOOD } from "./food.js";
 import { Model, Rows } from "./gl.js";
+import { TENDED } from "./plants.js";
 import { Solid, around, own, programs } from "./solids.js";
 
 const WORK = 16; // numbers for each part
@@ -121,7 +122,7 @@ function keep() {
   }
   for (const [x, z] of [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]])
     solid.part(3).box([x * 0.345 - 0.095, DECK, z * 0.345 - 0.095], [x * 0.345 + 0.095, DECK + 0.2, z * 0.345 + 0.095], ROCKS[(x + z + 4) % 4]);
-  return solid.part(0).box([-0.1, 0.02, 0.4], [0.1, 0.42, 0.445], "#4b3a2c");
+  return solid;
 }
 
 /** Round, on legs that keep the mice out, with a cone of thatch. Part 10 and more: sacks. */
@@ -163,19 +164,23 @@ function flag() {
   return solid;
 }
 
-/** Ridges of dark earth where somebody tends plants. */
+/** Low ridges of dark earth, as long as a tile, so that those of several tiles run on. */
 function furrows() {
   const solid = new Solid();
-  for (let k = 0; k < 5; k++) {
-    const z = -0.38 + 0.19 * k;
-    solid.rod([-0.47, -0.035, z], [0.47, -0.035, z], [0.085, 0.085], k % 2 ? "#8a6544" : "#7c5a3c", { sides: 8, caps: true });
+  const [ridges, wide, n] = [4, 1, 32];
+  const up = (v) => 0.022 - 0.026 * Math.cos(v * ridges * 2 * Math.PI) - 0.05 * Math.max(0, Math.abs(v - 0.5) - 0.46) * 20;
+  const tone = (v) => ["#6f5238", "#7d5d40", "#8b6a4a"][Math.round(1 - Math.cos(v * ridges * 2 * Math.PI))];
+  for (let k = 0; k < n; k++) {
+    const [a, b] = [k / n, (k + 1) / n];
+    const at = (x, v) => [x, up(v), (v - 0.5) * wide];
+    solid.face([at(-0.5, a), at(-0.5, b), at(0.5, b), at(0.5, a)], tone((a + b) / 2));
   }
   return solid;
 }
 
 const JOIN = `
 layout(location = 6) in vec4 state; // how much of it is left, the rise to its far end, its length, a jolt
-layout(location = 7) in vec4 more; // for a gate: how far open and planks; for a granary: sacks
+layout(location = 7) in vec4 more; // for a gate: how far open, planks and height; for a granary: sacks
 uniform vec4 clearing;
 float kept(float index, float parts) { return clamp(state.x * parts - index, 0.0, 1.0); }
 /** What hides whatever is being looked at sinks into the ground, but for its foot. */
@@ -217,6 +222,7 @@ void main() {
     p *= 1.0 - gone;
     p.y *= 0.35 + 0.65 * smoothstep(0.0, 0.6, state.x);
   }
+  p.y *= more.z;
   build(p, n, 1.0);
 }`;
 
@@ -266,13 +272,13 @@ export class Works {
   /** One piece: `arms` are the headings of the neighbours it joins, each with its length. */
   add({ land }, { x, y, what, left, arms = [], heading = 0, colour, open = 0, planks = 0, jolt = 0, sacks = 0, look = 0, made }) {
     const high = land.at(x, y);
-    const put = (rows, way, rise, long, more = [0, 0, 0, 0], dress = [1, 1, 1]) =>
-      rows.add(x, high, y, 1, ...dress, way, left, rise, long, jolt, ...more);
+    const put = (rows, way, rise, long, more = [0, 0, 0, 0], dress = [1, 1, 1], up = 0) =>
+      rows.add(x, high + up, y, 1, ...dress, way, left, rise, long, jolt, ...more);
     const wall = what === GATE ? made : what;
-    if (what === GATE) put(this.gates.rows, heading, 0, 1, [open, planks, 0, 0]);
+    if (what === GATE) put(this.gates.rows, heading, 0, 1, [open, planks, made === FENCE ? 0.6 : 1, 0]);
     else if (this.towers[what]) put(this.towers[what].rows, heading, 0, 1);
     else if (what === GRANARY) return put(this.granaries.rows, heading, 0, 1, [sacks, ...FOOD[look]], colour);
-    if (this.towers[what] && colour) put(this.flags.rows, 0.9, 0, 1, [0, 0, 0, 0], colour);
+    if (this.towers[what] && colour && left > 0.5) put(this.flags.rows, 0.9, 0, 1, [0, 0, 0, 0], colour, DECK);
     if (what === TOWER || what === KEEP || what === GATE) return;
     const straight = arms.length === 2 && Math.abs(Math.cos(arms[0][0] - arms[1][0]) + 1) < 1e-3;
     if (this.posts[wall] && !straight) put(this.posts[wall].rows, 0, 0, 1);
@@ -286,9 +292,9 @@ export class Works {
   /** The earth is dark and ridged under plants that somebody tends. */
   till({ now, land, camera }) {
     now.plant.forEach((t, k) => {
-      if (now.biomass[k] <= 0 || !(now.care[k] > 0.08)) return;
+      if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
       const [x, y] = land.centre(t);
-      if (camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, land.outlook(t), 1, 0, 1, 0, 0, 0, 0, 0);
+      if (camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0);
     });
   }
 

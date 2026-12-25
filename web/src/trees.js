@@ -10,6 +10,7 @@ const WOOD = "#6b4f3a";
 const COLD = 14; // C, yearly mean, below which firs grow
 const EACH = 3; // trees on a tile of forest, at most
 const EVERY = 40; // ticks after which their leaves are coloured anew
+const FAR = 62; // tiles of distance from which simple trees will do
 const YARD = 1; // tiles around a home without trees
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
 const LEAVES = [["#6f9f56", "#8fb35f"], ["#4a7a63", "#5b8a6c"]].map((pair) => pair.map(rgb));
@@ -31,11 +32,23 @@ function fir() {
   return solid;
 }
 
+/** The same from afar, where nobody could count the leaves: a quarter of the corners. */
+function shapes() {
+  const far = new Solid().rod([0, 0, 0], [0, 0.6, 0], [0.09, 0.07], WOOD, { sides: 3, caps: false });
+  far.ball([0, 0.86, 0], [0.5, 0.48, 0.5], own("#f3f5f1"), { sides: 6, rows: 3 });
+  const fir = new Solid().rod([0, 0, 0], [0, 0.3, 0], [0.08, 0.07], WOOD, { sides: 3, caps: false });
+  for (const [low, wide, high] of [[0.22, 0.4, 1.0], [0.75, 0.27, 1.4]])
+    fir.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 5, caps: false });
+  return [far, fir];
+}
+
 export class Trees {
   constructor(gl) {
     this.programs = programs(gl, STANDING);
-    this.kinds = [broadleaf(), fir()].map((solid) => ({
-      model: new Model(gl, solid, COPY),
+    const simple = shapes();
+    this.kinds = [broadleaf(), fir()].map((solid, k) => ({
+      near: new Model(gl, solid, COPY),
+      far: new Model(gl, simple[k], COPY),
       rows: new Rows(COPY),
       all: [],
     }));
@@ -44,10 +57,12 @@ export class Trees {
   /** Only those that can be seen are drawn. */
   gather(view) {
     this.plant(view);
-    for (const { model, rows, all } of this.kinds) {
+    for (const kind of this.kinds) {
+      const { rows, all } = kind;
+      kind.model = view.camera.now.far > FAR ? kind.far : kind.near;
       rows.clear();
       for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
-      model.load(rows);
+      kind.model.load(rows);
     }
   }
 

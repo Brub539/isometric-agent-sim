@@ -99,7 +99,7 @@ export class Solid {
     if (!caps) return this;
     for (const [end, j] of [[b, 0], [a, 1]]) {
       const rim = Array.from({ length: sides }, (_, i) => at(i, j)[0]);
-      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim : rim.toReversed(), colour);
+      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim.toReversed() : rim, colour);
     }
     return this;
   }
@@ -191,12 +191,14 @@ export function programs(gl, shape, { fades = false, veils = false } = {}) {
 
 export const COPY = 8; // numbers for each copy of a solid that stands still: its spot and its dress
 
-/** For solids that stand still. Leaves sway: the higher, the more. */
+/** For solids that stand still. Leaves sway: the higher, the more. A size below 0 is one that does not
+ * go away in the distance. */
 export const STANDING = `
 uniform float sway, nearby;
 uniform vec4 clearing;
 void main() {
-  float size = spot.w * (1.0 - smoothstep(nearby * 0.75, nearby, distance(eye, spot.xyz)));
+  float gone = spot.w < 0.0 ? 0.0 : smoothstep(nearby * 0.75, nearby, distance(eye, spot.xyz));
+  float size = abs(spot.w) * (1.0 - gone);
   // Whatever stands between the eye and what is being looked at makes way.
   vec2 way = normalize(eye.xz - clearing.xy), off = spot.xz - clearing.xy;
   float before = dot(off, way), beside = abs(dot(off, vec2(-way.y, way.x)));

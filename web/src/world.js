@@ -27,6 +27,8 @@ const FOLLOWED = Object.entries({
   ...table("tiles", "wet ice moist fire pile_look pile home"),
   ...table("homes", "strength family owner door wood"),
 });
+/** What only some worlds have. */
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows"));
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
 function table(name, columns) {
@@ -57,6 +59,7 @@ export class WorldView {
   look() {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
+    for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;

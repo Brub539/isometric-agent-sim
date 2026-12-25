@@ -13,7 +13,8 @@ const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
-const [GIVES, HITS] = [12, 13]; // acts, as in the engine
+const [GIVES, HITS, BREAKS] = [12, 13, 21]; // acts, as in the engine
+const FIGHTS = [13, 20, 21]; // acts with a weapon up: a blow, hunting, breaking a door
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {
@@ -30,7 +31,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -44,7 +45,7 @@ export class Moves {
       const [i, j] = [rows.get(who), rows.get(whom)];
       const a = i === undefined ? null : this.body(now, i);
       const b = j === undefined ? null : this.body(now, j);
-      if (name === "raided" && a) this.turn(a, this.land.centre(t), HITS);
+      if (name === "raided" && a) this.turn(a, this.land.centre(t), BREAKS);
       if (name === "stole" && a) this.pass(this.heap(t), a, now.held_look[i]);
       if (name === "drivenOut" && b) Object.assign(b, { thrown: this.time, reels: this.time });
       if (!a || !b) continue;
@@ -112,7 +113,10 @@ export class Moves {
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
     const sleeps = act === 0 && !walking && !busy && view.dark;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
-    body.pose = between(body.pose, this.wanted(body, busy, view.stalks(i)), ease(14, dt));
+    const armed = busy && FIGHTS.includes(body.act);
+    const stalks = view.stalks(i);
+    body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
+    body.pose = between(body.pose, this.wanted(body, busy, stalks), ease(14, dt));
     this.sit(now, i, body, dt);
   }
 

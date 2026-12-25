@@ -24,6 +24,7 @@ export const POSES = {
   11: (k) => ({ lean: 0.2 + 0.4 * wave(k), crouch: 0.2, left: [0.36, 0.2 + 0.25 * wave(k)], right: [0.4, 0.45 - 0.3 * wave(k)] }),
   12: () => ({ lean: 0.22, crouch: 0, left: [0.52, 0.52], right: [0.52, 0.52] }), // gives
   13: (k) => ({ lean: 0.5 * wave(k), crouch: 0, left: [0.15, 0.45], right: [0.1 + 0.6 * wave(k), 0.62] }),
+  21: (k) => ({ lean: 0.15 + 0.55 * chop(k + 0.4), crouch: 0.1, left: [0.2 + 0.3 * chop(k + 0.4), 0.95 - 0.5 * chop(k + 0.4)], right: [0.2 + 0.35 * chop(k + 0.4), 1 - 0.5 * chop(k + 0.4)] }), // breaks a door
   20: (k) => ({ lean: 0.7 * wave(k), crouch: 0.15, left: [0.2, 0.4], right: [0.1 + 0.7 * wave(k), 0.7 - 0.4 * wave(k)] }), // hunts
   14: (k) => working(k, 0.5), // knaps stone
   15: (k) => ({ ...working(k * 1.5, 0.55), left: [0.4, 0.2], right: [0.4, 0.2 + 0.08 * wave(k * 2)] }),

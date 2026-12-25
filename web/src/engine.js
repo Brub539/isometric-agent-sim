@@ -86,6 +86,13 @@ export class Engine {
 
   /** One list of the world by its name in the engine. */
   get(name) {
+    const found = this.find(name);
+    if (!found) throw new Error(`a world has no ${name}`);
+    return found;
+  }
+
+  /** The same, or undefined where this world has none. */
+  find(name) {
     let place = this.names[name];
     if (!place) {
       const bytes = new TextEncoder().encode(name);
@@ -93,8 +100,7 @@ export class Engine {
       new Uint8Array(this.calls.memory.buffer, at, bytes.length).set(bytes);
       place = this.names[name] = [at, bytes.length];
     }
-    if (!this.calls.column(...place)) throw new Error(`a world has no ${name}`);
-    return this.answer();
+    return this.calls.column(...place) ? this.answer() : undefined;
   }
 
   /** The tile each forager is walking to, or -1. */
