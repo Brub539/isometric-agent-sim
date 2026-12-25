@@ -100,7 +100,7 @@ pub const P_WATER_WAS: usize = 36;
 pub const P_HARM_WAS: usize = 37;
 
 /// And what it feels of itself.
-pub const SELF: usize = 32;
+pub const SELF: usize = 40;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -134,6 +134,17 @@ pub const S_ATE: usize = 29;
 pub const S_WORKED: usize = 30;
 /// Always 1.
 pub const S_ONE: usize = 31;
+/// Whom a gift would go to: how hungry, one's own child, of the family, and how it treated me.
+pub const S_FEEDS: usize = 32;
+pub const S_FEEDS_CHILD: usize = 33;
+pub const S_FEEDS_KIN: usize = 34;
+pub const S_FEEDS_TRUST: usize = 35;
+/// Whom a blow would land on: how much it holds, of the family, and how it treated me.
+pub const S_FACES: usize = 36;
+pub const S_FACES_KIN: usize = 37;
+pub const S_FACES_TRUST: usize = 38;
+/// What is in the store of the strangers whose wall is within reach.
+pub const S_RAIDS: usize = 39;
 pub const SENSES: usize = PLACES * PLACE + SELF;
 
 /// The switches. Each part of the world can be tested by its absence.

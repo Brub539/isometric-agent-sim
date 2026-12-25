@@ -42,6 +42,9 @@ pub struct Senses {
     pub places: [[f32; PLACE]; PLACES],
     pub me: [f32; SELF],
     pub who: [i32; PLACES],
+    /// The rows of whoever a gift would go to and a blow would land on, or -1.
+    pub feeds: i32,
+    pub faces: i32,
     /// The tile of each place, or -1.
     pub goals: [i32; PLACES],
 }
@@ -52,6 +55,8 @@ impl Default for Senses {
             places: [[0.0; PLACE]; PLACES],
             me: [0.0; SELF],
             who: [-1; PLACES],
+            feeds: -1,
+            faces: -1,
             goals: [-1; PLACES],
         }
     }
@@ -92,6 +97,29 @@ impl World {
             out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
         });
         self.feel(i, &mut out.me, here);
+        self.reach_out(i, out);
+    }
+
+    /// Whom the hands of i would feed, and whom or what they would strike.
+    fn reach_out(&self, i: usize, out: &mut Senses) {
+        let (a, me) = (&self.agents, &mut out.me);
+        let flag = |b: bool| b as u8 as f32;
+        if let Some(j) = self.neediest(i) {
+            out.feeds = j as i32;
+            me[S_FEEDS] = (1.0 - (a.energy[j] + a.broth[j]) / a.cap[j]).max(0.0) as f32;
+            me[S_FEEDS_CHILD] = flag(self.parent_of(i, j) && a.age[j] < ADULT);
+            me[S_FEEDS_KIN] = flag(a.line[i] == a.line[j]);
+        }
+        if self.wild_neighbour(i).is_some() {
+            return;
+        }
+        if let Some(j) = self.neighbour(i) {
+            out.faces = j as i32;
+            me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
+            me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
+        } else if let Some(h) = self.strange_home(i) {
+            me[S_RAIDS] = self.tiles.pile[self.homes.tile[h] as usize].min(1.0) as f32;
+        }
     }
 
     /// Calls `f` with every tile in clear view that has anything on it.

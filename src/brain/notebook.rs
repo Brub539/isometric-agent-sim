@@ -172,13 +172,14 @@ impl Notebook {
         if !places {
             return;
         }
-        for (q, who) in s.who.iter().enumerate() {
-            if let Some((_, trust)) =
-                self.people.iter().find(|(uid, _)| *who >= 0 && *uid == w.agents.uid[*who as usize])
-            {
-                s.places[q][P_TRUST] = *trust;
-            }
+        let trust = |who: i32| {
+            let known = |(uid, _): &&(i32, f32)| who >= 0 && *uid == w.agents.uid[who as usize];
+            self.people.iter().find(known).map_or(0.0, |(_, trust)| *trust)
+        };
+        for (place, &who) in s.places.iter_mut().zip(&s.who) {
+            place[P_TRUST] = trust(who);
         }
+        (s.me[S_FEEDS_TRUST], s.me[S_FACES_TRUST]) = (trust(s.feeds), trust(s.faces));
     }
 
     /// What it thinks of a look of plant, from -1 to 1.

@@ -43,7 +43,7 @@ impl World {
         });
     }
 
-    fn parent_of(&self, i: usize, j: usize) -> bool {
+    pub fn parent_of(&self, i: usize, j: usize) -> bool {
         self.agents.mother[j] == self.agents.uid[i] || self.agents.father[j] == self.agents.uid[i]
     }
 
