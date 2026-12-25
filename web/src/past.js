@@ -13,6 +13,10 @@ export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
 const KILLED = ["animals", "people"];
+const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
+const SERIOUS = 3;
+const SAME = 10; // tiles within which two raids are told of as one
+export const RAID_SHOWS = 3; // seconds that the small map tells of one
 const SPLINTERS = 3; // from a blow
 const PASSES = 0.7; // seconds that a door stays open for someone
 const HANDOVER = 3.5; // seconds in which a roof takes on new colours
@@ -88,7 +92,7 @@ export class Past {
     this.dust = this.dust.filter((d) => time - d.born < DUST_LASTS).slice(-FEW);
     this.bits = this.bits.filter((b) => now.tick - b.since < b.lasts && !(b.leaf && this.mended(b.leaf))).slice(-MOST);
     this.fallen = this.fallen.filter((f) => now.tick - f.since < this.lies(f.killed)).slice(-FALLEN);
-    for (const [t, since] of this.raids) if (time - since > 3) this.raids.delete(t);
+    for (const [t, since] of this.raids) if (time - since > RAID_SHOWS) this.raids.delete(t);
   }
 
   /** Ticks that the dead lie. */
@@ -118,7 +122,8 @@ export class Past {
   blow(t, from, now, time) {
     const home = this.home(t);
     home.blow = time;
-    this.raids.set(t, time);
+    home.blows = [...(home.blows ?? []).filter((tick) => now.tick - tick < SIEGE), now.tick];
+    if (home.blows.length >= SERIOUS) this.raid(t, time);
     const [cx, cy] = this.land.centre(t);
     const way = from ? Math.atan2(from[0] - cx, from[1] - cy) : this.land.outlook(t);
     const [x, y] = [cx + 0.72 * Math.sin(way), cy + 0.72 * Math.cos(way)];
@@ -126,10 +131,18 @@ export class Past {
     for (let k = 0; k < SPLINTERS; k++) this.throw(x, y, 0.4, way, 0.5, WOOD, now, time);
   }
 
+  /** A raid that is worth knowing of from afar. Told once in a while and not at every blow. */
+  raid(t, time) {
+    const [x, y] = this.land.centre(t);
+    const told = [...this.raids.keys()].map((n) => this.land.centre(n));
+    if (!told.some(([a, b]) => Math.hypot(a - x, b - y) < SAME)) this.raids.set(t, time);
+  }
+
   /** The door gives way: its boards fly into the yard and lie there until there is a new one. */
   beatIn(t, now, time) {
     const [cx, cy] = this.land.centre(t);
     const way = this.land.outlook(t);
+    this.raid(t, time);
     const [x, y] = [cx + HALF * Math.sin(way), cy + HALF * Math.cos(way)];
     for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, way, 1, BOARD, now, time, { long: 0.34, leaf: t, lasts: DAY * 2 });
     for (let k = 0; k < 7; k++) this.throw(x, y, 0.35, way, 1, WOOD, now, time);

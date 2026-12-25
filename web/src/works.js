@@ -3,7 +3,7 @@
 // fence, a palisade, a stone wall, a gate or a tower. What a blow has taken from it is missing.
 
 import { Model, Rows } from "./gl.js";
-import { RISE } from "./land.js";
+import { RISE, snow } from "./land.js";
 import { TENDED } from "./plants.js";
 import { Solid, own, programs } from "./solids.js";
 
@@ -227,8 +227,9 @@ void main() {
 
 /** Rows of earth are nothing but unrest from afar: there the colour of the ground says it. */
 const LIES = `
+layout(location = 6) in vec4 loads; // how much of them the snow leaves to be seen
 void main() {
-  float far = smoothstep(20.0, 34.0, distance(eye, spot.xyz));
+  float far = 1.0 - loads.x * (1.0 - smoothstep(20.0, 34.0, distance(eye, spot.xyz)));
   settle(point * vec3(1, 1.0 - far, 1) - vec3(0, 0.1 * far, 0), facing, spot.w);
 }`;
 
@@ -284,11 +285,13 @@ export class Works {
   }
 
   /** The earth is dark and ridged under plants that somebody tends. */
-  till({ now, land, camera }) {
+  till(view) {
+    const { now, land, camera } = view;
     now.plant.forEach((t, k) => {
       if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
       const [x, y] = land.centre(t);
-      if (camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0);
+      const bare = snow(land.warmth[t], view.mean) < 0.4 ? 1 : 0;
+      if (bare > 0 && camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, bare, 0, 0, 1, 0, 0, 0, 0);
     });
   }
 

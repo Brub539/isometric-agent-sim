@@ -1,7 +1,7 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLINGS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
+import { CLIMBS, CLINGS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
 import { ADULT, EVENTS } from "./names.js";
 import { chance, clamp } from "./theme.js";
 
@@ -116,7 +116,8 @@ export class Moves {
     const armed = busy && FIGHTS.includes(body.act);
     const stalks = view.stalks(i);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
-    body.pose = between(body.pose, this.wanted(body, busy, stalks), ease(14, dt));
+    body.pose = between(body.pose, now.climbed?.[i] > 0 ? CLIMBS(this.time * PACE) : this.wanted(body, busy, stalks), ease(14, dt));
+    body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
     this.sit(now, i, body, dt);
   }
 
@@ -161,10 +162,10 @@ export class Moves {
     return this.gifts.map((gift) => ({ ...gift, part: (this.time - gift.since) / HELD }));
   }
 
-  /** How high a body flies that was beaten out of a home, in tiles. */
+  /** How high a body is above its footing: thrown out of a home, or climbing. In tiles. */
   flight(body) {
     const part = clamp((this.time - body.thrown) / THROWN);
-    return LEAP * Math.sin(part * Math.PI);
+    return LEAP * Math.sin(part * Math.PI) + (body.climbs ?? 0);
   }
 
   /** How hard a body was just struck, from 1 to 0. */

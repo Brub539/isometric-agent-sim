@@ -21,7 +21,7 @@ const SIZE_GENE = 4;
 
 /** What is read from the engine after every tick: our name for a list, and the engine's. */
 const FOLLOWED = Object.entries({
-  px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food",
+  px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
   ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died"),
   ...table("plants", "look biomass care"),

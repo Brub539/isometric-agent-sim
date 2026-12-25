@@ -2,10 +2,12 @@
 // settlement, in the colour of its largest family, a ring where a home is attacked, and a frame around what is in view there.
 
 import { light } from "./light.js";
+import { RAID_SHOWS } from "./past.js";
 import { Settlements } from "./settlements.js";
 
 const EDGE = 7; // pixels around the land
-const RING = 3; // seconds that the ring around a raid grows
+const ALARM = "#d9342b"; // the ring around a raid
+const CLOSE = 5.5; // tiles across the screen around a raid, close enough for its roof to open
 const FINGER = 18; // pixels from a settlement within which a tap means it
 
 export class MiniMap {
@@ -80,16 +82,18 @@ export class MiniMap {
     const { moves, past, land } = this.view;
     this.attacked = [];
     for (const [t, since] of past.raids) {
-      const age = (moves.time - since) / RING;
+      const age = (moves.time - since) / RAID_SHOWS;
       const [x, y] = land.centre(t);
-      this.attacked.push({ x, y });
+      this.attacked.push({ x, y, far: this.view.camera.span(CLOSE) });
       g.globalAlpha = Math.max(0, 1 - age);
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(...this.place(x, y), 4 + 11 * age, 0, 7);
-      g.stroke();
+      for (const [colour, wide] of [["#ffffff", 4], [ALARM, 2]]) {
+        Object.assign(g, { strokeStyle: colour, lineWidth: wide });
+        g.beginPath();
+        g.arc(...this.place(x, y), 5 + 11 * age, 0, 7);
+        g.stroke();
+      }
     }
-    g.globalAlpha = 1;
+    Object.assign(g, { globalAlpha: 1, strokeStyle: "#ffffff", lineWidth: 1.5 });
   }
 
   dot(g, x, y, radius, colour) {
@@ -111,7 +115,7 @@ export class MiniMap {
     const far = ({ x, y }) => Math.hypot(...this.place(x, y).map((p, k) => p - [px, py][k]));
     for (const places of [this.attacked, this.settlements.all]) {
       const [nearest] = places.toSorted((a, b) => far(a) - far(b));
-      if (nearest && far(nearest) < FINGER) return { x: nearest.x, y: nearest.y };
+      if (nearest && far(nearest) < FINGER) return nearest.far ? nearest : { x: nearest.x, y: nearest.y };
     }
     const [sin, cos] = this.angle;
     const [a, b] = [px, py].map((p) => (p - this.wide / 2) / this.size);
