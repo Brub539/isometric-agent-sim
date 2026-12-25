@@ -4,6 +4,8 @@
 /// Biomass a grown grazer eats in a tick from a plant that is as well tended as can be. Its grazing
 /// on full grass is worth about as much [chosen].
 pub const BROWSING: f64 = 0.012;
+/// Leaves times care from which a garden plant is worth the way.
+pub const TENDER: f64 = 0.2;
 /// Growth of grass per tick in full warmth. Over a year it comes to about GRASS_RATE [chosen].
 pub const GRASS_SUMMER: f64 = 0.0033;
 
@@ -47,9 +49,9 @@ pub const USUAL_STORES: f64 = 65.0;
 /// How many times faster than plant food meat rots, on top, in full warmth. In the cold it keeps.
 pub const SPOILS: f64 = 5.0;
 
-/// Tiles from which a hungry grazer notices plant food that lies about or is held out, ticks between
-/// two looks, and biomass eaten from a heap in a tick.
-pub const SMELLS: f64 = 4.0;
+/// Tiles from which a hungry grazer notices gardens and plant food that lies about or is held out,
+/// ticks between two looks, and biomass eaten from a heap in a tick.
+pub const SMELLS: f64 = 5.0;
 pub const LOOKS_EVERY: i32 = 8;
 pub const FEEDING: f64 = 0.02;
 /// Share of the energy of leaves and roots that a grazer gets out of them, and the poison from which

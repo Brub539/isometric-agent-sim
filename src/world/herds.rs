@@ -53,8 +53,8 @@ impl World {
         (0..MEAT as i8).contains(&look) && toxin < REFUSES
     }
 
-    /// The tile that a hungry grazer is drawn to: the nearest with feed on the ground or in
-    /// somebody's hands, or -1.
+    /// The tile that a hungry grazer is drawn to: the nearest with a garden plant, or
+    /// with feed on the ground or in somebody's hands, or -1.
     fn what_draws(&self, a: usize) -> i32 {
         if self.animals.food[a] >= ANIMAL_BIRTH || self.animals.mode[a] != ROAMING {
             return -1;
@@ -71,9 +71,10 @@ impl World {
         for ty in gy - reach..=gy + reach {
             for tx in gx - reach..=gx + reach {
                 let Some(t) = self.map.grid.tile(tx, ty) else { continue };
-                if self.is_feed(self.tiles.pile_look[t], self.tiles.pile_toxin[t])
-                    && self.tiles.home[t] < 0
-                {
+                let garden = usize::try_from(self.tiles.plant_at[t])
+                    .is_ok_and(|f| self.plants.care[f] * self.leaves(f) > TENDER);
+                let feed = self.is_feed(self.tiles.pile_look[t], self.tiles.pile_toxin[t]);
+                if garden || feed && self.tiles.home[t] < 0 {
                     see(tx as f64 + 0.5, ty as f64 + 0.5, t);
                 }
             }
