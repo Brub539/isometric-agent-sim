@@ -79,6 +79,7 @@ impl World {
         if self.set.has(STOCKS) {
             place[P_TREES] = near * self.tiles.trees[t] as f32;
             place[P_BLAZE] = near * self.heat_around(t) as f32;
+            place[P_TILLED] = near * self.tiles.tilled[t] as f32;
             place[P_SOIL] = near * self.tiles.rich[t] as f32;
         }
     }

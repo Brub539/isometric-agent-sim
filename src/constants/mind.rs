@@ -6,18 +6,21 @@ use super::walls::NEAR_TILES;
 pub const REST: u8 = 0;
 /// Eats what is underfoot or what is held, whichever is more.
 pub const EAT: u8 = 9;
+/// From water that is here, from an animal that stands still for it, or from its bucket.
 pub const DRINK_UP: u8 = 10;
-/// Gathers food into the hands.
+/// Gathers food into the hands. Where there is none to take: weapons that lie here, water into its
+/// bucket, dung, or a shoot of a tree.
 pub const TAKE: u8 = 11;
 /// Hands food to whoever it last walked up to, or else to the nearest.
 pub const GIVE: u8 = 12;
-/// Strikes whoever it last walked up to, or else the nearest.
+/// Strikes whoever it last walked up to, or else the nearest. Whoever has a bow shoots at strangers
+/// who are out of arm's reach.
 pub const HIT: u8 = 13;
-/// Works on a stone tool, where there are stones.
+/// Works with what is in the hands or else on the ground: see `World::craft`.
 pub const MAKE: u8 = 14;
 /// Lights a fire, or feeds it.
 pub const KINDLE: u8 = 15;
-/// Plants a seed out of the hand, or tends the plant that is here.
+/// Plants a seed out of the hand or a shoot, or tends the plant or the young tree that is here.
 pub const FARM: u8 = 16;
 /// Builds a home here, or mends the one that stands here, or bars its door.
 pub const BUILD: u8 = 17;
@@ -31,34 +34,16 @@ pub const HUNT: u8 = 20;
 pub const BREAK: u8 = 21;
 /// Lies down to sleep.
 pub const SLEEP: u8 = 22;
-/// Works on a spear, on a bow with its arrows, or on a shield, where there is wood; or takes up a
-/// better one that lies here.
-pub const SPEAR: u8 = 23;
-pub const BOW: u8 = 24;
-pub const SHIELD: u8 = 25;
-/// Shoots at the nearest stranger in view.
-pub const SHOOT: u8 = 26;
-/// Puts down all weapons.
-pub const LAY_DOWN: u8 = 27;
 /// Cuts a load of wood where there is wood, and breaks one of stone where there are stones.
-pub const HEW: u8 = 28;
-pub const QUARRY: u8 = 29;
-/// Drinks from an animal that stands still for it.
-pub const DRAW_MILK: u8 = 30;
-/// Takes up dung.
-pub const GATHER: u8 = 31;
-/// Works on a pail, where there is wood.
-pub const HOLLOW: u8 = 32;
-/// Fills the pail, and pours it out.
-pub const DIP: u8 = 33;
-pub const POUR: u8 = 34;
-/// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
-pub const GROVE: u8 = 35;
+pub const HEW: u8 = 23;
+pub const QUARRY: u8 = 24;
+/// Pours out the bucket: over what burns within reach, or else at its feet.
+pub const POUR: u8 = 25;
 /// Puts up a mark, or works on one of a friend, or tears down that of a stranger.
-pub const MARK: u8 = 36;
+pub const MARK: u8 = 26;
 /// Opens one's own door for whoever stands in front of it.
-pub const OPEN: u8 = 37;
-pub const N_ACTIONS: usize = 38;
+pub const OPEN: u8 = 27;
+pub const N_ACTIONS: usize = 28;
 /// What can be done to a tile near by that one chooses: put down what one carries, hang a door, or
 /// take down what stands there. These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;

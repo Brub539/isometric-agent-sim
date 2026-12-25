@@ -138,10 +138,14 @@ impl World {
                 continue;
             }
             let ground = self.map.ground(t, self.climate[0], 1.0 + self.climate[1]);
+            let ground = if self.set.has(STOCKS) { self.stands(t, ground) } else { ground };
             if ground == self.map.kind[t] {
                 continue;
             }
             (self.map.kind[t], changed) = (ground, true);
+            if !self.set.has(STOCKS) {
+                self.map.woody[t] = matches!(ground, FOREST | MARSH);
+            }
             if GROWTH[ground as usize] == 0.0 && self.tiles.plant_at[t] >= 0 {
                 self.uproot(self.tiles.plant_at[t] as usize);
             }

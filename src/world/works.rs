@@ -198,6 +198,9 @@ impl World {
         }
         let kind = rock as usize;
         let some = self.agents.mass[i] * (WINNING[kind] + TOOL_WINNING[kind] * self.agents.tool[i]);
+        if !rock {
+            self.fell(t, some);
+        }
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
         self.agents.rock[i] = rock;
         self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);

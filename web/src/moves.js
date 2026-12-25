@@ -19,9 +19,9 @@ const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
-const [GIVES, HITS, HUNTS, BREAKS, SHOOTS] = ["Give", "Hit", "Hunt", "Break in", "Shoot"].map((name) => act(name));
+const [GIVES, HITS, HUNTS, BREAKS] = ["Give", "Hit", "Hunt", "Break in"].map((name) => act(name));
 const NOCK = 3; // ticks between two arrows, as in the engine
-const FIGHTS = [HITS, HUNTS, BREAKS, SHOOTS]; // acts with a weapon up
+const FIGHTS = [HITS, HUNTS, BREAKS]; // acts with a weapon up
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {

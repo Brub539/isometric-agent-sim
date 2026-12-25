@@ -42,7 +42,7 @@ pub const CARVING: f64 = 0.02;
 /// What a tick of work adds to a spear, a shield and a bow, from 0 to 1, and arrows made beside it.
 pub const SPEAR_WORK: f64 = 0.10;
 pub const SHIELD_WORK: f64 = 0.10;
-pub const BOW_WORK: f64 = 0.05;
+pub const BOW_WORK: f64 = 0.10;
 pub const FLETCHED: f64 = 0.5;
 pub const QUIVER: f64 = 12.0;
 /// What a blow takes from a spear and a shot from a bow, and what a tick takes from anything.

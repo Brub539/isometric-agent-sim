@@ -27,16 +27,20 @@ pub struct Signs {
 impl Signs {
     pub fn new(w: usize, h: usize) -> Self {
         let (cols, rows) = (w.div_ceil(BLOCK), h.div_ceil(BLOCK));
-        Signs { cols, rows, trails: vec![[NONE; TRAILS]; cols * rows], marks: vec![NO_MARK; cols * rows] }
+        Signs {
+            cols,
+            rows,
+            trails: vec![[NONE; TRAILS]; cols * rows],
+            marks: vec![NO_MARK; cols * rows],
+        }
     }
 
     fn tread(&mut self, b: usize, uid: i32, row: u32) {
         let trails = &mut self.trails[b];
         let known = trails.iter().position(|t| t.uid == uid);
         let k = known.unwrap_or_else(|| {
-            let least = (1..TRAILS).fold(0, |k, n| {
-                if trails[n].fresh < trails[k].fresh { n } else { k }
-            });
+            let least =
+                (1..TRAILS).fold(0, |k, n| if trails[n].fresh < trails[k].fresh { n } else { k });
             // Whoever comes new treads out the faintest.
             trails[least] = Trail { uid, row, fresh: 0.0 };
             least
@@ -73,7 +77,8 @@ impl World {
     pub fn trails_at(&self, t: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
         let of = |t: &Trail| (t.row as usize, t.fresh, t.uid);
         self.signs.trails[self.block_of(t)].iter().map(of).filter_map(|(row, fresh, uid)| {
-            let lives = fresh > 0.02 && self.agents.uid[row] == uid && self.agents.energy[row] > 0.0;
+            let lives =
+                fresh > 0.02 && self.agents.uid[row] == uid && self.agents.energy[row] > 0.0;
             lives.then_some((row, fresh))
         })
     }
@@ -95,16 +100,15 @@ impl World {
     pub fn mark_at(&self, t: usize) -> Option<(usize, f32)> {
         let m = self.signs.marks[self.block_of(t)];
         let row = m.row as usize;
-        let lives =
-            m.much > 0.02 && self.agents.uid[row] == m.uid && self.agents.energy[row] > 0.0;
+        let lives = m.much > 0.02 && self.agents.uid[row] == m.uid && self.agents.energy[row] > 0.0;
         lives.then_some((row, m.much))
     }
 
     pub fn can_mark(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH;
-        let done = self.mark_at(t).is_some_and(|(j, much)| {
-            much > 0.95 && (i == j || self.knows(i, j) >= KNOWN)
-        });
+        let done = self
+            .mark_at(t)
+            .is_some_and(|(j, much)| much > 0.95 && (i == j || self.knows(i, j) >= KNOWN));
         self.set.has(GROUPS) && dry && !done
     }
 

@@ -69,6 +69,8 @@ table! {
         /// It shot this tick, so its shield is down; it was shot this tick.
         drawn: bool = false,
         pierced: bool = false,
+        /// The tick in which it last struck back.
+        struck_back: i32 = -1,
         /// How much of a load it carries, whether that is stone, how far it has come with a piece of
         /// work, and the tile that the work is on, or -1.
         load: f64 = 0.0,
@@ -133,6 +135,8 @@ table! {
         /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
         bucket: f64 = 0.0,
         pail: f64 = 0.0,
+        /// It carries a shoot to plant.
+        shoot: bool = false,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

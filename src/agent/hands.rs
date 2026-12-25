@@ -147,13 +147,59 @@ impl World {
         self.agents.worked[i] = true;
     }
 
-    pub fn drink(&mut self, i: usize, t: usize) {
-        let Some(pool) = self.drinks_from(i, t) else { return self.sip(i) };
+    /// Drinks water for thirst, or else milk. Returns the energy it took.
+    pub fn drink(&mut self, i: usize, t: usize) -> f64 {
         let gulp = DRINK.min(WATER_FULL - self.agents.water[i]);
-        if gulp > 0.0 {
-            self.agents.water[i] += gulp;
-            self.draw(pool, gulp);
-            self.agents.worked[i] = true;
+        let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
+        let pool = self.drinks_from(i, t);
+        if !(thirsty && (pool.is_some() || self.agents.pail[i] > 0.0)) && self.milch(i).is_some() {
+            return self.milk(i);
+        }
+        match pool {
+            Some(pool) if gulp > 0.0 => {
+                self.agents.water[i] += gulp;
+                self.draw(pool, gulp);
+                self.agents.worked[i] = true;
+            }
+            Some(_) => {}
+            None => self.sip(i),
+        }
+        0.0
+    }
+
+    /// Could i take some of the food that is in its reach?
+    pub fn takes_food(&self, i: usize, food: Option<(Source, Food)>) -> bool {
+        let holds = self.agents.held_look[i];
+        food.is_some_and(|(from, food)| {
+            from != Source::Hands
+                && (holds < 0 || holds == food.look as i8)
+                && self.agents.held[i] < self.arms_full(i)
+        })
+    }
+
+    /// Is there anything else to take here?
+    pub fn takes_else(&self, i: usize, t: usize) -> bool {
+        self.finds_arms(i, t).is_some()
+            || self.can_dip(i, t)
+            || self.finds_dung(i, t)
+            || self.finds_shoot(i, t)
+    }
+
+    /// Takes food into the hands, or else weapons, water into its bucket, dung, or a shoot.
+    /// Returns the energy it took.
+    pub fn take_up(&mut self, i: usize, t: usize) -> f64 {
+        if self.takes_food(i, self.within_reach(i, t)) {
+            self.take(i, t);
+            0.0
+        } else if self.finds_arms(i, t).is_some() {
+            self.take_arms(i, t);
+            0.0
+        } else if self.can_dip(i, t) {
+            self.dip(i, t)
+        } else if self.finds_dung(i, t) {
+            self.gather_dung(i, t)
+        } else {
+            self.pull_shoot(i, t)
         }
     }
 

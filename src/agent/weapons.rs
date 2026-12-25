@@ -6,6 +6,21 @@ use crate::constants::*;
 use crate::simulation::World;
 use crate::world::Kind;
 
+/// What can be made.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Craft {
+    /// Out of stones that lie here.
+    Tool,
+    /// Out of a load of wood that one carries.
+    Bucket,
+    /// Out of a branch, where trees stand.
+    Spear,
+    /// With its arrows, where reeds grow.
+    Bow,
+    /// Out of a hide, from a kill that lies here or is in the hands.
+    Shield,
+}
+
 impl World {
     /// Tiles within which a blow of i lands.
     pub fn blow_reach(&self, i: usize) -> f64 {
@@ -74,72 +89,100 @@ impl World {
         usize::try_from(self.tiles.arms[t]).ok()
     }
 
-    fn can_carve(&self, i: usize, t: usize) -> bool {
-        self.map.wood_at(t) && self.agents.tool[i] >= CARVES
-    }
-
-    /// Can i work on this weapon here, or take up a better one?
-    pub fn can_arm(&self, i: usize, t: usize, act: u8) -> bool {
-        if !self.set.has(WEAPONS) {
-            return false;
-        }
+    /// What i makes here. The material says what it can be, so whoever wants something else goes where
+    /// that is found, or takes something else into its hands. Everything but the first stone tool takes
+    /// a sharp one.
+    pub fn craft(&self, i: usize, t: usize) -> Option<Craft> {
         let a = &self.agents;
-        let (sound, unfinished) = match act {
-            SPEAR => (a.spear[i], a.spear[i] < 1.0),
-            BOW => (a.bow[i], a.bow[i] < 1.0 || a.arrows[i] + FLETCHED <= QUIVER),
-            _ => (a.shield[i], a.shield[i] < 1.0),
-        };
-        unfinished && self.can_carve(i, t) || self.lying(t, act) > sound + CARVES
+        let sharp = a.tool[i] >= CARVES;
+        let armed = self.set.has(WEAPONS) && sharp;
+        let log = a.load[i] >= 1.0 && !a.rock[i];
+        let hide = |look: i8| look == MEAT as i8;
+        let shield = armed && a.shield[i] < 1.0;
+        let found = [
+            (hide(a.held_look[i]) && shield, Craft::Shield),
+            (log && self.can_hollow(i), Craft::Bucket),
+            (a.tool[i] < 1.0 && self.stones_at(t), Craft::Tool),
+            (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
+            (armed && self.map.reeds_at(t) && self.lacks_arrows(i), Craft::Bow),
+            (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
+        ];
+        found.into_iter().find(|(can, _)| *can).map(|(_, what)| what)
     }
 
-    fn lying(&self, t: usize, act: u8) -> f64 {
-        self.arms_on(t).map_or(0.0, |k| match act {
-            SPEAR => self.arms.spear[k],
-            BOW => self.arms.bow[k],
-            _ => self.arms.shield[k],
-        })
+    fn lacks_arrows(&self, i: usize) -> bool {
+        self.agents.bow[i] < 1.0 || self.agents.arrows[i] + FLETCHED <= QUIVER
     }
 
-    /// Takes up what lies here if it is better, and leaves its own. Otherwise works on its own.
-    /// Returns the energy it took.
-    pub fn arm(&mut self, i: usize, t: usize, act: u8) -> f64 {
-        if !self.can_arm(i, t, act) {
-            return 0.0;
+    /// Works on what the material at hand makes. Returns the energy it took.
+    pub fn make(&mut self, i: usize, t: usize) -> f64 {
+        let Some(what) = self.craft(i, t) else { return 0.0 };
+        match what {
+            Craft::Tool => return self.make_tool(i, t),
+            Craft::Bucket => return self.hollow(i),
+            Craft::Bow => self.free_hands(i, true),
+            Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }
-        // A bow takes both hands, so nobody has one beside a spear or a shield.
-        let a = &self.agents;
-        if if act == BOW { a.spear[i] + a.shield[i] > 0.0 } else { a.bow[i] > 0.0 } {
-            self.lay_down(i);
-        }
-        self.agents.worked[i] = true;
-        let better = self.lying(t, act);
         let a = &mut self.agents;
-        let (mine, work) = match act {
-            SPEAR => (&mut a.spear[i], SPEAR_WORK),
-            BOW => (&mut a.bow[i], BOW_WORK),
-            _ => (&mut a.shield[i], SHIELD_WORK),
-        };
-        if better > *mine + CARVES {
-            let k = self.tiles.arms[t] as usize;
-            let g = &mut self.arms;
-            match act {
-                SPEAR => std::mem::swap(mine, &mut g.spear[k]),
-                SHIELD => std::mem::swap(mine, &mut g.shield[k]),
-                _ => {
-                    std::mem::swap(mine, &mut g.bow[k]);
-                    let some = g.arrows[k].min(QUIVER - a.arrows[i]);
-                    a.arrows[i] += some;
-                    g.arrows[k] -= some;
-                }
+        match what {
+            Craft::Bow => {
+                a.bow[i] = (a.bow[i] + BOW_WORK).min(1.0);
+                a.arrows[i] = (a.arrows[i] + FLETCHED).min(QUIVER);
             }
-            return 0.0;
-        }
-        *mine = (*mine + work).min(1.0);
-        if act == BOW {
-            a.arrows[i] = (a.arrows[i] + FLETCHED).min(QUIVER);
+            Craft::Shield => a.shield[i] = (a.shield[i] + SHIELD_WORK).min(1.0),
+            _ => a.spear[i] = (a.spear[i] + SPEAR_WORK).min(1.0),
         }
         a.tool[i] = (a.tool[i] - CARVING).max(0.0);
+        a.worked[i] = true;
         WORK_COST
+    }
+
+    /// A bow takes both hands, so nobody has one beside a spear or a shield.
+    fn free_hands(&mut self, i: usize, for_bow: bool) {
+        let a = &self.agents;
+        if if for_bow { a.spear[i] + a.shield[i] > 0.0 } else { a.bow[i] > 0.0 } {
+            self.lay_down(i);
+        }
+    }
+
+    /// Do weapons lie here that are better than its own? Whoever has a bow looks for a bow, whoever has
+    /// a spear or a shield for those, and whoever has nothing for the soundest. Says whether it is a
+    /// bow.
+    pub fn finds_arms(&self, i: usize, t: usize) -> Option<bool> {
+        let k = self.arms_on(t).filter(|_| self.set.has(WEAPONS))?;
+        let (a, g) = (&self.agents, &self.arms);
+        let more = a.arrows[i] + 1.0 <= QUIVER && g.arrows[k] >= 1.0;
+        let bow = g.bow[k] > a.bow[i] + CARVES || a.bow[i] > 0.0 && more;
+        let rest = g.spear[k] > a.spear[i] + CARVES || g.shield[k] > a.shield[i] + CARVES;
+        if a.bow[i] > 0.0 {
+            return bow.then_some(true);
+        }
+        if a.spear[i] + a.shield[i] > 0.0 || g.spear[k].max(g.shield[k]) > g.bow[k] {
+            return rest.then_some(false);
+        }
+        bow.then_some(true)
+    }
+
+    /// Takes up what lies here where it is better, and leaves its own.
+    pub fn take_arms(&mut self, i: usize, t: usize) {
+        let Some(bow) = self.finds_arms(i, t) else { return };
+        let k = self.tiles.arms[t] as usize;
+        let (a, g) = (&mut self.agents, &mut self.arms);
+        let trade = |mine: &mut f64, there: &mut f64| {
+            if *there > *mine + CARVES {
+                std::mem::swap(mine, there);
+            }
+        };
+        if bow {
+            trade(&mut a.bow[i], &mut g.bow[k]);
+            let some = g.arrows[k].min(QUIVER - a.arrows[i]);
+            a.arrows[i] += some;
+            g.arrows[k] -= some;
+        } else {
+            trade(&mut a.spear[i], &mut g.spear[k]);
+            trade(&mut a.shield[i], &mut g.shield[k]);
+        }
+        a.worked[i] = true;
     }
 
     pub fn is_armed(&self, i: usize) -> bool {

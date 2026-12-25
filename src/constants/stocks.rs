@@ -54,3 +54,33 @@ pub const SCORCHES: f64 = 0.05;
 /// and what there is of them where all are gone.
 pub const TREES_GROW: f64 = 0.005;
 pub const SEED_TREES: f64 = 0.03;
+/// The same for reeds.
+pub const REEDS_GROW: f64 = 0.015;
+/// Loads of wood on a tile that is all wood, what is left when no more can be cut, how much makes a
+/// wood, with its cover and its slow paths, and below how much that is gone.
+pub const LOADS_EACH: f64 = 4.0;
+pub const TWIGS: f64 = 0.06;
+pub const A_WOOD: f64 = 0.5;
+pub const CLEARED: f64 = 0.25;
+/// Water in the ground that a full wood wants where none comes up by itself.
+pub const TREES_WANT: f64 = 0.45;
+/// How large a planted shoot is, from when on it counts as a young tree, and how many ticks of growth
+/// a tick of care is worth.
+pub const PLANTED: f64 = 0.08;
+pub const YOUNG_FROM: f64 = 0.05;
+pub const TREE_TENDED: f64 = 8.0;
+/// Share of a tile's wood that a grown grazer bites off young trees in a tick.
+pub const NIBBLES: f64 = 0.002;
+
+/// How much looser a tick of work with bare hands makes the ground, from 0 to 1. A perfect tool doubles it.
+pub const TILLS: f64 = 0.10;
+/// Ticks in which ground that nobody works sets to a third.
+pub const TILLED_LASTS: f64 = 1500.0;
+/// Below this no wild tree is kept out.
+pub const WORKED: f64 = 0.1;
+/// How much faster plants grow on the loosest ground.
+pub const LOOSE: f64 = 0.4;
+/// Share of the nutrients of loose ground that SOIL_EVERY ticks of storm wash down a slope.
+pub const WASHES: f64 = 0.03;
+/// Share of its nutrients that a plant draws from each of the four tiles beside it.
+pub const ROOTS_REACH: f64 = 0.12;

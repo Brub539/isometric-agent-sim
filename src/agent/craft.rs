@@ -43,7 +43,9 @@ impl World {
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
         let Some(at) = self.hearth(t) else { return 0.0 };
-        if !self.map.wood_at(t) {
+        if self.map.wood_at(t) {
+            self.fell(t, 1.0);
+        } else {
             match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
                 Some(h) => self.homes.wood[h] -= 1.0,
                 None => self.burn_wall_beside(t),
@@ -65,6 +67,7 @@ impl World {
     /// Plants a seed out of the hand, or weeds what grows here, and waters it where there is water at hand.
     pub fn farm(&mut self, i: usize, t: usize) -> f64 {
         if self.tiles.plant_at[t] >= 0 {
+            self.till(t, self.agents.tool[i]);
             if let Some(pool) = self.drinks_from(i, t).filter(|_| self.tiles.moist[t] < 1.0) {
                 self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
                 self.draw(pool, BUCKET);
@@ -75,7 +78,10 @@ impl World {
             self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
-            let Some(food) = seeds.filter(|_| self.vacant(t)) else { return 0.0 };
+            let Some(food) = seeds.filter(|_| self.vacant(t)) else {
+                return self.raise_trees(i, t);
+            };
+            self.till(t, self.agents.tool[i]);
             self.use_held(i, SEEDLING);
             self.sprout(
                 t,

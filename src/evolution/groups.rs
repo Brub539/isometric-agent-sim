@@ -24,9 +24,10 @@ pub fn groups(w: &World) -> Vec<i32> {
         for (&i, ties) in live.iter().zip(&ties) {
             ties.iter().for_each(|&(j, how)| votes[of[j] as usize] += how);
             // On a draw the lower number wins, so that everyone settles on one.
-            let best = ties.iter().map(|&(j, _)| of[j]).max_by(|&g, &h| {
-                votes[g as usize].total_cmp(&votes[h as usize]).then(h.cmp(&g))
-            });
+            let best = ties
+                .iter()
+                .map(|&(j, _)| of[j])
+                .max_by(|&g, &h| votes[g as usize].total_cmp(&votes[h as usize]).then(h.cmp(&g)));
             ties.iter().for_each(|&(j, _)| votes[of[j] as usize] = 0.0);
             if let Some(g) = best.filter(|&g| g != of[i]) {
                 (of[i], changed) = (g, true);
