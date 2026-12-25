@@ -14,13 +14,13 @@ Three trainings of 48 million steps from three different starts, each examined o
 | --- | --- | --- | --- |
 | Ticks lived | 296, 333, 278 | **1,754, 1,592, 1,535** | 356 |
 | Islands with people after four years, of 48 | 0, 0, 0 | **48, 46, 46** | 0 |
-| Share of a people that a winter takes | @W0@ | @W1@ | @WB@ |
+| Share of a people that a winter takes | 97% | 37% | 99% |
 | Deaths dealt by people | 55%, 50%, 47% | 7%, 30%, 18% | 26% |
 
 - **It learns in the same order each time.** Tools and fire first, then living through winter, then homes and stores, and last of all robbery.
-- **Violence goes and comes back.** Killing falls from half of all deaths to between 1 and 6%. Once there are stores to take, robbery returns in all three, though nothing rewards it. It pays the robber and costs the people: with it an island holds 7 to 23% fewer.
+- **Violence goes and comes back.** Killing falls from half of all deaths to between 1 and 6%. Then robbery returns in all three, and killing with it, though nothing rewards either. It pays the robber and costs the people: with it an island holds 7 to 23% fewer.
 - **Gifts carry people.** With them an island holds 8, 20 and 18% more (standard error 5 to 6). Nothing rewards them either.
-- **Homes need a hint.** @PLAIN@
+- **Homes need a hint.** Without the hints, three more runs still find tools, fire, farming and gifts, and people live longer (2,019 to 2,425 ticks). But 3 to 6% of cold time is spent under a roof, an island holds 29 to 38 people instead of 42 to 48, and people deal 2 to 5% of deaths instead of 7 to 30%, although two of the three rob each other about once a life. Two of those peoples were given finished houses and lived no longer for it, so a house does not pay the one who builds it.
 - **What matters most** is fire, tools and farming: without each, an island holds about half as many. Memory, taste, company and homes follow.
 - **The world stays hard.** Even trained peoples lose a third or more of their members in an average winter.
 

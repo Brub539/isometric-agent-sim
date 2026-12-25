@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SURE = 1.96  # standard errors on each side of 95%
 NAMES = {"tastes": "Taste", "hidden_facts": "Unknown plants", "thirst": "Thirst"}
 NEEDS = ["ageing", "night", "temperature", "thirst", "weather", "soil"]  # without them the world is easier, not poorer
-RULE = "Rewarded: being fed, warm and well, having children, and children who stay well. Never: giving, robbing, farming or making fire."
+RULE = "Rewarded: being fed, warm and well, having children, and children who stay well, with a small hint for tools, a home and a store. Never: giving, robbing, farming or making fire."
 
 
 def read(name):
@@ -64,7 +64,9 @@ def learning():
         homes = [{"name": name, "tone": k, "y": mean(some, "homes", 100)} for k, (name, some) in enumerate(pair)]
         yield over_training("Homes need a hint", f"{homes[1]['y'][-1]:.0f}% without", "In use when cold, %", homes, runs)
     killed = mean(runs, "killed", 100)
-    deaths = [*each("killed", 100), {"name": "Mean", "tone": 0, "y": killed}]
+    deaths = [*each("killed", 100), {"name": "Trained", "tone": 0, "y": killed}]
+    if unhinted:
+        deaths.append({"name": "No hints", "tone": 1, "y": mean(unhinted, "killed", 100)})
     yield over_training("Killed by others", f"{killed[0]:.0f}%, {min(killed):.0f}%, {killed[-1]:.0f}%", "Of all deaths, %", deaths, runs)
     deeds = [("Gifts", "gifts"), ("Robberies", "robbery"), ("Thefts", "thefts")]
     done = [{"name": name, "tone": k, "y": mean(runs, measure)} for k, (name, measure) in enumerate(deeds)]
