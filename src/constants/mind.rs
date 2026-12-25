@@ -6,18 +6,20 @@ use super::walls::NEAR_TILES;
 pub const REST: u8 = 0;
 /// Eats what is underfoot or what is held, whichever is more.
 pub const EAT: u8 = 9;
+/// From water that is here, from an animal that stands still for it, or from its bucket.
 pub const DRINK_UP: u8 = 10;
-/// Gathers food into the hands.
+/// Gathers food into the hands. Where there is none to take: water into its bucket, dung, or a shoot
+/// of a tree.
 pub const TAKE: u8 = 11;
 /// Hands food to whoever it last walked up to, or else to the nearest.
 pub const GIVE: u8 = 12;
 /// Strikes whoever it last walked up to, or else the nearest.
 pub const HIT: u8 = 13;
-/// Works on a stone tool, where there are stones.
+/// Works on a stone tool, where there are stones, or else on a bucket, where there is wood.
 pub const MAKE: u8 = 14;
 /// Lights a fire, or feeds it.
 pub const KINDLE: u8 = 15;
-/// Plants a seed out of the hand, or tends the plant that is here.
+/// Plants a seed out of the hand or a shoot, or tends the plant or the young tree that is here.
 pub const FARM: u8 = 16;
 /// Builds a home here, or mends the one that stands here, or bars its door.
 pub const BUILD: u8 = 17;
@@ -42,22 +44,13 @@ pub const SHOOT: u8 = 26;
 pub const LAY_DOWN: u8 = 27;
 /// Wins a load to build with: wood where it grows, or else stone.
 pub const HEW: u8 = 28;
-/// Drinks from an animal that stands still for it.
-pub const DRAW_MILK: u8 = 29;
-/// Takes up dung.
-pub const GATHER: u8 = 30;
-/// Works on a pail, where there is wood.
-pub const HOLLOW: u8 = 31;
-/// Fills the pail, and pours it out.
-pub const DIP: u8 = 32;
-pub const POUR: u8 = 33;
-/// Takes a shoot from a tree, or plants the one it carries, or tends the young tree that is here.
-pub const GROVE: u8 = 34;
+/// Pours out the bucket: over what burns within reach, or else at its feet.
+pub const POUR: u8 = 29;
 /// Puts up a mark, or works on one of a friend, or tears down that of a stranger.
-pub const MARK: u8 = 35;
+pub const MARK: u8 = 30;
 /// Opens one's own door for whoever stands in front of it.
-pub const OPEN: u8 = 36;
-pub const N_ACTIONS: usize = 37;
+pub const OPEN: u8 = 31;
+pub const N_ACTIONS: usize = 32;
 /// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
 /// all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;

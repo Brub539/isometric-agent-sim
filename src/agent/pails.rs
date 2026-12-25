@@ -114,6 +114,7 @@ impl World {
         if self.set.has(STOCKS) {
             out.me[S_PAIL] = self.agents.bucket[i] as f32;
             out.me[S_CARRIES] = self.agents.pail[i] as f32;
+            out.me[S_SHOOT] = self.agents.shoot[i] as u8 as f32;
             out.me[S_BLAZE] = self.heat_around(self.tile(i)) as f32;
         }
     }

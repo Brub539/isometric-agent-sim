@@ -122,7 +122,7 @@ fn a_home_burns_down_unless_somebody_pours() {
 fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
     let (mut w, t) = meadow(0);
     let can = w.possible(0);
-    assert!(!can[DIP as usize] && !can[POUR as usize] && !can[HOLLOW as usize]);
+    assert!(!w.takes_else(0, t) && !can[POUR as usize] && !w.can_hollow(0, t));
     let light = w.stride(0, GRASS);
     (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
     assert!(w.stride(0, GRASS) < 0.95 * light);
@@ -156,4 +156,107 @@ fn water_over_a_wall_saves_its_wood_from_a_fire_outside() {
     };
     assert!(left(false) < 1.1);
     assert!(left(true) > 1.6);
+}
+
+/// The meadow with a full wood on the tile east of the middle and no wood anywhere else.
+fn grove() -> (World, usize, usize) {
+    let (mut w, t) = meadow(0);
+    for n in 0..w.map.kind.len() {
+        w.set_trees(n, 0.0);
+    }
+    let (x, y) = w.map.grid.place(t);
+    let n = w.map.grid.tile(x + 1, y).unwrap();
+    w.set_trees(n, 1.0);
+    (w, t, n)
+}
+
+#[test]
+fn wood_runs_out_where_it_is_cut_and_whoever_looks_for_some_finds_the_next() {
+    let (mut w, t, n) = grove();
+    assert_eq!((w.map.kind[n], w.map.wood_at(t)), (FOREST, true));
+    let mut loads = 0;
+    while w.map.wood_at(t) {
+        w.fell(t, 1.0);
+        loads += 1;
+        assert!(loads < 100);
+    }
+    assert!((3..=4).contains(&loads), "{loads}");
+    assert_eq!((w.map.kind[n], w.can_win(0, t, false)), (GRASS, false));
+    // What the whole map knows of the nearest wood is what a fresh look finds.
+    for k in [3, 700, 1500, 2500] {
+        w.set_trees(k, if w.map.kind[k] == GRASS { 1.0 } else { 0.0 });
+    }
+    let kept = w.map.wood.clone();
+    w.map.find_wood();
+    let far = |w: &World, to: &[i32], t: usize| {
+        usize::try_from(to[t]).ok().map(|n| {
+            let ((x, y), (a, b)) = (w.map.grid.place(t), w.map.grid.place(n));
+            (x - a).pow(2) + (y - b).pow(2)
+        })
+    };
+    for t in 0..kept.len() {
+        assert_eq!(far(&w, &kept, t), far(&w, &w.map.wood, t));
+    }
+}
+
+#[test]
+fn a_shoot_becomes_a_wood_and_sooner_with_care() {
+    let grown = |care: usize| {
+        let (mut w, t, n) = grove();
+        w.pull_shoot(0, t);
+        assert!(w.agents.shoot[0]);
+        w.set_trees(n, 0.0);
+        w.farm(0, t);
+        assert!(!w.agents.shoot[0] && w.tiles.trees[t] > 0.0);
+        let from = w.tick;
+        while w.map.kind[t] != FOREST {
+            for _ in 0..care {
+                w.farm(0, t);
+            }
+            for k in 0..w.tiles.moist.len() {
+                w.tiles.moist[k] = 0.5;
+            }
+            w.agents.energy[0] = w.agents.cap[0];
+            w.renew_soil();
+            w.tick += 1;
+            assert!(w.tick - from < 6 * YEAR);
+        }
+        w.tick - from
+    };
+    let (alone, tended) = (grown(0), grown(1));
+    assert!(alone > YEAR / 3, "{alone}");
+    assert!(tended < alone / 2, "{tended} {alone}");
+}
+
+#[test]
+fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
+    let (mut w, t) = meadow(0);
+    for _ in 0..5 {
+        w.till(t, 1.0);
+    }
+    assert!(w.tiles.tilled[t] == 1.0 && w.tiles.grass[t] < 1e-9);
+    // Bare ground stops a fire.
+    assert!(w.fuel(t) * w.dryness(t) < GOES_OUT);
+    let mut ticks = 0;
+    while w.tiles.tilled[t] > 0.3 {
+        w.tick = SOIL_EVERY;
+        w.renew_soil();
+        ticks += SOIL_EVERY;
+    }
+    assert!((YEAR..3 * YEAR).contains(&ticks), "{ticks}");
+    // What a plant takes comes from under it and from beside it, and all of it from somewhere.
+    let (mut w, t) = meadow(0);
+    let sum = |w: &World| w.tiles.rich.iter().sum::<f64>();
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    w.sprout(t, seed, 0.3, -2);
+    let (before, own) = (sum(&w), w.tiles.rich[t]);
+    let f = w.tiles.plant_at[t] as usize;
+    let had = w.plants.biomass[f];
+    w.grow(f, 20.0);
+    let took = HARVEST_NUTRIENT * (w.plants.biomass[f] - had);
+    assert!(took > 0.0 && (before - sum(&w) - took).abs() < 1e-9);
+    assert!(own - w.tiles.rich[t] < 0.6 * took);
 }

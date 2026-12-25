@@ -14,6 +14,8 @@ fn field(n: usize, without: u32) -> (World, usize) {
     let set = Settings { w: 32, h: 32, founders: 30, parts };
     let mut w = World::new(set, 3);
     w.animals.food.fill(0.0);
+    w.map.woody.fill(false);
+    w.tiles.trees.fill(0.0);
     w.map.kind.fill(GRASS);
     w.map.level.fill(1);
     // All its waters shrink to one far corner.
@@ -79,7 +81,7 @@ fn weapons_are_carved_from_wood_with_a_sharp_stone() {
     let (mut w, t) = field(1, 0);
     w.agents.tool[0] = 1.0;
     assert!(![SPEAR, BOW, SHIELD].iter().any(|&a| w.possible(0)[a as usize]), "no wood here");
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     assert!([SPEAR, BOW, SHIELD].iter().all(|&a| w.possible(0)[a as usize]));
     w.agents.tool[0] = 0.0;
     assert!(!w.possible(0)[SPEAR as usize], "a blunt stone carves nothing");
@@ -95,7 +97,7 @@ fn weapons_are_carved_from_wood_with_a_sharp_stone() {
 #[test]
 fn without_the_switch_there_are_none() {
     let (mut w, t) = field(2, WEAPONS);
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     w.agents.tool[0] = 1.0;
     let can = w.possible(0);
     assert!([SPEAR, BOW, SHIELD, SHOOT, LAY_DOWN].iter().all(|&a| !can[a as usize]));
@@ -242,7 +244,7 @@ fn weapons_slow_and_fill_the_hands() {
 #[test]
 fn a_bow_takes_both_hands() {
     let (mut w, t) = field(1, 0);
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     (w.agents.tool[0], w.agents.spear[0], w.agents.shield[0]) = (1.0, 1.0, 0.7);
     w.step(&acts(&w, &[BOW]));
     assert!(w.agents.bow[0] > 0.0);

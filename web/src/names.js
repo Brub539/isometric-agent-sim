@@ -60,15 +60,10 @@ export const ACTS = {
   Shoot: [30],
   "Lay down": [31],
   Hew: [32],
-  Milk: [33],
-  Dung: [34],
-  "Make bucket": [35],
-  "Fill bucket": [36],
-  Pour: [37],
-  Tree: [38],
-  Mark: [39],
-  "Open door": [40],
-  Wall: [41], // a load put down on a tile near by, which is an act after all others
+  Pour: [33],
+  Mark: [34],
+  "Open door": [35],
+  Wall: [36], // a load put down on a tile near by, which is an act after all others
 };
 
 const EATS = 9; // the first act after the steps

@@ -12,7 +12,7 @@ impl World {
             self.tiles.moist[t] = self.map.rain[t];
             self.tiles.rich[t] = if dry { 0.35 + 0.5 * self.map.rain[t] } else { 0.0 };
             self.tiles.grass[t] = if self.has_grass(t) { 0.5 } else { 0.0 };
-            self.tiles.trees[t] = (self.map.kind[t] == FOREST) as u8 as f64;
+            self.tiles.trees[t] = self.map.woody[t] as u8 as f64;
             self.mark(t);
         }
     }
@@ -37,6 +37,7 @@ impl World {
                 self.rot_dung(t);
                 if self.set.has(STOCKS) {
                     self.dry_off(t);
+                    self.wear_plot(t);
                     self.grow_trees(t);
                 }
                 self.grow_grass(t);
@@ -50,19 +51,12 @@ impl World {
             return;
         }
         let g = self.tiles.grass[t].max(0.02);
-        let rate = self.grass_rate(t) * SOIL_EVERY as f64 * self.tiles.moist[t] / 0.5;
+        let rate = (1.0 - self.tiles.tilled[t])
+            * self.grass_rate(t)
+            * SOIL_EVERY as f64
+            * self.tiles.moist[t]
+            / 0.5;
         self.tiles.grass[t] = (g + rate * g * (1.0 - g)).min(1.0);
-    }
-
-    /// Trees come back from the roots and from seeds, slowly.
-    fn grow_trees(&mut self, t: usize) {
-        if self.map.kind[t] != FOREST {
-            self.tiles.trees[t] = 0.0;
-            return;
-        }
-        let g = self.tiles.trees[t].max(SEED_TREES);
-        let rate = TREES_GROW * SOIL_EVERY as f64 * self.growing_warmth(t);
-        self.tiles.trees[t] = (g + rate * g * (1.0 - g)).min(1.0);
     }
 
     pub fn feed_soil(&mut self, t: usize, amount: f64) {

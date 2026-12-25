@@ -110,6 +110,9 @@ impl World {
         } else {
             self.bar(i, h, work);
         }
+        if ease == 1.0 {
+            self.fell(t, work);
+        }
         self.agents.home[i] = t as i32;
         self.mark(t);
         self.agents.worked[i] = true;
