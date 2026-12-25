@@ -60,6 +60,9 @@ struct Island {
     until: i32,
 }
 
+/// The discount at which conceiving weighs what `World::love` says.
+const USUAL: f32 = 0.998;
+
 /// How far ahead one looks, and how praise and blame are handed back to earlier decisions.
 #[derive(Clone, Copy, Debug)]
 pub struct Horizon {
@@ -67,6 +70,9 @@ pub struct Horizon {
     pub gamma: f32,
     /// What one decision earlier gets of what a later one brought beyond what the critic expected.
     pub lambda: f32,
+    /// The same for what the critic itself learns to expect: the nearer to 1, the more it goes by
+    /// what really came and the less by its own guesses.
+    pub aim: f32,
 }
 
 /// A near and a far view. Each has its own critic, and both judge every decision.
@@ -224,8 +230,8 @@ impl Island {
             let (all, love) = (self.people.rewards[i], self.people.loves[i]);
             for (sum, view) in m.rewards.iter_mut().zip(terms.credit.views) {
                 // Being well for a tick is worth 1 - gamma, so that a whole life of it is worth the
-                // same in each view. A child conceived must shrink with it.
-                let scale = (1.0 - view.gamma) / (1.0 - terms.credit.views[0].gamma);
+                // same however far one looks. A child conceived must shrink with it.
+                let scale = (1.0 - view.gamma) / (1.0 - USUAL);
                 *sum += view.gamma.powi(m.ticks) * (all + (scale - 1.0) * love);
             }
             m.ticks += 1;
@@ -278,14 +284,15 @@ pub fn weigh(row: &mut [Moment], after: [f32; critic::VIEWS], c: &Credit) {
         if weight == 0.0 {
             continue;
         }
-        let (mut next, mut sum) = (after[v], 0.0);
+        let (mut next, mut sum, mut aim) = (after[v], 0.0, 0.0);
         for m in row.iter_mut().rev() {
             let gamma = if m.last { 0.0 } else { view.gamma.powi(m.ticks) };
             let reward = m.rewards[v];
             let surprise = reward + gamma * next - m.value[v];
             sum = surprise + gamma * view.lambda * sum;
+            aim = surprise + gamma * view.aim * aim;
             m.advantage += weight * sum;
-            (m.aim[v], next) = (sum + m.value[v], m.value[v]);
+            (m.aim[v], next) = (aim + m.value[v], m.value[v]);
         }
     }
 }
