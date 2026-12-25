@@ -1,152 +1,119 @@
-// What people put up around their homes: fences, palisades, stone walls, gates, towers and granaries.
-// Nobody says what a fort is. Each piece stands where somebody put it, joins whatever stands beside it,
-// and shows by what is missing how much of it is left.
+// What people have raised around their homes. The world knows one thing only: loads of wood and stone on
+// a tile, with or without a door. How much of what, and what stands beside it, makes it look like a
+// fence, a palisade, a stone wall, a gate or a tower. What a blow has taken from it is missing.
 
-import { FOOD } from "./food.js";
 import { Model, Rows } from "./gl.js";
+import { RISE } from "./land.js";
 import { TENDED } from "./plants.js";
-import { Solid, around, own, programs } from "./solids.js";
+import { Solid, own, programs } from "./solids.js";
 
 const WORK = 16; // numbers for each part
 const REACH = 0.5; // tiles that an arm reaches from the middle of its tile
-export const [FENCE, PALISADE, STONE, GATE, TOWER, KEEP, GRANARY] = Array(7).keys();
-export const DECK = 0.98; // height of a tower's platform, in tiles
-export const SACKS = 9; // that fit into the front of a granary
-const [WOOD, PALE, DARK, ROPE] = ["#a97c4f", "#c49a68", "#80593a", "#d9c08f"];
+export const LIFT = RISE / 2; // tiles that each load raises a wall, as in the engine
+const MOST = 6; // loads on a tile
+const COURSE = LIFT / 2; // height of a row of stones
+const LEAF = 0.78; // height of a door, where the wall is high enough
+const [WOOD, PALE, DARK, ROPE, TIP] = ["#a97c4f", "#c49a68", "#80593a", "#d9c08f", "#e2c493"];
 const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
-const WHOLE = 100; // the part that stands as long as anything does
+const TOP = 100; // the part on top of everything else
+const [POST, DOOR, BAND] = [0, 10, 20];
 
-/** Part: the order in which it goes when the piece is worn, the first ones last. */
-function fence() {
-  const solid = new Solid().part(0).rod([0, 0, 0], [0, 0.4, 0], [0.04, 0.035], DARK, { sides: 6 });
-  solid.part(1).rod([0, 0.17, 0.035], [REACH, 0.17, 0.035], [0.025, 0.025], WOOD, { sides: 5 });
-  return solid.part(2).rod([0, 0.32, 0.035], [REACH, 0.31, 0.035], [0.025, 0.025], PALE, { sides: 5 });
-}
-
-function palisade() {
+/** Half a wall of stones, from the middle of a tile to its edge. Part: which stone, from below. */
+function stones() {
   const solid = new Solid();
-  const pitch = REACH / 4;
-  for (let k = 0; k < 4; k++) {
-    const [x, high] = [pitch * (k + 0.5), 0.76 + 0.06 * ((k * 5) % 3)];
-    const colour = [WOOD, PALE, "#9b7047", "#b58a59"][k];
-    solid.part([0, 2, 1, 3][k]).rod([x, 0, 0], [x, high - 0.13, 0], [0.066, 0.06], colour, { sides: 6, caps: false });
-    solid.rod([x, high - 0.13, 0], [x, high, 0], [0.06, 0], "#e2c493", { sides: 6, caps: false });
-  }
-  for (const [y, z] of [[0.22, 0.07], [0.5, 0.07]])
-    solid.part(0).box([0, y, z - 0.012], [REACH, y + 0.05, z + 0.012], ROPE);
-  return solid;
-}
-
-/** Courses of blocks, every other one moved by half a block, with teeth on top. */
-function stone() {
-  const solid = new Solid();
-  const [course, deep] = [0.16, 0.13];
-  for (let row = 0; row < 4; row++)
+  const deep = 0.14;
+  for (let row = 0; row < MOST * 2; row++)
     for (let k = 0; k < 3; k++) {
       const cuts = row % 2 ? [0, 0.17, 0.37, REACH] : [0, 0.23, 0.42, REACH];
       const inset = 0.006 * ((row * 3 + k * 5) % 4);
-      const colour = ROCKS[(row * 2 + k * 3) % 4];
-      solid.part(row);
-      solid.box([cuts[k], row * course, -deep + inset], [cuts[k + 1] - 0.008, (row + 1) * course - 0.006, deep - inset], colour);
+      const low = [cuts[k], row * COURSE, -deep + inset];
+      const high = [cuts[k + 1] - 0.008, (row + 1) * COURSE - 0.006, deep - inset];
+      solid.part(row * 3 + ((k * 2 + row) % 3)).box(low, high, ROCKS[(row * 2 + k * 3) % 4]);
     }
-  solid.part(4).box([0.1, 4 * course, -deep], [0.36, 4 * course + 0.12, deep], ROCKS[2]);
-  return solid;
+  return solid.part(TOP).box([0.12, 0, -deep], [0.36, 0.11, deep], ROCKS[2]);
 }
 
-/** What stands in the middle of a tile where walls meet or end. */
+/** Where walls of stone meet or end. */
 function pier() {
   const solid = new Solid();
-  for (let row = 0; row < 4; row++) solid.part(row).box([-0.155, row * 0.16, -0.155], [0.155, row * 0.16 + 0.155, 0.155], ROCKS[(row + 1) % 4]);
-  return solid.part(4).box([-0.17, 0.64, -0.17], [0.17, 0.8, 0.17], ROCKS[2]);
+  for (let row = 0; row < MOST * 2; row++) {
+    const half = 0.165 - 0.004 * (row % 2);
+    solid.part(row * 3).box([-half, row * COURSE, -half], [half, (row + 1) * COURSE - 0.006, half], ROCKS[(row + 1) % 4]);
+  }
+  return solid.part(TOP).box([-0.18, 0, -0.18], [0.18, 0.13, 0.18], ROCKS[2]);
+}
+
+/** Sharpened logs side by side. Heights up to 1 are shares of the log, and what is above 1 its tip. */
+function logs() {
+  const solid = new Solid();
+  const pitch = REACH / 4;
+  for (let k = 0; k < 4; k++) {
+    const [x, tip] = [pitch * (k + 0.5), 1.06 + 0.05 * ((k * 5) % 3)];
+    solid.part([0, 2, 1, 3][k]).rod([x, 0, 0], [x, 1, 0], [0.066, 0.061], [WOOD, PALE, "#9b7047", "#b58a59"][k], { sides: 6, caps: false });
+    solid.rod([x, 1, 0], [x, tip, 0], [0.061, 0], TIP, { sides: 6, caps: false });
+  }
+  for (const y of [0.3, 0.72]) solid.part(TOP).box([0, y - 0.04, 0.058], [REACH, y + 0.04, 0.082], ROPE);
+  return solid;
 }
 
 function post() {
-  const solid = new Solid().part(0).rod([0, 0, 0], [0, 0.8, 0], [0.085, 0.078], DARK, { sides: 7, caps: false });
-  return solid.rod([0, 0.8, 0], [0, 0.95, 0], [0.078, 0], "#e2c493", { sides: 7, caps: false });
+  const solid = new Solid().part(0).rod([0, 0, 0], [0, 1, 0], [0.088, 0.08], DARK, { sides: 7, caps: false });
+  return solid.rod([0, 1, 0], [0, 1.19, 0], [0.08, 0], TIP, { sides: 7, caps: false });
 }
 
-/** Two leaves between tall posts, along the wall. Part: 0 stays, 10 and 11 are the leaves, 20 planks. */
+/** A single load of wood: posts and two rails. */
+function fence() {
+  const solid = new Solid().part(0).rod([0, 0, 0], [0, 0.34, 0], [0.04, 0.035], DARK, { sides: 6 });
+  solid.part(1).rod([0, 0.13, 0.035], [REACH, 0.13, 0.035], [0.025, 0.025], WOOD, { sides: 5 });
+  return solid.part(2).rod([0, 0.26, 0.035], [REACH, 0.26, 0.035], [0.025, 0.025], PALE, { sides: 5 });
+}
+
+/** Two leaves between posts. Heights are shares: of the wall for the posts, of the door for the leaves. */
 function gate() {
-  const solid = new Solid().part(0);
+  const solid = new Solid().part(POST);
   for (const x of [-0.42, 0.42]) {
-    solid.rod([x, 0, 0], [x, 1.02, 0], [0.085, 0.08], DARK, { sides: 7 });
-    solid.rod([x, 1.02, 0], [x, 1.1, 0], [0.1, 0.02], PALE, { sides: 7 });
+    solid.rod([x, 0, 0], [x, 1, 0], [0.09, 0.082], own(DARK, 0), { sides: 7, caps: false });
+    solid.rod([x, 1, 0], [x, 1.09, 0], [0.105, 0.02], PALE, { sides: 7 });
   }
-  solid.box([-0.5, 0.86, -0.05], [0.5, 0.96, 0.05], DARK);
   for (const side of [0, 1]) {
-    solid.part(10 + side);
+    solid.part(DOOR + side);
     for (let k = 0; k < 3; k++) {
       const x = side ? 0.012 + 0.115 * k : -0.355 + 0.115 * k;
-      solid.box([x, 0.04, -0.028], [x + 0.105, 0.78 + 0.03 * ((k + side) % 2), 0.028], k % 2 ? PALE : WOOD);
+      solid.box([x, 0.04, -0.028], [x + 0.105, 0.94 + 0.03 * ((k + side) % 2), 0.028], k % 2 ? PALE : WOOD);
     }
     const [a, b] = side ? [0.01, 0.355] : [-0.355, -0.01];
-    for (const y of [0.18, 0.58]) solid.box([a, y, 0.028], [b, y + 0.06, 0.05], DARK);
+    for (const y of [0.2, 0.7]) solid.box([a, y, -0.05], [b, y + 0.08, 0.05], DARK);
   }
-  for (let k = 0; k < 2; k++) solid.part(20 + k).box([-0.44, 0.3 + 0.24 * k, 0.09], [0.44, 0.39 + 0.24 * k, 0.13], "#ead0a4");
-  return solid;
+  return solid.part(BAND).box([-0.46, 0, -0.055], [0.46, 1, 0.055], DARK);
 }
 
-/** A platform on four legs, with a rail that leaves the ladder free. */
-function tower() {
-  const solid = new Solid().part(0);
-  const [foot, top] = [0.4, 0.31];
-  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  for (const [x, z] of corners) solid.rod([x * foot, 0, z * foot], [x * top, DECK + 0.02, z * top], [0.055, 0.045], DARK, { sides: 6 });
-  corners.forEach(([x, z], k) => {
-    const [u, v] = corners[(k + 1) % 4];
-    solid.part(1).rod([x * 0.38, 0.2, z * 0.38], [u * 0.33, 0.78, v * 0.33], [0.024, 0.024], WOOD, { sides: 5 });
-  });
-  solid.part(0);
-  for (let k = 0; k < 5; k++) solid.box([-0.42 + 0.168 * k, DECK - 0.05, -0.42], [-0.42 + 0.168 * k + 0.16, DECK, 0.42], k % 2 ? PALE : WOOD);
-  corners.forEach(([x, z], k) => {
-    const [u, v] = corners[(k + 1) % 4];
-    solid.part(2).rod([x * 0.39, DECK, z * 0.39], [x * 0.39, DECK + 0.27, z * 0.39], [0.03, 0.03], DARK, { sides: 5 });
-    if (k !== 2) for (const y of [0.13, 0.25]) solid.rod([x * 0.39, DECK + y, z * 0.39], [u * 0.39, DECK + y, v * 0.39], [0.022, 0.022], PALE, { sides: 5 });
-  });
-  solid.part(0);
-  for (const x of [-0.1, 0.1]) solid.rod([x, 0, 0.62], [x, DECK + 0.08, 0.42], [0.02, 0.02], PALE, { sides: 4 });
-  for (let k = 1; k < 7; k++) solid.rod([-0.1, k * 0.15, 0.62 - 0.03 * k], [0.1, k * 0.15, 0.62 - 0.03 * k], [0.016, 0.016], PALE, { sides: 4 });
-  return solid;
-}
-
-/** The same in stone: a shaft with teeth around its top. */
-function keep() {
+/** The shaft of a tower. Part: which stone, from below. */
+function shaft() {
   const solid = new Solid();
-  const rows = 6;
-  for (let row = 0; row < rows; row++) {
-    const [low, high] = [(row * DECK) / rows, ((row + 1) * DECK) / rows - 0.006];
-    const half = 0.43 - 0.008 * row;
-    solid.part(Math.floor(row / 2));
+  for (let row = 0; row < MOST * 2; row++) {
+    const half = 0.44 - 0.004 * row;
     const cut = row % 2 ? 0.12 : -0.1;
-    for (const [a, b, k] of [[-half, cut, 0], [cut + 0.008, half, 1]]) solid.box([a, low, -half], [b, high, half], ROCKS[(row + k * 2) % 4]);
+    [[-half, cut], [cut + 0.008, half]].forEach(([a, b], k) =>
+      solid.part(row * 3 + k).box([a, row * COURSE, -half], [b, (row + 1) * COURSE - 0.006, half], ROCKS[(row + k * 2) % 4]));
   }
   for (const [x, z] of [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0]])
-    solid.part(3).box([x * 0.345 - 0.095, DECK, z * 0.345 - 0.095], [x * 0.345 + 0.095, DECK + 0.2, z * 0.345 + 0.095], ROCKS[(x + z + 4) % 4]);
+    solid.part(TOP).box([x * 0.33 - 0.09, 0, z * 0.33 - 0.09], [x * 0.33 + 0.09, 0.2, z * 0.33 + 0.09], ROCKS[(x + z + 4) % 4]);
   return solid;
 }
 
-/** Round, on legs that keep the mice out, with a cone of thatch. Part 10 and more: sacks. */
-function granary() {
+/** The wooden part of a tower: legs, as high as there is wood, and on them a platform with a rail. */
+function platform() {
   const solid = new Solid().part(0);
-  for (const [x, z] of around(5, 0.36)) {
-    solid.rod([x, 0, z], [x, 0.24, z], [0.045, 0.04], DARK, { sides: 5 });
-    solid.rod([x, 0.24, z], [x, 0.27, z], [0.09, 0.09], ROCKS[0], { sides: 6 });
-  }
-  solid.rod([0, 0.27, 0], [0, 0.32, 0], [0.52, 0.52], DARK, { sides: 12 });
-  const ring = around(14, 0.46, 0.2244);
-  // The front stays open, so that one sees what is in it.
-  ring.forEach(([x, z], k) => {
-    const [u, v] = ring[(k + 1) % 14];
-    const front = z > 0.3 && v > 0.3;
-    solid.part(0).face([[x, 0.32, z], [u, 0.32, v], [u, front ? 0.42 : 0.78, v], [x, front ? 0.42 : 0.78, z]], k % 2 ? ROPE : "#cdb07c");
-    solid.face([[u, 0.32, v], [x, 0.32, z], [x, front ? 0.42 : 0.78, z], [u, front ? 0.42 : 0.78, v]], "#6d5338");
+  const [foot, top] = [0.41, 0.33];
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  corners.forEach(([x, z], k) => {
+    const [u, v] = corners[(k + 1) % 4];
+    solid.part(0).rod([x * foot, 0, z * foot], [x * top, 1, z * top], [0.055, 0.045], DARK, { sides: 6, caps: false });
+    solid.part(1).rod([x * 0.39, 0.2, z * 0.39], [u * 0.35, 0.8, v * 0.35], [0.024, 0.024], WOOD, { sides: 5, caps: false });
+    solid.part(TOP).rod([x * 0.39, 0, z * 0.39], [x * 0.39, 0.27, z * 0.39], [0.03, 0.03], DARK, { sides: 5 });
+    if (k !== 2) for (const y of [0.13, 0.25]) solid.rod([x * 0.39, y, z * 0.39], [u * 0.39, y, v * 0.39], [0.022, 0.022], PALE, { sides: 5 });
   });
-  solid.rod([0, 0.76, 0], [0, 1.22, 0], [0.64, 0], own("#e2c68e", 0.6), { sides: 12 });
-  solid.rod([0, 1.18, 0], [0, 1.27, 0], [0.05, 0.03], DARK, { sides: 6 });
-  for (let k = 0; k < SACKS; k++) {
-    const [row, j] = [Math.floor(k / 3), k % 3];
-    solid.part(10 + k).ball([-0.2 + 0.2 * j, 0.41 + 0.12 * row, 0.27 - 0.07 * row + (j === 1 ? 0.06 : 0)], [0.11, 0.09, 0.1], own(), { sides: 7, rows: 4 });
-  }
+  for (let k = 0; k < 5; k++) solid.box([-0.42 + 0.168 * k, -0.05, -0.42], [-0.26 + 0.168 * k, 0, 0.42], k % 2 ? PALE : WOOD);
   return solid;
 }
 
@@ -167,125 +134,152 @@ function flag() {
 /** Low ridges of dark earth, as long as a tile, so that those of several tiles run on. */
 function furrows() {
   const solid = new Solid();
-  const [ridges, wide, n] = [4, 1, 32];
-  const up = (v) => 0.022 - 0.026 * Math.cos(v * ridges * 2 * Math.PI) - 0.05 * Math.max(0, Math.abs(v - 0.5) - 0.46) * 20;
-  const tone = (v) => ["#6f5238", "#7d5d40", "#8b6a4a"][Math.round(1 - Math.cos(v * ridges * 2 * Math.PI))];
+  const [ridges, n] = [4, 32];
+  const wave = (v) => Math.cos(v * ridges * 2 * Math.PI);
+  const up = (v) => 0.022 - 0.026 * wave(v) - Math.max(0, Math.abs(v - 0.5) - 0.46);
+  const tone = (v) => ["#6f5238", "#7d5d40", "#8b6a4a"][Math.round(1 - wave(v))];
   for (let k = 0; k < n; k++) {
     const [a, b] = [k / n, (k + 1) / n];
-    const at = (x, v) => [x, up(v), (v - 0.5) * wide];
+    const at = (x, v) => [x, up(v), v - 0.5];
     solid.face([at(-0.5, a), at(-0.5, b), at(0.5, b), at(0.5, a)], tone((a + b) / 2));
   }
   return solid;
 }
 
 const JOIN = `
-layout(location = 6) in vec4 state; // how much of it is left, the rise to its far end, its length, a jolt
-layout(location = 7) in vec4 more; // for a gate: how far open, planks and height; for a granary: sacks
+layout(location = 6) in vec4 loads; // stone and wood, how far the ground rises to the far end, and length
+layout(location = 7) in vec4 more; // a jolt, how far a door is open, how much of it is left, spare
 uniform vec4 clearing;
-float kept(float index, float parts) { return clamp(state.x * parts - index, 0.0, 1.0); }
 /** What hides whatever is being looked at sinks into the ground, but for its foot. */
 float lowered() {
   vec2 way = normalize(eye.xz - clearing.xy), off = spot.xz - clearing.xy;
   float before = dot(off, way), beside = abs(dot(off, vec2(-way.y, way.x)));
-  return 1.0 - 0.72 * clearing.w * smoothstep(0.3, 0.8, before) * (1.0 - smoothstep(2.6, 3.4, before)) * (1.0 - smoothstep(1.3, 2.0, beside));
+  float hides = smoothstep(0.3, 0.8, before) * (1.0 - smoothstep(2.6, 3.4, before));
+  return 1.0 - 0.72 * clearing.w * hides * (1.0 - smoothstep(1.3, 2.0, beside));
 }
 /** From afar a wall is drawn higher and thicker, never longer. */
-void build(vec3 p, vec3 n, float parts) {
+void build(vec3 p, vec3 n) {
   float grows = visible(1.0, 5.5);
-  p.x *= state.z;
-  p.y = p.y * lowered() * grows + p.x / ${REACH} * state.y / max(state.z, 0.01);
-  p.z = p.z * grows + p.y * state.w;
+  p.x *= loads.w;
+  p.y = p.y * lowered() * grows + p.x / ${REACH} * loads.z / max(loads.w, 0.01);
+  p.z = p.z * grows + p.y * more.x;
   settle(p, n, 1.0);
+}
+const vec3 GONE = vec3(0, -0.3, 0);
+/** How long log k is, in tiles: the last load can be there in part. */
+float log_(float k) {
+  return (floor(loads.y + 1e-3) + step(k + 0.5, fract(loads.y + 1e-3) * 4.0)) * ${LIFT};
+}
+/** Where wood begins: on top of the stones. */
+float sill() { return loads.x * ${LIFT}; }
+`;
+
+const MASONRY = `${JOIN}
+void main() {
+  vec3 p = point;
+  if (part == ${TOP}.0) p = loads.x > 1.4 && loads.y < 0.3 ? p + vec3(0, floor(loads.x * 2.0 + 0.2) * ${COURSE}, 0) : GONE;
+  else if (part > loads.x * 6.0 - 0.5) p = GONE;
+  build(p, facing);
 }`;
 
-/** Worn away part by part: what goes sinks. */
-const WORN = (parts) => `${JOIN}
+const TIMBER = `${JOIN}
 void main() {
-  float there = part >= ${WHOLE}.0 ? 1.0 : kept(part, ${parts}.0);
   vec3 p = point;
-  p.y *= mix(0.0, 1.0, there);
-  if (there == 0.0) p = vec3(0, -0.2, 0);
-  build(p, facing, ${parts}.0);
+  float whole = part == ${TOP}.0 ? floor(loads.y + 1e-3) * ${LIFT} : log_(part);
+  p.y = sill() + (p.y > 1.0 ? whole + p.y - 1.0 : p.y * whole);
+  if (whole == 0.0) p = GONE;
+  build(p, facing);
+}`;
+
+const RAILS = `${JOIN}
+void main() {
+  build(part < loads.y * 3.0 ? point : GONE, facing);
 }`;
 
 const LEAVES = `${JOIN}
 void main() {
   vec3 p = point, n = facing;
-  if (part >= 20.0) p *= step(0.5, more.y * 2.0 - (part - 20.0));
-  else if (part >= 10.0) {
-    float side = part - 10.0;
+  float wall = ceil(loads.x + loads.y - 1e-3) * ${LIFT}, leaf = min(wall, ${LEAF});
+  if (part == ${BAND}.0) p.y = wall > leaf + 0.05 ? mix(leaf, wall, p.y) : 0.0;
+  else if (part >= ${DOOR}.0) {
+    float side = part - ${DOOR}.0;
     vec2 hinge = vec2(side < 0.5 ? -0.37 : 0.37, 0.0);
-    float turn = (side < 0.5 ? 1.0 : -1.0) * more.x * 1.5;
-    float gone = step(state.x, 0.02);
+    float turn = (side < 0.5 ? 1.0 : -1.0) * more.y * 1.5;
     p.xz = hinge + spin(p.xz - hinge, turn);
     n.xz = spin(n.xz, turn);
-    p *= 1.0 - gone;
-    p.y *= 0.35 + 0.65 * smoothstep(0.0, 0.6, state.x);
-  }
-  p.y *= more.z;
-  build(p, n, 1.0);
+    p.y *= leaf * (0.4 + 0.6 * smoothstep(0.0, 0.7, more.z));
+    if (more.z <= 0.0) p = GONE;
+  } else p.y = p.y > 1.0 ? wall + 0.06 + p.y - 1.0 : p.y * (wall + 0.06);
+  build(p, n);
+  if (part == 0.0 && loads.x >= loads.y) tone = vec3(0.68, 0.665, 0.635);
 }`;
 
-const STORE = `${JOIN}
+const LEGS = `${JOIN}
 void main() {
   vec3 p = point;
-  bool sack = part >= 10.0;
-  if (sack && more.x < part - 9.5) p = vec3(0, 0.4, 0);
-  build(p, facing, 1.0);
-  if (sack) tone = more.yzw * paint.rgb;
+  float whole = loads.y * ${LIFT};
+  p.y = sill() + (part == ${TOP}.0 ? whole + p.y : p.y * whole);
+  build(p, facing);
 }`;
 
 const PENNANT = `${JOIN}
 void main() {
   vec3 p = point;
-  float beat = time * 4.0 + spot.x;
-  if (part == 1.0) p.z += 0.09 * p.x * 2.0 * sin(beat - p.x * 9.0);
-  float size = visible(1.0, 13.0);
-  vec3 q = p * size;
-  settle(q, facing, 1.0);
+  if (part == 1.0) p.z += 0.18 * p.x * sin(time * 4.0 + spot.x - p.x * 9.0);
+  p = p * visible(1.0, 13.0) + vec3(0, loads.x * visible(1.0, 5.5) * lowered(), 0);
+  settle(p, facing, 1.0);
 }`;
 
-const LIES = `
-void main() { settle(point, facing, spot.w); }`;
+const LIES = "void main() { settle(point, facing, spot.w); }";
 
 export class Works {
   constructor(gl) {
     const kind = (solid, shape) => ({ programs: programs(gl, shape), model: new Model(gl, solid, WORK), rows: new Rows(WORK) });
-    this.arms = { [FENCE]: kind(fence(), WORN(3)), [PALISADE]: kind(palisade(), WORN(4)), [STONE]: kind(stone(), WORN(5)) };
-    this.posts = { [PALISADE]: kind(post(), WORN(1)), [STONE]: kind(pier(), WORN(5)) };
+    this.stones = kind(stones(), MASONRY);
+    this.piers = kind(pier(), MASONRY);
+    this.logs = kind(logs(), TIMBER);
+    this.posts = kind(post(), TIMBER);
+    this.fences = kind(fence(), RAILS);
     this.gates = kind(gate(), LEAVES);
-    this.towers = { [TOWER]: kind(tower(), WORN(3)), [KEEP]: kind(keep(), WORN(4)) };
-    this.granaries = kind(granary(), STORE);
+    this.shafts = kind(shaft(), MASONRY);
+    this.platforms = kind(platform(), LEGS);
     this.flags = kind(flag(), PENNANT);
     this.fields = kind(furrows(), LIES);
-    this.kinds = [this.arms, this.posts, this.towers].flatMap(Object.values).concat(this.gates, this.granaries, this.flags, this.fields);
+    this.kinds = Object.values(this).filter((k) => k.rows);
   }
 
-  gather(view) {
+  gather(view, dt) {
     this.kinds.forEach(({ rows }) => rows.clear());
-    const { works, camera } = view;
-    for (const piece of works?.all ?? []) if (camera.sees(piece.x, piece.y)) this.add(view, piece);
+    for (const piece of view.layout.look(view, dt)) if (view.camera.sees(piece.x, piece.y)) this.add(view, piece);
     this.till(view);
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
-  /** One piece: `arms` are the headings of the neighbours it joins, each with its length. */
-  add({ land }, { x, y, what, left, arms = [], heading = 0, colour, open = 0, planks = 0, jolt = 0, sacks = 0, look = 0, made }) {
+  /** One raised tile, see layout.js. */
+  add({ land }, piece) {
+    const { x, y, stone, wood, arms, straight, gate, tower, colour, jolt, open, door } = piece;
     const high = land.at(x, y);
-    const put = (rows, way, rise, long, more = [0, 0, 0, 0], dress = [1, 1, 1], up = 0) =>
-      rows.add(x, high + up, y, 1, ...dress, way, left, rise, long, jolt, ...more);
-    const wall = what === GATE ? made : what;
-    if (what === GATE) put(this.gates.rows, heading, 0, 1, [open, planks, made === FENCE ? 0.6 : 1, 0]);
-    else if (this.towers[what]) put(this.towers[what].rows, heading, 0, 1);
-    else if (what === GRANARY) return put(this.granaries.rows, heading, 0, 1, [sacks, ...FOOD[look]], colour);
-    if (this.towers[what] && colour && left > 0.5) put(this.flags.rows, 0.9, 0, 1, [0, 0, 0, 0], colour, DECK);
-    if (what === TOWER || what === KEEP || what === GATE) return;
-    const straight = arms.length === 2 && Math.abs(Math.cos(arms[0][0] - arms[1][0]) + 1) < 1e-3;
-    if (this.posts[wall] && !straight) put(this.posts[wall].rows, 0, 0, 1);
+    const put = (kind, way, rise, long, dress = [1, 1, 1], first = stone) =>
+      kind.rows.add(x, high, y, 1, ...dress, way, first, wood, rise, long, jolt, open, door, 0);
+    if (gate) return put(this.gates, arms[0][0], 0, 1);
+    if (tower) {
+      if (stone > 0.1) put(this.shafts, 0, 0, 1);
+      if (wood > 0.1) put(this.platforms, 0, 0, 1);
+      return put(this.flags, 0.9, 0, 1, colour, (stone + wood) * LIFT);
+    }
+    const low = wood > 0 && Math.ceil(wood + stone - 1e-3) <= 1 && wood >= stone;
+    if (!straight && !low) {
+      if (stone > 0.1) put(this.piers, 0, 0, 1);
+      if (wood > 0.1) put(this.posts, 0, 0, 1);
+    }
     for (const [way, long] of arms) {
       const far = REACH * long;
-      const rise = land.at(x + far * Math.sin(way + Math.PI / 2), y + far * Math.cos(way + Math.PI / 2)) - high;
-      put(this.arms[wall].rows, way, rise, long);
+      const rise = land.at(x + far * Math.cos(way), y - far * Math.sin(way)) - high;
+      if (low) put(this.fences, way, rise, long);
+      else {
+        if (stone > 0.1) put(this.stones, way, rise, long);
+        if (wood > 0.1) put(this.logs, way, rise, long);
+      }
     }
   }
 
@@ -294,14 +288,15 @@ export class Works {
     now.plant.forEach((t, k) => {
       if (now.biomass[k] <= 0 || !(now.care[k] > TENDED)) return;
       const [x, y] = land.centre(t);
-      if (camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0);
+      if (camera.sees(x, y)) this.fields.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0);
     });
   }
 
   draw(scene) {
+    const clearing = [...scene.interest.slice(0, 2), 1, scene.interest[2]];
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
-      (scene.shading ? pair.shade : pair.lit).use({ ...scene, clearing: [...scene.interest.slice(0, 2), 1, scene.interest[2]], snowy: 1 });
+      (scene.shading ? pair.shade : pair.lit).use({ ...scene, clearing, snowy: 1 });
       model.draw();
     }
   }

@@ -22,8 +22,8 @@ const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
 const DIRT = [0.79, 0.69, 0.53];
 
 export class Past {
-  constructor(land) {
-    Object.assign(this, { land, bits: [], dust: [], fallen: [], seed: 0 });
+  constructor(land, layout) {
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -63,7 +63,10 @@ export class Past {
       if (now.energy[i] <= 0 || now.uid[i] !== before.uid[i]) continue;
       const [a, b] = [this.land.tile(before.px[i], before.py[i]), this.land.tile(now.px[i], now.py[i])];
       if (a === b) continue;
-      for (const t of [a, b]) if (now.home[t] >= 0) this.home(t).passed = time;
+      for (const t of [a, b]) {
+        if (now.home[t] >= 0) this.home(t).passed = time;
+        this.layout.pass(t, time);
+      }
     }
   }
 

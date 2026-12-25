@@ -148,8 +148,8 @@ export class People {
   }
 
   /** The height of someone's feet. Of a swimmer only the head is above the water. */
-  feet({ land, now, works }, x, y, tall, carried) {
-    const ground = land.at(x, y) + (works?.deck(land.tile(x, y)) ?? 0);
+  feet({ land, now, layout }, x, y, tall, carried) {
+    const ground = land.at(x, y) + layout.deck(land.tile(x, y));
     if (carried) return ground + 0.24;
     const t = land.tile(x, y);
     const swims = land.kind[t] === SEA || (land.kind[t] === FRESH && now.wet[t]);

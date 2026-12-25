@@ -6,6 +6,7 @@ import { DAWN_TO_DUSK, DAY, YEAR } from "./names.js";
 import { Families } from "./families.js";
 import { HUT } from "./house.js";
 import { Land } from "./land.js";
+import { Layout } from "./layout.js";
 import { Moves, stature } from "./moves.js";
 import { Past } from "./past.js";
 
@@ -28,7 +29,8 @@ const FOLLOWED = Object.entries({
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows"));
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows climbed"));
+const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
 function table(name, columns) {
@@ -49,7 +51,8 @@ export class WorldView {
     this.camera = new Camera(this.land);
     this.families = new Families();
     this.moves = new Moves(this.land);
-    Object.assign(this, { now: null, home: -1, open: new Map(), past: new Past(this.land) });
+    Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
+    this.past = new Past(this.land, this.layout);
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
@@ -60,10 +63,13 @@ export class WorldView {
     const now = { tick: this.engine.get("tick")[0] };
     for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
     for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
+    const raised = WORKS.map((name) => [name, this.engine.find(`works.${name}`)?.slice()]);
+    if (raised[0][1]?.length) now.works = Object.fromEntries(raised);
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
+    this.layout.read(now, this.moves.time);
     this.past.look(this.before, now, this.moves.time, this.families);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
