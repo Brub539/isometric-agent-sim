@@ -3,6 +3,7 @@
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use isosim_engine::world::passage::{Step, Who};
+use isosim_engine::world::plants::{Seed, FIRST};
 
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
@@ -299,9 +300,20 @@ fn whoever_builds_around_itself_has_a_door() {
     let k = w.work_on(t).expect("a fence");
     assert!(w.works.gate[k] && w.knows_latch(Who::Person(0), k));
     let other = at(&w, t, 1, 0);
+    if w.tiles.plant_at[other] >= 0 {
+        w.uproot(w.tiles.plant_at[other] as usize);
+    }
+    if w.tiles.plant_at[at(&w, t, -1, 0)] >= 0 {
+        w.uproot(w.tiles.plant_at[at(&w, t, -1, 0)] as usize);
+    }
     w.agents.load[0] = 1.0;
     job(&mut w, 0, LAY, other);
-    assert!(!w.works.gate[w.work_on(other).unwrap()], "beside oneself it is a plain piece");
+    assert!(!w.works.gate[w.work_on(other).unwrap()], "on bare ground it is a plain piece");
+    let green = at(&w, t, -1, 0);
+    w.sprout(green, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 1.0, FIRST);
+    w.agents.load[0] = 1.0;
+    job(&mut w, 0, LAY, green);
+    assert!(w.works.gate[w.work_on(green).unwrap()] && w.tiles.plant_at[green] >= 0);
 }
 
 #[test]

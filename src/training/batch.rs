@@ -160,7 +160,8 @@ impl Batch {
             outcome.lasted += i.people.world.tick as f64 / n;
             outcome.left += i.people.world.alive() as f64 / n;
         }
-        let mild = || self.islands.iter().enumerate().filter(|(k, _)| k % GOALS != 0).map(|(_, i)| i);
+        let mild =
+            || self.islands.iter().enumerate().filter(|(k, _)| k % GOALS != 0).map(|(_, i)| i);
         let landed: f64 = mild().map(|i| i.landed).sum();
         outcome.kept = mild().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
         let weighed = |island: &mut Island| {
