@@ -377,24 +377,41 @@ fn an_empty_island_stays_empty() {
 }
 
 #[test]
-fn families_land_together_near_water_and_food() {
+fn bands_land_apart_near_water_and_food() {
     for seed in 0..20 {
         let w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING }, seed);
         let a = &w.agents;
-        let n = a.len() as f64;
-        let (x, y) = (a.x.iter().sum::<f64>() / n, a.y.iter().sum::<f64>() / n);
-        let near = |t: usize, reach: f64| {
-            let (tx, ty) = w.map.grid.centre(t);
-            (tx - x).hypot(ty - y) < reach
-        };
         assert!((30..=70).contains(&a.len()));
-        assert!((0..a.len()).all(|i| near(w.tile(i), 9.0)));
-        assert!((0..64 * 64).any(|t| w.tiles.wet[t] && near(t, 6.0)), "island {seed} is dry");
-        let food = (0..w.plants.len()).filter(|&f| near(w.plants.tile[f] as usize, 9.0));
-        assert!(food.map(|f| w.plants.biomass[f]).sum::<f64>() > 0.4 * n);
+        let far = |i: usize, (x, y): (f64, f64)| (x - a.x[i]).hypot(y - a.y[i]);
+        for i in 0..a.len() {
+            let near = |t: usize| far(i, w.map.grid.centre(t)) < 10.0;
+            assert!((0..64 * 64).any(|t| w.tiles.wet[t] && near(t)), "island {seed} is dry");
+            let band = (0..a.len()).filter(|&j| far(i, (a.x[j], a.y[j])) < 10.0).count();
+            assert!((6..=50).contains(&band));
+            let food = (0..w.plants.len()).filter(|&f| near(w.plants.tile[f] as usize));
+            assert!(food.map(|f| w.plants.biomass[f]).sum::<f64>() > 0.4 * band as f64);
+        }
+        assert!((0..a.len()).any(|j| far(0, (a.x[j], a.y[j])) > 15.0), "island {seed}: one band");
         assert!(a.age.iter().any(|&age| age < ADULT) && a.age.iter().any(|&age| age > ADULT));
         let children = (0..a.len()).filter(|&i| a.father[i] >= 0);
         assert!(children.clone().count() > 5);
         assert!(children.into_iter().all(|i| a.age[a.mother_row[i] as usize] > a.age[i] + ADULT));
     }
+}
+
+#[test]
+fn hunters_and_grazers_last_beside_each_other() {
+    let there = |w: &World, kind: u8| {
+        let all = 0..w.animals.len();
+        all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
+    };
+    let mut lasting = 0;
+    for seed in 0..4 {
+        let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
+        for _ in 0..10 * YEAR {
+            w.step(&[]);
+        }
+        lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
+    }
+    assert!(lasting >= 3, "ten years on, hunters and grazers live on {lasting} of 4 islands");
 }

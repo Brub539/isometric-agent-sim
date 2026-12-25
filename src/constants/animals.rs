@@ -16,6 +16,8 @@ pub const STAMINA: [i32; 2] = [45, 25];
 pub const RECOVER: [i32; 2] = [90, 20];
 /// Of a wound that kills a reference body.
 pub const BITE: [f64; 2] = [0.3, 0.0];
+/// How many times worse a bite is for a grazer: hunters are made for them.
+pub const TEARS: f64 = 2.0;
 /// Change of speed or sight from parent to young, one standard deviation, and how far they can go.
 pub const ANIMAL_MUTATION: f64 = 0.05;
 pub const TRAIT_RANGE: (f64, f64) = (0.5, 2.0);
@@ -30,9 +32,9 @@ pub const KILL_MEAL: f64 = 130.0;
 pub const KILL_SLEEP: i32 = 260;
 /// Units a tick on full grass, and the share of a tile's grass that takes.
 pub const GRAZING: f64 = 0.45;
-pub const GRASS_EATEN: f64 = 0.01;
-/// Growth of grass per tick.
-pub const GRASS_RATE: f64 = 0.0005;
+pub const GRASS_EATEN: f64 = 0.015;
+/// Growth of grass per tick. Slower, and herds come and go in waves that hunters do not survive.
+pub const GRASS_RATE: f64 = 0.002;
 /// Tiles a tick when nothing is happening.
 pub const ROAM: f64 = 0.12;
 /// Tiles from which a grazer in cover can be seen.
@@ -40,6 +42,10 @@ pub const COVER_SIGHT: f64 = 2.5;
 /// Hunters leave groups this large alone, unless they have less than this in them.
 pub const MOBBING: usize = 3;
 pub const DESPERATE: f64 = 45.0;
+/// A hunter bears young only where fewer than so many others hunt within so many tiles [real idea:
+/// packs hold territories, which keeps them from eating their prey out].
+pub const PACK: usize = 2;
+pub const TERRITORY: f64 = 20.0;
 /// Tiles of land for each herd or hunter that an island starts with, and how many of each kind
 /// live together.
 pub const TILES_EACH: usize = 100;

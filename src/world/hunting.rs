@@ -140,7 +140,7 @@ impl World {
             return dead;
         }
         let b = (-2 - prey) as usize;
-        self.animals.hurt[b] += wound;
+        self.animals.hurt[b] += TEARS * wound;
         let dead = self.animals.hurt[b] >= TOUGH[GRAZER as usize] * self.grown(b);
         if dead {
             self.animals.food[b] = 0.0;

@@ -1,5 +1,5 @@
-//! How people come to an island: once, in spring, a few families that land together where there is
-//! water and something to eat. Nobody ever comes after them.
+//! How people come to an island: once, in spring, in bands of a few families, each of which lands
+//! somewhere else where there is water and something to eat. Nobody ever comes after them.
 
 use crate::constants::*;
 use crate::simulation::World;
@@ -11,6 +11,10 @@ const AROUND_CAMP: i32 = 6;
 const LOOKED_AT: usize = 200;
 /// People in a family, on average: a couple, their children, and sometimes the mother's mother.
 const FAMILY: usize = 5;
+/// Families in a band [real: bands of hunter-gatherers hold about 28 people, Hill et al. 2011].
+const BAND: usize = 6;
+/// Tiles between the landing places of two bands.
+const APART: i32 = 20;
 
 impl World {
     /// Lands about so many people.
@@ -18,25 +22,39 @@ impl World {
         if people == 0 {
             return;
         }
-        let camp = self.landing_place();
-        let (x, y) = self.map.grid.place(camp);
-        let far = |t: u32| {
-            let (tx, ty) = self.map.grid.place(t as usize);
-            (tx - x).pow(2) + (ty - y).pow(2)
-        };
-        let mut near = self.map.land.clone();
-        near.sort_by_key(|&t| far(t));
+        let mut camps: Vec<usize> = vec![];
         for k in 0..people.div_ceil(FAMILY) {
-            self.land_family(near[(3 * k).min(near.len() - 1)] as usize);
+            if k % BAND == 0 {
+                camps.push(self.landing_place(&camps));
+            }
+            let near = self.close_to(camps[camps.len() - 1]);
+            self.land_family(near[(3 * (k % BAND)).min(near.len() - 1)]);
         }
     }
 
-    /// The best of some places: by the sea, with fresh water at hand and the most food in reach.
-    fn landing_place(&mut self) -> usize {
+    /// All dry land, the nearest to a tile first.
+    fn close_to(&self, t: usize) -> Vec<usize> {
+        let mut near: Vec<usize> = self.map.land.iter().map(|&n| n as usize).collect();
+        near.sort_by_key(|&n| self.apart(t, n));
+        near
+    }
+
+    /// Squared distance between two tiles.
+    fn apart(&self, t: usize, n: usize) -> i32 {
+        let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
+        (nx - x).pow(2) + (ny - y).pow(2)
+    }
+
+    /// The best of some places: by the sea, with fresh water at hand and the most food in reach, and
+    /// far from where others landed.
+    fn landing_place(&mut self, taken: &[usize]) -> usize {
         let grid = self.map.grid;
-        let mut best = (0.0, self.map.land[0] as usize);
+        let mut best = (0.0, taken.first().copied().unwrap_or(self.map.land[0] as usize));
         for _ in 0..LOOKED_AT {
             let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
+            if taken.iter().any(|&camp| self.apart(t, camp) < APART * APART) {
+                continue;
+            }
             let (x, y) = grid.place(t);
             let (mut sea, mut water, mut food) = (false, 0.0, 0.0);
             for dy in -AROUND_CAMP..=AROUND_CAMP {

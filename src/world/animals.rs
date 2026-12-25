@@ -141,7 +141,7 @@ impl World {
         }
         if self.animals.food[a] <= 0.0 {
             self.animals.food[a] = 0.0;
-        } else if self.animals.food[a] > ANIMAL_BIRTH && self.animals.age[a] >= GROWN_AT {
+        } else if self.animals.food[a] > ANIMAL_BIRTH && self.may_breed(a) {
             self.give_birth(a);
         }
     }
@@ -157,6 +157,17 @@ impl World {
         if self.animals.mode[a] == FLEEING {
             self.flee(a);
         }
+    }
+
+    fn may_breed(&self, a: usize) -> bool {
+        let w = &self.animals;
+        let rival = |b: &usize| {
+            let (dx, dy) = (w.x[*b] - w.x[a], w.y[*b] - w.y[a]);
+            let near = dx * dx + dy * dy < TERRITORY * TERRITORY;
+            *b != a && near && w.kind[*b] == HUNTER && w.food[*b] > 0.0
+        };
+        let grown = w.age[a] >= GROWN_AT;
+        grown && (w.kind[a] == GRAZER || (0..w.len()).filter(rival).count() < PACK)
     }
 
     /// A small one that is much like its mother, who feeds it up with a third of what she has.
