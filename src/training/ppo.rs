@@ -10,7 +10,7 @@ use super::critic;
 use super::lesson::relive;
 use crate::brain::genome::*;
 use crate::rng::Rng;
-use crate::settings::{WALLS, WEAPONS};
+use crate::settings::{DRINK_UP, WALLS, WEAPONS};
 
 #[derive(Clone, Copy)]
 pub struct Recipe {
@@ -34,6 +34,11 @@ pub struct Recipe {
     pub truth: bool,
     /// Years after which an island is given up, or 0 for two years in one batch. See `Terms`.
     pub years: i32,
+    /// An untrained mind walks about, rests and puts things into its mouth. All else that hands can
+    /// do it tries too, but this much less.
+    pub rare: f32,
+    /// Steps for which people learn to live in a world that has no weapons and walls yet.
+    pub first: u64,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -55,11 +60,11 @@ pub const RECIPE: Recipe = Recipe {
     blind: false,
     truth: false,
     years: 0,
+    rare: 1.25,
+    first: 0,
 };
-/// Steps for which people learn to live in a world that does not have everything yet, and the parts
-/// that come after that.
-pub const FIRST: u64 = 24_000_000;
-pub const LATER: u32 = WEAPONS | WALLS;
+/// The parts that come after `Recipe::first`.
+const LATER: u32 = WEAPONS | WALLS;
 /// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
 /// Numbers in the state of a trainer.
@@ -91,6 +96,7 @@ impl Trainer {
         let mut genome = random(&mut dice);
         genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
         genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
+        genome[ACT_BIAS + DRINK_UP as usize - 7..STEP].fill(-recipe.rare);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),
@@ -120,7 +126,7 @@ impl Trainer {
         let r = &self.recipe;
         let share = (r.kept as f64 / (1.2 * self.before).max(1.0)).min(1.0);
         let terms = Terms {
-            parts: if self.steps < FIRST { self.parts & !LATER } else { self.parts },
+            parts: if self.steps < self.recipe.first { self.parts & !LATER } else { self.parts },
             mind: self.mind,
             credit: r.credit,
             share,
