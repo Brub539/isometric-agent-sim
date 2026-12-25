@@ -144,7 +144,8 @@ impl World {
         if let Some(t) = fire.1 {
             self.offer(out, WARM_AT, (i, here), t, true);
         }
-        self.offer_onward((i, here), threat, heading, out);
+        let blaze = fire.1.filter(|&t| self.tiles.blaze[t] > 0.0);
+        self.offer_onward((i, here), threat, blaze, heading, out);
         self.weigh_shots(i, out, ANIMAL);
         self.sense_land(i, book, out);
         for q in 1..PLACES {
@@ -304,19 +305,25 @@ impl World {
         (kind != GRAZER).then_some(t)
     }
 
-    /// Straight on, as far as one can walk, or away from a hunter. Turns where the way ends.
+    /// Straight on, as far as one can walk, or away from a hunter or a fire that got away. Turns where
+    /// the way ends.
     fn offer_onward(
         &self,
         (i, here): (usize, usize),
         threat: Option<usize>,
+        blaze: Option<usize>,
         heading: &mut u8,
         out: &mut Senses,
     ) {
         let (x, y) = self.map.grid.place(here);
-        if let Some(t) = threat {
+        if let Some(t) = threat.or(blaze) {
             let (tx, ty) = self.map.grid.place(t);
             *heading = direction((x - tx) as f64, (y - ty) as f64) as u8;
+        }
+        if threat.is_some() {
             out.places[ONWARD][P_ANIMAL] = out.places[ANIMAL][P_NEAR];
+        } else if blaze.is_some() {
+            out.places[ONWARD][P_BLAZE] = out.places[WARM_AT][P_NEAR];
         }
         let ahead = |way: u8| {
             let (dx, dy) = (STEP_X[way as usize], STEP_Y[way as usize]);

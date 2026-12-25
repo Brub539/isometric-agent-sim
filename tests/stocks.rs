@@ -308,3 +308,22 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     w.eat(0, t);
     assert_eq!(w.agents.ate[0], 0);
 }
+
+#[test]
+fn bare_hands_beat_out_burning_grass_but_not_a_burning_wood() {
+    let burns_after = |trees: f64| {
+        let (mut w, t) = meadow(0);
+        w.tiles.trees[t] = trees;
+        w.set_ablaze(t);
+        (0..3).for_each(|_| w.burn_on());
+        assert!(w.possible(0)[POUR as usize] && w.pours_at(t) == t);
+        for _ in 0..8 {
+            w.pour(0, t);
+            // Only this tile counts here.
+            w.blazes.retain(|&b| b as usize == t);
+            w.burn_on();
+        }
+        w.tiles.blaze[t] > 0.0
+    };
+    assert!(!burns_after(0.0) && burns_after(1.0));
+}

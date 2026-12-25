@@ -20,6 +20,9 @@ pub const DRIES_OFF: f64 = 1.0 / 200.0;
 pub const BOILS_OFF: f64 = 0.15;
 /// Heat that a full pail takes out of a blaze at once.
 pub const QUENCHES: f64 = 0.5;
+/// Heat that a tick of beating with a branch takes out of it: enough for burning grass, not for a
+/// burning wood unless several do it, as with the beaters of wardens.
+pub const BEATS_DOWN: f64 = 0.2;
 /// How fiercely each thing burns when it is dry and there is all of it: grass, the leaves of plants,
 /// trees, and the wood of homes and walls. More than 1 together burns no hotter.
 pub const FUEL_GRASS: f64 = 0.6;
