@@ -63,7 +63,7 @@ export class Ground {
     const green = this.blur(growth);
     bare.forEach((_, t) => {
       const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * green[t]) : 0;
-      const trodden = now.home[t] >= 0 || land.cave[t] ? 0.8 : 0;
+      const trodden = now.home[t] >= 0 ? 0.8 : 0;
       for (let k = 0; k < 3; k++) {
         let c = own[k][t] * 0.4 + around[k][t] * 0.6;
         c += (LUSH[k] - c) * lush;

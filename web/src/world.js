@@ -26,7 +26,7 @@ const FOLLOWED = Object.entries({
   ...table("tiles", "wet ice moist fire pile_look pile home"),
   ...table("homes", "strength stone family"),
 });
-const LAND = "level kind warmth flowx flowy cave pool".split(" ");
+const LAND = "level kind warmth flowx flowy pool".split(" ");
 
 function table(name, columns) {
   return Object.fromEntries(columns.split(" ").map((column) => [column, `${name}.${column}`]));
@@ -66,7 +66,7 @@ export class WorldView {
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
     if (homes === this.built) return;
     this.built = homes;
-    this.land.build([...now.house].filter((t, h) => now.strength[h] > 0 && !this.land.cave[t]));
+    this.land.build([...now.house].filter((t, h) => now.strength[h] > 0));
   }
 
   /** Notes what happened between people: see EVENTS in names.js. */
@@ -91,7 +91,7 @@ export class WorldView {
     const { x, y } = this.camera.now;
     const looks = this.camera.spans < SEES_IN;
     const watched = this.selected >= 0 ? this.land.tile(...this.where(this.selected)) : -1;
-    for (const t of [...this.land.caves, ...this.now.house]) {
+    for (const t of this.now.house) {
       const [cx, cy] = this.land.centre(t);
       const near = looks && Math.hypot(cx - x, cy - y) < NEAR_MIDDLE;
       const goal = t === this.home || t === watched || near ? 1 : 0;
@@ -119,9 +119,9 @@ export class WorldView {
     return this.now.climate[0] + SWING * this.season();
   }
 
-  /** Whether there is a home or a cavern on tile t. */
+  /** Whether there is a home on tile t. */
   shelter(t) {
-    return this.land.cave[t] > 0 || this.now.strength[this.now.home[t]] > 0;
+    return this.now.strength[this.now.home[t]] > 0;
   }
 
   /** How far the roof over tile t is lifted, from 0 to 1. */
@@ -163,7 +163,7 @@ export class WorldView {
       if (now.energy[i] <= 0) continue;
       const [x, y] = this.moves.place(i);
       const t = land.tile(x, y);
-      const hidden = land.cave[t] || now.strength[now.home[t]] >= HUT;
+      const hidden = now.strength[now.home[t]] >= HUT;
       if (hidden && this.openness(t) < 0.5) continue;
       const [a, b] = this.camera.screen(x, land.at(x, y) + stature(now.age[i], now.size[i]) / 2, y);
       const far = Math.hypot(a - sx, b - sy);
@@ -172,7 +172,7 @@ export class WorldView {
     return best;
   }
 
-  /** The tile of the home or cavern under a point of the screen, or -1. */
+  /** The tile of the home under a point of the screen, or -1. */
   homeAt(sx, sy) {
     const { land, now, camera } = this;
     const far = (t) => {
@@ -180,7 +180,7 @@ export class WorldView {
       const [a, b, away] = camera.screen(x, land.at(x, y) + 0.4, y);
       return Math.hypot(a - sx, b - sy) - Math.max(REACH * 0.7, 0.75 / (camera.pixel * away));
     };
-    const all = [...land.caves, ...now.house.filter((_, h) => now.strength[h] > 0)];
+    const all = [...now.house].filter((_, h) => now.strength[h] > 0);
     const best = all.reduce((a, b) => (far(b) < far(a) ? b : a), all[0]);
     return best !== undefined && far(best) < 0 ? best : -1;
   }

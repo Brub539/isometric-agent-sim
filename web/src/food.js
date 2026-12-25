@@ -34,7 +34,7 @@ export class Food {
     this.rows.clear();
     now.pile.forEach((amount, t) => {
       if (now.pile_look[t] < 0 || amount <= 0) return;
-      const indoors = now.home[t] >= 0 || land.cave[t];
+      const indoors = now.home[t] >= 0;
       const size = SIZE * Math.cbrt(amount);
       const way = land.outlook(t) + (3 * Math.PI) / 4; // to a corner at the back of the home
       const out = indoors ? CORNER - size : 0;

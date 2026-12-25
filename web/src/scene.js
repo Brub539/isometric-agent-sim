@@ -2,7 +2,6 @@
 // the eye does.
 
 import { Animals } from "./animals.js";
-import { Caves } from "./caves.js";
 import { Fires } from "./fires.js";
 import { Food } from "./food.js";
 import { Shade } from "./gl.js";
@@ -30,7 +29,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Caves, Food, Trees, People, Animals, Plants].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Food, Trees, People, Animals, Plants].map((Kind) => new Kind(gl));
     this.solids.push(this.fires);
     gl.enable(gl.DEPTH_TEST);
   }

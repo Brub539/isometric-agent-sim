@@ -54,18 +54,13 @@ export class Trees {
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
-  /** Whether a tile lies around a home or before the mouth of a cavern. */
+  /** Whether a tile lies around a home. */
   yard(t, built) {
     for (let y = -YARD; y <= YARD; y++)
       for (let x = -YARD; x <= YARD; x++) {
         if (built.has(t + y * this.land.width + x)) return true;
       }
-    const [x, y] = this.land.centre(t);
-    return this.land.caves.some((cave) => {
-      const [u, v] = this.land.centre(cave);
-      const way = this.land.outlook(cave);
-      return Math.hypot(x - u - 1.5 * Math.sin(way), y - v - 1.5 * Math.cos(way)) < 2.6;
-    });
+    return false;
   }
 
   grow(t, autumn) {

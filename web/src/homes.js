@@ -160,7 +160,7 @@ export class Homes {
     this.kinds.forEach(({ rows }) => rows.clear());
     now.house.forEach((t, h) => {
       const strength = now.strength[h];
-      if (strength <= 0 || land.cave[t]) return; // a cavern has walls of its own
+      if (strength <= 0) return;
       const [x, y] = land.centre(t);
       const colour = rgb(view.families.colour(now, now.family[h])).map((c) => c / 255);
       const place = [x, land.at(x, y), y, 1, ...colour, land.outlook(t)];

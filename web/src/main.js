@@ -78,17 +78,16 @@ function follow(i) {
   }
 }
 
-/** Flies to the home or cavern on tile t and lifts its roof, or closes it with -1. */
+/** Flies to the home on tile t and lifts its roof, or closes it with -1. */
 function visit(t) {
   view.home = t;
   if (t < 0) return;
   const { camera, land } = view;
   const [x, y] = land.centre(t);
-  const mouth = land.cave[t] ? { turn: land.outlook(t) + 0.35 } : {}; // no looking through the hill
-  camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt, ...mouth });
+  camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt });
 }
 
-/** What a tap on the island opens: a person, or else a home or cavern, or nothing. */
+/** What a tap on the island opens: a person, or else a home, or nothing. */
 function tap(x, y) {
   const i = view.at(x, y);
   visit(i >= 0 ? -1 : view.homeAt(x, y));

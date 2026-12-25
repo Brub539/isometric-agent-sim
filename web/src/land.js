@@ -13,8 +13,6 @@ const FLOOR = 0.75; // levels that the sea floor falls with every tile from the 
 const DEEPEST = 4; // tiles from the coast where it falls no more
 const BED = 0.34; // of a river below its surface
 const BANK = 0.1; // of a river above it
-const VAULT = 1; // height of the hill over a cavern, in tiles
-const HILL = [1, 2.8]; // tiles from its middle to its walls, and to the foot of that hill
 const WAVE = 9; // points between the bends of coasts and rivers
 const STRAYS = 0.95; // tiles between the farthest strays
 const YARD = [0.75, 1.25]; // tiles around a home that are level, and that lie between level and wild
@@ -34,12 +32,11 @@ function terraced(level) {
 }
 
 export class Land {
-  /** `map`: width, height, and tile by tile level, kind, warmth, cave, pool, flowx and flowy. */
+  /** `map`: width, height, and tile by tile level, kind, warmth, pool, flowx and flowy. */
   constructor(map) {
     Object.assign(this, map);
     this.side = this.width * FINE + 1;
     this.rows = this.height * FINE + 1;
-    this.caves = Array.from(this.cave.keys()).filter((t) => this.cave[t]);
     /** Tiles of each pool. */
     this.sizes = [];
     for (const k of this.pool) if (k >= 0) this.sizes[k] = (this.sizes[k] ?? 0) + 1;
@@ -48,7 +45,6 @@ export class Land {
     /** For every height: how high full water stands there, how fresh it is, and how it flows. */
     this.water = new Float32Array(this.side * this.rows * 4);
     this.shape();
-    this.caves.forEach((t) => this.hollow(t));
     this.heights = this.wild.slice();
   }
 
@@ -106,22 +102,6 @@ export class Land {
     if (!fresh) return;
     const bank = height + (Math.max(height, surface + 0.05) - height) * ease(0, 0.12, fresh);
     this.wild[at] = bank + (surface - BED - bank) * ease(0.12, 0.62, fresh);
-  }
-
-  /** Raises the hill that a cavern lies in, around a flat floor and open towards its mouth. */
-  hollow(t) {
-    const [x, y] = this.centre(t);
-    const way = this.outlook(t);
-    const floor = this.wild[this.nearest(x, y)];
-    this.near(x, y, HILL[1], (at, dx, dy, far) => {
-      const front = (dx * Math.sin(way) + dy * Math.cos(way)) / (far || 1);
-      const fades = 1 - ease(HILL[0] + 0.2, HILL[1], far);
-      const open = ease(0, 0.75, front);
-      const height = this.wild[at];
-      const hill = height + Math.max(0, floor + VAULT - height) * fades * (1 - open);
-      const around = hill + Math.min(0, floor - hill) * fades * open;
-      this.wild[at] = floor + (around - floor) * ease(HILL[0] - 0.2, HILL[0] + 0.2, far);
-    });
   }
 
   /** Calls `use` with every height within reach of a point: its number, and how far off it is. */
@@ -184,7 +164,7 @@ export class Land {
     return [(t % this.width) + 0.5, ((t / this.width) | 0) + 0.5];
   }
 
-  /** Which way the door of a home or the mouth of a cavern on tile t opens: down the hill. */
+  /** Which way the door of a home on tile t opens: down the hill. */
   outlook(t) {
     const [x, y] = this.centre(t);
     const sides = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2);
