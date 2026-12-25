@@ -185,7 +185,11 @@ pub const HOMES: u32 = 1 << 18;
 pub const HINTS: u32 = 1 << 19;
 /// Walls, doors and towers.
 pub const WALLS: u32 = 1 << 20;
-pub const PARTS: [&str; 21] = [
+/// Kept for weapons, which come from another epic.
+pub const WEAPONS: u32 = 1 << 21;
+/// Grazers eat gardens.
+pub const HERDS: u32 = 1 << 22;
+pub const PARTS: [&str; 23] = [
     "ageing",
     "night",
     "temperature",
@@ -207,4 +211,6 @@ pub const PARTS: [&str; 21] = [
     "homes",
     "hints",
     "walls",
+    "weapons",
+    "herds",
 ];

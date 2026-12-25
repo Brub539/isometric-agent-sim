@@ -156,6 +156,7 @@ impl World {
         let grass = self.tiles.grass[t];
         self.tiles.grass[t] = grass - GRASS_EATEN * grass;
         self.animals.food[a] += GRAZING * grass * self.grown(a);
+        self.browse(a);
         if self.animals.mode[a] == ROAMING {
             self.beware(a);
         }
