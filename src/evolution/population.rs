@@ -68,6 +68,8 @@ fn offered(world: &World, i: usize, brain: &Brain) -> [bool; CHOICES] {
 const STINT: u8 = 8;
 /// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
 const CHASE: u8 = 40;
+/// Ticks for which one goes on building: about what a hut takes. It ends when there is no more to do.
+const WALLS_UP: u8 = 40;
 /// What is done once and then thought about again.
 const BRIEF: [u8; 6] = [BREAK, GIVE, HIT, HUNT, KINDLE, WOO];
 pub struct Population {
@@ -327,6 +329,7 @@ impl Population {
                 _ if brain.prey >= 0 => CHASE - 1,
                 _ if brain.job != REST => JOB - 1,
                 HEW => HAUL - 1,
+                BUILD => WALLS_UP - 1,
                 _ => STINT - 1,
             };
         }
