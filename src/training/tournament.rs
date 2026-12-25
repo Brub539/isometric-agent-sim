@@ -9,7 +9,7 @@
 
 use rayon::prelude::*;
 
-use super::batch::{Stage, ROOM_FOR_ONE};
+use super::island::{Stage, ROOM_FOR_ONE};
 use super::ppo::{Recipe, Trainer};
 use super::school::{round, Teacher};
 use crate::brain::genome::Genome;
@@ -107,12 +107,11 @@ impl Tournament {
         Tournament { rules, players, dice, judgings: 0, tree: vec![] }
     }
 
-    /// All learn until the next judging, are judged, and the weakest give way. Says whether that was
-    /// the last time.
-    pub fn stretch(&mut self) -> bool {
+    /// All learn until the next judging.
+    pub fn learn(&mut self) {
         self.judgings += 1;
         let rules = self.rules;
-        let until = (rules.steps * self.judgings as f64).min(rules.end);
+        let until = self.until();
         self.players.par_iter_mut().with_max_len(1).for_each(|p| {
             while (p.teacher.trainer.steps as f64) < until {
                 let done = p.teacher.trainer.steps as f64 / rules.end;
@@ -120,6 +119,15 @@ impl Tournament {
                 round(std::slice::from_mut(&mut p.teacher), rules.enough, 25);
             }
         });
+    }
+
+    fn until(&self) -> f64 {
+        (self.rules.steps * self.judgings as f64).min(self.rules.end)
+    }
+
+    /// All are judged, and the weakest give way. Says whether that was the last time.
+    pub fn examine(&mut self) -> bool {
+        let (rules, until) = (self.rules, self.until());
         let genomes: Vec<Genome> =
             self.players.iter().map(|p| p.teacher.trainer.genome.clone()).collect();
         let parts = self.players[0].teacher.trainer.parts;

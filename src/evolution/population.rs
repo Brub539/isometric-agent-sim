@@ -311,15 +311,14 @@ impl Population {
                         && world.dangers_near(i) <= about);
             if brain.busy > 0 && calm {
                 let next = match (usize::try_from(brain.prey), usize::try_from(brain.goal)) {
-                    _ if brain.job == TAKE => {
-                        world.gather_on(i, &brain.senses.goals[EAT_AT[0]..=EAT_AT[2]])
-                    }
+                    _ if brain.job == TAKE => world.gather_on(i, &brain.meals),
                     (Ok(prey), _) if brain.job == HUNT => world.hunt_on(i, prey),
                     (Ok(prey), _) => {
                         world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
                     }
                     (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, goal),
                     (_, Ok(goal)) => world.step_towards(i, goal),
+                    _ if actions[i] == BUILD && world.has_built(i) => None,
                     _ => Some(actions[i]).filter(|&act| world.can(i, act)),
                 };
                 if let Some(act) = next {
@@ -366,6 +365,7 @@ impl Population {
                 && world.takes_food(i, world.within_reach(i, world.tile(i)))
             {
                 brain.job = TAKE;
+                brain.meals = EAT_AT.map(|q| brain.senses.goals[q]);
                 brain.began = (world.agents.hurt[i], world.dangers_near(i));
             }
             brain.busy = match actions[i] {

@@ -55,7 +55,7 @@ fn it_makes_no_difference_how_many_ticks_are_lived_at_once() {
     let brain = random(&mut Rng::from_seed(1));
     assert_eq!(brain.len(), GENES);
     let live = |some: &[usize]| {
-        unsafe { web::begin(48, 60, 3.0, brain.as_ptr(), false) };
+        unsafe { web::begin(48, 60, 3.0, brain.as_ptr()) };
         some.iter()
             .cycle()
             .scan(0, |lived, n| {

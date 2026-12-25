@@ -26,7 +26,7 @@ const CHOICES: [&str; N_ACTIONS - 8 + WAYS] = [
     "goes to wood",
     "goes on, or away",
     "goes to stones",
-    "eats",
+    "eats what is here",
     "drinks",
     "takes",
     "gives",
@@ -42,6 +42,7 @@ const CHOICES: [&str; N_ACTIONS - 8 + WAYS] = [
     "sleeps",
     "cuts wood",
     "pours",
+    "eats out of its hand",
 ];
 
 pub fn run(path: &str) -> Done {

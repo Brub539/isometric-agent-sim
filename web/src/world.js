@@ -38,6 +38,8 @@ const PERHAPS = Object.entries({
   ...table("agents", "milked"),
   ...table("tiles", "blaze doused trees tilled rich dung"),
   ajar: "homes.ajar",
+  beams: "homes.timber",
+  blocks: "homes.rock",
 });
 /** What changes so slowly that a look now and then is enough. */
 const SLOW = new Set("moist wet ice trees tilled rich dung".split(" "));

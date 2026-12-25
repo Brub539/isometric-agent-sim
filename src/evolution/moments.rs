@@ -69,7 +69,7 @@ pub const MOMENTS: [Moment; 11] = [
         fits: |_, _| true,
         before: |w, i| feed(w, i, 0.95),
         after: |w, i| feed(w, i, 0.25),
-        choices: &[act(EAT), EAT_AT[0], EAT_AT[1], EAT_AT[2]],
+        choices: &[act(EAT), act(EAT_HELD), EAT_AT[0], EAT_AT[1], EAT_AT[2]],
     },
     Moment {
         name: "Thirsty",

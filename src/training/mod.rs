@@ -3,10 +3,10 @@
 //! can be compared, or combined.
 
 pub mod adam;
-pub mod batch;
 pub mod critic;
 pub mod delay;
 pub mod gradient;
+pub mod island;
 pub mod lesson;
 pub mod ppo;
 pub mod school;

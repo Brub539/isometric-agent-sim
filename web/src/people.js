@@ -11,12 +11,14 @@ import { bow, shield, spear } from "./weapons.js";
 const WIDE = 28; // numbers for each of them
 const FAR = 70; // tiles of distance from which the simple body will do
 const HURT = [214, 60, 60];
-const WET = [24, 92, 190]; // blue with cold, unlike the dead
+const WET = { dark: 0.2, blue: [0, 8, 44] }; // darker and a little blue, but still in the colour of their group
 const ASHES = [126, 124, 128];
 const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
 const FIST = 0.075;
 const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT] = Array(16).keys();
+
+const soak = (colour, wet) => colour.map((c, k) => c * (1 - WET.dark * wet) + WET.blue[k] * wet);
 
 const SHAPE = `
 layout(location = 6) in vec4 pose; // steps, lean, crouch, lying
@@ -155,7 +157,7 @@ export class People {
       if (!view.camera.sees(x, y)) continue;
       const tall = stature(now.age[i], now.size[i]);
       const group = rgb(view.groups.of(now, i, view.selected));
-      const colour = mix(mix(group, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
+      const colour = mix(soak(group, now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
       const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];

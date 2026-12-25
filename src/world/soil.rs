@@ -104,7 +104,7 @@ impl World {
 
     /// Share of the rot that is kept away from food on t.
     fn keeps(&self, t: usize) -> f64 {
-        KEEPS * self.roof(t)
+        gives(&KEEPS, self.roof(t))
     }
 
     pub fn rot_piles(&mut self) {

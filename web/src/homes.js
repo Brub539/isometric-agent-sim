@@ -1,38 +1,90 @@
-// Homes: a windbreak, then a hut whose walls and roof grow into those of a house. What is worn is seen
-// to be missing. The roof lifts off for whoever looks closely, and the walls in front come down.
+// Homes, each to be told at a glance: a windbreak, a leaning screen of brushwood; a hut, round under a cone
+// of thatch; and a house, set around the hut load by load, of logs or stones, with a gabled roof and a
+// chimney. What is worn is seen to be missing. The roof lifts off for whoever looks closely, and the
+// walls in front come down.
 
 import { Doors } from "./doors.js";
-import { DOOR, HALF, HOUSE, HUT, LAYER, LAYERS, STATE, kind } from "./house.js";
-import { Solid, own } from "./solids.js";
+import { DOOR, HALF, LAYER, LOADS, STATE, TALL, WALLED, WATTLE, built, kind } from "./house.js";
+import { Solid, around, own } from "./solids.js";
 import { rgb } from "./theme.js";
 
-const RIDGE = 0.46; // height of the roof above the walls
-const BARS = 5; // strips of thatch on each side of it
+const RIDGE = 0.5; // height of the roof above the walls
+const BARS = 5; // strips on each side of it
 const LOG = "#9a7350";
+const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
 const ROOFS = 0.55; // how much of the snow stays on them: one should see whose they are
 const THATCH = [own("#ece2cf", 0.72), own("#e2d7c1", 0.72)]; // with the colour of the group
-const HIDE = [own("#d9c4a4", 0.72), own("#c8b190", 0.72)]; // and on a shelter: darker than any ground
-const BAR = 0.66; // height of a shelter
+const HIDE = [own("#d9c4a4", 0.72), own("#c8b190", 0.72)]; // and on a windbreak: darker than any ground
+const STRAW = [own("#f0e0ba", 0.7), own("#dfcb9c", 0.7)]; // and on a hut
+const BRUSH = ["#8d7a4a", "#77703f", "#9c8653"];
+const SCREEN_HIGH = 0.72;
+const SECTORS = 10; // of a hut
+const EAVES = [0.62, 0.35]; // of a hut: how far out, and how high
+const TOP = 0.98; // of its roof
+const WITHIN = 0.86; // size of a hut around which a house goes up
+const ORDER = [2, 3, 1, 0]; // in which the sides of a house are set: the front last
 
 /** Turns a point of the front wall to side k of the home: front, right, back, left. */
 const toSide = (k, [x, y, z]) => [[x, y, z], [z, y, -x], [-x, y, -z], [-z, y, x]][k];
 
-/** A wall on one side, in layers of logs. */
-function wall(solid, side, from, to) {
-  for (let layer = 0; layer < LAYERS; layer++) {
-    const ends = [from, to].map((x) => {
-      const corner = Math.abs(x) === HALF ? Math.sign(x) * 0.05 : 0;
-      return toSide(side, [x + corner, (layer + 0.5) * LAYER, HALF]);
-    });
-    solid.part(side * 10 + layer).rod(...ends, [0.078, 0.078], LOG, { sides: 6 });
-  }
+/** Every layer of the walls: its load, its place in that load, its side, height and where it runs. */
+function layers(draw) {
+  for (let load = 0; load < WALLED; load++)
+    for (let k = 0; k < 3; k++) {
+      const [side, layer] = [ORDER[load % 4], 3 * (load >> 2) + k];
+      const gap = side === 0 && layer < 5; // for the door
+      for (const [from, to] of gap ? [[-HALF, -DOOR], [DOOR, HALF]] : [[-HALF, HALF]]) draw(load * 10 + k, side, layer, from, to);
+    }
+}
+
+/** Part: which of the three logs of a load it is, plus 10 for each load. */
+function logs() {
+  const solid = new Solid();
+  layers((part, side, layer, from, to) => {
+    const ends = [from, to].map((x) => toSide(side, [x + (Math.abs(x) === HALF ? Math.sign(x) * 0.07 : 0), (layer + 0.5) * LAYER, HALF]));
+    solid.part(part).rod(...ends, [0.072, 0.072], LOG, { sides: 6 });
+  });
   return solid;
 }
 
-/** Part: the layer, plus 10 for each side. */
-function walls() {
-  const solid = wall(wall(new Solid(), 0, -HALF, -DOOR), 0, DOOR, HALF);
-  return [1, 2, 3].reduce((all, side) => wall(all, side, -HALF, HALF), solid);
+/** The same walls of stones. */
+function masonry() {
+  const solid = new Solid();
+  layers((part, side, layer, from, to) => {
+    const n = Math.max(1, Math.round((to - from) / 0.32));
+    const cut = (k) => (k <= 0 ? from - (from === -HALF ? 0.07 : 0) : k >= n ? to + (to === HALF ? 0.07 : 0) : from + ((to - from) * (k + (layer % 2 ? 0.25 : -0.15))) / n);
+    for (let k = 0; k < n; k++) {
+      const [a, b] = [[cut(k) + 0.006, layer * LAYER, HALF - 0.08], [cut(k + 1) - 0.006, (layer + 1) * LAYER - 0.008, HALF + 0.06 + 0.02 * ((k + layer) % 2)]].map((p) => toSide(side, p));
+      solid.part(part).box(a.map((v, i) => Math.min(v, b[i])), a.map((v, i) => Math.max(v, b[i])), ROCKS[(layer * 2 + k * 3 + side) % 4]);
+    }
+  });
+  return solid;
+}
+
+/** A round hut. Part: 0 to 9 for the bundles of thatch in the order in which they go, 20 for what stays, 30 and more for the walls. */
+function hut() {
+  const solid = new Solid();
+  const [foot, eaves, middle] = [around(SECTORS, WATTLE.reach, -Math.PI / SECTORS), around(SECTORS * 2, EAVES[0], -Math.PI / SECTORS), around(SECTORS, 0.36, -Math.PI / SECTORS)];
+  const at = ([x, z], y) => [x, y, z];
+  for (let k = 0; k < SECTORS; k++) {
+    const [a, b] = [foot[k], foot[(k + 1) % SECTORS]];
+    if (k) {
+      solid.part(30 + k).face([at(a, 0), at(b, 0), at(b, WATTLE.tall), at(a, WATTLE.tall)], k % 2 ? "#b08a5c" : "#a67f53");
+      for (const y of [0.12, 0.27]) solid.rod(at(a, y), at(b, y), [0.028, 0.028], "#8a6742", { sides: 4, caps: false });
+    }
+    solid.part(k ? 30 + k : 31).rod(at(a, 0), at(a, WATTLE.tall), [0.035, 0.035], LOG, { sides: 5, caps: false });
+    // Two skirts of thatch, the lower one cut unevenly.
+    const [e0, e1, e2] = [0, 1, 2].map((n) => eaves[(2 * k + n) % (2 * SECTORS)]);
+    const [m0, m1] = [middle[k], middle[(k + 1) % SECTORS]];
+    const [low, up] = [EAVES[1], 0.64];
+    solid.part((k * 7) % 10);
+    const skirt = [[at(e0, low), at(e1, low - 0.05), at(m0, up)], [at(e1, low - 0.05), at(m1, up), at(m0, up)], [at(e1, low - 0.05), at(e2, low), at(m1, up)]];
+    skirt.forEach((face, n) => solid.face(face, STRAW[(k + n) % 2]));
+    const wide = (p) => p.map((v) => v * 1.14);
+    solid.part(20).face([at(wide(m0), up - 0.03), at(wide(m1), up - 0.03), [0, TOP, 0]], STRAW[k % 2]);
+  }
+  solid.part(20).rod([0, TOP - 0.09, 0], [0, TOP + 0.08, 0], [0.07, 0.03], "#b99a5e", { sides: 5 });
+  return solid;
 }
 
 /** Part: which of the strips of thatch it is, in the order in which they go; 20 for what stays. */
@@ -61,42 +113,60 @@ function roof() {
     const gable = [[-HALF, 0, z], [HALF, 0, z], [0, RIDGE, z]];
     solid.face(z > 0 ? gable : gable.toReversed(), "#8a6748");
   }
+  // A chimney at the back, for what is finished.
+  for (let k = 0; k < 9; k++) {
+    const [y, half] = [k * 0.16 - TALL, 0.12 - 0.004 * k];
+    solid.part(21).box([-half + 0.24, y, -HALF - 0.29], [half + 0.24, y + 0.152, -HALF - 0.09], ROCKS[(k * 3) % 4]);
+  }
   return solid;
 }
 
-/** A shelter: strips laid over a bar between two poles, down to the ground behind and halfway down in
- * front, closed at both ends. Part: which strip. */
+/** A screen of branches around the back, leaning over whoever sits before it, with a hide thrown over. Part: which piece, in the order in which they go; 20 for the ribs. */
 function windbreak() {
-  const solid = new Solid().part(20);
-  const [wide, front, back] = [0.72, 0.12, -0.6];
-  const [eave, low] = [front + 0.42, BAR * 0.45];
-  for (const x of [-wide, wide]) solid.rod([x, 0, front], [x, BAR + 0.1, front], [0.05, 0.04], LOG, { sides: 5 });
-  solid.rod([-wide - 0.1, BAR, front], [wide + 0.1, BAR, front], [0.045, 0.045], LOG, { sides: 5 });
-  for (const x of [-wide, wide]) {
-    const end = [[x, 0, back], [x, 0, front], [x, BAR, front]];
-    solid.face(x > 0 ? end.toReversed() : end, "#8a6748").face(x > 0 ? end : end.toReversed(), "#6f5440");
+  const solid = new Solid();
+  const pieces = 6;
+  const rib = (k) => {
+    const angle = Math.PI + ((k / pieces) * 2 - 1) * 1.3;
+    return (up) => {
+      const out = 0.66 - 0.4 * up ** 1.5;
+      return [out * Math.sin(angle), SCREEN_HIGH * up, out * Math.cos(angle)];
+    };
+  };
+  for (let k = 0; k <= pieces; k++) {
+    const at = rib(k);
+    solid.part(20).rod(at(0), at(0.55), [0.034, 0.03], LOG, { sides: 5, caps: false });
+    solid.rod(at(0.55), at(1.08 + 0.1 * (k % 2)), [0.03, 0.016], LOG, { sides: 5, caps: false });
   }
-  const strips = 6;
-  for (let k = 0; k < strips; k++) {
-    const [a, b] = [k, k + 0.94].map((n) => -wide - 0.06 + ((2 * wide + 0.12) * n) / strips);
-    const at = (x, up, over) => [x, up * BAR + over, back - 0.05 + (front - back + 0.05) * up];
-    solid.part((k * 5 + 2) % strips);
-    solid.face([at(a, 0, 0.06), at(a, 1, 0.06), at(b, 1, 0.06), at(b, 0, 0.06)], HIDE[k % 2]);
-    solid.face([at(b, 0, 0), at(b, 1, 0), at(a, 1, 0), at(a, 0, 0)], "#6f5440");
-    const flap = (x, down, over) => [x, BAR + (low - BAR) * down + over, front + (eave - front) * down];
-    solid.face([flap(a, 0, 0.06), flap(a, 1, 0.06), flap(b, 1, 0.06), flap(b, 0, 0.06)], HIDE[k % 2]);
-    solid.face([flap(b, 0, 0), flap(b, 1, 0), flap(a, 1, 0), flap(a, 0, 0)], "#6f5440");
+  for (let k = 0; k < pieces; k++) {
+    const [a, b] = [rib(k), rib(k + 1)];
+    solid.part((k * 5 + 2) % pieces);
+    /** Pale outside, dark within, `off` tiles above the ribs. */
+    const cover = (low, up, off, colour) => {
+      const corners = [a(low), b(low), b(up), a(up)];
+      solid.face(corners.map(([x, y, z]) => [x * (1 + off), y + off, z * (1 + off)]), colour);
+      if (off < 0.05) solid.face(corners.toReversed(), "#5f5434");
+    };
+    [[0, 0.3], [0.3, 0.6], [0.6, 0.9]].forEach(([low, up], n) => cover(low, up, 0.03, BRUSH[(k + n) % 3]));
+    if (k > 0 && k < pieces - 1) {
+      [[0.4, 0.7], [0.7, 1]].forEach(([low, up]) => cover(low, up, 0.06, HIDE[k % 2]));
+      // It hangs over the edge, so that its colour shows from the front as well.
+      const inside = ([x, y, z]) => [x * 0.9, y, z * 0.9];
+      solid.face([b(0.72), a(0.72), a(1), b(1)].map(inside), HIDE[k % 2]);
+    }
   }
   return solid;
 }
 
-const WALLS = `${STATE}
+/** `made` picks what stands in timber or in stone: stones are set first. */
+const walls = (made) => `${STATE}
 void main() {
-  float side = floor(part / 10.0), layer = mod(part, 10.0);
-  float layers = min(${LAYERS}.0, state.x), angle = side * 1.5708;
+  float load = floor(part / 10.0), k = mod(part, 10.0);
+  float side = float[4](${ORDER.map((n) => `${n}.0`)})[int(mod(load, 4.0))], angle = side * 1.5708;
+  float layer = 3.0 * floor(load / 4.0) + k;
   vec2 out_ = spin(vec2(sin(angle), cos(angle)), dress.w);
   float before = smoothstep(0.0, 0.35, dot(out_, normalize(eye.xz - spot.xz)));
-  float there = grown(layer, min(layers, mix(9.0, 1.0, state.z * before)));
+  float there = min(grown(k, 3.0 * (state.x - load)), grown(layer, mix(9.0, 1.0, state.z * before)));
+  if (${made}) there = 0.0;
   vec3 p = point;
   p.y = layer * ${LAYER} + (p.y - layer * ${LAYER}) * there;
   if (there == 0.0) p = vec3(0);
@@ -108,30 +178,51 @@ const ROOF = `${STATE}
 layout(location = 7) in vec4 was; // the colour it had, and how many strips have the new one
 void main() {
   vec3 p = point;
-  float left = part >= 20.0 ? 1.0 : grown(part, 10.0 - state.y);
+  float left = part == 21.0 ? step(state.x, 0.9) : part >= 20.0 ? 1.0 : grown(part, 10.0 - state.x);
   p = mix(vec3(0, ${RIDGE}, p.z), p, left);
-  p.y += state.x + 1.5 * state.z * state.z;
+  p.y += ${TALL} + (part == 21.0 ? 0.0 : 1.5 * state.z * state.z);
   stand(p, facing);
   if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
-  fade = smoothstep(0.35, 0.95, state.z);
+  fade = part == 21.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
+}`;
+
+const ROUND = `${STATE}
+layout(location = 7) in vec4 was;
+void main() {
+  vec3 p = point;
+  float left = part >= 20.0 ? 1.0 : grown(part, 10.0 - state.x);
+  p = mix(vec3(0.0, ${TOP}, 0.0), p, left);
+  if (part >= 30.0) {
+    float angle = (part - 30.0) * ${((2 * Math.PI) / SECTORS).toFixed(4)};
+    vec2 out_ = spin(vec2(sin(angle), cos(angle)), dress.w);
+    p.y *= 1.0 - 0.75 * state.z * smoothstep(0.0, 0.35, dot(out_, normalize(eye.xz - spot.xz)));
+  } else p.y += 1.5 * state.z * state.z;
+  stand(p, facing);
+  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
+  fade = part >= 30.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
 }`;
 
 const SCREEN = `${STATE}
 void main() {
   vec3 p = point;
-  float left = part >= 20.0 ? 1.0 : grown(part, 2.0 + state.x * 4.0);
-  p = mix(vec3(p.x, ${BAR}, 0.12), p, left);
-  p.y *= (0.7 + 0.15 * state.x) * (1.0 - 0.55 * state.z);
+  float left = part >= 20.0 ? 1.0 : grown(part, 1.0 + state.x * 3.5);
+  p = mix(vec3(0.0, 0.0, -0.5), p, left);
+  p.y *= (0.8 + 0.1 * state.x) * (1.0 - 0.55 * state.z);
   stand(p, facing);
 }`;
 
+const FRONT = { eaves: TALL, door: 1, inward: 0 }; // of a house
+const ENTRY = { eaves: EAVES[1] + 0.03, door: 0.68, inward: HALF - WATTLE.reach }; // and of a hut
+
 export class Homes {
   constructor(gl) {
-    this.walls = kind(gl, walls(), WALLS);
+    this.logs = kind(gl, logs(), walls("load < state.y - 0.5"));
+    this.stones = kind(gl, masonry(), walls("load >= state.y - 0.5"));
     this.roofs = kind(gl, roof(), ROOF, true);
+    this.huts = kind(gl, hut(), ROUND, true);
     this.screens = kind(gl, windbreak(), SCREEN);
     this.doors = new Doors(gl);
-    this.kinds = [this.walls, this.roofs, this.screens, ...this.doors.kinds];
+    this.kinds = [this.logs, this.stones, this.roofs, this.huts, this.screens, ...this.doors.kinds];
   }
 
   gather(view, dt) {
@@ -145,14 +236,22 @@ export class Homes {
       if (!view.camera.sees(x, y)) return;
       const [is, was, strips] = past.colours(t, now, time);
       const [colour, old] = [is, was].map((name) => rgb(name).map((c) => c / 255));
-      const place = [x, land.at(x, y), y, 1, ...colour, land.outlook(t)];
+      const sized = (size) => [x, land.at(x, y), y, size, ...colour, land.outlook(t)];
       const [open, tilt] = [view.openness(t), past.tremor(t, time)];
-      if (strength < HUT) return this.screens.rows.add(...place, strength, 0, open, tilt, 0, 0, 0, 0);
-      const layers = LAYERS * (0.6 + 0.4 * (strength - HUT));
-      this.walls.rows.add(...place, layers, 0, open, tilt, 0, 0, 0, 0);
-      this.doors.add(past.front(h, now, time, dt), place, layers, open, tilt, view.camera.distant);
-      if (open > 0.97) return;
-      this.roofs.rows.add(...place, layers * LAYER, 5 * (HOUSE - strength), open, tilt, ...old, strips);
+      const { screen, loads, rocks, worn } = built(now, h);
+      if (screen) return this.screens.rows.add(...sized(1), strength, 0, open, tilt, 0, 0, 0, 0);
+      const roofed = loads > WALLED; // until then the hut is what one lives in
+      const size = loads < 0.5 ? 1 : WITHIN;
+      if (loads > 0) {
+        if (loads > rocks) this.logs.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
+        if (rocks > 0) this.stones.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
+      }
+      const front = past.front(h, now, time, dt);
+      this.doors.add(front, sized(loads > 3.5 ? 1 : size), loads > 3.5 ? FRONT : ENTRY, open, tilt, view.camera.distant);
+      if (open > 0.97 && roofed) return;
+      const missing = 10 * (roofed ? Math.max(worn, (LOADS - loads) / (LOADS - WALLED)) : worn);
+      if (roofed) this.roofs.rows.add(...sized(1), missing, 0, open, tilt, ...old, strips);
+      else this.huts.rows.add(...sized(size), missing, 0, open, tilt, ...old, strips);
     });
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
