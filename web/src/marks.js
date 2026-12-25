@@ -6,6 +6,7 @@ import { chance, rgb } from "./theme.js";
 
 const WOOD = "#7a5a3e";
 const TALL = 0.95; // tiles, when it is finished
+const YARD = 0.95; // tiles from the middle of a home to its yard
 const NEARBY = 45; // tiles from the eye within which they are drawn
 
 function post() {
@@ -23,11 +24,12 @@ export class Marks {
     this.rows = new Rows(COPY);
   }
 
-  gather({ groups, land, camera }) {
+  gather({ groups, land, camera, now }) {
     this.rows.clear();
     if (!camera.distant)
       for (const { t, much, group } of groups.marks) {
-        const [x, y] = land.centre(t).map((c, k) => c + (k ? 0.3 : -0.3));
+        const off = now.home[t] >= 0 ? YARD : 0.3; // beside a home, not in it
+        const [x, y] = land.centre(t).map((c, k) => c + (k ? off : -off));
         if (!camera.sees(x, y)) continue;
         const colour = rgb(groups.colour(group)).map((c) => c / 255);
         this.rows.add(x, land.at(x, y), y, TALL * (0.35 + 0.65 * much), ...colour, chance(t, 7) * 6);

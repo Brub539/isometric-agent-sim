@@ -35,7 +35,8 @@ const FOLLOWED = Object.entries({
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
   ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims shoot"),
-  ...table("tiles", "blaze doused trees"),
+  ...table("agents", "milked"),
+  ...table("tiles", "blaze doused trees tilled rich dung"),
   ajar: "homes.ajar",
 });
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
@@ -79,6 +80,8 @@ export class WorldView {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
+    // Woods that people cut become grass, and grass where trees were planted becomes a wood.
+    this.land.kind.set(this.engine.get("map.kind"));
     this.fields.read(now);
     this.burns.read(now);
     now.goal = this.engine.goals().slice();

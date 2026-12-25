@@ -4,7 +4,7 @@
 
 import { FRUIT } from "./food.js";
 import { Model, Rows } from "./gl.js";
-import { RIDGE, RIDGES, kept } from "./plots.js";
+import { RIDGE, RIDGES } from "./plots.js";
 import { Solid, around, own, programs } from "./solids.js";
 import { chance, clamp, mix } from "./theme.js";
 
@@ -117,7 +117,7 @@ export class Plants {
       const young = now.biomass[f] < SHOOT;
       const { rows } = this.kinds[young ? SHOOTS : now.look[f]];
       const bears = clamp((now.biomass[f] - RIPE[0]) / (RIPE[1] - RIPE[0]));
-      if (kept(now, f)) return this.crop(land, t, now.biomass[f], bears, rows);
+      if (now.beds.has(t)) return this.crop(land, t, now.biomass[f], bears, rows);
       if (now.biomass[f] < FIRST) return;
       const [x, y] = [cx, cy].map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
       const size = 0.28 + 0.34 * clamp((now.biomass[f] - FIRST) / 0.8, 0, 1.6);

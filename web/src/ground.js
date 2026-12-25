@@ -25,6 +25,7 @@ const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles a
 const TILLED = rgb("#8a6a4a"); // and of a plot
 const CHAR = rgb("#3a332e"); // where a fire went through
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
+const [BARE, ALIVE] = [Object.values(COLOURS).map(rgb), Object.keys(COLOURS).map((kind) => LIVING.includes(+kind))]; // by kind
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
 const SOOT = 0.8; // how black a tile is that has just burnt
@@ -40,8 +41,6 @@ export class Ground {
     this.colours = new Picture(gl, 0, width, height);
     this.state = new Picture(gl, 1, width, height);
     this.painted = -Infinity;
-    this.bare = Array.from(land.kind, (kind) => rgb(COLOURS[kind]));
-    this.living = Array.from(land.kind, (kind) => LIVING.includes(kind));
     [this.base, this.pixels] = [0, 1].map(() => new Uint8Array(width * height * 4));
     this.rest = [0, 1, 2, 3].map(() => new Float32Array(width * height)); // colours before they blend, and what grows
     this.marks = new Uint8Array(width * height * 4);
@@ -60,17 +59,17 @@ export class Ground {
 
   /** Every tile a little like its neighbours, so that one ground passes into the next. */
   paint(now, mean) {
-    const { land, bare, base, rest } = this;
-    const { width: w, height: h } = land;
+    const { land, base, rest } = this;
+    const { width: w, height: h, kind } = land;
     const [red, green, blue, growth] = rest;
     growth.fill(0);
     now.plant.forEach((t, k) => {
       growth[t] = clamp(now.biomass[k] - 0.12);
     });
     const worn = this.worn(now);
-    for (let t = 0; t < bare.length; t++) {
-      const moist = this.living[t] ? Math.min(1, 0.35 + now.moist[t] * 1.4) : 1;
-      const own = bare[t];
+    for (let t = 0; t < kind.length; t++) {
+      const moist = ALIVE[kind[t]] ? Math.min(1, 0.35 + now.moist[t] * 1.4) : 1;
+      const own = BARE[kind[t]];
       red[t] = DRY[0] + (own[0] - DRY[0]) * moist;
       green[t] = DRY[1] + (own[1] - DRY[1]) * moist;
       blue[t] = DRY[2] + (own[2] - DRY[2]) * moist;
@@ -79,14 +78,14 @@ export class Ground {
     for (let k = 0; k < 3; k++) {
       const [own, near, thick] = [rest[k], around[k], around[3]];
       for (let t = 0; t < own.length; t++) {
-        const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * thick[t]) : 0;
+        const lush = kind[t] > SAND ? Math.min(0.45, 0.9 * thick[t]) : 0;
         let c = own[t] * 0.4 + near[t] * 0.6;
         c += (LUSH[k] - c) * lush;
         base[t * 4 + k] = c + (TRODDEN[k] - c) * worn[t];
       }
       for (const [t, left] of now.beds) base[t * 4 + k] += (TILLED[k] - base[t * 4 + k]) * 0.75 * left;
     }
-    for (let t = 0; t < bare.length; t++) base[t * 4 + 3] = land.kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
+    for (let t = 0; t < kind.length; t++) base[t * 4 + 3] = kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
   }
 
   /** Blackens what burnt, and hands the picture over. A fire spreads faster than the ground is painted. */

@@ -35,11 +35,6 @@ export const POSES = {
   [act("Make arms")]: (k) => working(k, 0.4), // carves a spear
   [act("Make arms", 1)]: (k) => working(k * 0.8, 0.45), // a bow
   [act("Make arms", 2)]: (k) => working(k, 0.5), // a shield
-  [act("Fill bucket")]: (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] }), // draws water
-  [act("Make bucket")]: (k) => working(k, 0.45), // hollows it out
-  [act("Milk")]: (k) => ({ lean: 0.5, crouch: 0.6, left: [0.42, 0.24 + 0.08 * wave(k * 2)], right: [0.42, 0.24 + 0.08 * wave(k * 2 + 0.5)] }),
-  [act("Dung")]: (k) => ({ lean: 0.7, crouch: 0.35, left: [0.4, 0.1 + 0.2 * wave(k)], right: [0.42, 0.1 + 0.2 * wave(k)] }), // gathers it
-  [act("Tree")]: (k) => ({ lean: 0.7, crouch: 0.4, left: [0.4, 0.12], right: [0.42, 0.12 + 0.12 * wave(k)] }), // plants one
   [act("Mark")]: (k) => working(k, 0.1), // puts up a post, or takes it down
   [act("Open door")]: () => ({ lean: 0.1, crouch: 0, left: [0.04, 0.4], right: [0.55, 0.55] }),
   [act("Hew")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.25 * chop(k) }), // cuts wood
@@ -54,6 +49,9 @@ export const REELS = { lean: -0.45, crouch: 0.1, left: [-0.12, 0.62], right: [-0
 export const STALKS = { lean: 0.32, crouch: 0.2, left: [0.3, 0.42], right: [0.16, 0.78] }; // goes for the home of others
 /** Draws a bow: `k`, 0 to 1, how far. */
 export const DRAWS = (k) => ({ lean: -0.04, crouch: 0.05, left: [0.56, 0.52], right: [0.44 - 0.36 * k, 0.56] });
+/** Draws water with a bucket, and milks an animal. */
+export const DIPS = (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] });
+export const MILKS = (k) => ({ lean: 0.5, crouch: 0.6, left: [0.42, 0.24 + 0.08 * wave(k * 2)], right: [0.42, 0.24 + 0.08 * wave(k * 2 + 0.5)] });
 /** Swings a bucket forward and tips it: `k` from 0 to 1. */
 export const POURS = (k) => ({ lean: 0.25 * wave(k), crouch: 0, left: [0.4, 0.44], right: [0.2 + 0.34 * wave(k), 0.4 + 0.24 * wave(k)] });
 /** Climbs over what is in the way: one hand after the other. */

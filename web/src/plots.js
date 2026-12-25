@@ -7,7 +7,7 @@ import { FINE } from "./land.js";
 import { DAY } from "./names.js";
 import { Solid, own, programs } from "./solids.js";
 import { HEIGHTS } from "./terrain.js";
-import { mix, rgb } from "./theme.js";
+import { clamp, mix, rgb } from "./theme.js";
 
 const WIDE = 12;
 export const TENDED = 0.08; // care from which a plant is part of a plot
@@ -16,21 +16,32 @@ const BARE = 1.5 * DAY; // ticks after which grass has taken back a bed
 export const RIDGES = [-1 / 3, 0, 1 / 3]; // across a tile, where the crops stand
 export const RIDGE = 0.085; // tiles above the ground
 const FURROW = 0.02;
-const [DRY, WET] = ["#9c7a55", "#5f4530"].map(rgb);
+const [DRY, WET] = ["#9c7a55", "#6b4e36"].map(rgb);
 const TURF = own("#ffffff");
 const NEARBY = [50, 75]; // tiles from the eye between which beds sink into the colour of the ground
 const BANK = 100; // parts from 100: the bank on each side: right, far, left, near
 
-/** Whether people look after a plant: they sowed it, or they have tended it of late. */
-export const kept = (now, k) => now.biomass[k] > 0 && (now.care[k] > TENDED || now.sown[k] === SOWN);
+const WORKED = 0.1; // how loose the earth is from which on it is a plot
+const LOOSE = 0.5; // and from which on it is a bed in good order
+const TIRED = 0.35; // what is left in the soil below which it turns pale
+const PALE = rgb("#b9a27c");
 
-/** Which tiles are beds, and how much of each is left, from 1 while something is grown there to 0. */
+/** Whether people look after a plant: they sowed it, or they have tended it of late. */
+const kept = (now, k) => now.biomass[k] > 0 && (now.care[k] > TENDED || now.sown[k] === SOWN);
+
+/** Which tiles are beds, and how much of each is left, from 1 while it is worked to 0. */
 export class Fields {
   constructor() {
     this.last = new Map();
   }
 
   read(now) {
+    if (now.tilled) {
+      now.beds = new Map();
+      now.tilled.forEach((loose, t) => loose > WORKED && now.home[t] < 0 && now.beds.set(t, Math.min(1, loose / LOOSE)));
+      return;
+    }
+    // A world that does not know worked ground: a bed is where something is looked after, and for a while after.
     now.plant.forEach((t, k) => kept(now, k) && this.last.set(t, now.tick));
     now.beds = new Map();
     for (const [t, tick] of this.last) {
@@ -104,7 +115,8 @@ export class Plots {
       for (const [t, left] of now.beds) {
         const [x, y] = land.centre(t);
         if (!camera.sees(x, y)) continue;
-        const earth = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3 + (now.doused?.[t] ?? 0))).map((c) => c / 255);
+        const wet = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3 + (now.doused?.[t] ?? 0)));
+        const earth = mix(wet, PALE, 0.8 * clamp(1 - (now.rich?.[t] ?? 1) / TIRED)).map((c) => c / 255);
         const ends = [t + 1, t - w, t - 1, t + w].reduce((sum, n, k) => sum + (now.beds.has(n) ? 0 : 1 << k), 0);
         this.rows.add(x, land.at(x, y), y, 1, ...earth, 0, ends, left, 0, 0);
       }

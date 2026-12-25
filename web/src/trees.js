@@ -2,7 +2,7 @@
 // for something real: wood to build with, and cover.
 
 import { Model, Rows } from "./gl.js";
-import { FOREST } from "./names.js";
+import { FOREST, MARSH } from "./names.js";
 import { COPY, STANDING, Solid, own, programs } from "./solids.js";
 import { chance, mix, rgb } from "./theme.js";
 
@@ -12,7 +12,8 @@ const COLD = 14; // C, yearly mean, below which firs grow
 const BARREN = 2; // place of the leafless among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
 const SAPLING = 0.2; // size of the youngest, next to a grown tree
-const SMOULDERS = 4; // ticks after which trees are looked at anew while something burns
+const SMOULDERS = 4; // ticks after which they are looked at anew where trees were cut or burn
+const FELLED = 0.08; // of the wood on a tile
 const BROWN = rgb(TWIG).map((c) => c / 255);
 const BLACK = [0.13, 0.11, 0.1]; // what fire leaves of them
 const EVERY = 40; // ticks after which their leaves are coloured anew
@@ -111,15 +112,17 @@ export class Trees {
   plant({ now, land, year }) {
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
     const known = this.land === land && this.homes === homes;
-    if (known && Math.abs(now.tick - this.tick) < (now.blaze?.some((heat) => heat > 0) ? SMOULDERS : EVERY)) return;
+    const since = Math.abs(now.tick - this.tick);
+    if (known && (since < SMOULDERS || (since < EVERY && !this.felled(now)))) return;
     // Not in the same frame in which the ground is painted.
     Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
     const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
+    this.woods = now.trees;
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
-      const wood = now.trees?.[t] ?? 1;
-      if (now.beds.has(t) || this.yard(t, built)) return;
+      const wood = now.trees?.[t] ?? (kind === FOREST ? 1 : 0);
+      if (kind === MARSH || !(wood > 0 || now.char.has(t)) || now.beds.has(t) || this.yard(t, built)) return;
       const [dark, burnt] = [0.8 * (now.char.get(t) ?? 0), now.char.has(t)];
       if (kind === FOREST)
         stands(land, t, wood).forEach(({ at, size }, k) => {
@@ -128,11 +131,16 @@ export class Trees {
           else if (burnt) this.snag(t, k, at, large);
           else if (size > 0) this.stand(t, k, at, large * SAPLING, autumn, year);
         });
-      else if (now.trees?.[t] > 0) {
+      else if (wood > 0) {
         const { at, size } = planted(land, t, wood);
         this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
       }
     });
+  }
+
+  /** Whether somewhere much less stands than at the last look: people cut it, or it burns. */
+  felled({ trees }) {
+    return trees?.some((wood, t) => wood < this.woods[t] - FELLED) ?? false;
   }
 
   /** Whether a tile lies around a home. */
