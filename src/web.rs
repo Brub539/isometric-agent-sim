@@ -439,3 +439,9 @@ pub extern "C" fn wires(i: usize) -> bool {
 pub extern "C" fn genes_each() -> usize {
     GENES
 }
+
+/// Numbers in all that a school has learned.
+#[no_mangle]
+pub extern "C" fn state_each() -> usize {
+    STATE
+}

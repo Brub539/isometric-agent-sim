@@ -84,42 +84,55 @@ export function drawSmall(g, x, y, wide, { land, glance, dim = 0 }) {
 /** All islands of all teachers. Each keeps its place until it ends and another takes it. */
 export class Islands {
   constructor(askGround) {
-    Object.assign(this, { askGround, cells: new Map() });
+    Object.assign(this, { askGround, cells: new Map(), coming: null });
   }
 
-  /** `list`: what teacher k told of all its islands. */
-  hear(k, list) {
+  /** Others will come. The old ones stay in view until all of theirs can be drawn. */
+  renew() {
+    this.coming = new Map();
+  }
+
+  /** `list`: what teacher k of so many told of all its islands. */
+  hear(k, list, teachers) {
+    const cells = this.coming ?? this.cells;
+    if (this.coming?.size && this.heard(teachers)) [this.cells, this.coming] = [cells, null];
     let [at, slot] = [0, 0];
     while (at < list.length) {
       const [number, landed, again, before] = list.subarray(at, at + 4);
       const glance = readGlance(list, at + 4);
       at = glance.end;
       const place = `${k} ${slot}`;
-      const was = this.cells.get(place);
+      const was = cells.get(place);
       if (was?.number === number) {
         was.glance = glance;
         slot++;
         continue;
       }
       const gone = was?.land && before >= 0 ? { land: was.land, glance: was.glance, left: before, since: performance.now() } : null;
-      this.cells.set(place, { k, slot: slot++, number, landed, again, glance, gone, land: null });
+      cells.set(place, { k, slot: slot++, number, landed, again, glance, gone, land: null });
       this.askGround(k, number);
     }
   }
 
+  /** Whether each teacher has told of its new islands, and what all their land looks like. */
+  heard(teachers) {
+    const coming = [...this.coming.values()];
+    return coming.every((cell) => cell.land) && new Set(coming.map((cell) => cell.k)).size === teachers;
+  }
+
   ground(k, number, ground) {
-    for (const cell of this.cells.values()) if (cell.k === k && cell.number === number) cell.land = picture(ground);
+    for (const cell of (this.coming ?? this.cells).values()) if (cell.k === k && cell.number === number) cell.land = picture(ground);
   }
 
   /** Fits as many squares as there are into the box. */
   layout(wide, high) {
     const n = Math.max(1, this.cells.size);
+    const side = (across) => Math.min(wide / across, high / Math.ceil(n / across));
+    // Full rows look calmer, even when the squares are a little smaller.
+    const worth = (across) => side(across) * (n % across ? 0.8 : 1);
     let across = 1;
-    while (across < n && Math.ceil(n / across) * (wide / across) > high) across++;
-    // The last row may be empty in part; a little smaller and in even rows looks calmer.
-    while (n % across && across < n && across < 8) across++;
-    const side = Math.min(wide / across, high / Math.ceil(n / across));
-    const whole = Math.max(40, Math.floor(side));
+    for (let k = 2; k <= n; k++) if (worth(k) > worth(across)) across = k;
+    const whole = Math.max(40, Math.floor(side(across)));
     return { across, side: whole, left: (wide - whole * across) / 2, high: whole * Math.ceil(n / across) };
   }
 
@@ -143,6 +156,7 @@ export class Islands {
 
   /** The island under a point. */
   under(px, py, { across, side, left }) {
+    if (this.coming) return null; // those in view are gone already
     const [column, row] = [Math.floor((px - left) / side), Math.floor(py / side)];
     if (column < 0 || column >= across) return null;
     return [...this.cells.values()][row * across + column] ?? null;
