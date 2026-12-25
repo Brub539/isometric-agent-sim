@@ -54,7 +54,8 @@ impl World {
 
     /// Whoever has a home can only work on that one, or move into a better one when no grown-up of
     /// the household is in.
-    /// Others may begin one where there is a yard's room around it.
+    /// Others may begin one on bare ground, where there is a yard's room around it: a home on a plant
+    /// would only cost everybody that plant.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
         if !self.set.has(HOMES) || !dry {
@@ -70,7 +71,9 @@ impl World {
                 let free = self.may_enter(i, t) && self.guards(h) == 0;
                 housed < self.homes.strength[h] && free
             }
-            None => housed <= 0.0 && !self.home_within(t, YARD),
+            None => {
+                housed <= 0.0 && self.tiles.plant_at[t] < 0 && !self.home_within(t, YARD)
+            }
         }
     }
 

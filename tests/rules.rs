@@ -240,6 +240,8 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     assert_eq!(w.homes.strength[h], HOUSE);
     assert!(w.feels(0, t, 0.0) - outside >= 0.9 * HOME_WARMTH[3]);
     assert!(!w.can_build(0, t + 1), "one home for each household");
+    let f = w.tiles.plant_at.iter().rposition(|&f| f >= 0).unwrap();
+    assert!(!w.can_build(1, f), "a plant is in the way");
     w.agents.home[1] = t as i32;
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
