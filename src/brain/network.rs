@@ -73,9 +73,9 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
 /// How strongly the network holds to what it prefers.
 pub const SHARP: f32 = 2.0;
 
-/// There are many tiles and one is much like another, so together they weigh as much as one other
-/// choice at first: the logarithm of how many there are.
-pub const MANY: f32 = 3.2;
+/// There are many tiles and one is much like another, so a job on all of them together weighs as much
+/// at first as one act on the spot: the logarithm of how many there are, and of how rare acts begin.
+pub const MANY: f32 = 5.7;
 
 /// The act that column a of the table of acts stands for.
 #[inline(always)]

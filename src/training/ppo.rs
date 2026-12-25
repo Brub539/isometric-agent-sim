@@ -39,6 +39,8 @@ pub struct Recipe {
     pub rare: f32,
     /// Steps for which people learn to live in a world that has no weapons and walls yet.
     pub first: u64,
+    /// How far summer and winter lie apart at first, 1 for as far as in the end.
+    pub mild: f64,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -62,13 +64,19 @@ pub const RECIPE: Recipe = Recipe {
     years: 0,
     rare: 1.25,
     first: 0,
+    mild: 1.0,
 };
 /// The parts that come after `Recipe::first`.
 const LATER: u32 = WEAPONS | WALLS;
+/// The share of people left after two years above which seasons get harder, that below which they get
+/// milder, and by how much.
+const ENOUGH: f64 = 0.25;
+const FEW: f64 = 0.12;
+const HARDER: f64 = 0.04;
 /// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
 /// Numbers in the state of a trainer.
-pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 1;
+pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 2;
 
 pub struct Trainer {
     pub recipe: Recipe,
@@ -82,6 +90,8 @@ pub struct Trainer {
     policy_steps: Adam,
     critic_steps: Adam,
     dice: Rng,
+    /// How far summer and winter lie apart by now.
+    pub swing: f64,
     /// Ticks lived by everyone so far.
     pub steps: u64,
     /// Batches from which only the critic learns, so that a brain from elsewhere is not judged by
@@ -104,6 +114,7 @@ impl Trainer {
             batch: None,
             before: 0.0,
             steps: 0,
+            swing: recipe.mild,
             listening: 0,
             recipe,
             genome,
@@ -130,6 +141,7 @@ impl Trainer {
             mind: self.mind,
             credit: r.credit,
             share,
+            swing: self.swing,
             truth: r.truth,
             years: r.years,
         };
@@ -151,8 +163,19 @@ impl Trainer {
         let (rows, outcome) = batch.close(&self.critic);
         self.batch = Some(batch).filter(|_| self.recipe.years > 0);
         self.steps += outcome.lived as u64;
+        self.season_up(outcome.kept);
         self.learn_from(rows);
         outcome
+    }
+
+    /// Where nobody lives through the winter whatever they do, there is nothing to learn. So the
+    /// seasons begin mild, and lie further apart the more people come through them (after automatic
+    /// domain randomisation, Akkaya et al. 2019).
+    fn season_up(&mut self, kept: f64) {
+        if self.recipe.mild < 1.0 {
+            let step = if kept > ENOUGH { HARDER } else { -HARDER * (kept < FEW) as u8 as f64 };
+            self.swing = (self.swing + step).clamp(self.recipe.mild, 1.0);
+        }
     }
 
     /// Learns from decisions already weighed, wherever they were lived.
@@ -242,7 +265,7 @@ impl Trainer {
         all.extend(&self.critic);
         self.policy_steps.save(&mut all);
         self.critic_steps.save(&mut all);
-        all.push(self.steps as f32);
+        all.extend([self.steps as f32, self.swing as f32]);
         all
     }
 
@@ -256,6 +279,6 @@ impl Trainer {
         self.critic.copy_from_slice(critic);
         self.policy_steps.load(policy_steps);
         self.critic_steps.load(critic_steps);
-        self.steps = rest[0] as u64;
+        (self.steps, self.swing) = (rest[0] as u64, rest[1] as f64);
     }
 }

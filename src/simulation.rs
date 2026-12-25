@@ -38,6 +38,8 @@ pub struct World {
     pub climate: [f64; 2],
     /// How hard this winter is: 1, or HARD now and then.
     pub winter: f64,
+    /// How far summer and winter lie apart, 1 as far as on most islands.
+    pub swing: f64,
     /// What each pool of fresh water holds, 1 for each of its tiles when full.
     pub waters: Vec<f64>,
     /// How many plants there are of each look.
@@ -80,6 +82,7 @@ impl World {
             weather: [0, 0],
             climate: [0.0; 2],
             winter: 1.0,
+            swing: 1.0,
             waters: vec![],
             looks: [0; LOOKS],
             fires: vec![],

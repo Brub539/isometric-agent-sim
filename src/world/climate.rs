@@ -47,10 +47,10 @@ fn swing(phase: f64) -> f64 {
 const HALF_YEAR: i32 = YEAR / 2;
 
 impl World {
-    /// 1 at midsummer, -1 at midwinter.
+    /// 1 at midsummer, -1 at midwinter, and less far apart where the seasons are mild.
     pub fn season(&self) -> f64 {
         if self.set.has(WEATHER) {
-            swing((self.tick % YEAR) as f64 / YEAR as f64)
+            self.swing * swing((self.tick % YEAR) as f64 / YEAR as f64)
         } else {
             0.0
         }

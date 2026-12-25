@@ -19,6 +19,8 @@ use crate::simulation::World;
 /// Tiles across the islands of a batch, repeating, and tiles of map for each person who lands.
 pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
+/// One island in so many has the seasons that all will have in the end.
+const GOALS: usize = 4;
 /// Ticks after which a people that still lives is left alone: two years.
 pub const LASTS: i32 = 2 * YEAR;
 
@@ -53,6 +55,7 @@ struct Island {
     /// Whether the stretch that each row is in is kept.
     keeps: Vec<bool>,
     dice: Rng,
+    landed: f64,
     deaths: f64,
     lived: f64,
     over: bool,
@@ -93,6 +96,8 @@ pub struct Terms {
     /// 0: an island is lived from the landing for two years at most. Otherwise a batch is one year
     /// of it, the next batch goes on from there, and it is given up after so many years.
     pub years: i32,
+    /// How far summer and winter lie apart, but on every fourth island they are as they will be.
+    pub swing: f64,
     /// Share of all stretches that is kept to learn from.
     pub share: f64,
 }
@@ -156,6 +161,9 @@ impl Batch {
             outcome.lasted += i.people.world.tick as f64 / n;
             outcome.left += i.people.world.alive() as f64 / n;
         }
+        let mild = || self.islands.iter().enumerate().filter(|(k, _)| k % GOALS != 0).map(|(_, i)| i);
+        let landed: f64 = mild().map(|i| i.landed).sum();
+        outcome.kept = mild().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
         let weighed = |island: &mut Island| {
             let truths = truths(&island.people.world, self.terms.truth);
             for (i, row) in island.rows.iter_mut().enumerate() {
@@ -182,6 +190,8 @@ pub struct Outcome {
     /// Mean ticks until an island was empty or the time was up, and people left on it then.
     pub lasted: f64,
     pub left: f64,
+    /// People left next to those who landed, on the islands with mild seasons.
+    pub kept: f64,
     /// Share of the differences between lives, in what was still to come, that the critic foresaw.
     pub foresight: f64,
 }
@@ -190,8 +200,12 @@ impl Island {
     fn new(k: usize, seed: u64, genome: &Genome, terms: Terms) -> Self {
         let customs = Customs { mind: terms.mind, frozen: true, ..Customs::default() };
         let everyone = vec![stock::one(genome)];
+        let mut people = Population::new(island(k, terms.parts), seed, everyone, customs);
+        people.world.swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
+        let landed = people.world.alive() as f64;
         Island {
-            people: Population::new(island(k, terms.parts), seed, everyone, customs),
+            people,
+            landed,
             rows: vec![],
             keeps: vec![],
             dice: Rng::from_seed(seed ^ 0xD1A2),
