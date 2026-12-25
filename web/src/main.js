@@ -20,7 +20,7 @@ const CATCH_UP = 4; // share of what it is behind a batch that is made up for in
 const FRAME = 10; // milliseconds a frame may spend on the simulation
 const NEAR = 9; // tiles across the screen around someone who is followed, at most
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
-const LANDING = 17; // and around the families when they land
+const LANDING = 17; // and around a band when it lands
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
@@ -142,13 +142,12 @@ function frame(ms) {
   if (ms - told > 300) tell((told = ms));
 }
 
-/** Begins close to the families that have just landed. */
+/** Begins close to the first of the bands that have just landed. */
 function greet() {
   const { camera, now } = view;
   camera.fit();
-  const people = [...now.energy.keys()].filter((i) => now.energy[i] > 0);
-  const mean = (list) => people.reduce((sum, i) => sum + list[i], 0) / people.length;
-  if (people.length) camera.leap({ x: mean(now.px), y: mean(now.py), far: camera.span(LANDING) });
+  const first = now.energy.findIndex((energy) => energy > 0);
+  if (first >= 0) camera.leap({ x: now.px[first], y: now.py[first], far: camera.span(LANDING) });
   page.fitted = true;
 }
 

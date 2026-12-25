@@ -1,6 +1,6 @@
 # Isosim
 
-An island where nobody is told how to live. People land in spring, a few families with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out how to keep a fire, sharpen a stone, tend a garden and build a home, or they die.
+An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out how to keep a fire, sharpen a stone, tend a garden and build a home, or they die.
 
 The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
@@ -34,7 +34,7 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 
 - **Land.** Hills, rivers that find their way to the sea, and pools that rain fills and thirst empties. Soil tires where it is farmed.
 - **Seasons.** A year lasts three days. Winter kills plants, and food rots, slower under a roof.
-- **Life.** Everything alive has a parent or was there on the first day. Plants, animals and people evolve; a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
+- **Life.** Everything alive has a parent or was there on the first day. Hunters live off herds of grazers. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
 - **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. They can give, steal, rob and break in. There is no limit to how many live, only what the land feeds.
 
 ## Where things are
@@ -54,4 +54,4 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 
 ## Sources
 
-Walking: Minetti et al. 2002; Soule and Goldman 1972. Ageing: Gurven and Kaplan 2007; Barbi et al. 2018. Food and children: Kaplan et al. 2000; Zink and Lieberman 2016. Plant defence: Herms and Mattson 1992. Rivers: Barnes et al. 2014. Learning: Schulman et al. 2016 and 2017; Kingma and Ba 2015; Ng, Harada and Russell 1999.
+Walking: Minetti et al. 2002; Soule and Goldman 1972. Ageing: Gurven and Kaplan 2007; Barbi et al. 2018. Bands: Hill et al. 2011. Food and children: Kaplan et al. 2000; Zink and Lieberman 2016. Plant defence: Herms and Mattson 1992. Rivers: Barnes et al. 2014. Learning: Schulman et al. 2016 and 2017; Kingma and Ba 2015; Ng, Harada and Russell 1999.
