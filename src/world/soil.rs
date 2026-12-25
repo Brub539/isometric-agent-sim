@@ -44,7 +44,7 @@ impl World {
             return;
         }
         let g = self.tiles.grass[t].max(0.02);
-        let rate = GRASS_RATE * SOIL_EVERY as f64 * self.tiles.moist[t] / 0.5;
+        let rate = self.grass_rate(t) * SOIL_EVERY as f64 * self.tiles.moist[t] / 0.5;
         self.tiles.grass[t] = (g + rate * g * (1.0 - g)).min(1.0);
     }
 
@@ -100,7 +100,7 @@ impl World {
         const EVERY: usize = 10;
         for t in (self.tick as usize % EVERY..self.tiles.pile.len()).step_by(EVERY) {
             if self.tiles.pile_look[t] >= 0 {
-                self.shrink_pile(t, EVERY as f64 * ROT * (1.0 - self.keeps(t)));
+                self.shrink_pile(t, EVERY as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)));
             }
         }
     }

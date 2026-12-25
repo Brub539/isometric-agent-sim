@@ -27,7 +27,9 @@ pub const LAY_BY: u8 = 19;
 pub const HUNT: u8 = 20;
 /// Strikes the door of others.
 pub const BREAK: u8 = 21;
-pub const N_ACTIONS: usize = 22;
+/// Drinks from an animal that stands still for it.
+pub const DRAW_MILK: u8 = 22;
+pub const N_ACTIONS: usize = 23;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -60,7 +62,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 40;
+pub const PLACE: usize = 46;
 /// Eight looks of plant.
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
@@ -104,9 +106,17 @@ pub const P_HARM_WAS: usize = 37;
 /// How many grown members of the household are in a home, and whether its door is being struck.
 pub const P_GUARDS: usize = 38;
 pub const P_RAIDED: usize = 39;
+/// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
+/// stand with it. And grass and hay on that ground.
+pub const P_CALM: usize = 40;
+pub const P_YOUNG: usize = 41;
+pub const P_IN_MILK: usize = 42;
+pub const P_HERD: usize = 43;
+pub const P_GRASS: usize = 44;
+pub const P_HAY: usize = 45;
 
 /// And what it feels of itself.
-pub const SELF: usize = 43;
+pub const SELF: usize = 51;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -155,6 +165,17 @@ pub const S_GUARDS: usize = 40;
 /// How much that door withstands, or one's own when at home, and how much wood is by the wall there.
 pub const S_DOOR: usize = 41;
 pub const S_WOOD: usize = 42;
+/// The grazer that a blow would land on: that there is one, how used to people it is, whether it is
+/// young, whether it has milk, how fat it is, and how many stand with it.
+pub const S_PREY: usize = 43;
+pub const S_PREY_CALM: usize = 44;
+pub const S_PREY_YOUNG: usize = 45;
+pub const S_PREY_MILK: usize = 46;
+pub const S_PREY_FAT: usize = 47;
+pub const S_PREY_HERD: usize = 48;
+/// How rich the soil underfoot is, and how much hay it holds.
+pub const S_SOIL: usize = 49;
+pub const S_HAY: usize = 50;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -187,7 +208,8 @@ pub const HINTS: u32 = 1 << 19;
 pub const WALLS: u32 = 1 << 20;
 /// Kept for weapons, which come from another epic.
 pub const WEAPONS: u32 = 1 << 21;
-/// Grazers eat gardens.
+/// Grazers eat gardens and what lies in the open, get used to people, give milk, and live by the
+/// grass of the season.
 pub const HERDS: u32 = 1 << 22;
 pub const PARTS: [&str; 23] = [
     "ageing",

@@ -86,6 +86,7 @@ impl World {
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(there) as u8 as f32;
         place[P_STONE] = near * self.stones_at(there) as u8 as f32;
+        place[P_GRASS] = near * self.shown_grass(there);
         near
     }
 
@@ -274,6 +275,7 @@ impl World {
         let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
         let near = self.offer(out, ANIMAL, (i, here), t, true);
         out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
+        self.describe_animal(a, near, &mut out.places[ANIMAL]);
         out.prey = a as i32;
         (kind != GRAZER).then_some(t)
     }

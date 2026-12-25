@@ -23,9 +23,16 @@ impl World {
         found.map(|(_, _, j)| j)
     }
 
-    /// Is i at home, where it can put food by?
+    /// Can i put down here what it holds? At home it can, and on open ground where nothing else lies.
     pub fn may_store(&self, i: usize, t: usize) -> bool {
-        self.home_on(t).is_some_and(|h| self.belongs(i, h))
+        let lies = self.tiles.pile_look[t];
+        match self.home_on(t) {
+            Some(h) => self.belongs(i, h),
+            None => {
+                let dry = self.map.kind[t] > FRESH;
+                self.set.has(HERDS) && dry && (lies < 0 || lies == self.agents.held_look[i])
+            }
+        }
     }
 
     /// Is i at home with free hands, wood within reach and room for more?
@@ -70,18 +77,22 @@ impl World {
         self.agents.worked[i] = true;
     }
 
+    /// The animal that the hands of i would touch: the one it last went after if that is within reach,
+    /// or else the nearest.
     pub fn wild_neighbour(&self, i: usize) -> Option<usize> {
-        let mut found: Option<(f64, usize)> = None;
+        let mut found: Option<(bool, f64, usize)> = None;
         for a in 0..self.animals.len() {
             let ex = self.animals.x[a] - self.agents.x[i];
             let ey = self.animals.y[a] - self.agents.y[i];
             let d2 = ex * ex + ey * ey;
-            let closer = d2 < REACH * REACH && found.is_none_or(|best| (d2, a) < best);
+            let other = self.set.has(HERDS) && self.animals.uid[a] != self.agents.stalks[i];
+            let best = (other, d2, a);
+            let closer = d2 < REACH * REACH && found.is_none_or(|found| best < found);
             if closer && self.animals.food[a] > 0.0 {
-                found = Some((d2, a));
+                found = Some(best);
             }
         }
-        found.map(|(_, a)| a)
+        found.map(|(_, _, a)| a)
     }
 
     /// Forager i snatches what j holds, if its own hands are free. The rest falls to the ground.
@@ -138,10 +149,11 @@ impl World {
         let Some(a) = self.wild_neighbour(i) else { return 0.0 };
         let kind = self.animals.kind[a] as usize;
         self.animals.hurt[a] += STRIKE * self.power(i);
+        self.alarm(a);
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
+            let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
             self.animals.food[a] = 0.0;
-            let meat =
-                Food { look: MEAT, amount: MEAT_ON[kind] * self.grown(a), toxin: 0.0, bitter: 0.0 };
+            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 };
             self.lay(self.animal_tile(a), meat);
             self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
         }

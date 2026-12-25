@@ -111,8 +111,12 @@ impl World {
         self.each_animal_in_view(i, REACH, |a, _| {
             out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
         });
+        if let Some(a) = self.wild_neighbour(i) {
+            self.describe_animal(a, 1.0, &mut out.places[0]);
+        }
         self.feel(i, &mut out.me, here);
         self.reach_out(i, out);
+        self.feel_animals(i, &mut out.me, here);
     }
 
     /// Whom the hands of i would feed, and whom or what they would strike.
@@ -166,6 +170,7 @@ impl World {
         spot[P_UNDERFOOT] = 1.0;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
+        spot[P_GRASS] = self.shown_grass(here);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
