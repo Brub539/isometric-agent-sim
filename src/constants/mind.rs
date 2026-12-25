@@ -198,7 +198,11 @@ pub const SLEEPING: u32 = 1 << 21;
 pub const EXPOSED: u32 = 1 << 22;
 /// Walls, doors and towers.
 pub const WALLS: u32 = 1 << 23;
-pub const PARTS: [&str; 24] = [
+/// Kept for weapons, which come from another epic.
+pub const WEAPONS: u32 = 1 << 24;
+/// Grazers eat gardens.
+pub const HERDS: u32 = 1 << 25;
+pub const PARTS: [&str; 26] = [
     "ageing",
     "night",
     "temperature",
@@ -223,4 +227,6 @@ pub const PARTS: [&str; 24] = [
     "sleep",
     "exposure",
     "walls",
+    "weapons",
+    "herds",
 ];
