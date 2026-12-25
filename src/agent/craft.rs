@@ -10,15 +10,6 @@ impl World {
         self.map.stones_at(t)
     }
 
-    /// Sharpens its tool on stones, or else hollows a bucket out of wood.
-    pub fn make(&mut self, i: usize, t: usize) -> f64 {
-        if self.stones_at(t) && self.agents.tool[i] < 1.0 {
-            self.make_tool(i, t)
-        } else {
-            self.hollow(i, t)
-        }
-    }
-
     pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
         if !self.stones_at(t) || self.agents.tool[i] >= 1.0 {
             return 0.0;

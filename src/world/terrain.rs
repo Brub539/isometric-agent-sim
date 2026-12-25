@@ -126,6 +126,24 @@ impl Land {
         })
     }
 
+    fn grows(&self, t: usize, kind: u8) -> bool {
+        let (x, y) = self.grid.place(t);
+        (0..AROUND).any(|a| {
+            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
+            there.is_some_and(|n| self.woody[n] && self.kind[n] == kind)
+        })
+    }
+
+    /// Do reeds grow on this very tile?
+    pub fn reeds_at(&self, t: usize) -> bool {
+        self.woody[t] && self.kind[t] == MARSH
+    }
+
+    /// Do trees stand on a tile or beside it?
+    pub fn trees_at(&self, t: usize) -> bool {
+        self.grows(t, FOREST)
+    }
+
     /// Are there stones on a tile, or fresh water beside it that laid them bare?
     pub fn stones_at(&self, t: usize) -> bool {
         let mut found = self.kind[t] == ROCK || self.kind[t] == FRESH;

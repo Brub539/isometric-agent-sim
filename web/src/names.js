@@ -47,7 +47,7 @@ export const ACTS = {
   Take: [15],
   Give: [16],
   Hit: [17],
-  Tool: [18],
+  Make: [18],
   Fire: [19],
   Farm: [20],
   Build: [21],
@@ -56,15 +56,12 @@ export const ACTS = {
   Hunt: [24],
   "Break in": [25],
   Sleep: [26],
-  "Make arms": [27, 28, 29],
-  Shoot: [30],
-  "Lay down": [31],
-  Hew: [32],
-  Quarry: [33],
-  Pour: [34],
-  Mark: [35],
-  "Open door": [36],
-  Wall: [37], // any job on a wall near by, see JOBS
+  Hew: [27],
+  Quarry: [28],
+  Pour: [29],
+  Mark: [30],
+  "Open door": [31],
+  Wall: [32], // any job on a wall near by, see JOBS
 };
 
 /** What can be done to a wall. In the engine these acts come after all others. */

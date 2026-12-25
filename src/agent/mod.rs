@@ -69,6 +69,8 @@ table! {
         /// It shot this tick, so its shield is down; it was shot this tick.
         drawn: bool = false,
         pierced: bool = false,
+        /// The tick in which it last struck back.
+        struck_back: i32 = -1,
         /// How much of a load it carries, whether that is stone, how far it has come with a piece of
         /// work, and the tile that the work is on, or -1.
         load: f64 = 0.0,

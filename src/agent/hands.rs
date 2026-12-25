@@ -179,14 +179,20 @@ impl World {
 
     /// Is there anything else to take here?
     pub fn takes_else(&self, i: usize, t: usize) -> bool {
-        self.can_dip(i, t) || self.finds_dung(i, t) || self.finds_shoot(i, t)
+        self.finds_arms(i, t).is_some()
+            || self.can_dip(i, t)
+            || self.finds_dung(i, t)
+            || self.finds_shoot(i, t)
     }
 
-    /// Takes food into the hands, or else water into its bucket, or dung, or a shoot. Returns the
-    /// energy it took.
+    /// Takes food into the hands, or else weapons, water into its bucket, dung, or a shoot.
+    /// Returns the energy it took.
     pub fn take_up(&mut self, i: usize, t: usize) -> f64 {
         if self.takes_food(i, self.within_reach(i, t)) {
             self.take(i, t);
+            0.0
+        } else if self.finds_arms(i, t).is_some() {
+            self.take_arms(i, t);
             0.0
         } else if self.can_dip(i, t) {
             self.dip(i, t)

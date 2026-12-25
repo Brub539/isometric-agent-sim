@@ -52,6 +52,11 @@ impl World {
                 .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
     }
 
+    /// Is i at home with weapons, and with no food in its hands?
+    pub fn may_lay_arms(&self, i: usize, t: usize) -> bool {
+        self.is_armed(i) && self.in_hands(i).is_none() && self.may_store(i, t)
+    }
+
     /// Has i a load of wood on its back?
     fn brings_wood(&self, i: usize) -> bool {
         self.set.has(STOCKS) && self.agents.load[i] >= 1.0 && !self.agents.rock[i]
@@ -67,6 +72,9 @@ impl World {
             }
             self.homes.wood[self.tiles.home[t] as usize] += 1.0;
             self.agents.worked[i] = true;
+        }
+        if self.may_lay_arms(i, t) && !self.may_stack(i, t) {
+            return self.lay_down(i);
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
         let amount = HANDFUL.min(food.amount);
@@ -124,14 +132,22 @@ impl World {
     /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
     /// came out of a door. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
-        let Some(j) = self.foe(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
+        let Some((j, by_arrow)) = self.enemy(i).filter(|_| self.set.has(FIGHTING)) else {
+            return 0.0;
+        };
+        if by_arrow {
+            return self.shoot(i, j);
+        }
         let out_of_door = self.walled(self.tile(i), self.tile(j));
         let a = &self.agents;
         let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
         let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
         let (power, awake) = (self.power(i), a.asleep[j] <= 0);
         self.turn_to(i, there);
-        if !out_of_door && awake && apart2 < self.blow_reach(j).powi(2) {
+        // One body cannot strike back at several at once: that is what friends are for.
+        let free = self.agents.struck_back[j] != self.tick;
+        if !out_of_door && awake && free && apart2 < self.blow_reach(j).powi(2) {
+            self.agents.struck_back[j] = self.tick;
             let back = STRUCK_BACK * BLOW * self.power(j);
             self.agents.hurt[i] += self.parry(i, back, there, whom);
         }

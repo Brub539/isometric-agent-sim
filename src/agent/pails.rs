@@ -5,19 +5,20 @@ use crate::constants::*;
 use crate::simulation::World;
 
 impl World {
-    pub fn can_hollow(&self, i: usize, t: usize) -> bool {
-        self.set.has(STOCKS)
-            && self.agents.bucket[i] < 1.0
-            && self.map.wood_at(t)
-            && self.agents.tool[i] >= CARVES
+    pub fn can_hollow(&self, i: usize) -> bool {
+        self.set.has(STOCKS) && self.agents.bucket[i] < 1.0 && self.agents.tool[i] >= CARVES
     }
 
-    /// Hollows a pail out of wood. Returns the energy it took.
-    pub fn hollow(&mut self, i: usize, t: usize) -> f64 {
-        if !self.can_hollow(i, t) {
+    /// Hollows a pail out of the load of wood it carries, which is used up when the pail is done.
+    /// Returns the energy it took.
+    pub fn hollow(&mut self, i: usize) -> f64 {
+        if !self.can_hollow(i) {
             return 0.0;
         }
         self.agents.bucket[i] = (self.agents.bucket[i] + PAIL_WORK).min(1.0);
+        if self.agents.bucket[i] >= 1.0 {
+            self.agents.load[i] = 0.0;
+        }
         self.agents.tool[i] = (self.agents.tool[i] - CARVING).max(0.0);
         self.agents.worked[i] = true;
         WORK_COST

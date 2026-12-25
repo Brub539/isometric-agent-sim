@@ -122,7 +122,7 @@ fn a_home_burns_down_unless_somebody_pours() {
 fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
     let (mut w, t) = meadow(0);
     let can = w.possible(0);
-    assert!(!w.takes_else(0, t) && !can[POUR as usize] && !w.can_hollow(0, t));
+    assert!(!w.takes_else(0, t) && !can[POUR as usize] && !w.can_hollow(0));
     let light = w.stride(0, GRASS);
     (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
     assert!(w.stride(0, GRASS) < 0.95 * light);

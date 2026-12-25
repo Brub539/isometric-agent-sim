@@ -58,21 +58,37 @@ impl World {
         self.odds(i, (self.animals.x[a], self.animals.y[a]), runs)
     }
 
-    /// Whom i would shoot at: the nearest stranger in view, if an arrow can get there.
+    /// Whom i would shoot at: the stranger it last walked up to, or else the nearest one, if an arrow
+    /// can get there.
     pub fn target(&self, i: usize) -> Option<usize> {
         if !self.is_archer(i) || !self.set.has(FIGHTING) {
             return None;
         }
-        let mut found: Option<(f64, usize)> = None;
+        let mut found: Option<(bool, f64, usize)> = None;
         let a = &self.agents;
         self.crowd.each(a.x[i], a.y[i], self.range(i), |j| {
-            let there = j != i && a.energy[j] > 0.0 && !a.carried[j] && self.strange(i, j);
-            let d2 = self.apart2(i, j);
-            if there && found.is_none_or(|best| (d2, j) < best) && self.odds_at_person(i, j) > 0.0 {
-                found = Some((d2, j));
+            let there = j != i && a.energy[j] > 0.0 && !a.carried[j] && !self.akin(i, j);
+            let this = (a.uid[j] != a.meets[i], self.apart2(i, j), j);
+            if there && found.is_none_or(|best| this < best) && self.odds_at_person(i, j) > 0.0 {
+                found = Some(this);
             }
         });
-        found.map(|(_, j)| j)
+        found.map(|(_, _, j)| j)
+    }
+
+    /// Whom i would strike or shoot at now, and whether it takes an arrow. An archer has an eye for
+    /// strangers, before whoever happens to stand beside it.
+    pub fn enemy(&self, i: usize) -> Option<(usize, bool)> {
+        let near = self.foe(i);
+        let met = near.filter(|&j| self.agents.uid[j] == self.agents.meets[i]);
+        if met.is_none() {
+            if let Some(j) = self.target(i) {
+                let reach = self.blow_reach(i);
+                let at_hand = self.apart2(i, j) < reach * reach && self.reaches(i, j);
+                return Some((j, !at_hand));
+            }
+        }
+        near.map(|j| (j, false))
     }
 
     fn nearest_animal(&self, i: usize, reach: f64, fits: impl Fn(usize) -> bool) -> Option<usize> {
@@ -106,6 +122,14 @@ impl World {
     /// Is this act of i a shot, which is gone on with, and not a single blow?
     pub fn aims(&self, i: usize, act: u8) -> bool {
         act == HUNT && self.game(i).is_some_and(|(_, by_arrow)| by_arrow)
+            || act == HIT && self.enemy(i).is_some_and(|(_, by_arrow)| by_arrow)
+    }
+
+    /// The tiles in clear view of i that have anything on them.
+    pub fn each_seen(&self, i: usize) -> Vec<usize> {
+        let mut seen = vec![];
+        self.each_in_view(self.tile(i), |t| seen.push(t));
+        seen
     }
 
     /// Calls `f` with everyone who might be within reach of i.
@@ -142,9 +166,8 @@ impl World {
         Some(well)
     }
 
-    /// Shoots at the nearest stranger. Returns the energy it took.
-    pub fn shoot(&mut self, i: usize) -> f64 {
-        let Some(j) = self.target(i).filter(|_| self.set.has(WEAPONS)) else { return 0.0 };
+    /// Shoots at someone. Returns the energy it took.
+    pub fn shoot(&mut self, i: usize, j: usize) -> f64 {
         let from = (self.agents.x[i], self.agents.y[i]);
         let odds = self.odds_at_person(i, j);
         let Some(well) = self.loose(i, (self.agents.x[j], self.agents.y[j])) else { return 0.0 };
