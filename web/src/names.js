@@ -58,6 +58,7 @@ export const ACTS = {
   "Lay down": [30],
 };
 
-/** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a world
- * without it. The places to go to come first among the choices, and steps first among the acts. */
-export const act = (name, k = 0) => (ACTS[name]?.[k] ?? -6) - 3;
+/** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a
+ * world without it. Places to go to come first among the choices, and steps first among the acts. */
+export const act = (name, k = 0) => (ACTS[name]?.[k] ?? -9) - ACTS.Eat[0] + EATS;
+const EATS = 9; // the first act after the steps

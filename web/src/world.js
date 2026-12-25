@@ -32,7 +32,7 @@ const FOLLOWED = Object.entries({
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed"));
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock"));
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
@@ -80,6 +80,7 @@ export class WorldView {
     this.now = now;
     this.layout.read(now, this.moves.time);
     this.past.look(this.before, now, this.moves.time, this.families);
+    for (const [i, at] of this.past.poured) this.moves.pour(now, i, at);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const s = this.selected;

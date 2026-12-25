@@ -35,6 +35,9 @@ export const POSES = {
   [act("Make arms")]: (k) => working(k, 0.4), // carves a spear
   [act("Make arms", 1)]: (k) => working(k * 0.8, 0.45), // a bow
   [act("Make arms", 2)]: (k) => working(k, 0.5), // a shield
+  [act("Fill")]: (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] }), // draws water
+  [act("Hew")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.25 * chop(k) }), // cuts wood
+  [act("Quarry")]: (k) => working(k, 0.4), // breaks stone
   [act("Lay down")]: () => ({ lean: 0.8, crouch: 0.4, left: [0.4, 0.1], right: [0.4, 0.1] }), // lays it all down
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift
@@ -42,6 +45,8 @@ export const REELS = { lean: -0.45, crouch: 0.1, left: [-0.12, 0.62], right: [-0
 export const STALKS = { lean: 0.32, crouch: 0.2, left: [0.3, 0.42], right: [0.16, 0.78] }; // goes for the home of others
 /** Draws a bow: `k`, 0 to 1, how far. */
 export const DRAWS = (k) => ({ lean: -0.04, crouch: 0.05, left: [0.56, 0.52], right: [0.44 - 0.36 * k, 0.56] });
+/** Swings a bucket forward and tips it: `k` from 0 to 1. */
+export const POURS = (k) => ({ lean: 0.25 * wave(k), crouch: 0, left: [0.4, 0.44], right: [0.2 + 0.34 * wave(k), 0.4 + 0.24 * wave(k)] });
 /** Climbs over what is in the way: one hand after the other. */
 export const CLIMBS = (k) => ({ lean: 0.12, crouch: 0.05, left: [0.34, 0.55 + 0.35 * wave(k)], right: [0.34, 0.9 - 0.35 * wave(k)] });
 /** Asleep: they breathe slowly. Whoever lies wet in the open curls up. */
