@@ -277,7 +277,7 @@ def deeds(j):
         note = "Learned: chosen more often than by chance where it helps, and clearly less where it does not. Grey line: 1×, as often as by chance. Dot: half of it learned."
         yield {"kind": "skills", "title": title, "note": note, "xName": unit.capitalize(), "x": [round(v, 2) for v in x], "rows": learned}
     if some:
-        title = f"Only some trainings learn to {listed(some, 'or')}" if len(some) < 4 else f"{len(some)} things only some trainings learn"
+        title = f"Not every training learns when to {listed(some, 'or')}" if len(some) < 4 else f"{len(some)} things that not every training learns"
         note = f"The recipe is the same, only the start differs. Counted in those that learned it. {chance}"
         yield {"kind": "list", "title": title, "note": note, "rows": some}
     if habits:
