@@ -107,8 +107,7 @@ impl World {
     pub fn hunt(&mut self, a: usize) {
         let kind = self.animals.kind[a] as usize;
         if self.animals.mode[a] == ROAMING && self.animals.food[a] < HUNGRY {
-            let prey =
-                self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], true);
+            let prey = self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], true);
             if prey != -1 {
                 (self.animals.mode[a], self.animals.prey[a]) = (CHASING, prey);
                 self.animals.clock[a] = STAMINA[kind];
@@ -163,8 +162,7 @@ impl World {
     /// A grazer looks out for hunters, and for people.
     pub fn beware(&mut self, a: usize) {
         let kind = GRAZER as usize;
-        let who =
-            self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], false);
+        let who = self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], false);
         if who != -1 {
             (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, who);
             self.animals.clock[a] = STAMINA[kind];

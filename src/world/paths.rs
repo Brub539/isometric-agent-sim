@@ -138,7 +138,8 @@ impl Paths {
         let (gx, gy) = land.grid.place(goal);
         let mut ways = Ways { cost: [NO_WAY; CELLS], step: [REST; CELLS] };
         // The part of the square around the goal that is on the map.
-        let within = |g: i32, end: usize| (REACH - g).max(0)..(end as i32 - g + REACH).min(SPAN as i32);
+        let within =
+            |g: i32, end: usize| (REACH - g).max(0)..(end as i32 - g + REACH).min(SPAN as i32);
         let (across, down) = (within(gx, land.grid.w), within(gy, land.grid.h));
         let corner = (gy - REACH) as isize * land.grid.w as isize + (gx - REACH) as isize;
         let mut lists = LISTS.take();
