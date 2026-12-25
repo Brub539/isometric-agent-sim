@@ -14,7 +14,7 @@ const EAT_AT: [usize; 3] = [2, 3, 4];
 const LIVE_AT: usize = 5;
 const FAMILY: usize = 6;
 const MEET: usize = 7;
-const ANIMAL: usize = 8;
+pub const ANIMAL: usize = 8;
 const WARM_AT: usize = 9;
 const BUILD_AT: usize = 10;
 const ONWARD: usize = 11;
@@ -233,6 +233,7 @@ impl World {
         let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
         let near = self.offer(out, ANIMAL, here, t, true);
         out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
+        out.prey = a as i32;
         (kind != GRAZER).then_some(t)
     }
 
@@ -269,6 +270,13 @@ impl World {
             out.places[ONWARD][P_NEAR] = nearness(self.cost(here, t));
             out.places[ONWARD][P_ONWARD] = 1.0;
         }
+    }
+
+    /// Where the animal is that i runs after, as long as i sees it and it is out of reach.
+    pub fn quarry(&self, i: usize, a: usize) -> Option<usize> {
+        let (x, y) = (self.animals.x[a], self.animals.y[a]);
+        let far2 = self.sees(i, x, y, self.sight()).filter(|_| self.animals.food[a] > 0.0)?;
+        (far2 > REACH * REACH).then(|| self.animal_tile(a))
     }
 
     /// The step that brings i closer to a tile, or None when it is there.

@@ -96,6 +96,10 @@ pub fn run(args: &[String]) -> Done {
         let spans: Vec<Span> =
             islands.par_iter_mut().with_max_len(1).map(|p| live(p, ticks)).collect();
         let there: Vec<&Span> = spans.iter().filter(|s| s.alive > 1.0).collect();
+        if there.is_empty() {
+            println!("Nobody is left after {} days.", line * days / lines);
+            break;
+        }
         let of = |f: &dyn Fn(&Span) -> f64| there.iter().map(|s| f(s)).collect::<Vec<f64>>();
         let alive = of(&|s| s.alive);
         let sum = |f: &dyn Fn(&Span) -> f64| of(f).iter().sum::<f64>();

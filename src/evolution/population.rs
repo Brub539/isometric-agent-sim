@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use crate::agent::comfort::KINSHIP;
+use crate::agent::places::ANIMAL;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
 use crate::brain::notebook::Notebook;
 use crate::brain::{Brain, PLACES_KNOWN, TASTES};
@@ -48,6 +49,8 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
 /// Ticks for which one goes on with what was chosen before thinking again, be it a walk, a meal or
 /// a rest.
 const STINT: u8 = 8;
+/// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
+const CHASE: u8 = 40;
 /// What is done once and then thought about again.
 const BRIEF: [u8; 4] = [GIVE, HIT, KINDLE, WOO];
 pub struct Population {
@@ -213,8 +216,11 @@ impl Population {
             let a = &world.agents;
             let calm = !a.blocked[i] && a.hurt[i] <= a.felt[i] + 1e-3 && !a.carried[i];
             if brain.busy > 0 && calm {
-                let next = match usize::try_from(brain.goal) {
-                    Ok(goal) => world.step_towards(i, goal),
+                let next = match (usize::try_from(brain.prey), usize::try_from(brain.goal)) {
+                    (Ok(prey), _) => {
+                        world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
+                    }
+                    (_, Ok(goal)) => world.step_towards(i, goal),
                     _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
                 };
                 if let Some(act) = next {
@@ -240,7 +246,12 @@ impl Population {
                 }
                 _ => ((choice + 8 - WAYS) as u8, -1),
             };
-            brain.busy = if BRIEF.contains(&actions[i]) { 0 } else { STINT - 1 };
+            brain.prey = if choice == ANIMAL { brain.senses.prey } else { -1 };
+            brain.busy = match actions[i] {
+                act if BRIEF.contains(&act) => 0,
+                _ if brain.prey >= 0 => CHASE - 1,
+                _ => STINT - 1,
+            };
         }
     }
 

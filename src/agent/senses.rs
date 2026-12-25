@@ -47,6 +47,8 @@ pub struct Senses {
     pub faces: i32,
     /// The tile of each place, or -1.
     pub goals: [i32; PLACES],
+    /// The row of the animal that one could run after, or -1.
+    pub prey: i32,
 }
 
 impl Default for Senses {
@@ -58,6 +60,7 @@ impl Default for Senses {
             feeds: -1,
             faces: -1,
             goals: [-1; PLACES],
+            prey: -1,
         }
     }
 }
