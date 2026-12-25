@@ -12,7 +12,7 @@ use isosim_engine::settings::*;
 use isosim_engine::world::Kind;
 use rayon::prelude::*;
 
-use super::{mean, Done, ALL};
+use super::{mean, Done, all};
 
 const ISLANDS: usize = 20;
 const SIZE: usize = 128;
@@ -80,7 +80,7 @@ pub fn run(args: &[String]) -> Done {
         founders = stock::varied(&founders[0].brain[..], SAVED, MUTATION, seed);
     }
     let lottery = args.get(4).is_some_and(|v| v == "lottery");
-    let set = Settings { w: SIZE, h: SIZE, founders: SIZE * SIZE / 90, parts: ALL };
+    let set = Settings { w: SIZE, h: SIZE, founders: SIZE * SIZE / 90, parts: all() };
     let customs = Customs { mind: WHOLE, mutation: MUTATION, lottery, ..Customs::default() };
     let begin = |k: usize| Population::new(set, seed + k as u64, founders.clone(), customs);
     let mut islands: Vec<Population> = (0..ISLANDS).into_par_iter().map(begin).collect();

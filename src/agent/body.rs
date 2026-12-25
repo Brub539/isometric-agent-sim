@@ -33,6 +33,7 @@ impl World {
         let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
         self.air(t, lit)
             + HOME_WARMTH * self.roof(t)
+            + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + HEARTH * self.roof(t) } else { 0.0 }
             - WET_CHILL * wet
             - WIND_CHILL * self.pours_on(t)

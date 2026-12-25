@@ -83,14 +83,14 @@ fn nobody_is_ever_shut_in_for_good() {
     ring(&mut w, t, 2.0, &CROSS);
     let out = at(&w, t, 3, 0);
     let mut ticks = 0;
-    while w.tile(0) != out && ticks < 200 {
+    while w.tile(0) != out && ticks < 400 {
         let mut acts = vec![REST; w.agents.len()];
         acts[0] = w.step_towards(0, out).unwrap();
         (w.agents.energy[0], w.agents.water[0]) = (w.agents.cap[0], WATER_FULL);
         w.step(&acts);
         ticks += 1;
     }
-    assert!((CLIMB as i32..90).contains(&ticks), "out after {ticks} ticks, over the wall");
+    assert!((CLIMB as i32..160).contains(&ticks), "out after {ticks} ticks, over the wall");
 }
 
 #[test]

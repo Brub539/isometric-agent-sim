@@ -85,6 +85,7 @@ impl Trainer {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
         genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),

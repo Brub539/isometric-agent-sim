@@ -7,9 +7,7 @@ use crate::world::plants::{Seed, SOWN};
 impl World {
     /// Are there stones to work with? Bare rock has them, and so have the banks of fresh water.
     pub fn stones_at(&self, t: usize) -> bool {
-        let mut found = self.map.kind[t] == ROCK || self.map.kind[t] == FRESH;
-        self.map.grid.sides(t, |n| found |= self.map.kind[n] == FRESH);
-        found
+        self.map.stones_at(t)
     }
 
     pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
@@ -27,7 +25,7 @@ impl World {
         let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
         let dry =
             self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
-        dry && (stacked || self.map.wood_at(t))
+        dry && (stacked || self.map.wood_at(t) || self.wooden_beside(t).is_some())
     }
 
     /// The tile where wood would go on a fire: that of a fire within arm's reach, or else this one.
@@ -46,7 +44,10 @@ impl World {
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
         let Some(at) = self.hearth(t) else { return 0.0 };
         if !self.map.wood_at(t) {
-            self.homes.wood[self.tiles.home[t] as usize] -= 1.0;
+            match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
+                Some(h) => self.homes.wood[h] -= 1.0,
+                None => self.burn_wall_beside(t),
+            }
         }
         let t = at;
         if self.tiles.fire[t] > 0 {
