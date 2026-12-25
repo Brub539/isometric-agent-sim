@@ -368,7 +368,7 @@ export class Training {
       this.now = { ...this.last };
       this.from = this.mine ? "mine" : "nothing";
     }
-    this.keepsake.write("open", null);
+    this.keepsake.write("open", (this.open = null));
     this.fill(this.mine ? this.saved.brains.length : this.stage);
     if (this.settings.auto) this.begin();
     else this.go("setup");
