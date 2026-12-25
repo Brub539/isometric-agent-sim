@@ -34,15 +34,15 @@ pub struct Recipe {
 
 pub const RECIPE: Recipe = Recipe {
     islands: 16,
-    kept: 100_000,
+    kept: 300_000,
     look: 4_000,
-    epochs: 3,
+    epochs: 10,
     rate: 1e-3,
     gamma: 0.998,
     lambda: 0.95,
     clip: 0.2,
     entropy: 0.01,
-    drift: 0.03,
+    drift: 0.1,
     blind: false,
 };
 /// Decisions in a row that memory is trained through.
@@ -175,11 +175,10 @@ impl Trainer {
             let (mut g, mut c, mut drift) = blank();
             for stretch in some {
                 drift += relive(genome, stretch, recipe, (mean, spread, share), &mut g);
-                for m in *stretch {
-                    let scene = m.scene.as_ref().unwrap();
-                    let view = critic::view(&scene.senses, &scene.choice.memory);
-                    critic::learn(critic, &view, m.aim, share, &mut c);
-                }
+                let views: Vec<_> =
+                    stretch.iter().map(|m| m.scene.as_ref().unwrap().view).collect();
+                let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
+                critic::learn(critic, &views, &aims, share, &mut c);
             }
             (g, c, drift)
         };

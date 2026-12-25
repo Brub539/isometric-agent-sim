@@ -86,7 +86,7 @@ fn critic_gradient_matches_nudges() {
     let mut w = critic::begin(&mut dice);
     let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY]);
     let mut grad = vec![0.0; critic::SIZE];
-    critic::learn(&w, &x, 2.0, 1.0, &mut grad);
+    critic::learn(&w, &[x], &[2.0], 1.0, &mut grad);
     let some: Vec<usize> = (0..400).map(|_| dice.below(critic::SIZE)).collect();
     let off = mismatch(&mut w, &grad, &some, |w| 0.5 * (critic::value(w, &x) as f64 - 2.0).powi(2));
     assert!(off < 0.02, "off by {off}");
