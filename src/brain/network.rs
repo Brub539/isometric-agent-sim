@@ -3,7 +3,7 @@
 
 use super::genome::*;
 use super::math::{add_scaled, dot, squash};
-use crate::agent::senses::Senses;
+use super::packed::Packed;
 use crate::constants::*;
 use crate::rng::Rng;
 
@@ -29,30 +29,28 @@ fn add(sum: &mut [f32; HIDDEN], g: &[f32; GENES], row: usize, x: f32) {
     add_scaled(sum, x, &g[at..at + HIDDEN]);
 }
 
-pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Thought) {
+pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Thought) {
     let mut shared = [0.0; HIDDEN];
-    for (k, &x) in s.me.iter().enumerate().filter(|(_, &x)| x != 0.0) {
-        add(&mut shared, g, PLACE + k, x);
+    for &(k, x) in s.me() {
+        add(&mut shared, g, PLACE + k as usize, x);
     }
     for (k, &x) in memory.iter().enumerate() {
         add(&mut shared, g, PLACE + SELF + k, x);
     }
-    let look = |place: &[f32; PLACE]| {
+    let look = |place: &[(u16, f32)]| {
         let mut sum = shared;
-        for (k, &x) in place.iter().enumerate().filter(|(_, &x)| x != 0.0) {
-            add(&mut sum, g, k, x);
+        for &(k, x) in place {
+            add(&mut sum, g, k as usize, x);
         }
         sum.map(squash)
     };
-    // Nobody can choose a place that is not on offer, so nothing is thought about it.
-    let offered = |q: usize| q == 0 || s.goals[q] >= 0;
     for q in 0..PLACES {
-        out.hidden[q] = if offered(q) { look(&s.places[q]) } else { [0.0; HIDDEN] };
+        out.hidden[q] = if s.offers(q) { look(s.place(q)) } else { [0.0; HIDDEN] };
     }
     out.near.clear();
-    out.near.extend(s.near.iter().map(|near| look(&near.place)));
+    out.near.extend((0..s.tiles()).map(|k| look(s.near(k))));
     out.logits = [0.0; CHOICES];
-    for q in (1..PLACES).filter(|&q| offered(q)) {
+    for q in (1..PLACES).filter(|&q| s.offers(q)) {
         out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
     }
     for (k, hidden) in out.near.iter().enumerate() {

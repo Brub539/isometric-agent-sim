@@ -190,7 +190,7 @@ impl World {
     }
 
     /// Everything about one another that minds are told: who is near, who could be a partner.
-    fn look_around(&mut self) {
+    pub(crate) fn look_around(&mut self) {
         self.sort_crowd();
         self.game_near.sort(&self.animals.x, &self.animals.y, &self.animals.food);
         self.feel_company();

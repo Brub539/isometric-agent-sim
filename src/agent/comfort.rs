@@ -3,8 +3,10 @@
 use crate::constants::*;
 use crate::simulation::World;
 
-/// What conceiving a child is worth, next to 1 for going from starved to full.
-const LOVE: f64 = 0.5;
+/// What conceiving a child is worth, next to 1 for going from starved to full. It is
+/// no gift, but each parent's half of the 1 for being alive at all, paid ahead, and a child's
+/// death takes it back.
+const LOVE: f64 = KINSHIP;
 /// What happens to a child counts this much for each of its parents until it is grown: half its
 /// genes are theirs.
 pub const KINSHIP: f64 = 0.5;
@@ -34,15 +36,10 @@ impl World {
         if self.agents.died[i] != LIVING {
             return -1.0 - before;
         }
-        self.comfort(i) - before + self.love(i)
-    }
-
-    /// The part of the reward that is for having conceived.
-    pub fn love(&self, i: usize) -> f64 {
-        if self.agents.conceived[i] > 0 && self.agents.died[i] == LIVING {
-            LOVE
-        } else {
-            0.0
+        let mut r = self.comfort(i) - before;
+        if self.agents.conceived[i] > 0 {
+            r += LOVE;
         }
+        r
     }
 }

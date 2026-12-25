@@ -1,9 +1,9 @@
 //! How the network's answers change with its weights: one tick backwards, memory included.
 
-use crate::agent::senses::Senses;
 use crate::brain::genome::*;
 use crate::brain::math::{add_scaled, dot, squash};
 use crate::brain::network::{action, Thought, SHARP};
+use crate::brain::packed::Packed;
 use crate::constants::*;
 
 /// Adds x times each of `d` to a row of weights of the hidden units.
@@ -18,7 +18,7 @@ fn credit(grad: &mut [f32], row: usize, x: f32, d: &[f32; HIDDEN]) {
 /// with the memory before it.
 pub fn backward(
     g: &[f32; GENES],
-    (senses, memory, thought): (&Senses, &[f32; MEMORY], &Thought),
+    (senses, memory, thought): (&Packed, &[f32; MEMORY], &Thought),
     d_logits: &[f32; CHOICES],
     d_after: &[f32; MEMORY],
     grad: &mut [f32],
@@ -75,8 +75,8 @@ pub fn backward(
             d[k] *= (1.0 - h[k].abs()).powi(2);
             d_shared[k] += d[k];
         }
-        for (f, &x) in senses.places[q].iter().enumerate().filter(|(_, &x)| x != 0.0) {
-            credit(grad, f, x, &d);
+        for &(f, x) in senses.place(q) {
+            credit(grad, f as usize, x, &d);
         }
     }
     for (k, h) in thought.near.iter().enumerate() {
@@ -92,13 +92,12 @@ pub fn backward(
             d[k] *= (1.0 - h[k].abs()).powi(2);
             d_shared[k] += d[k];
         }
-        let place = &senses.near[k].place;
-        for (f, &x) in place.iter().enumerate().filter(|(_, &x)| x != 0.0) {
-            credit(grad, f, x, &d);
+        for &(f, x) in senses.near(k) {
+            credit(grad, f as usize, x, &d);
         }
     }
-    for (f, &x) in senses.me.iter().enumerate().filter(|(_, &x)| x != 0.0) {
-        credit(grad, PLACE + f, x, &d_shared);
+    for &(f, x) in senses.me() {
+        credit(grad, PLACE + f as usize, x, &d_shared);
     }
     for (m, &x) in memory.iter().enumerate() {
         let row = PLACE + SELF + m;

@@ -119,7 +119,7 @@ impl World {
         WORK_COST
     }
 
-    fn found_home(&mut self, t: usize) -> usize {
+    pub(super) fn found_home(&mut self, t: usize) -> usize {
         if self.tiles.plant_at[t] >= 0 {
             self.uproot(self.tiles.plant_at[t] as usize);
         }

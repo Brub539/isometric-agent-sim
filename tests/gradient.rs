@@ -4,6 +4,7 @@
 use isosim_engine::agent::senses::{Near, Senses};
 use isosim_engine::brain::genome::*;
 use isosim_engine::brain::network::{store, think, Thought};
+use isosim_engine::brain::packed::Packed;
 use isosim_engine::constants::*;
 use isosim_engine::rng::Rng;
 use isosim_engine::training::{critic, gradient::backward, truth::TRUTH};
@@ -26,7 +27,7 @@ fn live(g: &Genome, all: &[Senses]) -> Vec<([f32; MEMORY], Thought)> {
     let mut memory = [0.0; MEMORY];
     let tick = |s| {
         let (before, mut thought) = (memory, Thought::default());
-        think(g, s, &memory, &mut thought);
+        think(g, &Packed::new(s), &memory, &mut thought);
         memory = store(g, &memory, &thought.hidden[0]);
         (before, thought)
     };
@@ -67,7 +68,7 @@ fn gradient_through_time_matches_nudges() {
     let mut after = [0.0; MEMORY];
     for (t, (memory, thought)) in live(&g, &all).iter().enumerate().rev() {
         let d = if t == TICKS - 1 { weights } else { [0.0; CHOICES] };
-        after = backward(&g, (&all[t], memory, thought), &d, &after, &mut grad);
+        after = backward(&g, (&Packed::new(&all[t]), memory, thought), &d, &after, &mut grad);
     }
     let run = |w: &[f32]| loss(&w.to_vec().into_boxed_slice().try_into().unwrap(), &all, &weights);
     let tables = [
@@ -92,7 +93,7 @@ fn critic_gradient_matches_nudges() {
     let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY], &[0.4; TRUTH]);
     w.iter_mut().for_each(|w| *w += 0.05);
     let mut grad = vec![0.0; critic::SIZE];
-    critic::learn(&w, &[x], &[[2.0, 1.0]], (1.0, true), &mut grad);
+    critic::learn(&w, &[&x], &[[2.0, 1.0]], (1.0, true), &mut grad);
     let some: Vec<usize> = (0..400).map(|_| dice.below(critic::SIZE)).collect();
     let loss = |w: &[f32]| {
         let [near, far] = critic::value(w, &x).map(|v| v as f64);

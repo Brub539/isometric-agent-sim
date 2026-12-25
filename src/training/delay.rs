@@ -176,7 +176,7 @@ fn person(
         let choice = brain.decide(&can, WHOLE, &mut dice) as usize;
         let view =
             critic::view(&brain.senses, &brain.choice.memory, &life.truth(task, recipe.truth));
-        let scene = Scene { senses: brain.senses.clone(), choice: brain.choice.clone(), view };
+        let scene = Scene { told: brain.told.clone(), choice: brain.choice.clone(), view: view.clone() };
         let value = critic::value(critic, &view);
         let at_fork = life.age == life.fork;
         let (reward, last) = life.act(task, choice, &mut dice);

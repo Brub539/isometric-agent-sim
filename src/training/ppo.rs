@@ -35,6 +35,8 @@ pub struct Recipe {
     pub years: i32,
     /// How far summer and winter lie apart at first, 1 for as far as in the end.
     pub mild: f64,
+    /// One island in four begins where people have lived for a while.
+    pub lived_in: bool,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -57,6 +59,7 @@ pub const RECIPE: Recipe = Recipe {
     truth: true,
     years: 0,
     mild: 0.3,
+    lived_in: false,
 };
 /// The share of people left after two years above which seasons get harder, that below which they get
 /// milder, and by how much.
@@ -131,6 +134,7 @@ impl Trainer {
             credit: r.credit,
             share,
             swing: self.swing,
+            lived_in: r.lived_in,
             truth: r.truth,
             years: r.years,
         };
@@ -223,10 +227,11 @@ impl Trainer {
         let blank = || (vec![0.0; GENES], vec![0.0; critic::SIZE], 0.0);
         let part = |some: &[&[Moment]]| {
             let (mut g, mut c, mut drift) = blank();
+            let mut path = vec![];
             for stretch in some {
-                drift += relive(genome, stretch, recipe, (mean, spread, share), &mut g);
+                drift += relive(genome, stretch, recipe, (mean, spread, share), &mut path, &mut g);
                 let views: Vec<_> =
-                    stretch.iter().map(|m| m.scene.as_ref().unwrap().view).collect();
+                    stretch.iter().map(|m| &m.scene.as_ref().unwrap().view[..]).collect();
                 let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
                 critic::learn(critic, &views, &aims, (share, recipe.credit.far > 0.0), &mut c);
             }

@@ -6,8 +6,8 @@ use rayon::prelude::*;
 use super::critic;
 use super::ppo::STRETCH;
 use super::truth::{self, Truth, TRUTH};
-use crate::agent::senses::Senses;
 use crate::brain::genome::Genome;
+use crate::brain::packed::Packed;
 use crate::brain::Choice;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
@@ -20,16 +20,18 @@ pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// One island in so many has the seasons that all will have in the end.
 const GOALS: usize = 4;
+/// And which of every four begins where people have lived for a while.
+const LIVED_IN: usize = 2;
 /// Ticks after which a people that still lives is left alone: two years.
 pub const LASTS: i32 = 2 * YEAR;
 
 /// What a decision was made from. Kept for some of them only, because it is large.
 #[derive(Clone)]
 pub struct Scene {
-    pub senses: Senses,
+    pub told: Packed,
     pub choice: Choice,
     /// The same as the critic saw it.
-    pub view: critic::View,
+    pub view: Vec<(u16, f32)>,
 }
 
 /// One decision, and what came of it until the next.
@@ -61,9 +63,6 @@ struct Island {
     /// The tick at which this batch ends here.
     until: i32,
 }
-
-/// The discount at which conceiving weighs what `World::love` says.
-const USUAL: f32 = 0.998;
 
 /// How far ahead one looks, and how praise and blame are handed back to earlier decisions.
 #[derive(Clone, Copy, Debug)]
@@ -97,6 +96,8 @@ pub struct Terms {
     pub years: i32,
     /// How far summer and winter lie apart, but on every fourth island they are as they will be.
     pub swing: f64,
+    /// Some islands begin where people have lived for a while. See `World::begin_lived_in`.
+    pub lived_in: bool,
     /// Share of all stretches that is kept to learn from.
     pub share: f64,
 }
@@ -160,9 +161,10 @@ impl Batch {
             outcome.lasted += i.people.world.tick as f64 / n;
             outcome.left += i.people.world.alive() as f64 / n;
         }
-        let mild = || self.islands.iter().enumerate().filter(|(k, _)| k % GOALS != 0).map(|(_, i)| i);
-        let landed: f64 = mild().map(|i| i.landed).sum();
-        outcome.kept = mild().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
+        let mild = |k: usize| k % GOALS != 0 && !(self.terms.lived_in && k % GOALS == LIVED_IN);
+        let some = || self.islands.iter().enumerate().filter(|(k, _)| mild(*k)).map(|(_, i)| i);
+        let landed: f64 = some().map(|i| i.landed).sum();
+        outcome.kept = some().map(|i| i.people.world.alive() as f64).sum::<f64>() / landed;
         let weighed = |island: &mut Island| {
             let truths = truths(&island.people.world, self.terms.truth);
             for (i, row) in island.rows.iter_mut().enumerate() {
@@ -201,6 +203,9 @@ impl Island {
         let everyone = vec![stock::one(genome)];
         let mut people = Population::new(island(k, terms.parts), seed, everyone, customs);
         people.world.swing = if k % GOALS == 0 { 1.0 } else { terms.swing };
+        if terms.lived_in && k % GOALS == LIVED_IN {
+            people.world.begin_lived_in();
+        }
         let landed = people.world.alive() as f64;
         Island {
             people,
@@ -228,8 +233,8 @@ impl Island {
             if self.rows[i].len() % STRETCH == 0 {
                 self.keeps[i] = self.dice.unit() < terms.share;
             }
-            let (senses, choice) = (&brain.senses, &brain.choice);
-            let scene = || Scene { senses: senses.clone(), choice: choice.clone(), view };
+            let (told, choice) = (&brain.told, &brain.choice);
+            let scene = || Scene { told: told.clone(), choice: choice.clone(), view: view.clone() };
             let scene = self.keeps[i].then(|| Box::new(scene()));
             self.rows[i].push(Moment { scene, value, ..Moment::default() });
         }
@@ -241,12 +246,8 @@ impl Island {
             self.deaths += died as u8 as f64;
             let Some(m) = self.rows[i].last_mut().filter(|m| !m.last) else { continue };
             m.last = died;
-            let (all, love) = (self.people.rewards[i], self.people.loves[i]);
             for (sum, view) in m.rewards.iter_mut().zip(terms.credit.views) {
-                // Being well for a tick is worth 1 - gamma, so that a whole life of it is worth the
-                // same however far one looks. A child conceived must shrink with it.
-                let scale = (1.0 - view.gamma) / (1.0 - USUAL);
-                *sum += view.gamma.powi(m.ticks) * (all + (scale - 1.0) * love);
+                *sum += view.gamma.powi(m.ticks) * self.people.rewards[i];
             }
             m.ticks += 1;
         }
