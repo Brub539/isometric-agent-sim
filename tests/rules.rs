@@ -257,6 +257,40 @@ fn a_mind_knows_whom_its_hands_would_reach() {
 }
 
 #[test]
+fn whoever_keeps_after_prey_brings_it_down() {
+    let set = Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING };
+    let mut w = World::new(set, 5);
+    let i = (0..w.agents.len()).find(|&i| w.agents.age[i] > ADULT).unwrap();
+    let away = |w: &World, a: usize| {
+        (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i])
+    };
+    let prey = (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER);
+    let prey = prey.min_by(|&a, &b| away(&w, a).total_cmp(&away(&w, b))).unwrap();
+    // Close enough to see it.
+    (w.agents.x[i], w.agents.y[i]) = (w.animals.x[prey] + 2.0, w.animals.y[prey]);
+    for _ in 0..DAY {
+        w.agents.tool[i] = 1.0;
+        let near = w.wild_neighbour(i) == Some(prey);
+        let act = match w.quarry(i, prey) {
+            _ if near => HUNT,
+            Some(t) => w.step_towards(i, t).unwrap_or(REST),
+            None => REST,
+        };
+        let mut acts = vec![REST; w.agents.len()];
+        acts[i] = act;
+        w.step(&acts);
+        if w.animals.food[prey] <= 0.0 {
+            let t = w.tile(i);
+            let mut meat = w.tiles.pile_look[t] == MEAT as i8;
+            w.map.grid.sides(t, |n| meat |= w.tiles.pile_look[n] == MEAT as i8);
+            assert!(meat, "it leaves meat within reach");
+            return;
+        }
+    }
+    panic!("it got away");
+}
+
+#[test]
 fn a_store_keeps_food_longer_than_the_ground() {
     let left = |home: bool| {
         let mut w = world(1, AGEING | WEATHER);
