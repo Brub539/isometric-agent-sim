@@ -1,4 +1,4 @@
-//! What a mind is told: nine places, each described in the same words, and what it feels of its own
+//! What a mind is told: some places, each described in the same words, and what it feels of its own
 //! body.
 
 use super::views::shown;

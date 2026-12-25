@@ -51,8 +51,11 @@ pub fn run(paths: &[String]) -> Done {
     Ok(())
 }
 
-/// What is lost without each part, on the same islands, in percent of what is there without it.
-pub fn parts(path: &str) -> Done {
+/// What is lost without each part, or without those named, on the same islands, in percent of what is
+/// there without it.
+pub fn parts(args: &[String]) -> Done {
+    let [path, named @ ..] = args else { return Err("which brain?".into()) };
+    let asked = |name: &str| named.is_empty() || named.iter().any(|n| n == name);
     let stock = stock::load(Path::new(path))?;
     let whole = columns(&sit(&stock, WHOLE, ALL));
     println!("{:14} {:>16} {:>16}   (standard error)", "worth, %", "life", "people");
@@ -61,7 +64,7 @@ pub fn parts(path: &str) -> Done {
         .enumerate()
         .map(|(k, name)| (*name, WHOLE | 1 << k, WHOLE & !(1 << k), ALL));
     let worlds = PARTS.iter().enumerate().map(|(k, name)| (*name, WHOLE, WHOLE, ALL & !(1 << k)));
-    for (name, with, mind, parts) in minds.chain(worlds) {
+    for (name, with, mind, parts) in minds.chain(worlds).filter(|part| asked(part.0)) {
         let less = columns(&sit(&stock, mind, parts));
         let more = if with == WHOLE { &whole } else { &columns(&sit(&stock, with, ALL)) };
         let worth = |a: &[f64], b: &[f64]| {

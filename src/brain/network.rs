@@ -1,5 +1,5 @@
-//! The network a brain is born with. The same hidden units look at each of the nine places in turn,
-//! so what is learned about one direction holds for all; memory feeds back into them.
+//! The network a brain is born with. The same hidden units look at each place in turn,
+//! so what is learned about one holds for all; memory feeds back into them.
 
 use super::genome::*;
 use super::math::{add_scaled, dot, squash};
