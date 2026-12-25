@@ -11,6 +11,7 @@ const SLOPE = 0.55; // of a tile: the part of the way between two levels that cl
 const SOFT = 0.35; // how much of an even slope is left in the terraces
 const FLOOR = 0.75; // levels that the sea floor falls with every tile from the coast
 const DEEPEST = 4; // tiles from the coast where it falls no more
+const SNOWS_BELOW = 10; // C
 const BED = 0.34; // of a river below its surface
 const BANK = 0.1; // of a river above it
 const WAVE = 9; // points between the bends of coasts and rivers
@@ -30,6 +31,9 @@ function terraced(level) {
   const step = ease(0.5 - SLOPE / 2, 0.5 + SLOPE / 2, part);
   return (whole + step + (part - step) * SOFT) * RISE;
 }
+
+/** How much of the ground snow covers, from 0 to 1, for a place's warmth and the mean of the season. */
+export const snow = (warmth, mean) => clamp((SNOWS_BELOW - warmth - mean) / 8);
 
 export class Land {
   /** `map`: width, height, and tile by tile level, kind, warmth, pool, flowx and flowy. */

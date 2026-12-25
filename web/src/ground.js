@@ -2,6 +2,7 @@
 // Two small pictures with one pixel a tile hold it all; the graphics card blends between the pixels.
 
 import { Picture } from "./gl.js";
+import { snow } from "./land.js";
 import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
 import { clamp, rgb } from "./theme.js";
 
@@ -21,7 +22,6 @@ const TRODDEN = rgb("#c9ad82"); // earth around a home
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
-const SNOWS_BELOW = 10; // C
 const SHINES = 3; // tiles that a fire lights up
 const BEHIND_WALLS = 0.45; // share of its light that comes out of a home
 const EBB = 0.3; // of DROP: how far a pool falls before its last tile is dry
@@ -69,8 +69,7 @@ export class Ground {
         c += (LUSH[k] - c) * lush;
         pixels[t * 4 + k] = c + (TRODDEN[k] - c) * trodden;
       }
-      const snow = clamp((SNOWS_BELOW - land.warmth[t] - mean) / 8) * 0.95;
-      pixels[t * 4 + 3] = land.kind[t] > FRESH ? 255 * snow : 0;
+      pixels[t * 4 + 3] = land.kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
     });
     this.colours.load(pixels);
   }

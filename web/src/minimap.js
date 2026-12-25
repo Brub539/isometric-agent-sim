@@ -1,6 +1,8 @@
 // The whole island in a corner, from straight above and turned like the large picture, with a frame
 // around what is in view there.
 
+import { light } from "./light.js";
+
 const EDGE = 7; // pixels around the land
 
 export class MiniMap {
@@ -22,8 +24,12 @@ export class MiniMap {
     const { land } = this.view;
     const g = this.picture.getContext("2d");
     const image = g.createImageData(land.width, land.height);
-    image.data.set(this.ground.pixels);
-    for (let t = 0; t < land.kind.length; t++) image.data[t * 4 + 3] = land.offshore[t] ? 0 : 255;
+    const { pixels } = this.ground; // its fourth channel is snow
+    for (let t = 0; t < land.kind.length; t++) {
+      const snow = pixels[t * 4 + 3] / 255;
+      for (let k = 0; k < 3; k++) image.data[t * 4 + k] = pixels[t * 4 + k] + (250 - pixels[t * 4 + k]) * snow;
+      image.data[t * 4 + 3] = land.offshore[t] ? 0 : 255;
+    }
     g.putImageData(image, 0, 0);
   }
 
@@ -46,6 +52,11 @@ export class MiniMap {
     g.scale(size, size);
     g.drawImage(this.picture, -this.middle[0], -this.middle[1], land.width, land.height);
     g.restore();
+    const { dark } = light(view.now.tick, view.season(), view.storm);
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = `rgb(8 22 48 / ${0.55 * dark})`;
+    g.fillRect(0, 0, wide, wide);
+    g.globalCompositeOperation = "source-over";
     g.strokeStyle = "#ffffff";
     g.lineWidth = 1.5;
     g.beginPath();

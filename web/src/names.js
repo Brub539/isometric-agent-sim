@@ -15,14 +15,14 @@ export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck
 /** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
   Food: [0, 1, 2, 3, 4, 5, 6, 7, 8],
-  Water: [20],
-  People: [9, 10, 11, 12, 13, 14, 15, 16, 35],
-  Animals: [17, 18, 19],
-  Homes: [32, 33, 34],
-  Fire: [21],
-  Land: [22, 25, 26, 27, 36, 37],
-  Near: [23],
-  Recalled: [24, 28, 29, 30, 31, 38],
+  Water: [19],
+  People: [9, 10, 11, 12, 13, 14, 15, 16, 34],
+  Animals: [17, 18],
+  Homes: [31, 32, 33],
+  Fire: [20],
+  Land: [21, 24, 25, 26, 35, 36],
+  Near: [22],
+  Recalled: [23, 27, 28, 29, 30, 37],
 };
 
 /** What it can choose, and which of the engine's choices belong to each: places first, then acts. */

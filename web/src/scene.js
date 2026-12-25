@@ -7,6 +7,7 @@ import { Food } from "./food.js";
 import { Shade } from "./gl.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
+import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
 import { People } from "./people.js";
 import { Plants } from "./plants.js";
@@ -95,6 +96,7 @@ export class Scene {
       span: Math.min(far * 0.4, 30),
       time: view.moves.time % 1000,
       storm: view.storm,
+      snows: snow(land.warmth[land.tile(x, y)], view.mean) > 0 ? 1 : 0,
       haze: HAZE.map((c, k) => c * Math.min(1, 1.6 * Math.sqrt(sky.skyLight[k] + sky.sunLight[k] / 2))),
       size: [land.width, land.height],
       ring: view.ring(),

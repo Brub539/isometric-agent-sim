@@ -1,11 +1,11 @@
-// The animals: a hunter that lies in wait, one that runs its prey down, and grazers.
+// The animals: hunters and grazers.
 
 import { Model, Rows } from "./gl.js";
 import { Solid, programs } from "./solids.js";
 
 const WIDE = 12; // numbers for each of them
-const SIZE = [0.62, 0.62, 0.7]; // of each kind: from nose to tail, in tiles
-const GRAZER = 2;
+const SIZE = [0.62, 0.7]; // of each kind: from nose to tail, in tiles
+const GRAZER = 1;
 const [BODY, HEAD, LEG] = [0, 1, 2]; // legs are parts 2 to 5
 const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another animal
 const STRIDE = 1.6; // steps to a tile
@@ -55,16 +55,7 @@ function ears(solid, y, z, high, colour) {
   return solid;
 }
 
-function stalker() {
-  const solid = beast("#a07c50", "#d9b988", { thick: 0.15, deep: 0.15, legs: 0.04 });
-  solid.rod([0, 0.5, -0.38], [0, 0.42, -0.62], [0.035, 0.03], "#a07c50", slim);
-  solid.rod([0, 0.42, -0.62], [0, 0.56, -0.78], [0.03, 0.02], "#6d5033", slim);
-  solid.part(HEAD).ball([0, 0.56, 0.44], [0.115, 0.105, 0.12], "#a07c50", round);
-  solid.ball([0, 0.52, 0.54], [0.06, 0.045, 0.055], "#e6cfa5", { sides: 6, rows: 3 });
-  return eyes(ears(solid, 0.63, 0.42, 0.08, "#6d5033"), 0.05, 0.585, 0.535, "#22201a");
-}
-
-function chaser() {
+function hunter() {
   const solid = beast("#777d88", "#b9bec7", { thick: 0.15, deep: 0.17, legs: 0.04 });
   solid.rod([0, 0.5, -0.36], [0, 0.32, -0.68], [0.07, 0.02], "#6b717c", slim);
   solid.part(HEAD).ball([0, 0.6, 0.42], [0.115, 0.11, 0.13], "#777d88", round);
@@ -87,7 +78,7 @@ function grazer() {
 export class Animals {
   constructor(gl) {
     this.programs = programs(gl, SHAPE);
-    this.kinds = [stalker(), chaser(), grazer()].map((solid) => ({
+    this.kinds = [hunter(), grazer()].map((solid) => ({
       model: new Model(gl, solid, WIDE),
       rows: new Rows(WIDE),
     }));
