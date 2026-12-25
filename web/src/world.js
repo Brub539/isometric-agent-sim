@@ -32,7 +32,7 @@ const FOLLOWED = Object.entries({
   ...table("homes", "strength family owner door wood"),
 });
 /** What only some worlds have. */
-const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock"));
+const PERHAPS = Object.entries(table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims"));
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door family struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");

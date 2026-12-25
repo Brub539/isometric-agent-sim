@@ -160,7 +160,8 @@ export class Past {
       else if (name === "struck") this.thud(where(whom), time);
       else if (name === "blocked") this.chip(where(who), where(whom), now, time);
       else if (name === "drivenOut") this.thud(this.land.centre(t), time);
-      else if (name === "ruined") this.collapse(t, now, time);
+      else if (name === "ruined" || name === "razed") this.collapse(t, now, time);
+      else if (name === "breached") this.breach(t, now, time);
     }
   }
 
@@ -193,6 +194,14 @@ export class Past {
     for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, way, 1, BOARD, now, time, { long: 0.34, leaf: t, lasts: DAY * 2 });
     for (let k = 0; k < 7; k++) this.throw(x, y, 0.35, way, 1, WOOD, now, time);
     for (let k = 0; k < 4; k++) this.cloud(x + 0.3 * this.random() - 0.15, y + 0.3 * this.random() - 0.15, 0.25, 0.5, time, k === 0);
+  }
+
+  /** The door in a wall gives way. */
+  breach(t, now, time) {
+    const [x, y] = this.land.centre(t);
+    this.raid(t, time);
+    for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, this.land.outlook(t), 0.7, BOARD, now, time, { long: 0.3 });
+    this.cloud(x, y, 0.25, 0.5, time, true);
   }
 
   /** What is left of a home that is gone. */

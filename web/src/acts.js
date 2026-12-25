@@ -38,6 +38,9 @@ export const POSES = {
   [act("Fill")]: (k) => ({ lean: 0.8, crouch: 0.35, left: [0.4, 0.16], right: [0.42, 0.12 + 0.1 * wave(k)] }), // draws water
   [act("Hew")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.25 * chop(k) }), // cuts wood
   [act("Quarry")]: (k) => working(k, 0.4), // breaks stone
+  [act("Lay")]: (k) => ({ ...working(k, 0.35), lean: 0.5 }), // sets a load down in its place
+  [act("Hang")]: (k) => working(k, 0.05), // hangs a door
+  [act("Raze")]: (k) => ({ ...working(k, 0), lean: 0.1 + 0.3 * chop(k) }), // takes a wall down
   [act("Lay down")]: () => ({ lean: 0.8, crouch: 0.4, left: [0.4, 0.1], right: [0.4, 0.1] }), // lays it all down
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift

@@ -10,7 +10,7 @@ export const YEAR = 1200; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached"];
 
 /** What people die of, in the order of the engine. */
 export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people"];
@@ -25,6 +25,7 @@ export const SENSES = {
   Fire: [22],
   Land: [23, 24, 28, 29, 30],
   Weapons: [41, 42, 43, 44, 45, 46],
+  Walls: [47, 48, 49, 50, 51, 52, 53, 54],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
 };
@@ -37,28 +38,38 @@ export const ACTS = {
   "To people": [6, 7],
   "To animal": [8],
   "To fire": [9],
+  "To stone": [12],
   Onward: [11],
   Rest: [0],
-  Eat: [12],
-  Drink: [13],
-  Take: [14],
-  Give: [15],
-  Hit: [16],
-  Tool: [17],
-  Fire: [18],
-  Farm: [19],
-  Build: [20],
-  Child: [21],
-  Store: [22],
-  Hunt: [23],
-  "Break in": [24],
-  Sleep: [25],
-  "Make arms": [26, 27, 28],
-  Shoot: [29],
-  "Lay down": [30],
+  Eat: [13],
+  Drink: [14],
+  Take: [15],
+  Give: [16],
+  Hit: [17],
+  Tool: [18],
+  Fire: [19],
+  Farm: [20],
+  Build: [21],
+  Child: [22],
+  Store: [23],
+  Hunt: [24],
+  "Break in": [25],
+  Sleep: [26],
+  "Make arms": [27, 28, 29],
+  Shoot: [30],
+  "Lay down": [31],
+  Hew: [32],
+  Quarry: [33],
+  Wall: [34], // any job on a wall near by, see JOBS
 };
+
+/** What can be done to a wall. In the engine these acts come after all others. */
+const JOBS = ["Lay", "Hang", "Raze"];
+const EATS = 9; // the first act after the steps
 
 /** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a
  * world without it. Places to go to come first among the choices, and steps first among the acts. */
-export const act = (name, k = 0) => (ACTS[name]?.[k] ?? -9) - ACTS.Eat[0] + EATS;
-const EATS = 9; // the first act after the steps
+export function act(name, k = 0) {
+  const last = ACTS.Wall[0];
+  return (JOBS.includes(name) ? last + JOBS.indexOf(name) : (ACTS[name]?.[k] ?? -9)) - ACTS.Eat[0] + EATS;
+}

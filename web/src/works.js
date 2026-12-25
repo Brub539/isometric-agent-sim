@@ -14,6 +14,7 @@ const COURSE = LIFT / 2; // height of a row of stones
 const LEAF = 0.78; // height of a door, where the wall is high enough
 const [WOOD, PALE, DARK, ROPE, TIP] = ["#a97c4f", "#c49a68", "#80593a", "#d9c08f", "#e2c493"];
 const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
+const EDGE = 0.46; // tiles from the middle of a tile to what goes around it
 const TOP = 100; // the part on top of everything else
 const [POST, DOOR, BAND] = [0, 10, 20];
 
@@ -241,7 +242,7 @@ export class Works {
     const high = land.at(x, y);
     const put = (kind, way, rise, long, dress = [1, 1, 1], first = stone) =>
       kind.rows.add(x, high, y, 1, ...dress, way, first, wood, rise, long, jolt, open, door, 0);
-    if (gate) return put(this.gates, arms[0][0], 0, 1);
+    if (gate) return this.surround(land, piece);
     if (tower) {
       if (stone > 0.1) put(this.shafts, 0, 0, 1);
       if (wood > 0.1) put(this.platforms, 0, 0, 1);
@@ -259,6 +260,36 @@ export class Works {
       else {
         if (stone > 0.1) put(this.stones, way, rise, long);
         if (wood > 0.1) put(this.logs, way, rise, long);
+      }
+    }
+  }
+
+  /** A fence or a wall around a tile, with its door. */
+  surround(land, { x, y, wood, stone, ring, jolt, open, door }) {
+    const low = wood + stone <= 1 + 1e-3 && wood >= stone;
+    const put = (kind, u, v, way, rise, long) =>
+      kind.rows.add(u, land.at(u, v), v, 1, 1, 1, 1, way, stone, wood, rise, long, jolt, open, door, 0);
+    const corners = new Set();
+    for (const { side: [dx, dy], door: opens } of ring) {
+      const [cx, cy] = [x + EDGE * dx, y + EDGE * dy];
+      const way = Math.atan2(-dy, dx) + Math.PI / 2;
+      if (opens && door > 0) put(this.gates, cx, cy, way, 0, 1);
+      for (const end of [-1, 1]) {
+        const [u, v] = [cx - EDGE * end * dy, cy + EDGE * end * dx];
+        const corner = `${u.toFixed(2)},${v.toFixed(2)}`;
+        const towards = Math.atan2(end * dx, end * dy); // along the side, to its middle
+        if (!low && !corners.has(corner)) {
+          if (stone > 0.1) put(this.piers, u, v, 0, 0, 1);
+          if (wood > 0.1) put(this.posts, u, v, 0, 0, 1);
+        }
+        corners.add(corner);
+        if (opens) continue;
+        const rise = land.at(cx, cy) - land.at(u, v);
+        if (low) put(this.fences, u, v, towards, rise, 2 * EDGE);
+        else {
+          if (stone > 0.1) put(this.stones, u, v, towards, rise, 2 * EDGE);
+          if (wood > 0.1) put(this.logs, u, v, towards, rise, 2 * EDGE);
+        }
       }
     }
   }
