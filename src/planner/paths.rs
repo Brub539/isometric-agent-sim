@@ -18,7 +18,7 @@ impl Planner {
             }
         }
         let (ex, ey) = best.1?;
-        if w.safe(i) {
+        if w.safe(i, false) {
             return None;
         }
         Some(self.go(w, i, x - ex, y - ey))

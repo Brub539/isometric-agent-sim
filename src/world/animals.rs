@@ -19,16 +19,15 @@ impl World {
         self.animals.y[a] as usize * self.set.w + self.animals.x[a] as usize
     }
 
-    /// The first animals: herds of grazers on grass, and hunters each on ground that suits them. No
-    /// others ever come, so a kind that dies out is gone.
+    /// The first animals: herds of grazers and pairs of hunters, on grass. No others ever
+    /// come, so a kind that dies out is gone.
     pub fn begin_animals(&mut self) {
         if !self.set.has(HUNTERS) {
             return;
         }
         for k in 0..self.map.land.len() / TILES_EACH {
             let kind = HERD[k % HERD.len()];
-            let ground = if kind == STALKER { FOREST } else { GRASS };
-            let fits = |t: &u32| self.map.kind[*t as usize] == ground;
+            let fits = |t: &u32| self.map.kind[*t as usize] == GRASS;
             let mut tiles: Vec<u32> = self.map.land.iter().copied().filter(fits).collect();
             if tiles.is_empty() {
                 tiles.clone_from(&self.map.land);
@@ -102,14 +101,7 @@ impl World {
             return;
         }
         let d = self.animals.heading[a] as usize;
-        let ahead = self
-            .map
-            .grid
-            .tile(self.animals.x[a] as i32 + STEP_X[d], self.animals.y[a] as i32 + STEP_Y[d]);
-        let leaves_cover = self.animals.kind[a] == STALKER
-            && self.in_cover(self.animal_tile(a))
-            && ahead.is_some_and(|t| !self.in_cover(t));
-        let turn = leaves_cover || self.rng.unit() < 0.03;
+        let turn = self.rng.unit() < 0.03;
         if turn || !self.advance(a, DX[d] * ROAM, DY[d] * ROAM) {
             self.animals.heading[a] = 1 + self.rng.below(8) as u8;
         }
@@ -141,13 +133,8 @@ impl World {
         self.animals.food[a] -= ANIMAL_COST[kind as usize] * build * self.grown(a);
         if kind == GRAZER {
             self.graze(a);
-        } else {
-            let night = lit < 0.25;
-            let hidden = self.in_cover(self.animal_tile(a));
-            let awake = if kind == STALKER { hidden || night } else { !night };
-            if awake || self.animals.mode[a] == CHASING {
-                self.hunt(a);
-            }
+        } else if lit > 0.25 || self.animals.mode[a] == CHASING {
+            self.hunt(a);
         }
         if self.animals.mode[a] == ROAMING {
             self.roam(a);

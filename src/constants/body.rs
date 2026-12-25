@@ -97,10 +97,10 @@ pub const IMMUNE_UPKEEP: f64 = 0.10;
 pub const CONTACT_REACH: f64 = 1.5;
 pub const INFECTION: f64 = 0.05;
 /// Per forager and tick, from the wild.
-pub const SPILLOVER: f64 = 1.0 / 200_000.0;
+pub const SPILLOVER: f64 = 1.0 / 60_000.0;
 pub const SICK_FOR: i32 = 250;
 pub const IMMUNE_FOR: i32 = 2000;
 /// Added to the basal rate [real: about 0.1 to 0.13 per C].
 pub const FEVER: f64 = 0.25;
 /// Of a fatal wound per tick, for no resistance.
-pub const SICK_HARM: f64 = 0.002;
+pub const SICK_HARM: f64 = 0.0035;

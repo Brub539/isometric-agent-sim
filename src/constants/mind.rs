@@ -57,7 +57,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 39;
+pub const PLACE: usize = 38;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -70,33 +70,33 @@ pub const P_HUNGRY: usize = 14;
 pub const P_LADEN: usize = 15;
 pub const P_SICK: usize = 16;
 pub const P_ANIMAL: usize = 17;
-pub const P_WATER: usize = 20;
-pub const P_FIRE: usize = 21;
-pub const P_STONE: usize = 22;
+pub const P_WATER: usize = 19;
+pub const P_FIRE: usize = 20;
+pub const P_STONE: usize = 21;
 /// How cheap the way there is, and whether it is only remembered.
-pub const P_NEAR: usize = 23;
-pub const P_RECALLED: usize = 24;
-pub const P_SLOW: usize = 25;
-pub const P_COVER: usize = 26;
-pub const P_UNDERFOOT: usize = 27;
+pub const P_NEAR: usize = 22;
+pub const P_RECALLED: usize = 23;
+pub const P_SLOW: usize = 24;
+pub const P_COVER: usize = 25;
+pub const P_UNDERFOOT: usize = 26;
 /// Nowhere in particular: on into the unknown, or away from danger.
-pub const P_ONWARD: usize = 36;
+pub const P_ONWARD: usize = 35;
 /// Wood or reeds to build with.
-pub const P_WOOD: usize = 37;
+pub const P_WOOD: usize = 36;
 /// How long ago a place that is only remembered was seen, from 0 to 1.
-pub const P_AGO: usize = 38;
+pub const P_AGO: usize = 37;
 // The next four come from the notebook, not from the eyes: is what grows here liked, and what was
 // here?
-pub const P_LIKED: usize = 28;
-pub const P_FOOD_WAS: usize = 29;
-pub const P_WATER_WAS: usize = 30;
-pub const P_HARM_WAS: usize = 31;
+pub const P_LIKED: usize = 27;
+pub const P_FOOD_WAS: usize = 28;
+pub const P_WATER_WAS: usize = 29;
+pub const P_HARM_WAS: usize = 30;
 /// A home and how strong it is, food stored in it, and whether it is one's own.
-pub const P_HOME: usize = 32;
-pub const P_STORE: usize = 33;
-pub const P_MINE: usize = 34;
+pub const P_HOME: usize = 31;
+pub const P_STORE: usize = 32;
+pub const P_MINE: usize = 33;
 /// Someone of one's own family.
-pub const P_KIN: usize = 35;
+pub const P_KIN: usize = 34;
 
 /// And what it feels of itself.
 pub const SELF: usize = 32;

@@ -242,7 +242,7 @@ impl World {
         if let Some(t) = threat {
             let (tx, ty) = self.map.grid.place(t);
             *heading = direction((x - tx) as f64, (y - ty) as f64) as u8;
-            out.places[ONWARD][P_ANIMAL + 1] = out.places[ANIMAL][P_NEAR];
+            out.places[ONWARD][P_ANIMAL] = out.places[ANIMAL][P_NEAR];
         }
         let ahead = |way: u8| {
             let (dx, dy) = (STEP_X[way as usize], STEP_Y[way as usize]);

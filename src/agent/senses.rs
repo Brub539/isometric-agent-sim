@@ -4,7 +4,6 @@
 use super::views::shown;
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::animals::CHASING;
 use crate::world::sunlight::brightness;
 
 /// Tangent of 22.5 degrees: where one of the eight directions ends and the next begins.
@@ -161,9 +160,7 @@ impl World {
                 continue;
             }
             let (x, y) = (self.animals.x[a], self.animals.y[a]);
-            let Some(d2) = self.sees(i, x, y, reach) else { continue };
-            let lurks = self.animals.kind[a] == STALKER && self.animals.mode[a] != CHASING;
-            if !(lurks && d2 > COVER_SIGHT * COVER_SIGHT && self.in_cover(self.animal_tile(a))) {
+            if let Some(d2) = self.sees(i, x, y, reach) {
                 f(a, d2);
             }
         }

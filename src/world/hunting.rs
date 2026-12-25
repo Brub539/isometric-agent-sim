@@ -26,10 +26,10 @@ impl World {
         })
     }
 
-    /// Company, a fire or a hut keeps hunters away.
-    pub fn safe(&self, i: usize) -> bool {
+    /// A fire or a hut keeps hunters away, and so does company as long as they are not desperate.
+    pub fn safe(&self, i: usize, desperate: bool) -> bool {
         let company = self.set.has(COMPANY) && self.friends_around(i) >= MOBBING;
-        company
+        company && !desperate
             || self.roof(self.tile(i)) >= HUT
             || self.fire_near(self.agents.x[i], self.agents.y[i])
     }
@@ -62,12 +62,13 @@ impl World {
     /// The nearest forager, by distance and then by row. A hunter passes over the safe ones.
     fn nearest_person_to(&self, a: usize, reach: f64, hunting: bool) -> Option<(f64, usize)> {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
+        let desperate = self.animals.food[a] < DESPERATE;
         let mut found: Option<(f64, usize)> = None;
         self.crowd.each(x, y, reach, |i| {
             let d2 = gap2(x, y, self.agents.x[i], self.agents.y[i]);
             let closer = d2 < reach * reach && found.is_none_or(|best| (d2, i) < best);
             let there = self.agents.energy[i] > 0.0 && !self.agents.carried[i];
-            if closer && there && !(hunting && self.safe(i)) {
+            if closer && there && !(hunting && self.safe(i, desperate)) {
                 found = Some((d2, i));
             }
         });
