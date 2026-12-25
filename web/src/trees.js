@@ -13,7 +13,8 @@ const BARREN = 2; // place of the leafless among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
 const SAPLING = 0.2; // size of the youngest, next to a grown tree
 const SMOULDERS = 4; // ticks after which they are looked at anew where trees were cut or burn
-const FELLED = 0.08; // of the wood on a tile
+const LATELY = 0.5; // and seconds, however fast the clock runs
+const FELLED = 0.15; // of the wood on a tile
 const BROWN = rgb(TWIG).map((c) => c / 255);
 const BLACK = [0.13, 0.11, 0.1]; // what fire leaves of them
 const EVERY = 40; // ticks after which their leaves are coloured anew
@@ -109,11 +110,12 @@ export class Trees {
   }
 
   /** Works out anew where trees stand and in which colour, if anything has changed. */
-  plant({ now, land, year }) {
-    const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
+  plant({ now, land, year, built: homes, moves }) {
     const known = this.land === land && this.homes === homes;
     const since = Math.abs(now.tick - this.tick);
-    if (known && (since < SMOULDERS || (since < EVERY && !this.felled(now)))) return;
+    const lately = since < SMOULDERS || moves.time - this.time < LATELY || now.trees === this.woods;
+    if (known && since < EVERY && (lately || !this.felled(now))) return;
+    this.time = moves.time;
     // Not in the same frame in which the ground is painted.
     Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
     const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));

@@ -213,7 +213,8 @@ export class Fires {
   gather(view) {
     const { now, land, camera, past } = view;
     this.rows.clear();
-    now.fire.forEach((left, t) => {
+    now.places.fire.forEach((t) => {
+      const left = now.fire[t];
       if (left <= 0) return;
       const [x, y] = land.centre(t);
       if (!camera.sees(x, y)) return;

@@ -43,12 +43,12 @@ export class Ground {
     this.painted = -Infinity;
     [this.base, this.pixels] = [0, 1].map(() => new Uint8Array(width * height * 4));
     this.rest = [0, 1, 2, 3].map(() => new Float32Array(width * height)); // colours before they blend, and what grows
-    this.marks = new Uint8Array(width * height * 4);
+    [this.marks, this.waters] = [0, 1].map(() => new Uint8Array(width * height * 4)); // the second: what changes seldom
   }
 
   /** `now`: what was read of the world. `mean`: C at the shore on these days. */
   look(now, mean) {
-    this.mark(now);
+    if (now !== this.marked) this.mark((this.marked = now));
     const due = Math.abs(now.tick - this.painted) >= REPAINT;
     if (due) {
       this.painted = now.tick;
@@ -120,10 +120,14 @@ export class Ground {
   mark(now) {
     const { marks } = this;
     const { width: w, height: h } = this.land;
-    marks.fill(0);
-    for (let t = 0; t < now.ice.length; t++) if (now.ice[t]) marks[t * 4 + 2] = 255;
-    now.doused?.forEach((wet, t) => (marks[t * 4 + 3] = 255 * wet));
-    this.pools(now);
+    if (now.ice !== this.ice) {
+      this.ice = now.ice;
+      this.waters.fill(0);
+      for (let t = 0; t < now.ice.length; t++) if (now.ice[t]) this.waters[t * 4 + 2] = 255;
+      this.pools(now);
+    }
+    marks.set(this.waters);
+    if (now.doused) for (let t = 0; t < now.doused.length; t++) marks[t * 4 + 3] = 255 * now.doused[t];
     const lit = (t, hot, strong) => {
       const [x, y] = [t % w, (t / w) | 0];
       const reach = Math.round(SHINES[0] + (SHINES[1] - SHINES[0]) * hot);
@@ -136,8 +140,8 @@ export class Ground {
           marks[at] = Math.max(marks[at], bright); // the list keeps no less than 0
         }
     };
-    now.fire.forEach((left, t) => left > 0 && lit(t, heat(left), 0.45 + 0.55 * lives(left)));
-    now.blaze?.forEach((hot, t) => hot > 0 && lit(t, 0.4 * fierce(hot), 0.35 + 0.5 * fierce(hot)));
+    for (const t of now.places.fire) lit(t, heat(now.fire[t]), 0.45 + 0.55 * lives(now.fire[t]));
+    for (const t of now.places.blaze) lit(t, 0.4 * fierce(now.blaze[t]), 0.35 + 0.5 * fierce(now.blaze[t]));
     this.state.load(marks);
   }
 
@@ -148,7 +152,7 @@ export class Ground {
       if (pool[t] < 0) continue;
       const low = now.wet[t] || now.ice[t] ? EBB * (1 - now.waters[pool[t]] / sizes[pool[t]]) : 1;
       for (const n of [t, t - 1, t + 1, t - width, t + width])
-        if (n === t || pool[n] < 0) this.marks[n * 4 + 1] = Math.max(this.marks[n * 4 + 1], 255 * low);
+        if (n === t || pool[n] < 0) this.waters[n * 4 + 1] = Math.max(this.waters[n * 4 + 1], 255 * low);
     }
   }
 

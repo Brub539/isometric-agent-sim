@@ -23,11 +23,14 @@ export class Dung {
 
   gather({ now, land, camera }) {
     this.rows.clear();
-    if (now.dung && !camera.distant)
-      now.dung.forEach((much, t) => {
-        if (much < HEAP) return;
+    if (now.dung !== this.dung) {
+      this.dung = now.dung;
+      this.heaps = Array.from(now.dung.keys()).filter((t) => now.dung[t] >= HEAP);
+    }
+    if (!camera.distant)
+      this.heaps?.forEach((t) => {
         const [x, y] = land.centre(t).map((c, k) => c + 0.6 * (chance(t, 90 + k) - 0.5));
-        if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, 0.5 + 0.5 * Math.min(1, much / FULL), 1, 1, 1, chance(t, 92) * 6);
+        if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, 0.5 + 0.5 * Math.min(1, now.dung[t] / FULL), 1, 1, 1, chance(t, 92) * 6);
       });
     this.model.load(this.rows);
   }

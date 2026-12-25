@@ -26,7 +26,7 @@ export const SENSES = {
   Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64],
   Weapons: [41, 42, 43, 44, 45, 46],
   Walls: [47, 48, 49, 50, 51, 52, 53, 54],
-  Territory: [66, 67, 68, 69],
+  Territory: [66, 67, 68],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
 };
@@ -58,13 +58,12 @@ export const ACTS = {
   Sleep: [26],
   Hew: [27],
   Pour: [28],
-  Wall: [29], // a load put down on a tile near by, which is an act after all others
+  "Put down": [29], // a load, on a tile near by: an act after all others
 };
 
 const EATS = 9; // the first act after the steps
 
-/** The number of an act in `agents.last_action`, by its name above and its place there. Below -1 in a
- * world without it. Places to go to come first among the choices, and steps first among the acts. */
-export function act(name, k = 0) {
-  return (ACTS[name]?.[k] ?? -9) - ACTS.Eat[0] + EATS;
+/** The number of an act in `agents.last_action`, by its name above. Places to go to come first among the choices, and steps first among the acts. */
+export function act(name) {
+  return ACTS[name][0] - ACTS.Eat[0] + EATS;
 }

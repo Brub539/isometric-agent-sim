@@ -26,7 +26,7 @@ const SIZE_GENE = 4;
 const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
-  ...table("agents", "energy age uid carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
+  ...table("agents", "energy age uid carried held held_look tool mother_row mother father last_action genes died asleep soaked mate"),
   sown: "plants.from",
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
@@ -39,12 +39,22 @@ const PERHAPS = Object.entries({
   ...table("tiles", "blaze doused trees tilled rich dung"),
   ajar: "homes.ajar",
 });
+/** What changes so slowly that a look now and then is enough. */
+const SLOW = new Set("moist wet ice trees tilled rich dung".split(" "));
+const SELDOM = 8; // ticks between two such looks
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool".split(" ");
 
 function table(name, columns) {
   return Object.fromEntries(columns.split(" ").map((column) => [column, `${name}.${column}`]));
+}
+
+/** The places in a list that hold more than nothing. */
+function filled(list = []) {
+  const all = [];
+  for (let t = 0; t < list.length; t++) if (list[t] > 0) all.push(t);
+  return all;
 }
 
 export class WorldView {
@@ -74,14 +84,18 @@ export class WorldView {
   /** Takes a new look at the world. Call after every tick. */
   look() {
     const now = { tick: this.engine.get("tick")[0] };
-    for (const [ours, theirs] of FOLLOWED) now[ours] = this.engine.get(theirs).slice();
-    for (const [ours, theirs] of PERHAPS) now[ours] = this.engine.find(theirs)?.slice();
+    const last = this.now && now.tick > this.now.tick && Math.floor(now.tick / SELDOM) === Math.floor(this.now.tick / SELDOM) ? this.now : null;
+    const read = (ours, theirs) => (last && SLOW.has(ours) ? last[ours] : this.engine.find(theirs)?.slice());
+    for (const [ours, theirs] of FOLLOWED) now[ours] = read(ours, theirs);
+    for (const [ours, theirs] of PERHAPS) now[ours] = read(ours, theirs);
+    // The tiles with a fire, with one that got away and with food on them. Most have none.
+    now.places = { fire: filled(now.fire), blaze: filled(now.blaze), pile: filled(now.pile) };
     for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
     // Woods that people cut become grass, and grass where trees were planted becomes a wood.
-    this.land.kind.set(this.engine.get("map.kind"));
+    if (!last) this.land.kind.set(this.engine.get("map.kind"));
     this.fields.read(now);
     this.burns.read(now);
     now.goal = this.engine.goals().slice();

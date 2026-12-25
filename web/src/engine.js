@@ -109,7 +109,7 @@ export class Engine {
   /** Who belongs together (a group for each row of people, or -1), and for each block of 4 by 4 tiles
    * who holds it (-1 nobody, -2 several) and how fresh the signs there are. Measured from what people do. */
   territory() {
-    if (!this.calls.territory?.()) return null;
+    this.calls.territory();
     const all = this.answer().slice();
     const people = 1 + all[0];
     const blocks = (all.length - people) / 2;
@@ -120,18 +120,6 @@ export class Engine {
   goals() {
     this.calls.goals();
     return this.answer();
-  }
-
-  /** Who belongs together: for each row the row of one of its group, or -1. */
-  groups() {
-    this.calls.groups();
-    return this.answer().slice();
-  }
-
-  /** After groups(): for each block of land who holds it, the tile of its mark or -1, how plain that is, whose. */
-  land() {
-    this.calls.land();
-    return this.answer().slice();
   }
 
   /** What happened between people since the last call: [kind, who, whom, tile], see EVENTS in names.js. */
