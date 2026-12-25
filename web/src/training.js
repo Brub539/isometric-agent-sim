@@ -3,14 +3,13 @@
 import { ready } from "./dom.js";
 import { School } from "./school.js";
 
-const KEY = "isosim batches";
 const LINE = "#ffd166";
 const $ = (id) => document.getElementById(id);
 
-/** The brain trained here before: { steps, life, state }. A page without storage just forgets it. */
-function recall() {
+/** The brain trained here before, if it was built like those of today: { steps, life, state }. A page without storage just forgets it. */
+function recall(key) {
   try {
-    const { steps, life, state } = JSON.parse(localStorage.getItem(KEY));
+    const { steps, life, state } = JSON.parse(localStorage.getItem(key));
     const bytes = Uint8Array.from(atob(state), (c) => c.charCodeAt(0));
     return { steps, life, state: new Float32Array(bytes.buffer) };
   } catch {
@@ -18,12 +17,12 @@ function recall() {
   }
 }
 
-function keep({ steps, life, state }) {
+function keep(key, { steps, life, state }) {
   try {
     const bytes = new Uint8Array(state.buffer);
     let text = "";
     for (let k = 0; k < bytes.length; k += 8192) text += String.fromCharCode(...bytes.subarray(k, k + 8192));
-    localStorage.setItem(KEY, JSON.stringify({ steps, life, state: btoa(text) }));
+    localStorage.setItem(key, JSON.stringify({ steps, life, state: btoa(text) }));
   } catch {
     // Without storage the brain lives as long as the page.
   }
@@ -37,12 +36,13 @@ export class Training {
   constructor(engine, wasm, saved, { restart, show, goes }) {
     Object.assign(this, { saved, restart, curve: [], steps: 0, batch: 0 });
     this.genes = engine.calls.genes_each();
+    this.key = `isosim ${this.genes}`;
     this.school = new School(wasm, {
       begins: (batch) => show(batch, (this.batch += 1)),
       goes,
       ends: (result) => this.learn(result),
     });
-    this.mine = recall();
+    this.mine = recall(this.key);
     this.slider = $("training").firstChild;
     this.slider.oninput = () => this.label();
     this.slider.onchange = () => restart();
@@ -98,7 +98,7 @@ export class Training {
     this.write(this.steps / 1e6, "steps");
     $("curve").hidden = false;
     this.draw();
-    keep(this.mine);
+    keep(this.key, this.mine);
   }
 
   stop() {

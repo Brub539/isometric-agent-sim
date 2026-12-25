@@ -25,8 +25,8 @@ fn nourished(full: f64) -> f64 {
 
 impl World {
     /// What i owns that will help it later. Only changes of it are ever rewarded, so whatever is
-    /// gained by getting something is lost again with it: this shows a learner the way without
-    /// changing what is best to do (potential-based shaping, Ng, Harada and Russell 1999).
+    /// gained by getting something is lost again with it: this shows a learner the way and hardly
+    /// changes what is best to do (after potential-based shaping, Ng, Harada and Russell 1999).
     pub fn wealth(&self, i: usize) -> f64 {
         if !self.set.has(HINTS) {
             return 0.0;

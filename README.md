@@ -1,8 +1,12 @@
 # Isosim
 
-An island where nobody is told how to live. Small recurrent networks learn to find water and safe plants, keep fires, make tools, farm, build homes and raise children, by gradient or by breeding. The world, the learning and the gradients are written from scratch in Rust, with one dependency.
+An island where nobody is told how to live. People land in spring, a few families with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out how to keep a fire, sharpen a stone, tend a garden and build a home, or they die.
 
-**[docs/index.html](docs/index.html)** is the whole page in one file: download it and open it. Tap someone to watch their brain at work, tap a home to look inside, or press **Train** to train a brain right there.
+The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
+
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to watch their brain at work, tap a home to look inside, or press **Train** to train a brain right there.
+
+@RESULTS@
 
 ## Train on your computer
 
@@ -15,3 +19,39 @@ cargo run --release train
 ```
 
 It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
+
+## How it learns
+
+- **Batches.** Sixteen islands are lived from the first landing until everyone is dead or two years have passed. Nobody is added on the way. Then the network learns from all of it, and the next batch lands on new islands.
+- **Brain.** 32 hidden units look at each of twelve places in turn with the same weights, so what is learned about one place holds for all. 16 units of memory run through time. A notebook keeps which plants agreed with it, where food and water were, how much and how long ago.
+- **Method.** Proximal policy optimisation with generalised advantage estimation, trained back through 32 decisions of memory. The gradient is written by hand and [tested](tests/gradient.rs) against nudged weights.
+- **Reward.** How well a body is: fed, warm, watered, unhurt. Conceiving a child counts, and what happens to it counts half for each of its parents. Tools, homes and stores are hinted at: getting one is worth a little, and losing it costs the same again (after potential-based shaping, Ng et al. 1999). `train OUT SEED plain` does without the hints. Giving, robbing, farming and keeping fires are never rewarded.
+- **Controls.** `blind` deals out praise and blame at random. `parts` takes away one part of the mind or of the world at a time. `breed` lets peoples breed for generations, and `lottery` lets chance decide whose genes are passed on.
+
+## The world
+
+Every number has a unit and a source, or a note that it was chosen: see [src/constants](src/constants).
+
+- **Land.** Hills, rivers that find their way to the sea, and pools that rain fills and thirst empties. Soil tires where it is farmed.
+- **Seasons.** A year lasts three days. Winter kills plants, and food rots, slower under a roof.
+- **Life.** Everything alive has a parent or was there on the first day. Plants, animals and people evolve; a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
+- **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. They can give, steal, rob and break in. There is no limit to how many live, only what the land feeds.
+
+## Where things are
+
+| | |
+| --- | --- |
+| [src/world](src/world) | land, water, weather, plants, animals, homes |
+| [src/agent](src/agent) | bodies, senses, hands, families |
+| [src/brain](src/brain) | the network, its genes, the notebook |
+| [src/training](src/training) | learning by gradient |
+| [src/evolution](src/evolution) | breeding, and the exam |
+| [src/planner](src/planner) | people who follow written rules, to compare with |
+| [web](web) | the page |
+| [results](results) | what the commands printed, as it was |
+
+`cargo test --release` checks the rules of the world and the gradient. `python web/build.py` builds the page.
+
+## Sources
+
+Walking: Minetti et al. 2002; Soule and Goldman 1972. Ageing: Gurven and Kaplan 2007; Barbi et al. 2018. Food and children: Kaplan et al. 2000; Zink and Lieberman 2016. Plant defence: Herms and Mattson 1992. Rivers: Barnes et al. 2014. Learning: Schulman et al. 2016 and 2017; Kingma and Ba 2015; Ng, Harada and Russell 1999.

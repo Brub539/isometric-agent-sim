@@ -5,12 +5,12 @@ import { Model, Rows } from "./gl.js";
 import { Solid, own, programs } from "./solids.js";
 import { rgb } from "./theme.js";
 
-export const HOME = 12; // numbers for each home
+const HOME = 12; // numbers for each home
 export const HUT = 2; // strength from which there are walls and a roof
 const HOUSE = 3;
 const LAYERS = 4; // of logs in a full wall
 const LAYER = 0.145; // height of one, in tiles
-export const HALF = 0.62; // of the width of a home, in tiles
+const HALF = 0.62; // of the width of a home, in tiles
 const DOOR = 0.2; // and of its door
 const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it

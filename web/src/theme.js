@@ -1,16 +1,12 @@
 // Colours, type and small drawing helpers, shared by the island and the charts.
 
 export const LIGHT = {
-  dark: false, surface: "#ffffff", wash: "#eef4f3", ink: "#14242b", soft: "#53666e", faint: "#8a9aa1", line: "#dbe4e5", rest: "#c5cfd2",
-  accent: "#e2492f", series: ["#257de0", "#f47230", "#00a583", "#c98a00", "#d6568b", "#008a17", "#6a4ce2", "#d63c3d"],
-  ramp: ["#e6f1fe", "#b6d5f8", "#84b9f3", "#519ced", "#2370cd", "#0f4a96", "#0a2f63"],
-  cold: "#257de0", hot: "#d63c3d", middle: "#e9eded",
+  surface: "#ffffff", ink: "#14242b", soft: "#53666e", line: "#dbe4e5", rest: "#c5cfd2", middle: "#e9eded",
+  series: ["#257de0", "#f47230", "#00a583", "#c98a00", "#d6568b", "#008a17", "#6a4ce2", "#d63c3d"],
 };
 export const DARK = {
-  dark: true, surface: "#13242b", wash: "#0c1a20", ink: "#eef5f5", soft: "#a3b6bc", faint: "#71868e", line: "#24383f", rest: "#41565e",
-  accent: "#ff7a5c", series: ["#4a9bf2", "#ee7535", "#15b498", "#d99a1c", "#e6619a", "#25b83b", "#a194f5", "#ef6e6f"],
-  ramp: ["#16303f", "#17436b", "#1b5a9b", "#2875c7", "#4a9bf2", "#8dc1f8", "#d6eafe"],
-  cold: "#4a9bf2", hot: "#ef6e6f", middle: "#2b3f46",
+  surface: "#13242b", ink: "#eef5f5", soft: "#a3b6bc", line: "#24383f", rest: "#41565e", middle: "#2b3f46",
+  series: ["#4a9bf2", "#ee7535", "#15b498", "#d99a1c", "#e6619a", "#25b83b", "#a194f5", "#ef6e6f"],
 };
 
 export const FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif";
@@ -26,13 +22,6 @@ export function rgb(hex) {
 export const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 /** A colour between two, given as [r, g, b]. */
 export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-/** Position 0 to 1 on a ramp of hex colours. */
-export function along(ramp, t) {
-  const v = clamp(t) * (ramp.length - 1), k = Math.min(ramp.length - 2, Math.floor(v));
-  return mix(rgb(ramp[k]), rgb(ramp[k + 1]), v - k);
-}
-
 
 /** Always the same number from 0 to 1 for the same whole numbers. */
 export function chance(a, b = 0) {
