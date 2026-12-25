@@ -23,11 +23,14 @@ pub fn run(paths: &[String]) -> Done {
         println!("{}: {}", moment.name, moment.does);
         for (path, answers) in paths.iter().zip(&told) {
             let gaps: Vec<f64> = answers[m].iter().map(|a| 100.0 * (a[1] - a[0])).collect();
-            let side = |k: usize| {
-                100.0 * mean(&answers[m].iter().map(|a| a[k]).collect::<Vec<_>>())
-            };
+            let side =
+                |k: usize| 100.0 * mean(&answers[m].iter().map(|a| a[k]).collect::<Vec<_>>());
             let (gap, sure, n) = (mean(&gaps), error(&gaps), gaps.len());
-            println!("  {path:28} {:5.1} {:5.1}  {gap:+6.1} ({sure:4.1})  {n} islands", side(0), side(1));
+            println!(
+                "  {path:28} {:5.1} {:5.1}  {gap:+6.1} ({sure:4.1})  {n} islands",
+                side(0),
+                side(1)
+            );
         }
     }
     Ok(())

@@ -75,7 +75,8 @@ impl World {
         let g = trees.max(least);
         let most = if wild { 1.0 } else { (self.tiles.moist[t] / TREES_WANT).min(1.0) };
         let pace = if reeds { REEDS_GROW } else { TREES_GROW };
-        let more = pace * self.every(SOIL_EVERY) as f64 * self.growing_warmth(t) * g * (1.0 - g / most);
+        let more =
+            pace * self.every(SOIL_EVERY) as f64 * self.growing_warmth(t) * g * (1.0 - g / most);
         self.set_trees(t, (g + more).clamp(0.0, 1.0));
     }
 

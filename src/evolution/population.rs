@@ -257,7 +257,12 @@ impl Population {
             (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
         }
         sense(world, i, &mut brain, self.customs.mind);
-        network::think(&brain.genome, &Packed::new(&brain.senses), &brain.memory, &mut brain.thought);
+        network::think(
+            &brain.genome,
+            &Packed::new(&brain.senses),
+            &brain.memory,
+            &mut brain.thought,
+        );
         network::odds(&brain.thought.logits, &offered(world, i, &brain))
     }
 

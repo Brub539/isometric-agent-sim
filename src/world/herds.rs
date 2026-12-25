@@ -40,7 +40,8 @@ impl World {
 
     /// Dung breaks down into the ground, as far as that has room for it.
     pub(super) fn rot_dung(&mut self, t: usize) {
-        let some = (self.every(SOIL_EVERY) as f64 * BREAKS_DOWN * self.tiles.dung[t]).min((1.0 - self.tiles.rich[t]).max(0.0));
+        let some = (self.every(SOIL_EVERY) as f64 * BREAKS_DOWN * self.tiles.dung[t])
+            .min((1.0 - self.tiles.rich[t]).max(0.0));
         if some > 0.0 {
             self.tiles.dung[t] -= some;
             self.tiles.rich[t] += some;
