@@ -2,15 +2,10 @@
 //! about one direction holds for all; memory feeds back into them.
 
 use super::genome::*;
+use super::math::{add_scaled, dot, squash};
 use crate::agent::senses::Senses;
 use crate::constants::*;
 use crate::rng::Rng;
-
-/// Softsign: between -1 and 1, and never quite flat.
-#[inline(always)]
-pub fn squash(v: f32) -> f32 {
-    v / (1.0 + v.abs())
-}
 
 /// What went through the network in one tick.
 #[derive(Clone)]
@@ -29,10 +24,7 @@ impl Default for Thought {
 #[inline(always)]
 fn add(sum: &mut [f32; HIDDEN], g: &[f32; GENES], row: usize, x: f32) {
     let at = SENSE + row * HIDDEN;
-    let weights: &[f32; HIDDEN] = g[at..at + HIDDEN].try_into().unwrap();
-    for k in 0..HIDDEN {
-        sum[k] += x * weights[k];
-    }
+    add_scaled(sum, x, &g[at..at + HIDDEN]);
 }
 
 pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Thought) {
@@ -52,12 +44,14 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
     }
     out.logits = [0.0; N_ACTIONS];
     for q in 1..PLACES {
-        let h = &out.hidden[q];
-        out.logits[q] = (0..HIDDEN).map(|k| h[k] * g[STEP + k]).sum::<f32>() * SHARP;
+        out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
     }
-    for a in 0..SPOT {
-        let sum: f32 = (0..HIDDEN).map(|k| out.hidden[0][k] * g[ACT + k * SPOT + a]).sum();
-        out.logits[action(a)] = (sum + g[ACT_BIAS + a]) * SHARP;
+    let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();
+    for (k, &h) in out.hidden[0].iter().enumerate() {
+        add_scaled(&mut acts, h, &g[ACT + k * SPOT..ACT + (k + 1) * SPOT]);
+    }
+    for (a, sum) in acts.iter().enumerate() {
+        out.logits[action(a)] = sum * SHARP;
     }
 }
 
@@ -74,10 +68,7 @@ pub fn action(a: usize) -> usize {
 pub fn store(g: &[f32; GENES], memory: &[f32; MEMORY], here: &[f32; HIDDEN]) -> [f32; MEMORY] {
     let mut news = [0.0; MEMORY];
     for (k, &h) in here.iter().enumerate() {
-        let row = &g[STORE + k * MEMORY..STORE + (k + 1) * MEMORY];
-        for m in 0..MEMORY {
-            news[m] += h * row[m];
-        }
+        add_scaled(&mut news, h, &g[STORE + k * MEMORY..STORE + (k + 1) * MEMORY]);
     }
     std::array::from_fn(|m| {
         let keep = keep(g[KEEP + m]);

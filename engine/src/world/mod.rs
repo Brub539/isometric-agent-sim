@@ -81,6 +81,8 @@ pub enum Kind {
     /// Someone took from a store that is not theirs.
     Stole,
     Struck,
+    /// A blow that won food.
+    Robbed,
     /// Strangers broke into a home.
     Raided,
     DrivenOut,

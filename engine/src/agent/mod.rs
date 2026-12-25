@@ -54,6 +54,9 @@ table! {
         frailty: f64 = 0.0,
         /// Energy taken in over its life.
         eaten: f64 = 0.0,
+        /// Biomass of plants taken in over its life, and the part of it that somebody had tended.
+        picked: f64 = 0.0,
+        crops: f64 = 0.0,
         /// Biomass given away over its life.
         gifts: f64 = 0.0,
         /// What thinking burns, as a share of the resting rate.
@@ -68,9 +71,11 @@ table! {
         mother: i32 = -1,
         father: i32 = -1,
         mother_row: i32 = -1,
+        father_row: i32 = -1,
         /// The tile of its home, or -1.
         home: i32 = -1,
         sire: i32 = -1,
+        sire_row: i32 = -1,
         /// Counted along the mother's line.
         generation: i32 = 0,
         children: i32 = 0,
@@ -85,8 +90,6 @@ table! {
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,
-        /// The row of whoever it gave food to, or -1.
-        fed: i32 = -1,
         last_action: u8 = 0,
         /// It did what it tried to do.
         worked: bool = false,

@@ -27,6 +27,8 @@ pub struct Recipe {
     pub epochs: usize,
     /// Parts that each epoch is cut into.
     pub batches: usize,
+    /// A control: praise and blame are dealt out at random, so nothing can be learned from them.
+    pub blind: bool,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -39,6 +41,7 @@ pub const RECIPE: Recipe = Recipe {
     entropy: 0.004,
     epochs: 3,
     batches: 8,
+    blind: false,
 };
 /// Ticks that memory is trained through.
 pub const STRETCH: usize = 32;
@@ -77,11 +80,16 @@ pub struct Trainer {
 /// What one update did.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Progress {
+    /// Mean number alive on an island.
+    pub people: f64,
     pub life: f64,
     pub reward: f64,
     /// Share of the variance of the returns that the critic foresaw.
     pub foresight: f64,
     pub entropy: f64,
+    /// Share of the time spent on each act, and deaths by cause.
+    pub acts: [f64; N_ACTIONS],
+    pub deaths: [f64; CAUSES],
 }
 
 impl Trainer {
@@ -91,6 +99,8 @@ impl Trainer {
         let seeds: Vec<u64> = (0..recipe.islands).map(|_| (dice.unit() * 4e18) as u64).collect();
         let grow = |s: u64| {
             let mut p = Population::new(set, s, vec![], customs);
+            // Each island is at another time of the year, so that every update has seen all seasons.
+            p.world.tick = (s % YEAR as u64) as i32;
             p.share(&genome);
             p
         };
@@ -110,17 +120,22 @@ impl Trainer {
         let (ticks, critic) = (self.recipe.ticks, &self.critic);
         let rolls: Vec<Roll> =
             self.islands.par_iter_mut().with_max_len(1).map(|p| roll(p, ticks, critic)).collect();
-        let dead: usize = rolls.iter().map(|r| r.dead).sum();
+        let deaths = std::array::from_fn(|c| rolls.iter().map(|r| r.deaths[c]).sum());
         let mut lives: Vec<Vec<Moment>> = vec![];
         for roll in rolls {
             for (mut row, after) in roll.rows.into_iter().zip(roll.after) {
                 weigh(&mut row, after, &self.recipe);
-                lives.push(row);
+                if !row.is_empty() {
+                    lives.push(row);
+                }
             }
         }
-        let count = lives.len() * ticks;
+        let count = lives.iter().map(Vec::len).sum();
         self.steps += count as u64;
-        let progress = self.look_at(&lives, count, dead);
+        if self.recipe.blind {
+            self.deal_out(&mut lives);
+        }
+        let progress = self.look_at(&lives, count, deaths);
         self.learn(&lives);
         for p in &mut self.islands {
             p.share(&self.genome);
@@ -128,23 +143,36 @@ impl Trainer {
         progress
     }
 
-    fn look_at(&self, lives: &[Vec<Moment>], count: usize, dead: usize) -> Progress {
+    fn deal_out(&mut self, lives: &mut [Vec<Moment>]) {
+        let mut all: Vec<f32> = lives.iter().flatten().map(|m| m.advantage).collect();
+        for k in (1..all.len()).rev() {
+            all.swap(k, self.dice.below(k + 1));
+        }
+        lives.iter_mut().flatten().zip(all).for_each(|(m, a)| m.advantage = a);
+    }
+
+    fn look_at(&self, lives: &[Vec<Moment>], count: usize, deaths: [f64; CAUSES]) -> Progress {
         let all = || lives.iter().flatten();
         let n = count as f64;
+        let mut acts = [0.0; N_ACTIONS];
+        all().for_each(|m| acts[m.choice.act as usize] += 1.0 / n);
         let mean = all().map(|m| m.aim as f64).sum::<f64>() / n;
         let spread = all().map(|m| (m.aim as f64 - mean).powi(2)).sum::<f64>() / n;
         let miss = all().map(|m| (m.aim as f64 - m.value as f64).powi(2)).sum::<f64>() / n;
         Progress {
-            life: n / dead.max(1) as f64,
+            people: n / (self.recipe.ticks * self.islands.len()) as f64,
+            life: n / deaths.iter().sum::<f64>().max(1.0),
             reward: all().map(|m| m.reward as f64).sum::<f64>() / n,
             foresight: 1.0 - miss / spread.max(1e-9),
             entropy: -all().map(|m| m.choice.chance.ln() as f64).sum::<f64>() / n,
+            acts,
+            deaths,
         }
     }
 
     fn learn(&mut self, lives: &[Vec<Moment>]) {
         let mut stretches: Vec<&[Moment]> = lives.iter().flat_map(|l| l.chunks(STRETCH)).collect();
-        let n = (stretches.len() * STRETCH) as f32;
+        let n = lives.iter().map(Vec::len).sum::<usize>() as f32;
         let all = || lives.iter().flatten().map(|m| m.advantage);
         let mean = all().sum::<f32>() / n;
         let spread = (all().map(|a| (a - mean).powi(2)).sum::<f32>() / n).sqrt() + 1e-6;
@@ -159,7 +187,7 @@ impl Trainer {
     }
 
     fn step(&mut self, batch: &[&[Moment]], mean: f32, spread: f32) {
-        let share = 1.0 / (batch.len() * STRETCH) as f32;
+        let share = 1.0 / batch.iter().map(|s| s.len()).sum::<usize>() as f32;
         let (genome, critic, recipe) = (&self.genome, &self.critic, &self.recipe);
         let part = |some: &[&[Moment]]| {
             let (mut g, mut c) = (vec![0.0; GENES], vec![0.0; critic::SIZE]);
@@ -188,31 +216,35 @@ impl Trainer {
 struct Roll {
     rows: Vec<Vec<Moment>>,
     after: Vec<f32>,
-    dead: usize,
+    deaths: [f64; CAUSES],
 }
 
 fn roll(p: &mut Population, ticks: usize, critic: &[f32]) -> Roll {
-    let mut rows: Vec<Vec<Moment>> = p.brains.iter().map(|_| Vec::with_capacity(ticks)).collect();
-    let mut dead = 0;
+    let mut rows: Vec<Vec<Moment>> = vec![];
+    let mut deaths = [0.0; CAUSES];
     for _ in 0..ticks {
         p.think();
-        for (row, brain) in rows.iter_mut().zip(p.brains.iter().flatten()) {
+        rows.resize_with(p.brains.len(), || Vec::with_capacity(ticks));
+        let lives = |i: usize| p.brains[i].as_ref().filter(|_| p.world.agents.energy[i] > 0.0);
+        let there: Vec<usize> = (0..rows.len()).filter(|&i| lives(i).is_some()).collect();
+        for &i in &there {
+            let brain = lives(i).unwrap();
             let value = critic::value(critic, &critic::view(&brain.senses, &brain.choice.memory));
-            row.push(Moment::new(brain, value));
+            rows[i].push(Moment::new(brain, value));
         }
         p.act();
-        for (i, row) in rows.iter_mut().enumerate() {
-            let m = row.last_mut().unwrap();
+        for i in there {
+            let m = rows[i].last_mut().unwrap();
             m.last = p.world.agents.died[i] != LIVING;
             m.reward = if m.last { -1.0 } else { p.rewards[i] };
-            dead += m.last as usize;
+            deaths[p.world.agents.died[i] as usize] += m.last as u8 as f64;
         }
     }
-    let after = p.brains.iter().enumerate().map(|(i, b)| {
-        let b = b.as_ref().unwrap();
-        critic::value(critic, &critic::view(&p.senses(i, b), &b.memory))
-    });
-    Roll { after: after.collect(), rows, dead }
+    let expected = |i: usize| match &p.brains[i] {
+        Some(b) => critic::value(critic, &critic::view(&p.senses(i, b), &b.memory)),
+        None => 0.0,
+    };
+    Roll { after: (0..rows.len()).map(expected).collect(), rows, deaths }
 }
 
 /// Generalised advantage estimation (Schulman et al. 2016), backwards through one row.

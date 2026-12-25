@@ -67,6 +67,7 @@ impl World {
             let (mother, father) = (self.agents.genes[a], self.agents.genes[b]);
             self.agents.unborn[a] = self.mix(&mother, &father);
             self.agents.sire[a] = self.agents.uid[b];
+            self.agents.sire_row[a] = b as i32;
             self.move_in(a, b);
             self.agents.pregnant[a] = PREGNANCY;
             self.agents.conceived[a] = b as i32 + 1;
@@ -98,6 +99,7 @@ impl World {
             self.enter(c, (self.agents.x[a], self.agents.y[a]), 0);
             self.agents.mother[c] = self.agents.uid[a];
             self.agents.mother_row[c] = a as i32;
+            self.agents.father_row[c] = self.agents.sire_row[a];
             self.agents.home[c] = self.agents.home[a];
             self.agents.father[c] = self.agents.sire[a];
             self.agents.line[c] = self.agents.line[a];
@@ -135,7 +137,7 @@ impl World {
     /// A grown newcomer without parents.
     pub fn settle(&mut self) -> usize {
         let genes = self.founder_genes();
-        let c = self.agents.push();
+        let c = self.blank_forager();
         self.appear(c, genes);
         self.agents.line[c] = self.agents.uid[c];
         c
@@ -154,8 +156,8 @@ impl World {
         self.agents.energy[c] = 0.8 * self.agents.cap[c];
     }
 
-    /// In a population of fixed size, a grown child of two of the living takes the place of whoever died.
-    /// Its parents are chosen by success, or by lot.
+    /// In a population of fixed size, a grown child of two of the living takes the place of whoever died,
+    /// and begins beside its mother, in her home.
     pub fn replace(&mut self, c: usize) {
         let alive: Vec<usize> =
             (0..self.agents.len()).filter(|&i| i != c && self.agents.energy[i] > 0.0).collect();
@@ -169,10 +171,13 @@ impl World {
             self.agents.born[c] = -1;
             return;
         }
-        let (a, b) = (self.choose_parent(&alive), self.choose_parent(&alive));
+        let (a, b) = (alive[self.rng.below(alive.len())], alive[self.rng.below(alive.len())]);
         let (mother, father) = (self.agents.genes[a], self.agents.genes[b]);
         let genes = self.mix(&mother, &father);
-        self.appear(c, genes);
+        self.agents.genes[c] = genes;
+        self.enter(c, (self.agents.x[a], self.agents.y[a]), ADULT);
+        self.agents.home[c] = self.agents.home[a];
+        self.agents.mother_row[c] = a as i32;
         self.agents.mother[c] = self.agents.uid[a];
         self.agents.father[c] = self.agents.uid[b];
         self.agents.line[c] = self.agents.line[a];
@@ -181,19 +186,6 @@ impl World {
         self.agents.generation[c] = 1 + self.agents.generation[a];
         self.agents.born[c] = a as i32 + 1;
         self.agents.conceived[c] = b as i32 + 1;
-    }
-
-    /// The best of a few drawn by lot: whoever lived longest and ate most.
-    fn choose_parent(&mut self, alive: &[usize]) -> usize {
-        let success = |w: &World, i: usize| 0.2 * w.agents.age[i] as f64 + w.agents.eaten[i];
-        let mut best = alive[self.rng.below(alive.len())];
-        for _ in 1..if self.set.lottery { 1 } else { TOURNAMENT } {
-            let other = alive[self.rng.below(alive.len())];
-            if success(self, other) > success(self, best) {
-                best = other;
-            }
-        }
-        best
     }
 
     pub fn mother_near(&self, i: usize) -> Option<usize> {

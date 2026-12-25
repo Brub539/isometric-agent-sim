@@ -86,7 +86,6 @@ impl World {
             self.homes.owner[h] = self.agents.uid[i];
             self.homes.family[h] = self.agents.line[i];
         }
-        self.agents.home[i] = t as i32;
         let wood = if self.wood_near(t) { 1.0 } else { NO_WOOD };
         let before = self.homes.strength[h];
         let after = (before + BUILDING * wood * (1.0 + self.agents.tool[i])).min(HOUSE);
@@ -94,9 +93,26 @@ impl World {
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
         }
+        let other = usize::try_from(self.agents.home[i]).map_or(0.0, |old| self.roof(old));
+        if after >= other {
+            self.agents.home[i] = t as i32;
+        }
         self.mark(t);
         self.agents.worked[i] = true;
         WORK_COST
+    }
+
+    /// Gives i a home where it stands, if one can stand there.
+    pub fn shelter(&mut self, i: usize, strength: f64) {
+        let t = self.tile(i);
+        if self.home_on(t).is_none() && self.can_build(i, t) {
+            let h = self.found_home(t);
+            self.homes.strength[h] = strength;
+            self.homes.owner[h] = self.agents.uid[i];
+            self.homes.family[h] = self.agents.line[i];
+            self.agents.home[i] = t as i32;
+            self.mark(t);
+        }
     }
 
     fn found_home(&mut self, t: usize) -> usize {

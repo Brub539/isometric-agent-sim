@@ -31,9 +31,9 @@ pub const PLANT_EVERY: i32 = 10;
 /// Logistic growth per tick with everything it needs.
 pub const PLANT_RATE: f64 = 0.008;
 /// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the rest is bare.
-pub const PLENTY: f64 = 12.0;
+pub const PLENTY: f64 = 20.0;
 /// Share of its leaves that a plant loses in a tick of hard frost.
-pub const FROST_BITES: f64 = 0.03;
+pub const FROST_BITES: f64 = 0.015;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.

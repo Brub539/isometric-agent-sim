@@ -49,7 +49,9 @@ pub const COMFORT: f64 = 8.0;
 /// Most extra heat, in multiples of the basal rate.
 pub const SHIVER: f64 = 1.2;
 /// C that the core loses in a tick for each multiple of the basal rate it falls short.
-pub const CHILLING: f64 = 0.06;
+pub const CHILLING: f64 = 0.10;
+/// C that it wins back in a tick.
+pub const WARMING: f64 = 0.01;
 /// C, how much colder it feels in water.
 pub const WET_CHILL: f64 = 6.0;
 /// Tiles, and the share of the extra heat that company saves [real: 15-53% in animals].

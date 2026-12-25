@@ -31,7 +31,7 @@ pub const LAPSE: f64 = 1.3;
 /// Ticks [scaled].
 pub const YEAR: i32 = 1200;
 /// C either side of the mean: hot summers and winters with frost [real: about Kansas].
-pub const SEASON_SWING: f64 = 14.0;
+pub const SEASON_SWING: f64 = 17.0;
 /// C between night and noon [real: typical for dry land].
 pub const DAY_SWING: f64 = 12.0;
 pub const STORM_COOLING: f64 = 5.0;

@@ -1,5 +1,8 @@
 //! One island and the brains of everyone on it.
 
+use std::sync::Arc;
+
+use crate::agent::comfort::KINSHIP;
 use crate::agent::senses::Senses;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation};
 use crate::brain::{Brain, LEARNS, PLACES_KNOWN, TASTES, WATCHES};
@@ -14,6 +17,8 @@ pub struct Creature {
     /// None takes whatever body the world gives.
     pub body: Option<[f64; N_GENES]>,
     pub generation: i32,
+    /// How well it did: how long it has lived.
+    pub success: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -23,6 +28,15 @@ pub struct Customs {
     pub mutation: Mutation,
     /// Newcomers are drawn from the stock instead of being children of the living: evolution stands still.
     pub frozen: bool,
+    /// With fewer alive than this, someone new comes from outside.
+    pub least: usize,
+    /// A parent is the best of this many drawn by lot from all islands. With 1 it is a lottery.
+    pub rivals: usize,
+    /// Newcomers sometimes arrive with a tool, food or a home, so that a learner finds out what those are worth before
+    /// it can make them (exploring starts). Never in an exam.
+    pub head_start: bool,
+    /// Odds that a child has two parents, and not one.
+    pub pairs: f64,
 }
 
 fn sense(world: &World, i: usize, brain: &Brain, mind: u32, s: &mut Senses) {
@@ -37,7 +51,7 @@ pub struct Population {
     pub world: World,
     pub brains: Vec<Option<Box<Brain>>>,
     pub customs: Customs,
-    stock: Vec<Creature>,
+    pub stock: Arc<Vec<Creature>>,
     actions: Vec<u8>,
     comfort: Vec<f64>,
     /// What the last tick brought each.
@@ -54,7 +68,7 @@ impl Population {
             world: World::new(set, seed),
             brains: vec![],
             customs,
-            stock,
+            stock: Arc::new(stock),
             actions: vec![],
             comfort: vec![],
             rewards: vec![],
@@ -95,7 +109,25 @@ impl Population {
             self.world.agents.generation[i] = c.generation;
             c.brain
         };
+        if self.customs.head_start {
+            self.help(i);
+        }
         self.begin(i, brain);
+    }
+
+    /// Each kind of help comes to one newcomer in three.
+    fn help(&mut self, i: usize) {
+        let mut lucky = || self.dice.unit() < 1.0 / 3.0;
+        let (tool, food, home) = (lucky(), lucky(), lucky());
+        if tool {
+            self.world.agents.tool[i] = self.dice.unit();
+        }
+        if food {
+            self.world.fill_hands(i, self.dice.unit());
+        }
+        if home {
+            self.world.shelter(i, HOUSE * self.dice.unit());
+        }
     }
 
     fn child_of(&mut self, a: usize, b: usize) -> Option<Genome> {
@@ -103,6 +135,25 @@ impl Population {
         let mut genome = cross(&mother.genome, &father.genome, &mut self.dice);
         mutate(&mut genome, self.customs.mutation, &mut self.dice);
         Some(genome)
+    }
+
+    /// Row i becomes the child of two who did well on any island.
+    fn descend(&mut self, i: usize) {
+        let stock = self.stock.clone();
+        let pick = |dice: &mut Rng| {
+            let some = (0..self.customs.rivals).map(|_| &stock[dice.below(stock.len())]);
+            some.max_by(|a, b| a.success.total_cmp(&b.success)).unwrap()
+        };
+        let a = pick(&mut self.dice);
+        let b = if self.dice.unit() < self.customs.pairs { pick(&mut self.dice) } else { a };
+        let mut brain = cross(&a.brain, &b.brain, &mut self.dice);
+        mutate(&mut brain, self.customs.mutation, &mut self.dice);
+        if let (Some(mother), Some(father)) = (a.body, b.body) {
+            let body = self.world.mix(&mother, &father);
+            self.world.embody(i, body);
+        }
+        self.world.agents.generation[i] = 1 + a.generation;
+        self.begin(i, brain);
     }
 
     pub fn tick(&mut self) {
@@ -119,8 +170,31 @@ impl Population {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
+        self.care();
         self.births();
+        self.refill();
         self.look_back();
+    }
+
+    /// What happens to children matters to their parents.
+    fn care(&mut self) {
+        let a = &self.world.agents;
+        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.age[j] < ADULT) {
+            for (row, uid) in [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])] {
+                let parent = usize::try_from(row).ok().filter(|&p| a.uid[p] == uid && a.energy[p] > 0.0);
+                if let Some(p) = parent {
+                    self.rewards[p] += KINSHIP as f32 * self.rewards[j];
+                }
+            }
+        }
+    }
+
+    fn refill(&mut self) {
+        for _ in self.world.alive()..self.customs.least {
+            let i = self.world.settle();
+            self.make_room();
+            self.arrive(i);
+        }
     }
 
     /// What i senses, with what it remembers of places, plants and people.
@@ -162,6 +236,15 @@ impl Population {
             let grown = !self.world.set.has(BIRTHS);
             if born < 0 || (grown && self.customs.frozen) {
                 self.arrive(i);
+                continue;
+            }
+            if grown && !self.stock.is_empty() {
+                self.descend(i);
+                continue;
+            }
+            if self.customs.frozen {
+                let brain = self.stock[self.dice.below(self.stock.len())].brain.clone();
+                self.begin(i, brain);
                 continue;
             }
             let mother = born as usize - 1;
@@ -210,7 +293,7 @@ impl Population {
         for brain in self.brains.iter_mut().flatten() {
             brain.genome.copy_from_slice(&genome[..]);
         }
-        self.stock = vec![Creature { brain: genome.clone(), body: None, generation: 0 }];
+        self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0, success: 0.0 }]);
     }
 
     pub fn creatures(&self) -> Vec<Creature> {
@@ -220,6 +303,7 @@ impl Population {
                 brain: b.genome.clone(),
                 body: Some(a.genes[i]),
                 generation: a.generation[i],
+                success: a.age[i] as f64,
             })
         };
         self.brains.iter().enumerate().filter_map(creature).collect()

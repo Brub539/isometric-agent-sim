@@ -21,8 +21,11 @@ impl World {
         WORK_COST
     }
 
+    /// A fire needs wood at hand, or the hearth of a home. Rain puts out any fire without a roof.
     pub fn can_burn(&self, t: usize) -> bool {
-        self.map.kind[t] != SEA && !self.tiles.wet[t] && self.weather[0] == 0
+        let sheltered = self.roof(t) >= 1.0;
+        let dry = self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
+        dry && (sheltered || self.wood_near(t))
     }
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {

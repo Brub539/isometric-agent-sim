@@ -2,6 +2,7 @@
 
 use crate::agent::senses::Senses;
 use crate::brain::genome::MEMORY;
+use crate::brain::math::{add_scaled, dot, squash};
 use crate::constants::*;
 use crate::rng::Rng;
 
@@ -32,23 +33,21 @@ pub fn begin(dice: &mut Rng) -> Vec<f32> {
     (0..SIZE).map(|k| scale(k) * dice.normal() as f32).collect()
 }
 
-/// One layer: sums of the inputs times weights, plus a bias, then tanh.
+/// One layer: sums of the inputs times weights, plus a bias, squashed.
 fn layer(w: &[f32], x: &[f32]) -> [f32; UNITS] {
     let mut out = [0.0; UNITS];
     let bias = x.len() * UNITS;
     out.copy_from_slice(&w[bias..bias + UNITS]);
     for (row, &x) in w.chunks_exact(UNITS).zip(x).filter(|(_, &x)| x != 0.0) {
-        for k in 0..UNITS {
-            out[k] += x * row[k];
-        }
+        add_scaled(&mut out, x, row);
     }
-    out.map(f32::tanh)
+    out.map(squash)
 }
 
 fn think(w: &[f32], x: &View) -> ([f32; UNITS], [f32; UNITS], f32) {
     let first = layer(&w[..SECOND], x);
     let second = layer(&w[SECOND..LAST], &first);
-    let value = second.iter().zip(&w[LAST..]).map(|(h, w)| h * w).sum::<f32>() + w[SIZE - 1];
+    let value = dot(&second, &w[LAST..LAST + UNITS]) + w[SIZE - 1];
     (first, second, value)
 }
 
@@ -64,19 +63,19 @@ pub fn learn(w: &[f32], x: &View, aim: f32, share: f32, grad: &mut [f32]) -> f32
     let mut d_second = [0.0; UNITS];
     for k in 0..UNITS {
         grad[LAST + k] += d * second[k];
-        d_second[k] = d * w[LAST + k] * (1.0 - second[k] * second[k]);
+        d_second[k] = d * w[LAST + k] * (1.0 - second[k].abs()).powi(2);
     }
     let mut d_first = [0.0; UNITS];
     let spread = |at: usize, x: &[f32], d: &[f32; UNITS], grad: &mut [f32]| {
         for (row, &x) in grad[at..].chunks_exact_mut(UNITS).zip(x.iter().chain(&[1.0])) {
-            row.iter_mut().zip(d).for_each(|(g, d)| *g += x * d);
+            add_scaled(row, x, d);
         }
     };
     spread(SECOND, &first, &d_second, grad);
     for j in 0..UNITS {
         let row = &w[SECOND + j * UNITS..SECOND + (j + 1) * UNITS];
-        let sum: f32 = row.iter().zip(&d_second).map(|(w, d)| w * d).sum();
-        d_first[j] = sum * (1.0 - first[j] * first[j]);
+        let sum = dot(row, &d_second);
+        d_first[j] = sum * (1.0 - first[j].abs()).powi(2);
     }
     spread(0, x, &d_first, grad);
     value

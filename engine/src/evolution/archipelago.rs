@@ -1,6 +1,8 @@
 //! Many islands side by side. Now and then everyone moves on to new ones: what they were born with goes along, what
 //! they learned does not, so instinct can only hold what is true everywhere.
 
+use std::sync::Arc;
+
 use rayon::prelude::*;
 
 use super::population::{Creature, Customs, Population};
@@ -72,13 +74,32 @@ impl Archipelago {
     pub fn new(set: Settings, seed: u64, islands: usize, stock: &[Creature], customs: Customs) -> Self {
         let mut dice = Rng::from_seed(seed);
         let seeds: Vec<u64> = (0..islands).map(|_| (dice.unit() * 4e18) as u64).collect();
-        let grow = |s: u64| Population::new(set, s, stock.to_vec(), customs);
+        let grow = |s: u64| {
+            let mut p = Population::new(set, s, stock.to_vec(), customs);
+            // Each island is at another time of the year.
+            p.world.tick = (s % YEAR as u64) as i32;
+            p
+        };
         Archipelago { islands: seeds.into_par_iter().map(grow).collect(), dice }
     }
 
     /// Runs every island for a while. Each stays on one core, where its brains are already in the cache.
     pub fn run(&mut self, ticks: usize) -> Vec<Report> {
         self.islands.par_iter_mut().with_max_len(1).map(|p| p.run(ticks)).collect()
+    }
+
+    /// The same, but parents are drawn from everyone alive anywhere, by a list renewed every so often.
+    pub fn evolve(&mut self, ticks: usize) -> Report {
+        const RENEW: usize = 100;
+        let mut all = vec![];
+        for _ in 0..ticks / RENEW {
+            let stock = Arc::new(self.creatures());
+            self.islands.iter_mut().for_each(|p| p.stock = stock.clone());
+            all.push(Report::total(&self.run(RENEW)));
+        }
+        let mut sum = Report::total(&all);
+        sum.alive /= all.len() as u64;
+        sum
     }
 
     pub fn creatures(&self) -> Vec<Creature> {

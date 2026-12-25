@@ -1,22 +1,42 @@
-//! evolve TICKS ISLANDS ODDS SIZE LOTTERY SEED
-use isosim_engine::brain::{genome::*, WHOLE};
-use isosim_engine::evolution::{archipelago::*, population::Customs};
+//! evolve DAYS SEED RIVALS OUT [ISLANDS ODDS SIZE PAIRS MIND [START]]
+//! From untrained brains, or those in START, for so many days. RIVALS 1 is a lottery. Saves stocks into OUT as it goes, and prints how the
+//! living fare.
+use std::path::Path;
+
+use isosim_engine::brain::genome::Mutation;
+use isosim_engine::evolution::{archipelago::*, population::Customs, stock};
 use isosim_engine::settings::*;
 
 fn main() {
-    let a: Vec<f64> = std::env::args().skip(1).map(|v| v.parse().unwrap()).collect();
-    let all = ((1u32 << PARTS.len()) - 1) & !BIRTHS;
-    let set = Settings { w: 32, h: 32, shape: 0, founders: 32, parts: all, lottery: a[4] > 0.0 };
-    let customs = Customs { mind: a.get(6).map_or(WHOLE, |v| *v as u32), mutation: Mutation { odds: a[2], size: a[3] }, frozen: false };
-    let mut isles = Archipelago::new(set, a[5] as u64, a[1] as usize, &[], customs);
-    let (start, stay) = (std::time::Instant::now(), 3000);
-    let mut steps = 0;
-    for turn in 1..=a[0] as usize / stay {
-        let r = Report::total(&isles.run(stay));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let num = |k: usize, d: f64| args.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (days, seed, rivals) = (num(0, 100.0) as usize, num(1, 1.0) as u64, num(2, 16.0) as usize);
+    let out = Path::new(&args[3]);
+    std::fs::create_dir_all(out).unwrap();
+    let parts = ((1u32 << PARTS.len()) - 1) & !BIRTHS;
+    let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts, lottery: true };
+    let mutation = Mutation { odds: num(5, 0.05), size: num(6, 0.5) };
+    let customs = Customs { mind: num(8, 29.0) as u32, mutation, frozen: false, least: 0, rivals, pairs: num(7, 1.0), head_start: false };
+    let start = args.get(9).map_or(vec![], |p| stock::load(Path::new(p)).unwrap());
+    let mut isles = Archipelago::new(set, seed, num(4, 128.0) as usize, &start, customs);
+    let save = |isles: &Archipelago, day: usize| {
+        let all = isles.creatures();
+        let some: Vec<_> = all.into_iter().step_by(isles.islands.len() * set.founders / 64).collect();
+        stock::save(&out.join(format!("day{day:05}.stock")), &some).unwrap();
+    };
+    save(&isles, 0);
+    let (clock, mut steps, mut next) = (std::time::Instant::now(), 0, 3);
+    // One year at a time, so that every line has seen all seasons.
+    for day in (3..=days).step_by(3) {
+        let r = isles.evolve(YEAR as usize);
         steps += r.lived;
-        println!("tick {:6} life {:6.0} gen {:5.1} deaths {:?} acts {:?} {:.0}k/s", turn * stay, r.life(), r.generation, &r.deaths[1..], &r.acts[9..], steps as f64 / start.elapsed().as_secs_f64() / 1e3);
-        let gen: f64 = 0.0; let _ = gen;
-        if turn % 3 == 0 { isles.move_on(); }
+        println!(
+            "day {day:5} life {:5.0} gen {:6.1} deaths {:?} acts {:?} {:.0}M steps {:.0}s",
+            r.life(), r.generation, &r.deaths[1..], &r.acts[9..], steps as f64 / 1e6, clock.elapsed().as_secs_f64()
+        );
+        if day >= next || day + 3 > days {
+            save(&isles, day);
+            next = (day * 4 / 3).max(day + 3);
+        }
     }
-    let _ = GENES;
 }

@@ -3,6 +3,7 @@
 
 pub mod genome;
 pub mod learning;
+pub mod math;
 pub mod network;
 pub mod notebook;
 
@@ -11,7 +12,8 @@ use crate::constants::*;
 use crate::rng::Rng;
 use genome::{Genome, GAIN, KEEP, MEMORY, NOVELTY, RATE};
 use learning::Learner;
-use network::{squash, Thought};
+use math::squash;
+use network::Thought;
 use notebook::Notebook;
 
 /// The parts of a mind that can be switched off, to see what each is worth.

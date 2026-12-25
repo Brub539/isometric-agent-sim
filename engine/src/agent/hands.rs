@@ -73,6 +73,16 @@ impl World {
         self.agents.held_bitter[i] = food.bitter;
     }
 
+    /// Puts some harmless food into the hands of i: a share of what they can carry.
+    pub fn fill_hands(&mut self, i: usize, share: f64) {
+        let look = (0..self.plants.len()).find(|&f| self.plants.biomass[f] > 0.0 && self.plants.toxin[f] < 0.1);
+        if let Some(f) = look {
+            let amount = share * HANDS * self.agents.mass[i];
+            let seed = self.seed_of(f);
+            self.hold(i, Food { look: seed.look, amount, toxin: seed.toxin, bitter: seed.bitter });
+        }
+    }
+
     pub fn use_held(&mut self, i: usize, amount: f64) {
         self.agents.held[i] -= amount;
         if self.agents.held[i] < WITHERED {
@@ -127,6 +137,10 @@ impl World {
         let gathers = matches!(from, Source::Plant(_));
         let skill = if gathers { CHILD_SKILL + (1.0 - CHILD_SKILL) * grown } else { 1.0 };
         let bite = (skill * SEARCH_RATE * b / (1.0 + SEARCH_RATE * HANDLING * b)).min(room);
+        if let Source::Plant(f) = from {
+            self.agents.picked[i] += bite;
+            self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
+        }
         self.remove(i, t, from, bite);
         self.swallow(i, food.portion(bite));
         self.agents.worked[i] = true;
@@ -236,7 +250,6 @@ impl World {
         self.swallow(j, food.portion(amount));
         self.agents.helped[j] = self.agents.uid[i];
         self.agents.gifts[i] += amount;
-        self.agents.fed[i] = j as i32;
         self.agents.worked[i] = true;
     }
 
@@ -261,6 +274,7 @@ impl World {
         let some = food.amount.min(HANDS * self.agents.mass[i]);
         if free {
             self.hold(i, food.portion(some));
+            self.note(Kind::Robbed, self.agents.uid[i], self.agents.uid[j], self.tile(i));
             self.use_held(j, some);
         }
         self.drop_held(j);

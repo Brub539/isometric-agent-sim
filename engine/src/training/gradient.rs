@@ -2,16 +2,15 @@
 
 use crate::agent::senses::Senses;
 use crate::brain::genome::*;
-use crate::brain::network::{action, squash, Thought, SHARP};
+use crate::brain::math::{add_scaled, dot, squash};
+use crate::brain::network::{action, Thought, SHARP};
 use crate::constants::*;
 
 /// Adds x times each of `d` to a row of weights of the hidden units.
 #[inline(always)]
 fn credit(grad: &mut [f32], row: usize, x: f32, d: &[f32; HIDDEN]) {
     let at = SENSE + row * HIDDEN;
-    for (g, d) in grad[at..at + HIDDEN].iter_mut().zip(d) {
-        *g += x * d;
-    }
+    add_scaled(&mut grad[at..at + HIDDEN], x, d);
 }
 
 /// One tick backwards. `d_logits` and `d_after` say how the loss changes with the preferences for each act and with
@@ -28,9 +27,12 @@ pub fn backward(
     let mut d_before = [0.0; MEMORY];
 
     // Through the store: after = keep * before + (1 - keep) * squash(news).
-    let mut d_news = [0.0; MEMORY];
+    let (mut news, mut d_news) = ([0.0; MEMORY], [0.0; MEMORY]);
+    for k in 0..HIDDEN {
+        add_scaled(&mut news, here[k], &g[STORE + k * MEMORY..STORE + (k + 1) * MEMORY]);
+    }
     for m in 0..MEMORY {
-        let news: f32 = (0..HIDDEN).map(|k| here[k] * g[STORE + k * MEMORY + m]).sum();
+        let news = news[m];
         let share = keep(g[KEEP + m]);
         d_before[m] = d_after[m] * share;
         d_news[m] = d_after[m] * (1.0 - share) / (1.0 + news.abs()).powi(2);
@@ -39,20 +41,18 @@ pub fn backward(
         grad[KEEP + m] += d_after[m] * (memory[m] - squash(news)) * slope;
     }
     for k in 0..HIDDEN {
-        for m in 0..MEMORY {
-            d_here[k] += g[STORE + k * MEMORY + m] * d_news[m];
-            grad[STORE + k * MEMORY + m] += here[k] * d_news[m];
-        }
+        let row = STORE + k * MEMORY..STORE + (k + 1) * MEMORY;
+        d_here[k] += dot(&g[row.clone()], &d_news);
+        add_scaled(&mut grad[row], here[k], &d_news);
     }
 
     // Through the acts done on the spot.
-    for a in 0..SPOT {
-        let d = SHARP * d_logits[action(a)];
-        grad[ACT_BIAS + a] += d;
-        for k in 0..HIDDEN {
-            d_here[k] += d * g[ACT + k * SPOT + a];
-            grad[ACT + k * SPOT + a] += d * here[k];
-        }
+    let d_acts: [f32; SPOT] = std::array::from_fn(|a| SHARP * d_logits[action(a)]);
+    add_scaled(&mut grad[ACT_BIAS..ACT_BIAS + SPOT], 1.0, &d_acts);
+    for k in 0..HIDDEN {
+        let row = ACT + k * SPOT..ACT + (k + 1) * SPOT;
+        d_here[k] += dot(&g[row.clone()], &d_acts);
+        add_scaled(&mut grad[row], here[k], &d_acts);
     }
 
     // Through the hidden units of each place.
@@ -85,7 +85,7 @@ pub fn backward(
         let row = PLACE + SELF + m;
         credit(grad, row, x, &d_shared);
         let at = SENSE + row * HIDDEN;
-        d_before[m] += g[at..at + HIDDEN].iter().zip(&d_shared).map(|(w, d)| w * d).sum::<f32>();
+        d_before[m] += dot(&g[at..at + HIDDEN], &d_shared);
     }
     d_before
 }

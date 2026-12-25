@@ -104,7 +104,7 @@ impl World {
     pub fn burn_down(&mut self) {
         for k in 0..self.fires.len() {
             let t = self.fires[k] as usize;
-            self.tiles.fire[t] = if self.weather[0] > 0 { 0 } else { self.tiles.fire[t] - 1 };
+            self.tiles.fire[t] = if self.weather[0] > 0 && self.roof(t) < 1.0 { 0 } else { self.tiles.fire[t] - 1 };
             if self.tiles.fire[t] <= 0 {
                 self.mark(t);
             }

@@ -55,7 +55,7 @@ impl World {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
         }
         if core < BODY_TEMPERATURE {
-            core += 0.02;
+            core += WARMING;
         }
         self.agents.core[i] = core.min(BODY_TEMPERATURE);
         extra

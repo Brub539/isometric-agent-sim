@@ -1,7 +1,6 @@
 //! What each skill is worth, played by hand-written rules, and why.
 //!   spread RUNS DAYS SKILLS   does a skill spread when rare, even and common?
 //!   whole  RUNS DAYS SKILLS   how many can live where all have it, and where nobody has?
-//!   why    RUNS DAYS          who gives and strikes, what it costs and what it brings
 use isosim_engine::controllers::*;
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
@@ -62,79 +61,6 @@ fn whole(seed: u64, days: usize, skills: u32) -> f64 {
     sum / (days * 200) as f64
 }
 
-/// Counts by fullness (five steps), for children and for grown-ups.
-#[derive(Default, Clone)]
-struct Tally {
-    watched: [[f64; 5]; 2],
-    died: [[f64; 5]; 2],
-    conceived: [f64; 5],
-    gifts: f64,
-    giver_full: f64,
-    taker_full: f64,
-    kin: f64,
-    gift_energy: f64,
-    hits: f64,
-    loot: f64,
-    hurt: f64,
-    killed: f64,
-    company: f64,
-    laden: f64,
-    ticks: f64,
-    deaths: [f64; CAUSES],
-    child_deaths: [f64; CAUSES],
-}
-
-fn why(seed: u64, days: usize) -> Tally {
-    let mut isle = Isle::new(seed, [WHOLE; 2], 1.0, 64);
-    let mut t = Tally::default();
-    let mut then: Vec<(i32, usize, usize)> = vec![];
-    for tick in 0..days * 400 {
-        let a = &isle.w.agents;
-        let full = |w: &World, i: usize| ((w.agents.energy[i] + w.agents.broth[i]) / w.agents.cap[i]).min(0.999);
-        if tick % 200 == 0 {
-            for &(uid, age, f) in &then {
-                t.watched[age][f] += 1.0;
-                t.died[age][f] += !(0..a.len()).any(|i| a.uid[i] == uid && a.energy[i] > 0.0) as u8 as f64;
-            }
-            then = isle.alive().map(|i| (a.uid[i], (a.age[i] >= ADULT) as usize, (5.0 * full(&isle.w, i)) as usize)).collect();
-        }
-        let before: Vec<f64> = (0..a.len()).map(|i| a.held[i]).collect();
-        let fullness: Vec<f64> = (0..a.len()).map(|i| full(&isle.w, i)).collect();
-        for i in isle.alive().collect::<Vec<_>>() {
-            t.ticks += 1.0;
-            if let Some(j) = isle.w.neighbour(i) {
-                t.company += 1.0;
-                t.laden += (isle.w.agents.held[j] > 0.2) as u8 as f64;
-            }
-        }
-        isle.tick();
-        let a = &isle.w.agents;
-        for i in 0..before.len() {
-            if a.worked[i] && a.last_action[i] == GIVE && a.fed[i] >= 0 {
-                let j = a.fed[i] as usize;
-                t.gifts += 1.0;
-                t.giver_full += fullness[i];
-                t.taker_full += fullness[j];
-                t.gift_energy += (before[i] - a.held[i]) * PLANT_ENERGY / a.cap[j];
-                t.kin += (a.mother[j] == a.uid[i] || a.father[j] == a.uid[i]) as u8 as f64;
-            }
-            if a.worked[i] && a.last_action[i] == HIT && (0..before.len()).any(|j| a.harmed[j] == a.uid[i]) {
-                t.hits += 1.0;
-                t.loot += a.held[i] - before[i];
-            }
-            let kind = (a.died[i] != LIVING) as usize;
-            if kind == 1 {
-                t.deaths[a.died[i] as usize] += 1.0;
-            }
-            t.killed += (a.died[i] == FOUGHT) as u8 as f64;
-            if a.conceived[i] > 0 && a.born[i] == 0 {
-                t.conceived[(5.0 * fullness[i]) as usize] += 1.0;
-            }
-        }
-    }
-    t
-}
-
 /// Season by season (winter, spring, summer, autumn): what grows, how full people are, who is born and who dies.
 #[derive(Default, Clone)]
 struct Year {
@@ -153,7 +79,7 @@ struct Year {
     strong: f64,
     inside: f64,
     stored: f64,
-    events: [f64; 9],
+    events: [f64; 10],
     within: f64,
 }
 
@@ -275,6 +201,20 @@ fn main() {
                 println!("{name:8}{half:8} {} | {:5.1} {:.2} {:.2} {:5.1} {:5.1} | {:.1} {:.1} {:.1}", [0, 1, 9, 10, 11, 12, 13, 14, 15, 16, 17].map(|k| format!("{:4.1}", pc(k))).join(" "), pc(19), c[23] / c[18], c[25] / c[18], pc(26), pc(27), 4e4 * c[20] / c[24], 4e4 * c[21] / c[24], 4e4 * c[22] / c[24]);
             } }
         }
+        "life" => {
+            // Mean life where the dead are replaced at once by grown newcomers.
+            for people in [4, 8, 16, 32] {
+                let v = [WHOLE, WHOLE & !HOMEMAKING, PLANTS | TOOLMAKING | FIREMAKING, PLANTS, 0].map(|skills| {
+                    let dead: usize = (0..runs).into_par_iter().map(|s| {
+                        let set = Settings { w: 32, h: 32, shape: 0, founders: people, parts: ALL & !BIRTHS, lottery: true };
+                        let mut isle = Isle { w: World::new(set, 900 + s), p: Planner::new(s, [skills; 2], 1.0), acts: vec![] };
+                        (0..days * 400).map(|_| { isle.tick(); isle.w.agents.died.iter().filter(|&&d| d != LIVING).count() }).sum::<usize>()
+                    }).sum();
+                    (runs as usize * days * 400 * people) as f64 / dead as f64
+                });
+                println!("{people:2} on 32x32: all skills {:.0}, no homes {:.0}, plants+tools+fire {:.0}, plants {:.0}, none {:.0}", v[0], v[1], v[2], v[3], v[4]);
+            }
+        }
         "trace" => {
             let mut isle = Isle::new(3, [WHOLE; 2], 1.0, 64);
             let (mut put, mut got, mut eaten, mut others) = (0.0, 0.0, 0.0, 0.0);
@@ -318,7 +258,7 @@ fn main() {
                 let day = ticks * 4.0 / 400.0;
                 println!("   homes {:.0}, strength {:.1}, {:.0}% of the time inside, store {:.2}; a day: built {:.1} ruined {:.1} inherited {:.1} taken {:.2} stolen {:.1} struck {:.1} ({:.1} in the family) raided {:.1} driven out {:.2} gave {:.0}",
                     sum(&|y| y.homes) / ticks / 4.0, sum(&|y| y.strong) / sum(&|y| y.homes), 100.0 * sum(&|y| y.inside) / people, sum(&|y| y.stored) / sum(&|y| y.homes),
-                    sum(&|y| y.events[0]) / day, sum(&|y| y.events[1]) / day, sum(&|y| y.events[2]) / day, sum(&|y| y.events[3]) / day, sum(&|y| y.events[4]) / day, sum(&|y| y.events[5]) / day, sum(&|y| y.within) / day, sum(&|y| y.events[6]) / day, sum(&|y| y.events[7]) / day, sum(&|y| y.events[8]) / day);
+                    sum(&|y| y.events[0]) / day, sum(&|y| y.events[1]) / day, sum(&|y| y.events[2]) / day, sum(&|y| y.events[3]) / day, sum(&|y| y.events[4]) / day, sum(&|y| y.events[5]) / day, sum(&|y| y.within) / day, sum(&|y| y.events[7]) / day, sum(&|y| y.events[8]) / day, sum(&|y| y.events[9]) / day);
                 for (q, season) in ["winter", "spring", "summer", "autumn"].iter().enumerate() {
                     let alive = sum(&|y| y.alive[q]);
                     println!("   {season} alive {:4.0} food {:.2} full {:.2} births {:4.1} deaths {:4.1} a day per 100", alive / ticks, sum(&|y| y.food[q]) / ticks, sum(&|y| y.full[q]) / alive,
@@ -326,24 +266,6 @@ fn main() {
                 }
             }
         }
-        _ => {
-            let all: Vec<Tally> = (0..runs).into_par_iter().map(|s| why(s, days)).collect();
-            let sum = |f: &dyn Fn(&Tally) -> f64| all.iter().map(f).sum::<f64>();
-            for (k, who) in ["children", "grown-ups"].iter().enumerate() {
-                let line = (0..5).map(|f| {
-                    let n = sum(&|t| t.watched[k][f]);
-                    format!("{:3.0}% of {:<6.0}", 100.0 * sum(&|t| t.died[k][f]) / n.max(1.0), n)
-                });
-                println!("{who:9} dead half a day later, by fullness 0 to 1: {}", line.collect::<Vec<_>>().join(" "));
-            }
-            let gifts = sum(&|t| t.gifts);
-            println!("gifts {gifts:.0}, {:.2} per 100 lived ticks; giver {:.2} full, taker {:.2} full, adds {:.3}; to own children {:.0}%",
-                100.0 * gifts / sum(&|t| t.ticks), sum(&|t| t.giver_full) / gifts, sum(&|t| t.taker_full) / gifts, sum(&|t| t.gift_energy) / gifts, 100.0 * sum(&|t| t.kin) / gifts);
-            let hits = sum(&|t| t.hits);
-            println!("hits {hits:.0}, {:.3} per 100 lived ticks; loot {:.3} biomass each; killed {:.0}", 100.0 * hits / sum(&|t| t.ticks), sum(&|t| t.loot) / hits, sum(&|t| t.killed));
-            println!("someone within reach {:.1}% of the time, with food in hand {:.1}%", 100.0 * sum(&|t| t.company) / sum(&|t| t.ticks), 100.0 * sum(&|t| t.laden) / sum(&|t| t.ticks));
-            println!("deaths {:?}", (1..CAUSES).map(|c| (c, sum(&|t| t.deaths[c]))).collect::<Vec<_>>());
-            println!("conceived by fullness {:?}", (0..5).map(|f| sum(&|t| t.conceived[f])).collect::<Vec<_>>());
-        }
+        _ => println!("spread, whole, year, course, life, budget or trace"),
     }
 }

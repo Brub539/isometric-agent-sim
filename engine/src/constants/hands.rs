@@ -20,7 +20,7 @@ pub const FUEL: i32 = 80;
 pub const FUEL_FULL: i32 = 400;
 /// Tiles, C, and what cooking adds to the energy in food [real: 0.3 to 0.9] and takes from its poison.
 pub const FIRE_REACH: f64 = 2.5;
-pub const FIRE_WARMTH: f64 = 6.0;
+pub const FIRE_WARMTH: f64 = 4.0;
 pub const COOKED: f64 = 0.5;
 pub const COOKED_SAFER: f64 = 0.6;
 

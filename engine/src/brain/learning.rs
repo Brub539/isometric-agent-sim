@@ -6,6 +6,7 @@
 //! guesses how much comfort is still to come; its mistakes teach both.
 
 use super::genome::HIDDEN;
+use super::math::dot;
 use super::network::Thought;
 use crate::agent::senses::Senses;
 use crate::constants::*;
@@ -44,14 +45,6 @@ fn row(action: usize) -> usize {
         1..=8 => 0,
         a => a - 7,
     }
-}
-
-fn dot<const N: usize>(a: &[f32; N], b: &[f32; N]) -> f32 {
-    let mut lanes = [0.0; 8];
-    for k in 0..N {
-        lanes[k % 8] += a[k] * b[k];
-    }
-    lanes.iter().sum()
 }
 
 #[derive(Clone)]

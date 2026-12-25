@@ -291,7 +291,7 @@ impl Planner {
 
     /// Gathers for the winter while there is plenty.
     fn lay_by(&mut self, w: &World, i: usize, full: f64) -> Option<u8> {
-        let (a, t) = (&w.agents, w.tile(i));
+        let a = &w.agents;
         let home = usize::try_from(a.home[i]).ok().filter(|&h| w.roof(h) > 0.0)?;
         let (x, y) = w.map.grid.centre(home);
         let near = (x - a.x[i]).powi(2) + (y - a.y[i]).powi(2) < 200.0;

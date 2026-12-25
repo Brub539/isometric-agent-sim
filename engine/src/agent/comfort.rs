@@ -5,20 +5,45 @@ use crate::simulation::World;
 
 /// What conceiving a child is worth, next to 1 for going from starved to full.
 const LOVE: f64 = 0.5;
-/// What feeding a child is worth to its parent, next to what it is worth to the child: half its genes are the same.
-const KINSHIP: f64 = 0.5;
+/// What happens to a child counts this much for each of its parents until it is grown: half its genes are theirs.
+pub const KINSHIP: f64 = 0.5;
+
+/// What food in the hands and food at home is worth next to food in the body, and what a sharp tool and a whole
+/// house are worth.
+const IN_HAND: f64 = 0.3;
+const AT_HOME: f64 = 0.5;
+const SHARP_TOOL: f64 = 0.15;
+const HOUSED: f64 = 0.15;
+
+/// What stores of energy are worth, from 0 to 1. The first bite counts most: a starving forager is six times as
+/// likely to die within half a day as one that is half full.
+fn nourished(full: f64) -> f64 {
+    let full = full.clamp(0.0, 1.0);
+    full * (2.0 - full)
+}
 
 impl World {
+    /// What i owns that will help it later. Only changes of it are ever rewarded, so whatever is gained by getting
+    /// something is lost again with it: this shows a learner the way without changing what is best to do
+    /// (potential-based shaping, Ng, Harada and Russell 1999).
+    pub fn wealth(&self, i: usize) -> f64 {
+        let a = &self.agents;
+        let home = usize::try_from(a.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
+        let stored = home.map_or(0.0, |t| self.tiles.pile[t]);
+        let bodies = |food: f64| (food * PLANT_ENERGY / a.cap[i]).min(3.0);
+        IN_HAND * bodies(a.held[i]) + AT_HOME * bodies(stored) + SHARP_TOOL * a.tool[i] + HOUSED * home.map_or(0.0, |t| self.roof(t)) / HOUSE
+    }
+
     /// How well i is, from about 1 down to -3. What is still in the gut counts as eaten.
     pub fn comfort(&self, i: usize) -> f64 {
         let a = &self.agents;
-        let full = ((a.energy[i] + a.broth[i]) / a.cap[i]).min(1.0);
+        let full = nourished((a.energy[i] + a.broth[i]) / a.cap[i]);
         let cold = (BODY_TEMPERATURE - a.core[i]) / (BODY_TEMPERATURE - COLD_CORE);
         let water = a.water[i] / WATER_FULL;
-        full + 0.5 * water - 0.5 * cold - a.hurt[i] - 0.3 * a.poison[i].min(1.0) - 0.1 * a.tired[i]
+        full + 0.5 * water - 0.5 * cold - a.hurt[i] - 0.3 * a.poison[i].min(1.0) - 0.1 * a.tired[i] + self.wealth(i)
     }
 
-    /// The reward for the last tick: how much better i is than it was, and what it did for its children.
+    /// The reward for the last tick: how much better i is than it was.
     /// Dying costs 1.
     pub fn reward(&self, i: usize, before: f64) -> f64 {
         if self.agents.died[i] != LIVING {
@@ -27,14 +52,6 @@ impl World {
         let mut r = self.comfort(i) - before;
         if self.agents.conceived[i] > 0 {
             r += LOVE;
-        }
-        let gave = self.agents.last_action[i] == GIVE && self.agents.worked[i];
-        if let Some(j) = self.agents.fed[i].try_into().ok().filter(|_| gave) {
-            let j: usize = j;
-            let mine = self.agents.mother[j] == self.agents.uid[i] || self.agents.father[j] == self.agents.uid[i];
-            if mine {
-                r += KINSHIP * HANDFUL * PLANT_ENERGY / self.agents.cap[j];
-            }
         }
         r
     }

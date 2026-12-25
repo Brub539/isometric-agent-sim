@@ -4,7 +4,7 @@
 pub const HUT: f64 = 2.0;
 pub const HOUSE: f64 = 3.0;
 /// Strength that a tick of work adds with wood or reeds at hand, and its share without.
-pub const BUILDING: f64 = 0.03;
+pub const BUILDING: f64 = 0.05;
 pub const NO_WOOD: f64 = 0.3;
 /// Strength lost in a tick, and how many times that in a storm, and beside water in a wet season.
 pub const WEAR: f64 = 1.0 / 2500.0;
