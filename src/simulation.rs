@@ -113,7 +113,7 @@ impl World {
         world.begin_plants();
         world.begin_animals();
         world.land_families(set.founders);
-        world.introduce_bands();
+        world.introduce_from(0);
         world.look_around();
         world
     }

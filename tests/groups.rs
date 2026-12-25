@@ -4,6 +4,8 @@ use isosim_engine::agent::senses::Senses;
 use isosim_engine::brain::notebook::Notebook;
 use isosim_engine::constants::*;
 use isosim_engine::evolution::groups::{groups, land, Watcher};
+use isosim_engine::evolution::population::{Customs, Population};
+use isosim_engine::evolution::stock;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
@@ -243,4 +245,26 @@ fn a_group_keeps_its_number_when_people_leave_it_and_the_smaller_part_gets_a_new
     assert!(after[2] == before && after[4] == before && after[0] != before && after[0] >= 0);
     all(&mut w, &|_, _| true);
     assert!(watcher.look(&w).people[..5].iter().all(|&g| g == before));
+}
+
+/// A family that lands later knows its own people and nobody else, and changes nobody's mind.
+#[test]
+fn whoever_lands_later_is_a_stranger() {
+    let set = Settings { w: 64, h: 64, founders: 40, parts: EVERYTHING };
+    let mut p = Population::new(set, 5, vec![], Customs { mind: 7, ..Customs::default() });
+    (0..50).for_each(|_| p.tick());
+    let first = p.world.agents.len();
+    let mind = |p: &Population, i: usize| p.brains[i].as_ref().map(|b| b.genome[..].to_vec());
+    let before: Vec<_> = (0..first).map(|i| mind(&p, i)).collect();
+    let brain = before.iter().flatten().next().unwrap().clone();
+    let from = stock::from_numbers(&[&brain[..], &[f32::NAN; N_GENES], &[7.0]].concat());
+    p.more_land(5, from);
+    let all = p.world.agents.len();
+    assert!(all > first + 1);
+    assert!((0..first).all(|i| mind(&p, i) == before[i]));
+    assert_eq!(mind(&p, first), Some(brain));
+    let new = first..all;
+    assert!(new.clone().all(|i| new.clone().all(|j| i == j || p.world.knows(i, j) > KNOWN)));
+    assert!(new.clone().all(|i| (0..first).all(|j| p.world.knows(i, j) == 0.0)));
+    p.tick();
 }
