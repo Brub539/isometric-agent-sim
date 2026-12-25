@@ -36,7 +36,8 @@ pub enum Task {
     /// is food here `plenty` times in a hundred, and one choice picks `handful` in a hundred of an
     /// armful.
     /// Food stays for `spell` choices on average, and with `carry` one choice to pick goes on until
-    /// the hands are full or the food is gone.
+    /// the hands are full or the food is gone. With `drop` there is one choice more, to put down all
+    /// one holds, and then it is gone.
     Winter {
         midway: i32,
         decisive: i32,
@@ -45,6 +46,7 @@ pub enum Task {
         handful: i32,
         spell: i32,
         carry: bool,
+        drop: bool,
     },
 }
 
@@ -54,6 +56,7 @@ const LASTS: f64 = 350.0;
 const ARMFUL: f64 = 0.5;
 const BITE: f64 = 0.15;
 const PICK: usize = TAKE as usize - 8 + WAYS;
+const DOWN: usize = LAY_BY as usize - 8 + WAYS;
 
 fn nourished(full: f64) -> f64 {
     full * (2.0 - full)
@@ -126,10 +129,11 @@ impl Life {
                 }
                 s.me[S_HOLDS] = (seen && self.chose == 2) as u8 as f32;
             }
-            Task::Winter { .. } => {
+            Task::Winter { drop, .. } => {
                 can[0] = true;
                 can[1 + WAYS..PLAIN].fill(true);
                 can[EAT as usize - 8 + WAYS] = self.here || self.held > 0.0;
+                can[DOWN] = drop && self.held > 0.0;
                 can[TAKE as usize - 8 + WAYS] = self.here && self.held < ARMFUL;
                 s.goals = [-1; PLACES];
                 s.places[0][P_PLANT] = self.here as u8 as f32;
@@ -178,7 +182,7 @@ impl Life {
                 self.age += STEP;
                 (reward, self.age > self.fork + delay + 100)
             }
-            Task::Winter { burden, plenty, handful, spell, .. } => {
+            Task::Winter { burden, plenty, handful, spell, drop, .. } => {
                 let before = nourished(self.full);
                 let winter = if self.age >= self.autumn { self.need } else { 1.0 };
                 let load = 1.0 + burden as f64 / 100.0 * self.held / ARMFUL;
@@ -189,6 +193,9 @@ impl Life {
                     self.full = (self.full + bite).min(1.0);
                 } else if choice == TAKE as usize - 8 + WAYS {
                     self.held = (self.held + ARMFUL * handful as f64 / 100.0).min(ARMFUL);
+                }
+                if drop && choice == DOWN {
+                    self.held = 0.0;
                 }
                 self.age += STEP;
                 let (often, leave) = (plenty as f64 / 100.0, 1.0 / spell as f64);
