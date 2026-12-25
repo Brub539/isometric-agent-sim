@@ -5,7 +5,7 @@
 use rayon::prelude::*;
 
 use super::adam::Adam;
-use super::batch::{Batch, Moment, Outcome, Terms};
+use super::batch::{Batch, Credit, Horizon, Moment, Outcome, Terms};
 use super::critic;
 use super::lesson::relive;
 use crate::brain::genome::*;
@@ -21,8 +21,7 @@ pub struct Recipe {
     pub look: usize,
     pub epochs: usize,
     pub rate: f32,
-    pub gamma: f32,
-    pub lambda: f32,
+    pub credit: Credit,
     pub clip: f32,
     pub entropy: f32,
     /// Learning from a batch ends early when choices have become this different from those in it
@@ -30,6 +29,10 @@ pub struct Recipe {
     pub drift: f32,
     /// A control: praise and blame are dealt out at random, so nothing can be learned from them.
     pub blind: bool,
+    /// The critic is told how things really stand. See `truth`.
+    pub truth: bool,
+    /// Years after which an island is given up, or 0 for two years in one batch. See `Terms`.
+    pub years: i32,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -38,12 +41,19 @@ pub const RECIPE: Recipe = Recipe {
     look: 4_000,
     epochs: 10,
     rate: 1e-3,
-    gamma: 0.998,
-    lambda: 0.95,
+    credit: Credit {
+        views: [
+            Horizon { gamma: 0.998, lambda: 0.95 },
+            Horizon { gamma: 0.9995, lambda: 0.99 },
+        ],
+        far: 0.0,
+    },
     clip: 0.2,
     entropy: 0.01,
     drift: 0.1,
     blind: false,
+    truth: false,
+    years: 0,
 };
 /// Decisions in a row that memory is trained through.
 pub const STRETCH: usize = 32;
@@ -103,8 +113,11 @@ impl Trainer {
         let seed = (self.dice.unit() * 4e9) as u64 * 64;
         let r = &self.recipe;
         let share = (r.kept as f64 / (1.2 * self.before).max(1.0)).min(1.0);
-        let terms = Terms { parts: self.parts, mind: self.mind, gamma: r.gamma, share };
-        self.batch = Some(Batch::new(r.islands, seed, &self.genome, terms));
+        let terms = Terms { parts: self.parts, mind: self.mind, credit: r.credit, share, truth: r.truth, years: r.years };
+        self.batch = Some(match self.batch.take().filter(|_| r.years > 0) {
+            Some(lived) => lived.go_on(seed, &self.genome, terms),
+            None => Batch::new(r.islands, seed, &self.genome, terms),
+        });
         seed
     }
 
@@ -115,8 +128,9 @@ impl Trainer {
 
     /// Learns from the batch, now that it is over.
     pub fn learn(&mut self) -> Outcome {
-        let Some(batch) = self.batch.take() else { return Outcome::default() };
-        let (rows, outcome) = batch.close(&self.critic, self.recipe.lambda);
+        let Some(mut batch) = self.batch.take() else { return Outcome::default() };
+        let (rows, outcome) = batch.close(&self.critic);
+        self.batch = Some(batch).filter(|_| self.recipe.years > 0);
         self.steps += outcome.lived as u64;
         self.learn_from(rows);
         outcome
@@ -183,7 +197,7 @@ impl Trainer {
                 let views: Vec<_> =
                     stretch.iter().map(|m| m.scene.as_ref().unwrap().view).collect();
                 let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
-                critic::learn(critic, &views, &aims, share, &mut c);
+                critic::learn(critic, &views, &aims, (share, recipe.credit.far > 0.0), &mut c);
             }
             (g, c, drift)
         };

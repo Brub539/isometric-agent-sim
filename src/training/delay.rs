@@ -5,7 +5,8 @@ use rayon::prelude::*;
 
 use super::batch::{weigh, Moment, Scene};
 use super::critic;
-use super::ppo::Trainer;
+use super::ppo::{Recipe, Trainer};
+use super::truth::{Truth, TRUTH};
 use crate::agent::senses::Senses;
 use crate::brain::genome::Genome;
 use crate::brain::{Brain, WHOLE};
@@ -15,7 +16,7 @@ use crate::rng::Rng;
 /// Ticks that a decision takes here, about as many as on the island.
 pub const STEP: i32 = 4;
 /// Spread of the rewards that have nothing to do with the choice, for each decision.
-pub const NOISE: f64 = 0.05;
+pub const NOISE: f64 = 0.075;
 /// What a choice brings at once, and what the better one brings later.
 const NOW: f64 = 0.1;
 const LATER: f64 = 0.3;
@@ -76,6 +77,16 @@ impl Life {
         can
     }
 
+    /// How things really stand, for a critic that is told.
+    fn truth(&self, task: Task, told: bool) -> Truth {
+        let mut t = [0.0; TRUTH];
+        if let (Task::Fork { delay, .. }, true) = (task, told) {
+            t[0] = (self.chose == 2) as u8 as f32;
+            t[1] = t[0] * (self.age - self.fork) as f32 / delay as f32;
+        }
+        t
+    }
+
     /// What the choice brings, and whether life ends with it.
     fn act(&mut self, task: Task, choice: usize, dice: &mut Rng) -> (f64, bool) {
         let mut reward = NOISE * dice.normal();
@@ -130,14 +141,14 @@ pub fn best_herder(growth: i32) -> (f64, f64) {
 /// One batch of lives. Returns the decisions, ready to learn from, and how well the task was done:
 /// the share of right choices, or what was eaten in a life.
 pub fn live(t: &Trainer, task: Task, people: usize, decisions: usize, seed: u64) -> (Vec<Vec<Moment>>, f64) {
-    let (genome, critic, view) = (&t.genome, &t.critic, (t.recipe.gamma, t.recipe.lambda));
-    let one = |k: usize| person(genome, critic, task, decisions, view, seed ^ (k as u64) << 32);
+    let (genome, critic, recipe) = (&t.genome, &t.critic, &t.recipe);
+    let one = |k: usize| person(genome, critic, task, decisions, recipe, seed ^ (k as u64) << 32);
     let all: Vec<_> = (0..people).into_par_iter().map(one).collect();
     let (good, of) = all.iter().fold((0.0, 0.0), |s, r| (s.0 + r.1, s.1 + r.2));
     (all.into_iter().map(|r| r.0).collect(), good / f64::max(of, 1.0))
 }
 
-fn person(genome: &Genome, critic: &[f32], task: Task, decisions: usize, (gamma, lambda): (f32, f32), seed: u64) -> (Vec<Moment>, f64, f64) {
+fn person(genome: &Genome, critic: &[f32], task: Task, decisions: usize, recipe: &Recipe, seed: u64) -> (Vec<Moment>, f64, f64) {
     let mut dice = Rng::from_seed(seed);
     let mut brain = Brain::new(genome.clone());
     let mut life = Life::new(&mut dice);
@@ -145,7 +156,7 @@ fn person(genome: &Genome, critic: &[f32], task: Task, decisions: usize, (gamma,
     for _ in 0..decisions {
         let can = life.sense(task, &mut brain.senses);
         let choice = brain.decide(&can, WHOLE, &mut dice) as usize;
-        let view = critic::view(&brain.senses, &brain.choice.memory);
+        let view = critic::view(&brain.senses, &brain.choice.memory, &life.truth(task, recipe.truth));
         let scene = Scene { senses: brain.senses.clone(), choice: brain.choice.clone(), view };
         let value = critic::value(critic, &view);
         let at_fork = life.age == life.fork;
@@ -155,14 +166,14 @@ fn person(genome: &Genome, critic: &[f32], task: Task, decisions: usize, (gamma,
             Task::Herd { .. } => (good, of) = (good + (choice == 1) as u8 as f64 * MEAL, of + last as u8 as f64),
             _ => {}
         }
-        row.push(Moment { scene: Some(Box::new(scene)), value, reward: reward as f32, ticks: STEP, last, ..Moment::default() });
+        row.push(Moment { scene: Some(Box::new(scene)), value, rewards: [reward as f32; critic::VIEWS], ticks: STEP, last, ..Moment::default() });
         if last {
             life = Life::new(&mut dice);
             brain = Brain::new(genome.clone());
         }
     }
     life.sense(task, &mut brain.senses);
-    let after = critic::value(critic, &critic::view(&brain.senses, &brain.memory));
-    weigh(&mut row, after, gamma, lambda);
+    let after = critic::value(critic, &critic::view(&brain.senses, &brain.memory, &life.truth(task, recipe.truth)));
+    weigh(&mut row, after, &recipe.credit);
     (row, good, of)
 }
