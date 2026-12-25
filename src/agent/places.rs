@@ -321,8 +321,11 @@ impl World {
         let best = turns.into_iter().filter_map(|way| ahead(way).map(|(k, to)| (k, way, to)));
         let mut found: Option<(i32, u8, (i32, i32))> = None;
         for (k, way, to) in best {
-            if found.is_none() || (found.unwrap().0 < 2 && k > found.unwrap().0) {
+            if found.is_none_or(|best| k > best.0) {
                 found = Some((k, way, to));
+            }
+            if k >= 2 {
+                break;
             }
         }
         if let Some((_, way, (gx, gy))) = found {

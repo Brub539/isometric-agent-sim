@@ -137,6 +137,10 @@ impl Paths {
     ) -> Ways {
         let (gx, gy) = land.grid.place(goal);
         let mut ways = Ways { cost: [NO_WAY; CELLS], step: [REST; CELLS] };
+        // The part of the square around the goal that is on the map.
+        let within = |g: i32, end: usize| (REACH - g).max(0)..(end as i32 - g + REACH).min(SPAN as i32);
+        let (across, down) = (within(gx, land.grid.w), within(gy, land.grid.h));
+        let corner = (gy - REACH) as isize * land.grid.w as isize + (gx - REACH) as isize;
         let mut lists = LISTS.take();
         lists.resize(lists.len().max(dearest), vec![]);
         ways.cost[CELLS / 2] = 0;
@@ -152,13 +156,14 @@ impl Paths {
                 for a in 1..AROUND {
                     // Backwards: from where does step a lead here?
                     let (fx, fy) = (cx - STEP_X[a], cy - STEP_Y[a]);
-                    if !(0..SPAN as i32).contains(&fx) || !(0..SPAN as i32).contains(&fy) {
+                    if !across.contains(&fx) || !down.contains(&fy) {
                         continue;
                     }
-                    let from = land.grid.tile(gx + fx - REACH, gy + fy - REACH);
-                    let Some(step) = from.map(|t| cost(t, a)).filter(|&s| s != NO_WAY) else {
+                    let from = corner + fy as isize * land.grid.w as isize + fx as isize;
+                    let step = cost(from as usize, a);
+                    if step == NO_WAY {
                         continue;
-                    };
+                    }
                     let (k, sum) = (fy as usize * SPAN + fx as usize, so_far + step);
                     if sum < ways.cost[k] {
                         (ways.cost[k], ways.step[k]) = (sum, a as u8);
