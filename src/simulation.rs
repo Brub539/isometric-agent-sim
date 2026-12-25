@@ -51,10 +51,7 @@ impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
-        let mut map = Land::generate(grid, &mut rng);
-        if !set.has(CAVERNS) {
-            map.cave.fill(false);
-        }
+        let map = Land::generate(grid, &mut rng);
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
@@ -147,7 +144,6 @@ impl World {
             water: self.water_shown(t),
             fire: self.tiles.fire[t] > 0,
             home: (self.roof(t) / HOUSE) as f32,
-            cave: self.map.cave[t],
         };
         self.marks.set(t % self.set.w, t / self.set.w, thing.any());
         self.things[t] = thing;

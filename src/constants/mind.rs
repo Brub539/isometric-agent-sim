@@ -57,7 +57,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 40;
+pub const PLACE: usize = 39;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -83,9 +83,8 @@ pub const P_UNDERFOOT: usize = 27;
 pub const P_ONWARD: usize = 36;
 /// Wood or reeds to build with.
 pub const P_WOOD: usize = 37;
-pub const P_CAVE: usize = 38;
 /// How long ago a place that is only remembered was seen, from 0 to 1.
-pub const P_AGO: usize = 39;
+pub const P_AGO: usize = 38;
 // The next four come from the notebook, not from the eyes: is what grows here liked, and what was
 // here?
 pub const P_LIKED: usize = 28;
@@ -163,11 +162,10 @@ pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
 pub const HINTS: u32 = 1 << 19;
-/// Walls that nobody can reach through, stone to build with, and caverns.
+/// Walls that nobody can reach through, and stone to build with.
 pub const WALLS: u32 = 1 << 20;
 pub const STONE: u32 = 1 << 21;
-pub const CAVERNS: u32 = 1 << 22;
-pub const PARTS: [&str; 23] = [
+pub const PARTS: [&str; 22] = [
     "ageing",
     "night",
     "temperature",
@@ -190,5 +188,4 @@ pub const PARTS: [&str; 23] = [
     "hints",
     "walls",
     "stone",
-    "caverns",
 ];

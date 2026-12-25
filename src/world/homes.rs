@@ -18,9 +18,9 @@ impl World {
         self.home_on(t).map_or(0.0, |h| self.homes.strength[h])
     }
 
-    /// Is t out of the weather, under a roof or in a cavern?
+    /// Is there a roof over tile t that keeps the weather out?
     pub fn sheltered(&self, t: usize) -> bool {
-        self.map.cave[t] || self.roof(t) >= 1.0
+        self.roof(t) >= 1.0
     }
 
     /// Is there a wall between two tiles that nobody can reach through?
@@ -66,8 +66,7 @@ impl World {
             inside += (j != i && !self.agents.carried[j]) as u8 as f64;
             guarded |= j != i && grown && self.belongs(j, h);
         });
-        let cave = if self.map.cave[t] { CAVE_ROOM } else { 0.0 };
-        inside < cave + ROOM + ROOM_EACH * self.homes.strength[h]
+        inside < ROOM + ROOM_EACH * self.homes.strength[h]
             && (self.belongs(i, h) || !guarded && self.homes.strength[h] < HUT)
     }
 

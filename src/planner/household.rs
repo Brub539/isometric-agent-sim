@@ -24,17 +24,6 @@ impl Planner {
         let harsh = cold && brightness(w.tick) < 0.2 || w.weather[0] > 0;
         let home = usize::try_from(a.home[i]).ok().filter(|&h| w.roof(h) > 0.0);
         let Some(home) = home else {
-            let mut cave = (50.0, None);
-            w.each_in_view(t, |u| {
-                let (x, y) = w.map.grid.centre(u);
-                let d2 = (x - a.x[i]).powi(2) + (y - a.y[i]).powi(2);
-                if w.map.cave[u] && d2 < cave.0 && w.can_build(i, u) {
-                    cave = (d2, Some((u, x, y)));
-                }
-            });
-            if let Some((u, x, y)) = cave.1.filter(|_| full > 0.6 && a.age[i] >= ADULT) {
-                return Some(if u == t { BUILD } else { self.go(w, i, x, y) });
-            }
             let spot = w.map.wood_at(t) && !w.drinks_from(i, t).is_some() && self.sees_water(w, i);
             return (full > 0.6 && a.age[i] >= ADULT && spot && w.can_build(i, t)).then_some(BUILD);
         };

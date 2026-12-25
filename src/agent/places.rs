@@ -66,7 +66,6 @@ impl World {
         if thing.pile != NOTHING {
             raise(place, P_PLANT + thing.pile as usize, near * shown(thing.heap));
         }
-        place[P_CAVE] = near * thing.cave as u8 as f32;
         place[P_WATER] = near * thing.water;
         place[P_FIRE] = near * thing.fire as u8 as f32;
         if thing.home > 0.0 {
@@ -84,7 +83,7 @@ impl World {
         let here = self.tile(i);
         let reach = self.sight();
         let (x0, y0) = self.map.grid.place(here);
-        let [mut water, mut fire, mut cave] = [(f64::MAX, None); 3];
+        let [mut water, mut fire] = [(f64::MAX, None); 2];
         let mut meals: Vec<Meal> = Vec::with_capacity(16);
         self.each_in_view(here, |t| {
             let (x, y) = self.map.grid.place(t);
@@ -95,9 +94,6 @@ impl World {
             let thing = self.things[t];
             if thing.water > 0.0 && far < water.0 {
                 water = (far, Some(t));
-            }
-            if thing.cave && far < cave.0 {
-                cave = (far, Some(t));
             }
             if thing.fire && far < fire.0 {
                 fire = (far, Some(t));
@@ -125,7 +121,7 @@ impl World {
         }
         self.offer_water(here, water.1, book, out);
         self.offer_meals(here, meals, out);
-        self.offer_home(i, here, cave.1, book, out);
+        self.offer_home(i, here, book, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {
@@ -174,15 +170,8 @@ impl World {
         }
     }
 
-    /// Home, or for whoever has none a cavern, or the nearest place with wood.
-    fn offer_home(
-        &self,
-        i: usize,
-        here: usize,
-        cave: Option<usize>,
-        book: &Notebook,
-        out: &mut Senses,
-    ) {
+    /// Home, or for whoever has none the nearest place with wood.
+    fn offer_home(&self, i: usize, here: usize, book: &Notebook, out: &mut Senses) {
         let home = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
         if let Some(t) = home {
             if t != here {
@@ -196,7 +185,7 @@ impl World {
             return;
         }
         let wood = usize::try_from(self.map.wood[here]).ok().filter(|&t| t != here);
-        if let Some(t) = cave.or(wood) {
+        if let Some(t) = wood {
             let near = self.offer(out, BUILD_AT, here, t, true);
             out.places[BUILD_AT][P_WOOD] = near * self.map.wood_at(t) as u8 as f32;
         }

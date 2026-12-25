@@ -46,15 +46,13 @@ impl World {
         }
     }
 
-    /// High water leaves mud on its banks, which feeds the soil, and spoils stores in caverns. What it does to homes: `age_homes`.
+    /// High water leaves mud on its banks, which feeds the soil. What it does
+    /// to homes: `age_homes`.
     fn flood(&mut self, k: usize) {
         let grid = self.map.grid;
         for j in 0..self.map.pools[k].tiles.len() {
             grid.sides(self.map.pools[k].tiles[j] as usize, |n| {
                 if self.map.kind[n] > FRESH {
-                    if self.map.cave[n] && self.tiles.pile_look[n] >= 0 {
-                        self.shrink_pile(n, 0.5 * self.tiles.pile[n]);
-                    }
                     self.tiles.rich[n] = (self.tiles.rich[n] + SILT).min(1.0);
                 }
             });
