@@ -42,8 +42,11 @@ pub const PLANT_RATE: f64 = 0.008;
 /// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the
 /// rest is bare.
 pub const PLENTY: f64 = 20.0;
-/// Share of its leaves that a plant loses in a tick of hard frost.
-pub const FROST_BITES: f64 = 0.015;
+/// Share of its leaves that a plant loses in a tick of hard frost. Nuts, roots and frozen fruit
+/// last into the winter, so that a small people finds enough and a large one eats the land bare
+/// [chosen: with frost that kills everything at once, few people starve as surely as many, and
+/// sooner or later every people dies out].
+pub const FROST_BITES: f64 = 0.004;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
