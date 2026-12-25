@@ -28,6 +28,8 @@ const MORSEL: f64 = 0.08;
 const HALFWAY: f64 = 6.0;
 /// Tiles that one looks ahead when going on into the unknown.
 const AHEAD: i32 = 6;
+/// Tiles within which somebody new makes one look up from a hunt.
+const WATCHES: f64 = 4.0;
 
 fn nearness(cost: f64) -> f32 {
     (HALFWAY / (HALFWAY + cost)) as f32
@@ -355,6 +357,28 @@ impl World {
         let far2 = self.sees(i, x, y, self.sight()).filter(|_| self.animals.food[a] > 0.0)?;
         let archer = self.is_archer(i) && self.odds_at_animal(i, a) > 0.0;
         (far2 > self.blow_reach(i).powi(2) && !archer).then(|| self.animal_tile(a))
+    }
+
+    /// What i does next about the animal it has struck: strikes or shoots again, or runs after it.
+    /// None when it is down or lost.
+    pub fn hunt_on(&self, i: usize, a: usize) -> Option<u8> {
+        if self.game(i).is_some_and(|(b, _)| a == b) {
+            return Some(HUNT);
+        }
+        self.quarry(i, a).and_then(|goal| self.step_towards(i, goal))
+    }
+
+    /// Grown strangers and hunters that i sees close by. When there are more of them than when it
+    /// began, it thinks again.
+    pub fn dangers_near(&self, i: usize) -> usize {
+        let a = &self.agents;
+        let mut n = 0;
+        self.each_near(i, WATCHES, |j| {
+            let stranger = a.age[j] >= ADULT && self.strange(i, j);
+            n += (stranger && self.clear_view(self.tile(i), self.tile(j))) as usize;
+        });
+        self.each_animal_in_view(i, WATCHES, |b, _| n += (self.animals.kind[b] == HUNTER) as usize);
+        n
     }
 
     /// The step that brings i closer to a tile, or None when it is there.

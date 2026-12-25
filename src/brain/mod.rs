@@ -55,6 +55,8 @@ pub struct Brain {
     pub job: u8,
     pub busy: u8,
     pub heading: u8,
+    /// Its wounds, and the strangers and hunters close by, when it began to hunt.
+    pub began: (f64, usize),
 }
 
 impl Brain {
@@ -71,6 +73,7 @@ impl Brain {
             job: REST,
             busy: 0,
             heading: 1,
+            began: (0.0, 0),
         }
     }
 
