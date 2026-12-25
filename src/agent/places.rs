@@ -146,6 +146,7 @@ impl World {
         }
         self.offer_onward((i, here), threat, heading, out);
         self.weigh_shots(i, out, ANIMAL);
+        self.sense_land(i, book, out);
         for q in 1..PLACES {
             if let Ok(t) = usize::try_from(out.goals[q]) {
                 out.places[q][P_HARM_WAS] = book.harm_near(self, t);
@@ -252,7 +253,9 @@ impl World {
                 return;
             }
             let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
-            let kin = a.line[j] == a.line[i] || a.father[j] == a.uid[i] || a.father[i] == a.uid[j];
+            let kin = self.ours(i, j);
+            let strikes = self.set.has(GROUPS) && self.knows(i, j) < KNOWN;
+            let d2 = if strikes { d2 / (STRIKING * STRIKING) } else { d2 };
             let full = a.energy[j] / a.cap[j];
             if kin && full < family.0 {
                 family = (full, Some(j));

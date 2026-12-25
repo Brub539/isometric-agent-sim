@@ -10,6 +10,15 @@ impl World {
         self.map.stones_at(t)
     }
 
+    /// Sharpens its tool on stones, or else hollows a bucket out of wood.
+    pub fn make(&mut self, i: usize, t: usize) -> f64 {
+        if self.stones_at(t) && self.agents.tool[i] < 1.0 {
+            self.make_tool(i, t)
+        } else {
+            self.hollow(i, t)
+        }
+    }
+
     pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
         if !self.stones_at(t) || self.agents.tool[i] >= 1.0 {
             return 0.0;
@@ -78,7 +87,9 @@ impl World {
             self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
-            let Some(food) = seeds.filter(|_| self.vacant(t)) else { return 0.0 };
+            let Some(food) = seeds.filter(|_| self.vacant(t)) else {
+                return self.raise_trees(i, t);
+            };
             self.till(t, self.agents.tool[i]);
             self.use_held(i, SEEDLING);
             self.sprout(

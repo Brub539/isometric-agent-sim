@@ -96,27 +96,37 @@ impl World {
         })
     }
 
-    /// Can i plant the shoot it carries here, or tend a young tree, or take a shoot?
-    pub fn can_grove(&self, i: usize, t: usize) -> bool {
-        let holds = self.agents.shoot[i];
-        self.set.has(STOCKS)
-            && (holds && self.takes_tree(t) || self.is_young(t) || !holds && self.has_shoots(t))
+    /// Can i take a shoot with it from here?
+    pub fn finds_shoot(&self, i: usize, t: usize) -> bool {
+        self.set.has(STOCKS) && !self.agents.shoot[i] && self.has_shoots(t)
+    }
+
+    pub fn pull_shoot(&mut self, i: usize, t: usize) -> f64 {
+        if !self.finds_shoot(i, t) {
+            return 0.0;
+        }
+        self.agents.shoot[i] = true;
+        self.agents.worked[i] = true;
+        WORK_COST
+    }
+
+    /// Can i plant the shoot it carries here, or tend a young tree?
+    pub fn raises_trees(&self, i: usize, t: usize) -> bool {
+        self.set.has(STOCKS) && (self.agents.shoot[i] && self.takes_tree(t) || self.is_young(t))
     }
 
     /// Does the first of these that it can. Returns the energy it took.
-    pub fn grove(&mut self, i: usize, t: usize) -> f64 {
-        if !self.can_grove(i, t) {
+    pub fn raise_trees(&mut self, i: usize, t: usize) -> f64 {
+        if !self.raises_trees(i, t) {
             return 0.0;
         }
         if self.agents.shoot[i] && self.takes_tree(t) {
             self.agents.shoot[i] = false;
             self.set_trees(t, PLANTED);
-        } else if self.is_young(t) {
+        } else {
             let g = self.tiles.trees[t];
             let more = TREES_GROW * TREE_TENDED * self.growing_warmth(t) * g * (1.0 - g);
             self.set_trees(t, (g + more).min(1.0));
-        } else {
-            self.agents.shoot[i] = true;
         }
         self.agents.worked[i] = true;
         WORK_COST

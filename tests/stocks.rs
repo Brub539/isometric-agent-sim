@@ -122,7 +122,7 @@ fn a_home_burns_down_unless_somebody_pours() {
 fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
     let (mut w, t) = meadow(0);
     let can = w.possible(0);
-    assert!(!can[DIP as usize] && !can[POUR as usize] && !can[HOLLOW as usize]);
+    assert!(!w.takes_else(0, t) && !can[POUR as usize] && !w.can_hollow(0, t));
     let light = w.stride(0, GRASS);
     (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
     assert!(w.stride(0, GRASS) < 0.95 * light);
@@ -203,15 +203,15 @@ fn wood_runs_out_where_it_is_cut_and_whoever_looks_for_some_finds_the_next() {
 fn a_shoot_becomes_a_wood_and_sooner_with_care() {
     let grown = |care: usize| {
         let (mut w, t, n) = grove();
-        w.grove(0, t);
+        w.pull_shoot(0, t);
         assert!(w.agents.shoot[0]);
         w.set_trees(n, 0.0);
-        w.grove(0, t);
+        w.farm(0, t);
         assert!(!w.agents.shoot[0] && w.tiles.trees[t] > 0.0);
         let from = w.tick;
         while w.map.kind[t] != FOREST {
             for _ in 0..care {
-                w.grove(0, t);
+                w.farm(0, t);
             }
             for k in 0..w.tiles.moist.len() {
                 w.tiles.moist[k] = 0.5;

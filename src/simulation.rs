@@ -5,12 +5,14 @@
 //! machine.
 
 use crate::agent::crowd::Crowd;
+use crate::agent::known::Known;
 use crate::agent::views::{Marks, Thing, Views, NOTHING};
 use crate::agent::Agents;
 use crate::columns::{find, AsColumn, Column};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
+use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
 
@@ -54,6 +56,8 @@ pub struct World {
     pub(crate) views: Views,
     pub crowd: Crowd,
     pub paths: Paths,
+    pub known: Known,
+    pub signs: Signs,
 }
 
 impl World {
@@ -87,6 +91,8 @@ impl World {
             views: Views::new(grid, &map.level),
             crowd: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),
+            known: Known::default(),
+            signs: Signs::new(set.w, set.h),
             set,
             map,
             rng,
@@ -96,6 +102,7 @@ impl World {
         world.begin_plants();
         world.begin_animals();
         world.land_families(set.founders);
+        world.introduce_bands();
         world.look_around();
         world
     }
@@ -202,6 +209,8 @@ impl World {
             }
         }
         self.sort_crowd();
+        self.get_acquainted();
+        self.leave_signs();
         self.move_animals();
         self.spread_illness();
         self.conceive();
@@ -294,19 +303,14 @@ impl World {
         }
         match a {
             EAT => self.eat(i, t),
-            DRINK_UP => self.drink(i, t),
-            TAKE => self.take(i, t),
+            DRINK_UP => return self.drink(i, t),
+            TAKE => return self.take_up(i, t),
             GIVE => self.give(i),
             HIT => return self.hit(i),
             BREAK => return self.break_door(i),
             HUNT => return self.slay(i),
-            DRAW_MILK => return self.milk(i),
-            GATHER => return self.gather_dung(i, t),
-            HOLLOW => return self.hollow(i, t),
-            DIP => return self.dip(i, t),
             POUR => return self.pour(i, t),
-            GROVE => return self.grove(i, t),
-            MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
+            MAKE if self.set.has(TOOLS) => return self.make(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
@@ -316,6 +320,8 @@ impl World {
             SPEAR | BOW | SHIELD => return self.arm(i, t, a),
             SHOOT => return self.shoot(i),
             LAY_DOWN => self.lay_down(i),
+            MARK => return self.put_up_mark(i, t),
+            OPEN => self.open_door(i),
             HEW | QUARRY => return self.win(i, t, a == QUARRY),
             LAY | HANG | RAZE => return self.work_near(i, a),
             _ => {}
@@ -336,14 +342,11 @@ impl World {
             can[a] = self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]);
         }
         can[EAT as usize] = food.is_some() && self.agents.gut[i] < GUT * mass;
-        can[DRINK_UP as usize] = self.agents.water[i] < 0.95 * WATER_FULL
-            && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some());
-        can[TAKE as usize] = food.is_some_and(|(from, food)| {
-            let fits = holds < 0 || holds == food.look as i8;
-            from != crate::agent::hands::Source::Hands
-                && fits
-                && self.agents.held[i] < self.arms_full(i)
-        });
+        let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
+        can[DRINK_UP as usize] = thirsty
+            && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some())
+            || self.milch(i).is_some();
+        can[TAKE as usize] = self.takes_food(i, food) || self.takes_else(i, t);
         let someone = self.foe(i).is_some();
         can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
@@ -351,24 +354,22 @@ impl World {
         can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
         can[SLEEP as usize] = self.can_sleep(i, t);
         can[HUNT as usize] = self.game(i).is_some();
-        can[DRAW_MILK as usize] = self.milch(i).is_some();
-        can[GATHER as usize] = self.finds_dung(i, t);
-        can[HOLLOW as usize] = self.can_hollow(i, t);
-        can[DIP as usize] = self.can_dip(i, t);
         can[POUR as usize] = self.can_pour(i);
-        can[GROVE as usize] = self.can_grove(i, t);
-        can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
+        can[MAKE as usize] = self.set.has(TOOLS)
+            && (self.agents.tool[i] < 1.0 && self.stones_at(t) || self.can_hollow(i, t));
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
         can[BUILD as usize] = self.can_build(i, t);
         can[WOO as usize] = self.could_conceive(i);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
-        can[FARM as usize] = self.set.has(FARMING) && garden;
+        can[FARM as usize] = self.set.has(FARMING) && (garden || self.raises_trees(i, t));
         for act in [SPEAR, BOW, SHIELD] {
             can[act as usize] = self.can_arm(i, t, act);
         }
         can[SHOOT as usize] = self.target(i).is_some();
         can[LAY_DOWN as usize] = self.is_armed(i);
+        can[MARK as usize] = self.can_mark(i, t);
+        can[OPEN as usize] = self.set.has(GROUPS) && self.at_the_door(i).is_some();
         can[HEW as usize] = self.can_win(i, t, false);
         can[QUARRY as usize] = self.can_win(i, t, true);
         can

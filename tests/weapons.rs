@@ -14,6 +14,8 @@ fn field(n: usize, without: u32) -> (World, usize) {
     let set = Settings { w: 32, h: 32, founders: 30, parts };
     let mut w = World::new(set, 3);
     w.animals.food.fill(0.0);
+    w.map.woody.fill(false);
+    w.tiles.trees.fill(0.0);
     w.map.kind.fill(GRASS);
     w.map.level.fill(1);
     // All its waters shrink to one far corner.
@@ -36,6 +38,8 @@ fn field(n: usize, without: u32) -> (World, usize) {
         w.agents.energy[i] = if i < n { 0.9 * w.agents.cap[i] } else { 0.0 };
         w.agents.water[i] = WATER_FULL;
         w.agents.held_look[i] = -1;
+        // They landed together, but are to be strangers.
+        (0..i).for_each(|j| w.known.set(i, j, 0.0));
     }
     w.step(&vec![REST; w.agents.len()]);
     (w, t)
@@ -77,7 +81,7 @@ fn weapons_are_carved_from_wood_with_a_sharp_stone() {
     let (mut w, t) = field(1, 0);
     w.agents.tool[0] = 1.0;
     assert!(![SPEAR, BOW, SHIELD].iter().any(|&a| w.possible(0)[a as usize]), "no wood here");
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     assert!([SPEAR, BOW, SHIELD].iter().all(|&a| w.possible(0)[a as usize]));
     w.agents.tool[0] = 0.0;
     assert!(!w.possible(0)[SPEAR as usize], "a blunt stone carves nothing");
@@ -93,7 +97,7 @@ fn weapons_are_carved_from_wood_with_a_sharp_stone() {
 #[test]
 fn without_the_switch_there_are_none() {
     let (mut w, t) = field(2, WEAPONS);
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     w.agents.tool[0] = 1.0;
     let can = w.possible(0);
     assert!([SPEAR, BOW, SHIELD, SHOOT, LAY_DOWN].iter().all(|&a| !can[a as usize]));
@@ -155,8 +159,10 @@ fn arrows_spare_the_family_and_stop_at_hills_and_closed_doors() {
     place(&mut w, 1, 13.5, 10.5);
     assert_eq!(w.target(0), Some(1));
     w.agents.line[1] = w.agents.line[0];
+    w.known.set(0, 1, 1.0);
     assert_eq!(w.target(0), None);
     w.agents.line[1] = w.agents.uid[1];
+    w.known.set(0, 1, 0.0);
     w.map.level[10 * 32 + 12] = 4;
     w.look_again();
     assert_eq!(w.target(0), None, "a hill stands between them");
@@ -204,6 +210,7 @@ fn two_on_two_sides_get_past_a_shield() {
             w.agents.hurt.fill(0.0);
             // Both are nearest to the first one, who only stands there.
             w.agents.line[2] = w.agents.line[1];
+            w.known.set(1, 2, 1.0);
             w.step(&acts(&w, &[REST, HIT, HIT]));
             sum += w.agents.hurt[0];
         }
@@ -237,7 +244,7 @@ fn weapons_slow_and_fill_the_hands() {
 #[test]
 fn a_bow_takes_both_hands() {
     let (mut w, t) = field(1, 0);
-    w.map.kind[t] = FOREST;
+    w.set_trees(t, 1.0);
     (w.agents.tool[0], w.agents.spear[0], w.agents.shield[0]) = (1.0, 1.0, 0.7);
     w.step(&acts(&w, &[BOW]));
     assert!(w.agents.bow[0] > 0.0);

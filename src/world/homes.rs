@@ -44,9 +44,10 @@ impl World {
 
     /// Is this i's home? It is for the owner's family, for the owner's parents and children, and
     /// for the partner.
+    /// With GROUPS relatives who don't live there have to be let in.
     pub fn belongs(&self, i: usize, h: usize) -> bool {
         let owner = self.homes.owner[h];
-        self.homes.family[h] == self.agents.line[i]
+        self.homes.family[h] == self.agents.line[i] && !self.set.has(GROUPS)
             || owner >= 0 && (owner == self.agents.father[i] || owner == self.agents.mother[i])
             || self.agents.home[i] == self.homes.tile[h] as i32
     }
