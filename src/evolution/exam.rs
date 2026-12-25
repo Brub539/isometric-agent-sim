@@ -8,7 +8,7 @@ use crate::simulation::World;
 use crate::world::Kind;
 
 /// What an exam measures. The first SKILLS of them are the skills that a people can pick up.
-pub const MEASURES: [&str; 15] = [
+pub const MEASURES: [&str; 16] = [
     "safe food",
     "tools",
     "fire",
@@ -24,6 +24,7 @@ pub const MEASURES: [&str; 15] = [
     "children",
     "blows",
     "killed",
+    "winters",
 ];
 pub const SKILLS: usize = 7;
 const SAFE: usize = 0;
@@ -41,6 +42,7 @@ const STORES: usize = 11;
 const GROWN: usize = 12;
 const BLOWS: usize = 13;
 const KILLS: usize = 14;
+const WINTERS: usize = 15;
 
 /// Ticks without a blow after which whoever tried to break in has given up.
 const GIVEN_UP: i32 = 40;
@@ -60,8 +62,9 @@ pub struct Marks {
     /// For each measure, how often it was called for, and how often it was there.
     asked: [f64; MEASURES.len()],
     met: [f64; MEASURES.len()],
-    /// How many are alive at the end.
+    /// How many are alive at the end, and how many there were as the last winter began.
     pub people: usize,
+    autumn: f64,
 }
 
 impl Marks {
@@ -80,7 +83,8 @@ impl Marks {
     /// overhead when it is cold; the share of plant food that somebody tended; gifts, robberies,
     /// gifts to other families, thefts from stores and homes attacked in a life; the share of those
     /// homes that held; days of food at home for each person as winter begins; children who grew up
-    /// on an island; blows in a life; and the share of deaths that people dealt.
+    /// on an island; blows in a life; the share of deaths that people dealt; and the
+    /// share of a people that a winter takes.
     pub fn measures(&self) -> [f64; MEASURES.len()] {
         std::array::from_fn(|k| self.met[k] / self.asked[k].max(1.0))
     }
@@ -142,6 +146,11 @@ impl Marks {
             let food: f64 = homes.map(|h| w.pile_on(w.homes.tile[h] as usize).amount).sum();
             self.met[STORES] += food * PLANT_ENERGY / (BASAL_COST * DAY as f64);
             self.asked[STORES] += w.alive() as f64;
+            self.autumn = w.alive() as f64;
+        }
+        if w.tick % YEAR == 0 {
+            self.asked[WINTERS] += self.autumn;
+            self.met[WINTERS] += self.autumn - w.alive() as f64;
         }
         let grown =
             (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.age[i] == ADULT && a.generation[i] > 0);
