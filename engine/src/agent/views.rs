@@ -61,17 +61,19 @@ pub struct Thing {
     pub pile: u8,
     pub wet: bool,
     pub fire: bool,
+    /// Strength of the home here, from 0 to 1.
+    pub home: f32,
 }
 
 impl Default for Thing {
     fn default() -> Self {
-        Thing { leaves: 0.0, plant: NOTHING, pile: NOTHING, wet: false, fire: false }
+        Thing { leaves: 0.0, plant: NOTHING, pile: NOTHING, wet: false, fire: false, home: 0.0 }
     }
 }
 
 impl Thing {
     pub fn any(&self) -> bool {
-        self.wet || self.fire || self.pile != NOTHING || self.plant != NOTHING
+        self.wet || self.fire || self.home > 0.0 || self.pile != NOTHING || self.plant != NOTHING
     }
 }
 

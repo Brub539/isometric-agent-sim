@@ -25,7 +25,7 @@ pub const EFFORT: [f64; 8] = [4.0, 4.0, 2.1, 1.2, 1.5, 1.8, 1.1, 2.5];
 pub const SPEED: [f64; 8] = [0.35, 0.35, 0.8, 1.05, 0.85, 0.65, 0.9, 0.6];
 
 /// C, yearly mean at the shore [chosen: Mediterranean].
-pub const SEA_TEMPERATURE: f64 = 20.0;
+pub const SEA_TEMPERATURE: f64 = 23.0;
 /// C per level. The real 6.5 C per km would be 0.13 [scaled x10].
 pub const LAPSE: f64 = 1.3;
 /// Ticks [scaled].

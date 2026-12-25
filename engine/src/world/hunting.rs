@@ -26,10 +26,10 @@ impl World {
         })
     }
 
-    /// Company or a fire keeps hunters away.
+    /// Company, a fire or a hut keeps hunters away.
     pub fn safe(&self, i: usize) -> bool {
         let company = self.set.has(COMPANY) && self.friends_around(i) >= MOBBING;
-        company || self.fire_near(self.agents.x[i], self.agents.y[i])
+        company || self.roof(self.tile(i)) >= HUT || self.fire_near(self.agents.x[i], self.agents.y[i])
     }
 
     /// The nearest animal that `fits`, closer than a squared distance. Cover hides a grazer until one is close.

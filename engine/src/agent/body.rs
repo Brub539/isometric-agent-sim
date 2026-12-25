@@ -29,7 +29,7 @@ impl World {
     pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
         let wet = self.map.kind[t] == SEA || self.tiles.wet[t];
-        self.air(t, lit) + if fire { FIRE_WARMTH } else { 0.0 } - if wet { WET_CHILL } else { 0.0 }
+        self.air(t, lit) + HOME_WARMTH * self.roof(t) + if fire { FIRE_WARMTH + HEARTH * self.roof(t) } else { 0.0 } - if wet { WET_CHILL } else { 0.0 }
     }
 
     /// Below this it has to make extra heat.
@@ -50,7 +50,7 @@ impl World {
             let alone = 1.0 - HUDDLE_WARMTH * self.agents.company[i];
             let need = (low - air) / (BODY_TEMPERATURE - low) * alone;
             extra = need.min(SHIVER);
-            core -= 0.03 * (need - extra);
+            core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
         }

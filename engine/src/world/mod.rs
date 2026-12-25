@@ -4,6 +4,7 @@ use crate::columns::table;
 
 pub mod animals;
 pub mod climate;
+pub mod homes;
 pub mod hunting;
 pub mod plants;
 pub mod relief;
@@ -26,6 +27,8 @@ table! {
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        /// The row of the home that stands here, or -1.
+        home: i32 = -1,
         /// Ticks that a fire here still burns.
         fire: i32 = 0,
     }
@@ -42,6 +45,46 @@ table! {
         toxin: f64 = 0.0,
         bitter: f64 = 0.0,
     }
+}
+
+table! {
+    /// One row for every home. One without strength is an empty row.
+    Homes {
+        tile: u32 = 0,
+        /// 1 is a windbreak, 2 a hut, 3 a house.
+        strength: f64 = 0.0,
+        /// The uid of the owner, or -1, and the family it belongs to.
+        owner: i32 = -1,
+        family: i32 = -1,
+        since: i32 = 0,
+    }
+}
+
+/// Something that happened between people, for the record.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Event {
+    pub kind: Kind,
+    /// Who did it, and to whom: uids, or -1.
+    pub who: i32,
+    pub whom: i32,
+    pub tile: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u8)]
+pub enum Kind {
+    Built,
+    Ruined,
+    Inherited,
+    /// A home changed families.
+    Taken,
+    /// Someone took from a store that is not theirs.
+    Stole,
+    Struck,
+    /// Strangers broke into a home.
+    Raided,
+    DrivenOut,
+    Gave,
 }
 
 table! {

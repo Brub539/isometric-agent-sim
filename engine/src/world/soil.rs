@@ -57,11 +57,15 @@ impl World {
         self.tiles.rich[t] = (self.tiles.rich[t] + amount).min(1.0);
     }
 
-    /// Lays food down. What lay there of another look is lost under it.
+    /// Lays food down. Where food of another look lies, only the larger heap is worth keeping, but a store
+    /// takes everything in, and one poisonous load spoils it all.
     pub fn lay(&mut self, t: usize, food: Food) {
         let mut all = food;
-        if self.tiles.pile_look[t] == food.look as i8 {
-            all = all.with(self.pile_on(t));
+        let pile = self.tiles.pile[t];
+        if self.tiles.pile_look[t] == food.look as i8 || pile > 0.0 && self.tiles.home[t] >= 0 {
+            all = if pile > food.amount { self.pile_on(t).with(food) } else { all.with(self.pile_on(t)) };
+        } else if self.tiles.pile_look[t] >= 0 && self.tiles.pile[t] > food.amount {
+            return;
         }
         self.tiles.pile_look[t] = all.look as i8;
         self.tiles.pile[t] = all.amount;
@@ -92,7 +96,7 @@ impl World {
         const EVERY: usize = 10;
         for t in (self.tick as usize % EVERY..self.tiles.pile.len()).step_by(EVERY) {
             if self.tiles.pile_look[t] >= 0 {
-                self.shrink_pile(t, EVERY as f64 * ROT);
+                self.shrink_pile(t, EVERY as f64 * ROT * (1.0 - KEEPS * self.roof(t)));
             }
         }
     }

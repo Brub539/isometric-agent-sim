@@ -10,7 +10,7 @@ use crate::columns::{find, AsColumn, Column};
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Plants, Tiles};
+use crate::world::{Animals, Event, Homes, Plants, Tiles};
 
 pub struct World {
     pub set: Settings,
@@ -18,7 +18,10 @@ pub struct World {
     pub tiles: Tiles,
     pub plants: Plants,
     pub animals: Animals,
+    pub homes: Homes,
     pub agents: Agents,
+    /// What happened between people in the last tick.
+    pub events: Vec<Event>,
     pub tick: i32,
     pub next_uid: i32,
     /// Ticks left of a storm, and of a drought.
@@ -50,7 +53,9 @@ impl World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
             animals: Animals::new(0),
+            homes: Homes::new(0),
             agents: Agents::new(0),
+            events: vec![],
             tick: 0,
             next_uid: 0,
             weather: [0, 0],
@@ -96,6 +101,7 @@ impl World {
         match table {
             "agents" => self.agents.column(name),
             "animals" => self.animals.column(name),
+            "homes" => self.homes.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -126,6 +132,7 @@ impl World {
             pile: if pile >= 0 { pile as u8 } else { NOTHING },
             wet: self.tiles.wet[t],
             fire: self.tiles.fire[t] > 0,
+            home: (self.roof(t) / HOUSE) as f32,
         };
         self.marks.set(t % self.set.w, t / self.set.w, thing.any());
         self.things[t] = thing;
@@ -163,12 +170,14 @@ impl World {
         self.renew_soil();
         self.burn_down();
         self.rot_piles();
+        self.age_homes();
         self.tend_plants();
         self.tick += 1;
         self.look_around();
     }
 
     fn forget_tick(&mut self) {
+        self.events.clear();
         let a = &mut self.agents;
         for column in [&mut a.moved, &mut a.bitter, &mut a.sweet] {
             column.fill(0.0);
@@ -228,10 +237,11 @@ impl World {
             EAT => self.eat(i, t),
             DRINK_UP => self.drink(i, t),
             TAKE => self.take(i, t),
-            GIVE if self.set.has(GIFTS) => self.give(i),
+            GIVE => self.give(i),
             HIT => return self.hit(i),
             MAKE if self.set.has(TOOLS) => return self.make_tool(i, t),
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
+            BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             _ => {}
         }
@@ -257,12 +267,13 @@ impl World {
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
         });
         let someone = self.neighbour(i).is_some();
-        can[GIVE as usize] = self.set.has(GIFTS) && holds >= 0 && someone;
-        can[HIT as usize] = (self.set.has(FIGHTING) && someone) || self.wild_neighbour(i).is_some();
+        can[GIVE as usize] = holds >= 0 && (self.neediest(i).is_some() || self.may_store(i, t));
+        can[HIT as usize] = (self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some())) || self.wild_neighbour(i).is_some();
         can[MAKE as usize] =
             self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] =
             self.set.has(FIRE) && self.can_burn(t) && self.tiles.fire[t] + FUEL <= FUEL_FULL;
+        can[BUILD as usize] = self.can_build(i, t);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && garden;
@@ -271,6 +282,7 @@ impl World {
 
     pub fn die(&mut self, i: usize, why: u8) {
         self.drop_held(i);
+        self.bequeath(i);
         self.feed_soil(self.tile(i), 0.3);
         self.agents.energy[i] = 0.0;
         self.agents.died[i] = why;

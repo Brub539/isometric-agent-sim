@@ -67,6 +67,7 @@ impl World {
             let (mother, father) = (self.agents.genes[a], self.agents.genes[b]);
             self.agents.unborn[a] = self.mix(&mother, &father);
             self.agents.sire[a] = self.agents.uid[b];
+            self.move_in(a, b);
             self.agents.pregnant[a] = PREGNANCY;
             self.agents.conceived[a] = b as i32 + 1;
             self.agents.energy[b] -= FATHER_COST;
@@ -74,6 +75,14 @@ impl World {
             self.agents.children[b] += 1;
             (self.agents.ready[a], self.agents.ready[b]) = (false, false);
         }
+    }
+
+    /// Partners share a home: the stronger of the two they have.
+    fn move_in(&mut self, a: usize, b: usize) {
+        let roof = |w: &World, i: usize| usize::try_from(w.agents.home[i]).map_or(0.0, |t| w.roof(t));
+        let better = if roof(self, a) >= roof(self, b) { a } else { b };
+        let home = self.agents.home[better];
+        (self.agents.home[a], self.agents.home[b]) = (home, home);
     }
 
     pub fn deliver(&mut self) {
@@ -89,6 +98,7 @@ impl World {
             self.enter(c, (self.agents.x[a], self.agents.y[a]), 0);
             self.agents.mother[c] = self.agents.uid[a];
             self.agents.mother_row[c] = a as i32;
+            self.agents.home[c] = self.agents.home[a];
             self.agents.father[c] = self.agents.sire[a];
             self.agents.line[c] = self.agents.line[a];
             self.agents.generation[c] = 1 + self.agents.generation[a];

@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::Kind;
 
 /// Food of one look, wherever it is.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -17,7 +18,7 @@ impl Food {
         Food { amount, ..self }
     }
 
-    /// Both together. They have the same look, but plants of one look differ.
+    /// Both together. It goes by the look of the first.
     pub fn with(self, o: Food) -> Food {
         let amount = self.amount + o.amount;
         let blend = |a: f64, b: f64| (a * self.amount + b * o.amount) / amount;
@@ -86,7 +87,10 @@ impl World {
                 self.plants.biomass[f] -= amount;
                 self.mark(t);
             }
-            Source::Pile => self.shrink_pile(t, amount),
+            Source::Pile => {
+                self.watch_store(i, t);
+                self.shrink_pile(t, amount);
+            }
             Source::Hands => self.use_held(i, amount),
         }
     }
@@ -176,13 +180,58 @@ impl World {
         found.map(|(_, j)| j)
     }
 
+    /// Is i at home, where it can put food by?
+    pub fn may_store(&self, i: usize, t: usize) -> bool {
+        self.home_on(t).is_some_and(|h| self.belongs(i, h))
+    }
+
+    /// Puts a handful by for later.
+    fn store(&mut self, i: usize, food: Food) {
+        let t = self.tile(i);
+        if self.may_store(i, t) {
+            let amount = HANDFUL.min(food.amount);
+            self.use_held(i, amount);
+            self.lay(t, food.portion(amount));
+            self.agents.worked[i] = true;
+        }
+    }
+
+    /// Notes it when i helps itself to a store that is not its own.
+    fn watch_store(&mut self, i: usize, t: usize) {
+        if let Some(h) = self.home_on(t).filter(|&h| !self.belongs(i, h)) {
+            self.note(Kind::Stole, self.agents.uid[i], self.homes.owner[h], t);
+        }
+    }
+
+    /// Whom a gift of i would go to: the hungriest of its family within reach, or else whoever is nearest. At home
+    /// nobody who is half full counts, because there is the store.
+    pub fn neediest(&self, i: usize) -> Option<usize> {
+        if !self.set.has(GIFTS) {
+            return None;
+        }
+        let a = &self.agents;
+        let full = |j: usize| (a.energy[j] + a.broth[j]) / a.cap[j];
+        let enough = if self.may_store(i, self.tile(i)) { 0.5 } else { f64::MAX };
+        let takes = |j: usize| full(j) < enough && a.gut[j] < GUT * a.mass[j];
+        let mut found: Option<(f64, usize)> = None;
+        self.each_near(i, REACH, |j| {
+            let family = a.line[j] == a.line[i] || a.father[j] == a.uid[i];
+            if family && takes(j) && found.is_none_or(|best| (full(j), j) < best) {
+                found = Some((full(j), j));
+            }
+        });
+        found.map(|(_, j)| j).or_else(|| self.neighbour(i).filter(|&j| takes(j)))
+    }
+
+    /// Gives a handful to someone, or puts it by at home when nobody there is hungry.
     pub fn give(&mut self, i: usize) {
-        let (Some(food), Some(j)) = (self.in_hands(i), self.neighbour(i)) else { return };
+        let Some(food) = self.in_hands(i) else { return };
+        let Some(j) = self.neediest(i) else {
+            return self.store(i, food);
+        };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
         let amount = HANDFUL.min(food.amount).min(room);
-        if amount <= 0.0 {
-            return;
-        }
+        self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
         self.use_held(i, amount);
         self.swallow(j, food.portion(amount));
         self.agents.helped[j] = self.agents.uid[i];
@@ -231,10 +280,15 @@ impl World {
             self.agents.hurt[i] += STRUCK_BACK * BLOW * strength(self, j);
             self.agents.hurt[j] += BLOW * power;
             self.agents.harmed[j] = self.agents.uid[i];
+            self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
             self.rob(i, j);
             if self.agents.hurt[j] >= 1.0 {
                 self.die(j, FOUGHT);
+            } else {
+                self.drive_out(i, j);
             }
+        } else if let Some(h) = self.strange_home(i).filter(|_| self.set.has(FIGHTING)) {
+            self.batter(i, h, power);
         } else {
             return 0.0;
         }

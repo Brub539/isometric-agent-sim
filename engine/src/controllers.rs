@@ -15,10 +15,18 @@ pub const GARDENING: u32 = 1 << 3;
 pub const GIVING: u32 = 1 << 4;
 pub const ROBBING: u32 = 1 << 5;
 pub const HUNTING: u32 = 1 << 6;
-pub const SKILLS: [&str; 7] = ["plants", "tools", "fire", "farming", "gifts", "fighting", "hunting"];
+pub const HOMEMAKING: u32 = 1 << 7;
+pub const SKILLS: [&str; 8] = ["plants", "tools", "fire", "farming", "gifts", "fighting", "hunting", "homes"];
 
 /// Biomass per tile walked: with less than this in view, a garden is the better choice.
 const SCARCE: f64 = 0.08;
+
+/// C below comfort that send one home for the night.
+const HARSH: f64 = 8.0;
+/// Tiles from which it still goes home.
+const NEAR_HOME: f64 = 12.0;
+/// Biomass that is enough for a winter.
+const LARDER: f64 = 10.0;
 
 /// What one of them remembers.
 #[derive(Clone)]
@@ -122,6 +130,9 @@ impl Planner {
             let j = a.mate[i] as usize;
             return if w.apart2(i, j) < 1.0 { REST } else { self.go(w, i, a.x[j], a.y[j]) };
         }
+        if let Some(act) = self.keep_house(w, i, t, full) {
+            return act;
+        }
         if let Some(m) = w.mother_near(i).filter(|_| a.age[i] < ADULT && full < 0.8) {
             let far = w.apart2(i, m);
             if (4.0..100.0).contains(&far) {
@@ -130,6 +141,9 @@ impl Planner {
         }
         if full > 0.6 && w.growing_warmth(t) > 0.2 && self.tends_garden(w, i, t) {
             return FARM;
+        }
+        if let Some(act) = self.lay_by(w, i, full) {
+            return act;
         }
         let night = brightness(w.tick) == 0.0;
         if full > if night { 0.6 } else { 0.9 } {
@@ -171,15 +185,16 @@ impl Planner {
         let good = self.worth(i, &food) > 0.2;
         let room = w.agents.gut[i] < 0.8 * GUT * w.agents.mass[i];
         let night = brightness(w.tick) < 0.2;
+        let stored = from == Source::Pile && w.home_on(w.tile(i)).is_some_and(|h| w.belongs(i, h));
         let saves = self.knows(GIVING) || (self.knows(FIREMAKING) && !night);
-        let keeps = from == Source::Hands && saves && full > 0.4;
+        let keeps = from == Source::Hands && saves && full > 0.4 || stored && full > 0.6;
         if good && room && full < 1.0 && !keeps {
             return Some(EAT);
         }
         let holds = w.agents.held_look[i];
         let fits = holds < 0 || holds == food.look as i8;
         let light = w.agents.held[i] < 0.9 * HANDS * w.agents.mass[i];
-        (good && from != Source::Hands && fits && light).then_some(TAKE)
+        (good && from != Source::Hands && !stored && fits && light).then_some(TAKE)
     }
 
     fn use_skills(&mut self, w: &World, i: usize, t: usize, full: f64) -> Option<u8> {
@@ -205,14 +220,21 @@ impl Planner {
         }
         if self.knows(GIVING) && a.held[i] > 0.0 && full > 0.3 {
             if let Some(j) = self.hungry_child(w, i, full - 0.15) {
-                let there = w.neighbour(i) == Some(j);
+                let there = w.neediest(i) == Some(j);
                 return Some(if there && may(GIVE) { GIVE } else { self.go(w, i, a.x[j], a.y[j]) });
+            }
+        }
+        if self.knows(ROBBING) && full < 0.4 && a.hurt[i] < 0.4 && w.neighbour(i).is_none() {
+            let rich = |h: &usize| w.tiles.pile[w.homes.tile[*h] as usize] > 0.3;
+            if w.strange_home(i).filter(rich).is_some() {
+                return Some(HIT);
             }
         }
         if let Some(j) = w.neighbour(i) {
             let stronger = a.mass[i] * (1.0 + a.tool[i]) > a.mass[j] * (1.0 + a.tool[j]);
             let kin = a.line[i] == a.line[j];
-            let greedy = !kin && full < 0.6 && a.held[j] > 0.2 && a.hurt[i] < 0.4;
+            let store = w.tiles.home[w.tile(j)] >= 0 && w.tiles.pile[w.tile(j)] > 0.3;
+            let greedy = !kin && full < 0.6 && (a.held[j] > 0.2 || store) && a.hurt[i] < 0.4;
             if self.knows(ROBBING) && greedy && stronger {
                 return Some(HIT);
             }
@@ -238,6 +260,57 @@ impl Planner {
         Some(self.go(w, i, w.animals.x[b], w.animals.y[b]))
     }
 
+    /// Builds where there is wood, and water in sight but not at the door. Fills the store when full, and is home at
+    /// night, in the cold and when hungry with food at home.
+    fn keep_house(&mut self, w: &World, i: usize, t: usize, full: f64) -> Option<u8> {
+        let a = &w.agents;
+        if !self.knows(HOMEMAKING) || a.age[i] < ADULT / 2 {
+            return None;
+        }
+        let cold = w.air(t, w.light()) < w.critical(i) - HARSH;
+        let harsh = cold && brightness(w.tick) < 0.2 || w.weather[0] > 0;
+        let home = usize::try_from(a.home[i]).ok().filter(|&h| w.roof(h) > 0.0);
+        let Some(home) = home else {
+            let spot = w.wood_near(t) && !w.can_drink(t) && self.sees_water(w, i);
+            return (full > 0.6 && a.age[i] >= ADULT && spot && w.can_build(i, t)).then_some(BUILD);
+        };
+        let (x, y) = w.map.grid.centre(home);
+        let far = ((x - a.x[i]).powi(2) + (y - a.y[i]).powi(2)).sqrt();
+        if t == home {
+            let spare = a.held[i] > 0.0 && full > 0.7 && w.may_store(i, t);
+            let weak = w.roof(t) < 0.9 * HOUSE && full > 0.5 && w.can_build(i, t);
+            let stay = harsh && full > 0.3;
+            return if spare { Some(GIVE) } else if weak { Some(BUILD) } else { stay.then_some(REST) };
+        }
+        let laden = a.held[i] > 0.6 * HANDS * a.mass[i] && full > 0.7;
+        let mend = w.roof(home) < 1.5 && full > 0.6;
+        let supper = full < 0.5 && w.tiles.pile[home] > 0.2;
+        let worth_it = far < NEAR_HOME && (harsh && full > 0.3 || laden || mend || supper);
+        worth_it.then(|| self.go(w, i, x, y))
+    }
+
+    /// Gathers for the winter while there is plenty.
+    fn lay_by(&mut self, w: &World, i: usize, full: f64) -> Option<u8> {
+        let (a, t) = (&w.agents, w.tile(i));
+        let home = usize::try_from(a.home[i]).ok().filter(|&h| w.roof(h) > 0.0)?;
+        let (x, y) = w.map.grid.centre(home);
+        let near = (x - a.x[i]).powi(2) + (y - a.y[i]).powi(2) < 200.0;
+        let of_year = (w.tick % YEAR) as f64 / YEAR as f64;
+        let season = (0.25..0.6).contains(&of_year) && brightness(w.tick) > 0.2;
+        if !self.knows(HOMEMAKING) || !near || !season || full < 0.6 || w.tiles.pile[home] > LARDER {
+            return None;
+        }
+        let (score, goal) = self.best_plant(w, i);
+        let (gx, gy) = w.map.grid.centre(goal.filter(|_| score > SCARCE)?);
+        Some(self.go(w, i, gx, gy))
+    }
+
+    fn sees_water(&self, w: &World, i: usize) -> bool {
+        let mut found = false;
+        w.each_in_view(w.tile(i), |t| found |= w.tiles.wet[t]);
+        found
+    }
+
     fn hungry_child(&self, w: &World, i: usize, limit: f64) -> Option<usize> {
         let a = &w.agents;
         let mut best = (25.0, None);
@@ -256,7 +329,7 @@ impl Planner {
         let grows = f >= 0 && w.plants.biomass[f as usize] < 0.6 * (1.0 + w.plants.care[f as usize]) && w.tiles.rich[t] > 0.4;
         let food = w.within_reach(i, t).map(|(_, food)| food);
         let good = food.is_none_or(|food| food.look != MEAT && self.worth(i, &food) > 0.2);
-        let useful = self.knows(GARDENING) && good && (f < 0 || grows);
+        let useful = self.knows(GARDENING) && w.growing_warmth(t) > 0.15 && good && (f < 0 || grows);
         useful && w.possible(i)[FARM as usize]
     }
 

@@ -17,7 +17,9 @@ pub const MAKE: u8 = 14;
 pub const KINDLE: u8 = 15;
 /// Plants a seed out of the hand, or tends the plant that is here.
 pub const FARM: u8 = 16;
-pub const N_ACTIONS: usize = 17;
+/// Builds a home here, or mends the one that stands here.
+pub const BUILD: u8 = 17;
+pub const N_ACTIONS: usize = 18;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -45,7 +47,7 @@ pub const SIGHT: i32 = 8;
 /// lesson about one place therefore holds for all of them. Nearness runs from 1, touching, to 0, out of
 /// sight.
 pub const PLACES: usize = 9;
-pub const PLACE: usize = 32;
+pub const PLACE: usize = 36;
 pub const P_PLANT: usize = 0;
 pub const P_MEAT: usize = 8;
 pub const P_FORAGER: usize = 9;
@@ -66,11 +68,17 @@ pub const P_BLOCKED: usize = 24;
 pub const P_SLOW: usize = 25;
 pub const P_COVER: usize = 26;
 pub const P_UNDERFOOT: usize = 27;
-// The last four come from the notebook, not from the eyes: is what grows here liked, and what was here?
+// The next four come from the notebook, not from the eyes: is what grows here liked, and what was here?
 pub const P_LIKED: usize = 28;
 pub const P_FOOD_WAS: usize = 29;
 pub const P_WATER_WAS: usize = 30;
 pub const P_HARM_WAS: usize = 31;
+/// A home and how strong it is, food stored in it, and whether it is one's own.
+pub const P_HOME: usize = 32;
+pub const P_STORE: usize = 33;
+pub const P_MINE: usize = 34;
+/// Someone of one's own family.
+pub const P_KIN: usize = 35;
 
 /// And what it feels of itself.
 pub const SELF: usize = 32;
@@ -136,8 +144,9 @@ pub const FIRE: u32 = 1 << 16;
 pub const FARMING: u32 = 1 << 17;
 pub const GIFTS: u32 = 1 << 18;
 pub const FIGHTING: u32 = 1 << 19;
-pub const PARTS: [&str; 20] = [
+pub const HOMES: u32 = 1 << 20;
+pub const PARTS: [&str; 21] = [
     "births", "ageing", "night", "temperature", "thirst", "weather", "soil", "company", "hunters", "disease",
-    "hidden_facts", "arms_race", "rarity", "climate", "travel", "tools", "fire", "farming", "gifts", "fighting",
+    "hidden_facts", "arms_race", "rarity", "climate", "travel", "tools", "fire", "farming", "gifts", "fighting", "homes",
 ];
 pub const SHAPES: [&str; 4] = ["island", "archipelago", "ring", "ridge"];

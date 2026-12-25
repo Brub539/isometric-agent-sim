@@ -12,7 +12,11 @@ impl World {
 
     fn try_move(&mut self, i: usize, nx: f64, ny: f64) -> bool {
         let (x, y) = (self.agents.x[i] as i32, self.agents.y[i] as i32);
-        let free = nx >= 0.0 && ny >= 0.0 && self.map.passable(x, y, nx as i32, ny as i32);
+        let mut free = nx >= 0.0 && ny >= 0.0 && self.map.passable(x, y, nx as i32, ny as i32);
+        if free && !self.homes.tile.is_empty() {
+            let there = ny as usize * self.set.w + nx as usize;
+            free = there == self.tile(i) || self.may_enter(i, there);
+        }
         if free {
             (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }

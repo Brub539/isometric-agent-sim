@@ -1,7 +1,7 @@
 //! What hands can do. Each act gives something at once, and more the longer it is kept up.
 
 /// Biomass a reference body can carry in a net, and gathers in a tick.
-pub const HANDS: f64 = 2.5;
+pub const HANDS: f64 = 1.5;
 pub const HANDFUL: f64 = 0.2;
 /// Units of energy that any work with the hands costs a tick.
 pub const WORK_COST: f64 = 0.08;
@@ -20,7 +20,7 @@ pub const FUEL: i32 = 80;
 pub const FUEL_FULL: i32 = 400;
 /// Tiles, C, and what cooking adds to the energy in food [real: 0.3 to 0.9] and takes from its poison.
 pub const FIRE_REACH: f64 = 2.5;
-pub const FIRE_WARMTH: f64 = 15.0;
+pub const FIRE_WARMTH: f64 = 6.0;
 pub const COOKED: f64 = 0.5;
 pub const COOKED_SAFER: f64 = 0.6;
 

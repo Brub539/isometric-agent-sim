@@ -68,6 +68,8 @@ table! {
         mother: i32 = -1,
         father: i32 = -1,
         mother_row: i32 = -1,
+        /// The tile of its home, or -1.
+        home: i32 = -1,
         sire: i32 = -1,
         /// Counted along the mother's line.
         generation: i32 = 0,

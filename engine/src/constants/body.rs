@@ -43,11 +43,13 @@ pub const COLD_CORE: f64 = 33.0;
 /// Scholander and Irving's model [real]: below a critical air temperature, heat production rises in
 /// proportion to the gap. A naked human's lies near 27 C; a good coat moves it down.
 pub const BARE_CRITICAL: f64 = 27.0;
-pub const COAT_GAIN: f64 = 18.0;
+pub const COAT_GAIN: f64 = 8.0;
 /// C above the critical temperature before sweating starts.
 pub const COMFORT: f64 = 8.0;
 /// Most extra heat, in multiples of the basal rate.
-pub const SHIVER: f64 = 2.0;
+pub const SHIVER: f64 = 1.2;
+/// C that the core loses in a tick for each multiple of the basal rate it falls short.
+pub const CHILLING: f64 = 0.06;
 /// C, how much colder it feels in water.
 pub const WET_CHILL: f64 = 6.0;
 /// Tiles, and the share of the extra heat that company saves [real: 15-53% in animals].

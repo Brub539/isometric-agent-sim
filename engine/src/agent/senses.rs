@@ -134,6 +134,12 @@ impl World {
                 if thing.fire {
                     raise(place, P_FIRE, near);
                 }
+                if thing.home > 0.0 {
+                    raise(place, P_HOME, near * (0.5 + 0.5 * thing.home));
+                    if thing.pile != NOTHING {
+                        raise(place, P_STORE, near);
+                    }
+                }
             }
         }
     }
@@ -162,6 +168,21 @@ impl World {
         spot[P_WATER] = self.can_drink(here) as u8 as f32;
         spot[P_FIRE] = (self.tiles.fire[here] > 0) as u8 as f32;
         spot[P_UNDERFOOT] = 1.0;
+        spot[P_HOME] = self.things[here].home;
+        if self.home_on(here).is_some() {
+            spot[P_STORE] = self.tiles.pile[here].min(1.0) as f32;
+        }
+        self.know_home(i, p, here);
+    }
+
+    /// Everyone knows the way home.
+    fn know_home(&self, i: usize, p: &mut [[f32; PLACE]; PLACES], here: usize) {
+        let Some(home) = usize::try_from(self.agents.home[i]).ok().filter(|&t| self.roof(t) > 0.0) else { return };
+        let ((x, y), (hx, hy)) = (self.map.grid.place(here), self.map.grid.place(home));
+        let (dx, dy) = ((hx - x) as f64, (hy - y) as f64);
+        let far = (dx * dx + dy * dy).sqrt();
+        let way = if far == 0.0 { 0 } else { direction(dx, dy) };
+        p[way][P_MINE] = 1.0 / (1.0 + 0.1 * far) as f32;
     }
 
     fn see_foragers(&self, i: usize, out: &mut Senses, reach: f64) {
@@ -183,6 +204,7 @@ impl World {
                 let marks = [
                     (P_MOTHER, a.mother[i] >= 0 && a.mother[i] == a.uid[j]),
                     (P_CHILD, a.mother[j] == a.uid[i] || a.father[j] == a.uid[i]),
+                    (P_KIN, a.line[j] == a.line[i]),
                     (P_HUNGRY, a.energy[j] < 0.4 * a.cap[j]),
                     (P_LADEN, a.held[j] > 0.0),
                     (P_SICK, a.sick[j] > 0),

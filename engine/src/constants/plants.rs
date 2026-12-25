@@ -31,9 +31,9 @@ pub const PLANT_EVERY: i32 = 10;
 /// Logistic growth per tick with everything it needs.
 pub const PLANT_RATE: f64 = 0.008;
 /// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the rest is bare.
-pub const PLENTY: f64 = 5.0;
+pub const PLENTY: f64 = 12.0;
 /// Share of its leaves that a plant loses in a tick of hard frost.
-pub const FROST_BITES: f64 = 0.004;
+pub const FROST_BITES: f64 = 0.03;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
@@ -69,4 +69,4 @@ pub const MEAT: u8 = LOOKS as u8;
 pub const MEAT_ENERGY: f64 = 1.6;
 /// Biomass that food on the ground loses in a tick, and that in the hand.
 pub const ROT: f64 = 0.0015;
-pub const HELD_ROT: f64 = 0.0003;
+pub const HELD_ROT: f64 = 0.001;
