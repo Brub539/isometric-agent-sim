@@ -368,26 +368,6 @@ impl World {
         self.quarry(i, a).and_then(|goal| self.step_towards(i, goal))
     }
 
-    /// What i does next while it fills its hands: picks what is here, or goes to the nearest of
-    /// these tiles where it sees more of the same growing or lying about. None when its hands are
-    /// full or no more is in sight. Nobody's store is among them.
-    pub fn gather_on(&self, i: usize, meals: &[i32]) -> Option<u8> {
-        let here = self.tile(i);
-        let more = |t: usize| {
-            self.takes_food(i, self.within_reach(i, t)) && (t == here || self.home_on(t).is_none())
-        };
-        if more(here) {
-            return Some(TAKE);
-        }
-        let far = |t: usize| {
-            let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(t));
-            (x - gx).pow(2) + (y - gy).pow(2)
-        };
-        let seen = meals.iter().filter_map(|&t| usize::try_from(t).ok());
-        let next = seen.filter(|&t| t != here && self.clear_view(here, t) && more(t));
-        self.step_towards(i, next.min_by_key(|&t| far(t))?)
-    }
-
     /// Grown strangers and hunters that i sees close by. When there are more of them than when it
     /// began, it thinks again.
     pub fn dangers_near(&self, i: usize) -> usize {

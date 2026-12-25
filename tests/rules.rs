@@ -1,6 +1,5 @@
 //! What the rules of the world promise.
 
-use isosim_engine::agent::hands::Food;
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::constants::*;
 use isosim_engine::planner::Planner;
@@ -727,30 +726,6 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         "{full} full, {empty} empty, {homeless} without"
     );
     assert!(fenced > 5 && laden > 5, "{fenced} fences and {laden} loads");
-}
-
-#[test]
-fn whoever_picks_goes_on_to_the_next_food_in_sight_until_the_hands_are_full() {
-    let mut w = world(2, 0);
-    let here = meet(&mut w, 1);
-    let next = here + 1;
-    let food = |look| Food { look, amount: 1.0, toxin: 0.0, bitter: 0.0 };
-    for t in [here, next] {
-        if w.tiles.plant_at[t] >= 0 {
-            w.uproot(w.tiles.plant_at[t] as usize);
-        }
-        (w.tiles.pile[t], w.tiles.pile_look[t]) = (0.0, -1);
-    }
-    w.lay(next, food(2));
-    let meals = [next as i32, here as i32, -1];
-    assert!(w.gather_on(0, &meals).is_some_and(|a| a != TAKE), "goes there");
-    w.lay(here, food(2));
-    assert_eq!(w.gather_on(0, &meals), Some(TAKE), "picks what is here first");
-    let full = w.arms_full(0);
-    (w.agents.held_look[0], w.agents.held[0]) = (2, full);
-    assert_eq!(w.gather_on(0, &meals), None, "the hands are full");
-    (w.agents.held_look[0], w.agents.held[0]) = (1, 0.1);
-    assert_eq!(w.gather_on(0, &meals), None, "the hands hold something else");
 }
 
 /// How many ticks somebody with bare hands builds on tile t until its home is so strong, with a load

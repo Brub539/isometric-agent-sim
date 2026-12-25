@@ -390,12 +390,12 @@ impl Teacher {
     /// were asked.
     pub fn answers(&self, brains: &[Genome; 2]) -> Vec<[f64; 5]> {
         let ask = |moment| {
-            let mut sums = [[0.0; 3]; 2];
+            let mut sums = [[0.0; 4]; 2];
             let [a, b] = &mut sums;
             for g in &self.grounds {
                 put(&g.island.people, moment, brains, &mut [&mut *a, &mut *b]);
             }
-            let [[a0, a1, n], [b0, b1, _]] = sums;
+            let [[a0, a1, _, n], [b0, b1, ..]] = sums;
             [a0, a1, b0, b1, n]
         };
         MOMENTS.iter().map(ask).collect()

@@ -56,13 +56,18 @@ fn grown(w: &World, i: usize) -> bool {
     w.agents.age[i] >= ADULT
 }
 
+/// Has i a home that keeps the weather out, and is it somewhere else?
+fn away(w: &World, i: usize) -> bool {
+    usize::try_from(w.agents.home[i]).is_ok_and(|t| t != w.tile(i) && w.sheltered(t))
+}
+
 fn prey_near(w: &World, i: usize) -> bool {
     let mut near = false;
     w.game_near.each(w.agents.x[i], w.agents.y[i], REACH, |a| near |= w.animals.kind[a] == GRAZER);
     near
 }
 
-pub const MOMENTS: [Moment; 11] = [
+pub const MOMENTS: [Moment; 13] = [
     Moment {
         name: "Hungry",
         does: "eats or goes for food",
@@ -176,6 +181,28 @@ pub const MOMENTS: [Moment; 11] = [
         choices: &[act(TAKE), act(LAY_BY)],
     },
     Moment {
+        name: "Night falls in the cold, without a home",
+        does: "builds",
+        fits: |w, i| grown(w, i) && w.agents.home[i] < 0 && w.can_build(i, w.tile(i)),
+        before: |w, i| {
+            w.agents.tired[i] = 0.7;
+            w.tick = YEAR / 4 + DAY / 4
+        },
+        after: |w, i| {
+            w.agents.tired[i] = 0.7;
+            w.tick = 3 * YEAR / 4 + DAY / 2
+        },
+        choices: &[act(BUILD)],
+    },
+    Moment {
+        name: "Tired, with a home elsewhere",
+        does: "goes home",
+        fits: |w, i| grown(w, i) && away(w, i),
+        before: |w, i| w.agents.tired[i] = 0.1,
+        after: |w, i| w.agents.tired[i] = 0.9,
+        choices: &[LIVE_AT],
+    },
+    Moment {
         name: "Badly hurt",
         does: "rests or sleeps",
         fits: |_, _| true,
@@ -185,9 +212,10 @@ pub const MOMENTS: [Moment; 11] = [
     },
 ];
 
-/// How likely a brain is to do the thing in question before and after the change, on each island
-/// where somebody could be asked.
-pub type Answers = Vec<[f64; 2]>;
+/// How likely a brain is to do the thing in question before and after the change, and how likely
+/// somebody is who then takes any choice there is by lot. For each island where somebody could be
+/// asked.
+pub type Answers = Vec<[f64; 3]>;
 
 /// Ticks between two moments, and people of an island who are asked in one.
 const EVERY: i32 = 61;
@@ -200,7 +228,7 @@ pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
         let set = Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 };
         let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
         let mut p = Population::new(set, seed + k as u64, vec![stock::one(&brains[0])], customs);
-        let mut sums = vec![[[0.0; 3]; MOMENTS.len()]; brains.len()];
+        let mut sums = vec![[[0.0; 4]; MOMENTS.len()]; brains.len()];
         while p.world.tick < YEAR && p.world.alive() > 0 {
             p.tick();
             if p.world.tick % EVERY == 0 {
@@ -218,15 +246,15 @@ pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
     };
     let all: Vec<_> = (0..islands).into_par_iter().with_max_len(1).map(live).collect();
     let answers = |b: usize, m: usize| {
-        let told = all.iter().map(|island| island[b][m]).filter(|s| s[2] > 0.0);
-        told.map(|s| [s[0] / s[2], s[1] / s[2]]).collect()
+        let told = all.iter().map(|island| island[b][m]).filter(|s| s[3] > 0.0);
+        told.map(|s| [0, 1, 2].map(|k| s[k] / s[3])).collect()
     };
     (0..brains.len()).map(|b| (0..MOMENTS.len()).map(|m| answers(b, m)).collect()).collect()
 }
 
 /// Puts a moment to some people of an island, and adds what each brain would do to its sums: the odds
-/// before the change, those after it, and how many were asked.
-pub fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64; 3]]) {
+/// before the change, those after it, those of drawing by lot, and how many were asked.
+pub fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64; 4]]) {
     let w = &p.world;
     let n = w.agents.len();
     let awake =
@@ -241,13 +269,15 @@ pub fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut 
         });
         for (k, (genome, sum)) in brains.iter().zip(sums.iter_mut()).enumerate() {
             let own = k == 0 && p.brains[i].as_ref().is_some_and(|b| b.genome == *genome);
-            let odds = |w: &World| -> f64 {
+            let odds = |w: &World| {
                 let all = p.leaning(w, i, (!own).then_some(genome));
-                moment.choices.iter().map(|&c| all[c] as f64).sum()
+                let these = moment.choices.iter().map(|&c| all[c]);
+                let count = |all: &mut dyn Iterator<Item = f32>| all.filter(|&v| v > 0.0).count();
+                let by_lot = count(&mut these.clone()) as f64 / count(&mut all.into_iter()) as f64;
+                (these.sum::<f32>() as f64, by_lot)
             };
-            sum[0] += odds(&before);
-            sum[1] += odds(&after);
-            sum[2] += 1.0;
+            let ((before, _), (after, by_lot)) = (odds(&before), odds(&after));
+            sum.iter_mut().zip([before, after, by_lot, 1.0]).for_each(|(s, v)| *s += v);
         }
     }
 }

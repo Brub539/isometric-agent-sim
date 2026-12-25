@@ -71,9 +71,7 @@ impl World {
                 let free = self.may_enter(i, t) && self.guards(h) == 0;
                 housed < self.homes.strength[h] && free
             }
-            None => {
-                housed <= 0.0 && self.tiles.plant_at[t] < 0 && !self.home_within(t, YARD)
-            }
+            None => housed <= 0.0 && self.tiles.plant_at[t] < 0 && !self.home_within(t, YARD),
         }
     }
 
