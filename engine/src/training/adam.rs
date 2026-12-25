@@ -14,8 +14,11 @@ impl Adam {
     }
 
     pub fn step(&mut self, weights: &mut [f32], gradient: &[f32], rate: f32) {
-        self.steps += 1;
         let length = gradient.iter().map(|g| g * g).sum::<f32>().sqrt();
+        if !length.is_finite() {
+            return;
+        }
+        self.steps += 1;
         let shrink = (LONGEST / (length + 1e-6)).min(1.0);
         let (early, late) = (1.0 - 0.9f32.powi(self.steps), 1.0 - 0.999f32.powi(self.steps));
         for (k, w) in weights.iter_mut().enumerate() {

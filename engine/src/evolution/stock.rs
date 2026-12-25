@@ -4,10 +4,22 @@ use std::io;
 use std::path::Path;
 
 use super::population::Creature;
-use crate::brain::genome::GENES;
+use crate::brain::genome::{mutate, Genome, Mutation, GENES};
 use crate::constants::N_GENES;
+use crate::rng::Rng;
 
 const ROW: usize = GENES + N_GENES + 1;
+
+/// So many creatures from one brain, each with changes of its own and whatever body the world gives.
+pub fn varied(brain: &[f32], count: usize, mutation: Mutation, seed: u64) -> Vec<Creature> {
+    let mut dice = Rng::from_seed(seed ^ 0x5702);
+    let mut one = || {
+        let mut brain: Genome = brain.to_vec().into_boxed_slice().try_into().unwrap();
+        mutate(&mut brain, mutation, &mut dice);
+        Creature { brain, body: None, generation: 0, success: 0.0 }
+    };
+    (0..count).map(|_| one()).collect()
+}
 
 pub fn to_bytes(stock: &[Creature]) -> Vec<u8> {
     let row = |c: &Creature| {

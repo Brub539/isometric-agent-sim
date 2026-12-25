@@ -27,6 +27,9 @@ impl World {
     /// something is lost again with it: this shows a learner the way without changing what is best to do
     /// (potential-based shaping, Ng, Harada and Russell 1999).
     pub fn wealth(&self, i: usize) -> f64 {
+        if !self.set.has(HINTS) {
+            return 0.0;
+        }
         let a = &self.agents;
         let home = usize::try_from(a.home[i]).ok().filter(|&t| self.roof(t) > 0.0);
         let stored = home.map_or(0.0, |t| self.tiles.pile[t]);

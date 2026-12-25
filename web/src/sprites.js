@@ -320,3 +320,19 @@ export function flame(g, x, y, size, beat) {
     g.fill();
   }
 }
+
+/** A gift, or a blow. */
+export function sign(g, x, y, good, strength) {
+  g.globalAlpha = Math.min(1, strength * 2);
+  g.strokeStyle = good ? "#38c172" : "#e5484d";
+  g.lineWidth = 3;
+  g.lineCap = "round";
+  g.beginPath();
+  const arms = good ? [[0, 5], [5, 0]] : [[4, 4], [4, -4]];
+  for (const [dx, dy] of arms) {
+    g.moveTo(x - dx, y - dy);
+    g.lineTo(x + dx, y + dy);
+  }
+  g.stroke();
+  g.globalAlpha = 1;
+}

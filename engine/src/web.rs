@@ -1,23 +1,27 @@
-//! The door to the browser: one colony at a time, for web/engine.js. Plain functions over one memory, no
-//! glue code. Whatever is large stays here, and the page reads it in place.
+//! The door to the browser: one island at a time, for web/src/engine.js. Plain functions over one memory, no glue
+//! code. Whatever is large stays here, and the page reads it in place.
 
 use std::cell::RefCell;
 
+use crate::brain::genome::{Mutation, GENES};
+use crate::brain::network::odds;
 use crate::columns::{AsColumn, Column};
-use crate::learning::colony::{Colony, Customs, Inherit};
-use crate::learning::genome::{Genome, GENES};
-use crate::learning::mind::{Mind, OPINIONS};
-use crate::learning::nursery::judge;
-use crate::recording::{temper_row, Rhythm};
+use crate::evolution::population::{Customs, Population};
+use crate::evolution::stock;
 use crate::settings::*;
+
+/// Everything but the layer that learns within a life.
+const MIND: u32 = 29;
+const ALL: u32 = (1 << PARTS.len()) - 1;
 
 #[derive(Default)]
 struct Page {
-    colony: Option<Colony>,
+    island: Option<Population>,
     /// Where the last answer lies: address, length, bytes per number, and whether signed (1) or a fraction (2).
     answer: [usize; 4],
     numbers: Vec<f32>,
-    file: Vec<u8>,
+    /// Four numbers for every event since they were last read: kind, who, to whom, on which tile.
+    events: Vec<i32>,
 }
 
 thread_local! {
@@ -30,7 +34,12 @@ fn on<R>(f: impl FnOnce(&mut Page) -> R) -> R {
 
 fn tell(answer: &mut [usize; 4], column: Column) -> bool {
     let (kind, at, n, size) = column.raw();
-    *answer = [at as usize, n, size, match kind.as_bytes()[0] { b'i' => 1, b'f' => 2, _ => 0 }];
+    let sort = match kind.as_bytes()[0] {
+        b'i' => 1,
+        b'f' => 2,
+        _ => 0,
+    };
+    *answer = [at as usize, n, size, sort];
     true
 }
 
@@ -51,31 +60,32 @@ pub extern "C" fn answer() -> *const usize {
     on(|p| p.answer.as_ptr())
 }
 
-/// A new island. `n`: width, height, shape, slots, food, regrow, animals, parts, selection, crossover, mutation,
-/// seed, founders, brain parts, inherit, mutation rate and size of brains. `stock`: genomes of the founders.
+/// A new island whose founders all have one brain, each with some changes of its own.
 ///
 /// # Safety
-/// `n` must point at 17 numbers and `stock` at `genomes` times GENES of them.
+/// `brain` must point at GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn begin(n: *const f64, stock: *const f32, genomes: usize) {
-    let n = std::slice::from_raw_parts(n, 17);
-    let stock: Vec<Genome> = if genomes == 0 { vec![] } else { std::slice::from_raw_parts(stock, genomes * GENES).chunks(GENES).map(|g| Genome(g.to_vec())).collect() };
-    let set = Settings {
-        w: n[0] as usize, h: n[1] as usize, shape: n[2] as u8, slots: n[3] as usize, food: n[4] as usize, regrow: n[5], animals: n[6] as usize,
-        parts: n[7] as u32, selection: n[8] as u8, crossover: n[9] as u8, mutation: n[10] as u8,
-    };
-    let customs = Customs { parts: n[13] as u32, inherit: if n[14] > 0.0 { Inherit::Parents } else { Inherit::Stock }, mutation_rate: n[15], mutation_size: n[16] as f32 };
-    on(|p| p.colony = Some(Colony::new(set, n[11] as u64, n[12] as usize, &stock, customs)))
+pub unsafe extern "C" fn begin(size: usize, founders: usize, seed: f64, brain: *const f32) {
+    let brain = std::slice::from_raw_parts(brain, GENES);
+    let set = Settings { w: size, h: size, shape: 0, founders, parts: ALL };
+    let mutation = Mutation { odds: 0.01, size: 0.3 };
+    let customs = Customs { mind: MIND, mutation, ..Customs::default() };
+    let stock = stock::varied(brain, 48, mutation, seed as u64);
+    on(|p| p.island = Some(Population::new(set, seed as u64, stock, customs)))
 }
 
+/// Runs the island; returns how many are alive.
 #[no_mangle]
 pub extern "C" fn tick(times: usize) -> usize {
     on(|p| {
-        let Some(c) = &mut p.colony else { return 0 };
+        let Some(island) = &mut p.island else { return 0 };
         for _ in 0..times {
-            c.tick(false);
+            island.tick();
+            for e in &island.world.events {
+                p.events.extend([e.kind as i32, e.who, e.whom, e.tile as i32]);
+            }
         }
-        c.alive()
+        island.world.alive()
     })
 }
 
@@ -86,122 +96,52 @@ pub extern "C" fn tick(times: usize) -> usize {
 #[no_mangle]
 pub unsafe extern "C" fn column(name: *const u8, n: usize) -> bool {
     let name = std::str::from_utf8(std::slice::from_raw_parts(name, n)).unwrap_or("");
-    on(|p| p.colony.as_ref().and_then(|c| c.world.column(name)).is_some_and(|c| tell(&mut p.answer, c)))
-}
-
-/// Six numbers for every slot: value, error, surprise, reward, hidden units, whom it copies.
-#[no_mangle]
-pub extern "C" fn minds() {
     on(|p| {
-        let Some(c) = &p.colony else { return };
-        p.numbers.clear();
-        for f in &c.foragers {
-            let row = f.as_ref().map_or([0.0; 6], |f| {
-                let m = &f.mind;
-                [m.value, m.error, m.surprise, m.reward, m.units as f32, m.teacher as f32]
-            });
-            p.numbers.extend(row);
-        }
-        tell(&mut p.answer, p.numbers[..].column());
+        let column = p.island.as_ref().and_then(|i| i.world.column(name));
+        column.is_some_and(|c| tell(&mut p.answer, c))
     })
 }
 
-/// Two numbers for every slot: what it knows of plants and of animals. See `judge`.
+/// What happened between people since the last call.
 #[no_mangle]
-pub extern "C" fn known() {
+pub extern "C" fn events() -> bool {
     on(|p| {
-        let Some(c) = &p.colony else { return };
-        p.numbers.clear();
-        for f in &c.foragers {
-            p.numbers.extend(f.as_ref().map_or([0.0; 2], |f| judge(&c.world, &f.mind.opinions(&c.world)).map(|v| v as f32)));
-        }
-        tell(&mut p.answer, p.numbers[..].column());
+        p.numbers = p.events.iter().map(|&v| v as f32).collect();
+        p.events.clear();
+        tell(&mut p.answer, p.numbers[..].column())
     })
 }
 
-/// Everything in one head. The order is that of `INSIDE` in web/engine.js.
-#[no_mangle]
-pub extern "C" fn inspect(i: usize) -> bool {
-    on(|p| {
-        let Some(c) = &p.colony else { return false };
-        let Some(Some(f)) = c.foragers.get(i) else { return false };
-        let (m, out) = (&f.mind, &mut p.numbers);
-        let birth = Mind::grow(&f.genome, c.customs.parts);
-        let opinions = [birth.opinions(&c.world), m.opinions(&c.world)];
-        out.clear();
-        m.describe(out);
-        out.extend(temper_row(&m.temper));
-        out.extend(opinions.as_flattened());
-        for o in &opinions {
-            out.extend(judge(&c.world, o).map(|v| v as f32));
-        }
-        out.extend([m.lessons as f32, m.change_since(&f.genome, c.customs.parts)]);
-        out.extend(birth.weights());
-        out.extend(m.weights());
-        tell(&mut p.answer, out[..].column())
-    })
-}
-
-/// One tick of one head, layer by layer, in the order of `THOUGHT` in web/engine.js.
+/// One tick of one brain, layer by layer, in the order of `THOUGHT` in web/src/engine.js.
 #[no_mangle]
 pub extern "C" fn thought(i: usize) -> bool {
     on(|p| {
-        let Some(Some(f)) = p.colony.as_ref().and_then(|c| c.foragers.get(i)) else { return false };
-        let (t, out) = (f.mind.thought(), &mut p.numbers);
-        out.clear();
-        for part in [&t.said[..], &t.probs, &t.places, &t.me, &t.hidden, &t.judged, &t.memory_in, &t.memory] {
-            out.extend(part);
-        }
-        tell(&mut p.answer, out[..].column())
-    })
-}
-
-/// All connections of one head, as they are or as they were at birth, then how much each unit of memory keeps, then
-/// the answers of `Mind::rethink` with memory and without.
-#[no_mangle]
-pub extern "C" fn wires(i: usize, at_birth: bool) -> bool {
-    on(|p| {
-        let Some(c) = &p.colony else { return false };
-        let Some(Some(f)) = c.foragers.get(i) else { return false };
+        let Some(Some(b)) = p.island.as_ref().and_then(|c| c.brains.get(i)) else { return false };
+        let logits = std::array::from_fn(|a| b.thought.logits[a] + b.choice.learned[a]);
+        let chances = if b.choice.chance > 0.0 { odds(&logits, &b.choice.can) } else { [0.0; N_ACTIONS] };
         let out = &mut p.numbers;
         out.clear();
-        if at_birth {
-            out.extend(Mind::grow(&f.genome, c.customs.parts).weights());
-        } else {
-            out.extend(f.mind.weights());
-        }
-        out.extend(f.mind.temper.keep);
-        out.extend(f.mind.rethink(true));
-        out.extend(f.mind.rethink(false));
+        out.push(b.choice.act as f32);
+        out.extend(chances);
+        out.extend(b.senses.places.as_flattened());
+        out.extend(b.senses.me);
+        out.extend(b.thought.hidden.as_flattened());
+        out.extend(b.choice.memory);
+        out.extend(b.memory);
         tell(&mut p.answer, out[..].column())
     })
 }
 
+/// All connections of one brain, in the order of `TABLES` in web/src/engine.js.
 #[no_mangle]
-pub extern "C" fn opinions_each() -> usize {
-    OPINIONS
+pub extern "C" fn wires(i: usize) -> bool {
+    on(|p| {
+        let Some(Some(b)) = p.island.as_ref().and_then(|c| c.brains.get(i)) else { return false };
+        tell(&mut p.answer, b.genome[..].column())
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn genes_each() -> usize {
     GENES
-}
-
-#[no_mangle]
-pub extern "C" fn record(seed: f64, moments: i32, beliefs: i32, days: i32) {
-    on(|p| {
-        if let Some(c) = &mut p.colony {
-            c.record(seed as u64, Rhythm { moments, beliefs, days, follow: -1, from: 0, until: 0, brains: 0 });
-        }
-    })
-}
-
-/// The record so far, as the bytes of a file.
-#[no_mangle]
-pub extern "C" fn recorded() -> bool {
-    on(|p| {
-        let Some(file) = p.colony.as_ref().and_then(|c| c.recorded()) else { return false };
-        p.file = file;
-        tell(&mut p.answer, p.file[..].column())
-    })
 }

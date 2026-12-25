@@ -25,6 +25,12 @@ export class Families {
     this.colours = kept;
   }
 
+  /** The colour of a whole family. */
+  colour(now, line) {
+    this.count(now);
+    return this.colours.get(line) || PLAIN;
+  }
+
   /** The colour of forager i. While one is followed, only its own family has a colour. */
   of(now, i, followed) {
     this.count(now);

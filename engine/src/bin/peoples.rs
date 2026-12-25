@@ -7,7 +7,7 @@ use rayon::prelude::*;
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (islands, days, size): (u64, usize, usize) = (args[0].parse().unwrap(), args[1].parse().unwrap(), args[2].parse().unwrap());
-    let set = Settings { w: size, h: size, shape: 0, founders: size * size / 40, parts: (1u32 << PARTS.len()) - 1, lottery: true };
+    let set = Settings { w: size, h: size, shape: 0, founders: size * size / 40, parts: (1u32 << PARTS.len()) - 1 };
     let customs = Customs { mind: 29, mutation: Mutation { odds: 0.0, size: 0.0 }, frozen: true, least: 0, rivals: 1, pairs: 0.0, head_start: false };
     for path in &args[3..] {
         let brains = stock::load(Path::new(path)).unwrap();

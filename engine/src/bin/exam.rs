@@ -9,7 +9,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (islands, days, seed) = (args[0].parse().unwrap(), args[1].parse::<usize>().unwrap(), args[2].parse().unwrap());
     let parts = ((1u32 << PARTS.len()) - 1) & !BIRTHS;
-    let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts, lottery: true };
+    let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts };
     let customs = Customs { mind: args[3].parse().unwrap(), mutation: Mutation { odds: 0.05, size: 0.5 }, frozen: true, least: 0, rivals: 1, pairs: 0.0, head_start: false };
     println!("{:32} life (error)  {}", "", SKILLS.map(|s| format!("{s:>8}")).join(" "));
     for path in &args[4..] {

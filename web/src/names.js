@@ -5,14 +5,22 @@ export const DAY = 400; // ticks
 export const LIFE_YEAR = 60; // ticks
 export const ADULT = 840; // ticks
 
-/** The six kinds of input a brain gets, and which of its numbers for one place belong to each. */
+export const YEAR = 1200; // ticks
+export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
+export const STAGES = ["Windbreak", "Windbreak", "Hut", "House"]; // by whole units of strength
+
+/** What happens between people, in the order of the engine. */
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave"];
+
+/** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
-  Food: [0, 1, 2, 3, 4, 5, 6, 7, 8, 42],
-  Water: [29],
-  Others: [9, 10, 11, 12, 13, 22, 23, 24],
-  Animals: [14, 15, 16, 17, 18, 19, 20, 21, 25, 26, 27, 28, 43],
-  Land: [30, 31, 32, 33, 34, 35, 39, 40, 41],
-  Places: [36, 37, 38],
+  Food: [0, 1, 2, 3, 4, 5, 6, 7, 8],
+  Water: [20],
+  Others: [9, 10, 11, 12, 13, 14, 15, 16, 35],
+  Animals: [17, 18, 19],
+  Homes: [32, 33, 34],
+  Land: [21, 22, 23, 24, 25, 26, 27],
+  Places: [28, 29, 30, 31],
 };
 
 /** What it can do, and which of the engine's acts belong to each. */
@@ -22,7 +30,10 @@ export const ACTS = {
   Eat: [9],
   Drink: [10],
   Take: [11],
-  Give: [13],
-  Hit: [14],
-  Craft: [12, 15, 16, 17, 18, 19, 20, 21, 22, 23],
+  Give: [12],
+  Hit: [13],
+  Tool: [14],
+  Fire: [15],
+  Farm: [16],
+  Build: [17],
 };

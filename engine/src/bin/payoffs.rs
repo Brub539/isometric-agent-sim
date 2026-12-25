@@ -25,7 +25,7 @@ struct Isle {
 
 impl Isle {
     fn new(seed: u64, skills: [u32; 2], share: f64, size: usize) -> Self {
-        let set = Settings { w: size, h: size, shape: 0, founders: 160, parts: ALL, lottery: false };
+        let set = Settings { w: size, h: size, shape: 0, founders: 160, parts: ALL };
         Isle { w: World::new(set, 300 + seed), p: Planner::new(seed, skills, share), acts: vec![] }
     }
     fn tick(&mut self) {
@@ -206,7 +206,7 @@ fn main() {
             for people in [4, 8, 16, 32] {
                 let v = [WHOLE, WHOLE & !HOMEMAKING, PLANTS | TOOLMAKING | FIREMAKING, PLANTS, 0].map(|skills| {
                     let dead: usize = (0..runs).into_par_iter().map(|s| {
-                        let set = Settings { w: 32, h: 32, shape: 0, founders: people, parts: ALL & !BIRTHS, lottery: true };
+                        let set = Settings { w: 32, h: 32, shape: 0, founders: people, parts: ALL & !BIRTHS };
                         let mut isle = Isle { w: World::new(set, 900 + s), p: Planner::new(s, [skills; 2], 1.0), acts: vec![] };
                         (0..days * 400).map(|_| { isle.tick(); isle.w.agents.died.iter().filter(|&&d| d != LIVING).count() }).sum::<usize>()
                     }).sum();

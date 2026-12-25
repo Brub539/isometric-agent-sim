@@ -66,11 +66,24 @@ impl World {
         })
     }
 
+    /// Whoever has a home can only work on that one. Others may begin one where there is a yard's room around it, or
+    /// move into one that is not defended.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
-        self.set.has(HOMES) && dry && self.home_on(t).is_none_or(|h| {
-            self.homes.strength[h] < HOUSE && self.may_enter(i, t)
-        })
+        if !self.set.has(HOMES) || !dry {
+            return false;
+        }
+        let housed = usize::try_from(self.agents.home[i]).is_ok_and(|own| own != t && self.roof(own) > 0.0);
+        match self.home_on(t) {
+            Some(h) => !housed && self.homes.strength[h] < HOUSE && self.may_enter(i, t),
+            None => !housed && !self.home_within(t, YARD),
+        }
+    }
+
+    fn home_within(&self, t: usize, reach: i32) -> bool {
+        let (x, y) = self.map.grid.place(t);
+        let mut around = (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (dx, dy)));
+        around.any(|(dx, dy)| self.map.grid.tile(x + dx, y + dy).is_some_and(|n| self.tiles.home[n] >= 0))
     }
 
     /// Begins a home, or makes the one that stands here stronger. One without anybody at home changes hands.
@@ -93,10 +106,7 @@ impl World {
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
         }
-        let other = usize::try_from(self.agents.home[i]).map_or(0.0, |old| self.roof(old));
-        if after >= other {
-            self.agents.home[i] = t as i32;
-        }
+        self.agents.home[i] = t as i32;
         self.mark(t);
         self.agents.worked[i] = true;
         WORK_COST

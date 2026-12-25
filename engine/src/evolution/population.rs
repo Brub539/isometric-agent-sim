@@ -21,7 +21,7 @@ pub struct Creature {
     pub success: f64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Customs {
     /// The parts of a mind that are switched on.
     pub mind: u32,

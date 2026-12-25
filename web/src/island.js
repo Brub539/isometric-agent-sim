@@ -106,7 +106,7 @@ export class Island {
 
   /**
    * Works out the colour of every tile: each a little like its neighbours, so that one ground passes into the next, and
-   * greener where more grows. `state.growth`, if given, is how much stands on each tile, from 0 to 1.
+   * greener where more grows. `state.growth` and `state.snow`, if given, say how much of each there is, from 0 to 1.
    */
   tint(state = {}) {
     const { width: w, height: h, kind } = this, bare = Array.from(kind, (k, t) => (k > FRESH ? this.plain(t, state) : null));
@@ -123,7 +123,8 @@ export class Island {
           green += state.growth ? state.growth[v * w + u] : 0;
           n++;
         }
-      return mix(mix(own, sum.map((v) => v / n), 0.6), C.lush, Math.min(0.45, (0.9 * green) / n));
+      const grown = mix(mix(own, sum.map((v) => v / n), 0.6), C.lush, Math.min(0.45, (0.9 * green) / n));
+      return state.snow ? mix(grown, C.snow, state.snow[t]) : grown;
     });
   }
 

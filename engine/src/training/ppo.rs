@@ -32,13 +32,13 @@ pub struct Recipe {
 }
 
 pub const RECIPE: Recipe = Recipe {
-    islands: 32,
+    islands: 64,
     ticks: 64,
-    rate: 5e-4,
-    gamma: 0.995,
+    rate: 1e-3,
+    gamma: 0.998,
     lambda: 0.95,
     clip: 0.2,
-    entropy: 0.004,
+    entropy: 0.01,
     epochs: 3,
     batches: 8,
     blind: false,
@@ -284,7 +284,7 @@ fn relive(g: &Genome, stretch: &[Moment], r: &Recipe, (mean, spread, share): (f3
 /// How the clipped objective and the bonus for keeping options open change with the preferences.
 fn loss(m: &Moment, p: &[f32; N_ACTIONS], advantage: f32, r: &Recipe, share: f32) -> [f32; N_ACTIONS] {
     let act = m.choice.act as usize;
-    let ratio = p[act] / m.choice.chance;
+    let ratio = p[act] / m.choice.chance.max(1e-6);
     let clipped = (advantage > 0.0 && ratio > 1.0 + r.clip) || (advantage < 0.0 && ratio < 1.0 - r.clip);
     let pull = if clipped { 0.0 } else { -advantage * ratio };
     let entropy: f32 = -p.iter().filter(|&&p| p > 0.0).map(|p| p * p.ln()).sum::<f32>();

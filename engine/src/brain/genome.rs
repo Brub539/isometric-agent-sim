@@ -26,7 +26,7 @@ pub const GENES: usize = NOVELTY + 1;
 pub type Genome = Box<[f32; GENES]>;
 
 /// Share of the genes that change from parent to child, and by how much next to the spread of a first brain.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct Mutation {
     pub odds: f64,
     pub size: f64,

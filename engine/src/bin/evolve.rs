@@ -14,7 +14,7 @@ fn main() {
     let out = Path::new(&args[3]);
     std::fs::create_dir_all(out).unwrap();
     let parts = ((1u32 << PARTS.len()) - 1) & !BIRTHS;
-    let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts, lottery: true };
+    let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts };
     let mutation = Mutation { odds: num(5, 0.05), size: num(6, 0.5) };
     let customs = Customs { mind: num(8, 29.0) as u32, mutation, frozen: false, least: 0, rivals, pairs: num(7, 1.0), head_start: false };
     let start = args.get(9).map_or(vec![], |p| stock::load(Path::new(p)).unwrap());

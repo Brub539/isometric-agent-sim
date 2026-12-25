@@ -12,8 +12,6 @@ pub struct Settings {
     pub founders: usize,
     /// The parts that are switched on, as bits: BIRTHS, AGEING and so on.
     pub parts: u32,
-    /// Parents are drawn by lot instead of by success: the control for what selection does.
-    pub lottery: bool,
 }
 
 impl Settings {

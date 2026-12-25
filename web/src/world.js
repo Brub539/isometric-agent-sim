@@ -2,8 +2,9 @@
 
 import { Camera } from "./camera.js";
 import { Families } from "./families.js";
+import { outside } from "./home.js";
 import { DEEP, Island, RISE } from "./island.js";
-import { ADULT, DAY, FRESH, SEA } from "./names.js";
+import { ADULT, DAY, EVENTS, FRESH, SEA, YEAR } from "./names.js";
 import { night, rain } from "./sky.js";
 import * as sprites from "./sprites.js";
 import { chance, clamp } from "./theme.js";
@@ -15,14 +16,27 @@ const BASE = 34; // tile width of the picture used when much of the island is in
 const LIVE_TILES = 1300; // up to here every tile is painted afresh each frame
 const REPAINT = 40; // ticks after which the ground is coloured anew
 const DAWN_TO_DUSK = 0.6; // of a day
+const SWING = 17; // C between the mean and midsummer, as in the engine
+const SNOWS_BELOW = 10; // C
+const MARKED = 1.4; // seconds that a gift or a blow stays marked
 
-/** What is read from the engine after every batch of ticks. */
-const FOLLOWED = [
-  ...["px", "py", "energy", "cap", "age", "uid", "line", "last_action", "heading", "carried", "genes"],
-  ...["ax", "ay", "akind", "afood", "aheading", "plantx", "planty", "look", "biomass", "wet", "moist"],
-  ...["burning", "hearth", "pile_look", "weather"],
-];
-const LAND = ["level", "kind", "warmth", "flowx", "flowy"];
+/** What is read from the engine after every batch of ticks, by our names and the engine's. */
+const FOLLOWED = {
+  ...of("agents", { px: "x", py: "y", energy: "energy", cap: "cap", age: "age", uid: "uid", line: "line" }),
+  ...of("agents", { last_action: "last_action", carried: "carried", genes: "genes" }),
+  ...of("animals", { ax: "x", ay: "y", akind: "kind", afood: "food", aheading: "heading" }),
+  ...of("plants", { plant: "tile", look: "look", biomass: "biomass" }),
+  ...of("tiles", { wet: "wet", moist: "moist", fire: "fire", pile_look: "pile_look", pile: "pile", home: "home" }),
+  ...of("homes", { house: "tile", strength: "strength", owner: "owner", family: "family" }),
+  weather: "weather",
+  climate: "climate",
+};
+const LAND = { level: "level", kind: "kind", warmth: "warmth", flowx: "flowx", flowy: "flowy" };
+
+function of(table, columns) {
+  return Object.fromEntries(Object.entries(columns).map(([ours, theirs]) => [ours, `${table}.${theirs}`]));
+}
+
 const MEAT = 8;
 const BODY_GENES = 11;
 const SIZE_GENE = 4;
@@ -31,6 +45,8 @@ export class WorldView {
   constructor(engine) {
     this.engine = engine;
     this.selected = -1;
+    this.home = -1;
+    this.marks = [];
     this.time = 0;
   }
 
@@ -38,7 +54,7 @@ export class WorldView {
   begin() {
     const e = this.engine;
     const land = { width: e.width, height: e.height };
-    for (const name of LAND) land[name] = e.get(name).slice();
+    for (const name in LAND) land[name] = e.get(`map.${LAND[name]}`).slice();
     this.island = new Island(land);
     this.camera = new Camera(this.island);
     this.families = new Families();
@@ -51,9 +67,10 @@ export class WorldView {
   /** Takes a new look at the world. Call after every batch of ticks. */
   look() {
     const now = { tick: this.engine.get("tick")[0] };
-    for (const name of FOLLOWED) now[name] = this.engine.get(name).slice();
+    for (const name in FOLLOWED) now[name] = this.engine.get(FOLLOWED[name]).slice();
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
     this.now = now;
+    if (this.home >= 0 && !(now.strength[now.home[this.home]] > 0)) this.home = -1;
     const s = this.selected;
     if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
   }
@@ -68,6 +85,12 @@ export class WorldView {
   daylight() {
     const at = (this.now.tick % DAY) / DAY / DAWN_TO_DUSK;
     return at > 1 ? 0 : Math.sin(at * Math.PI) ** 0.6;
+  }
+
+  /** From 1 at midsummer to -1 at midwinter, as in the engine. */
+  season() {
+    const p = (2 * (this.now.tick % YEAR)) / YEAR;
+    return p < 1 ? 4 * p * (1 - p) : -4 * (p - 1) * (2 - p);
   }
 
   tileAt(x, y) {
@@ -85,12 +108,40 @@ export class WorldView {
     let best = -1;
     let near = reach * reach;
     for (let i = 0; i < this.now.px.length; i++) {
-      if (this.now.energy[i] <= 0) continue;
+      const indoors = this.now.home[this.tileAt(this.now.px[i], this.now.py[i])] >= 0;
+      if (this.now.energy[i] <= 0 || indoors) continue;
       const [x, y] = this.spot(...this.where(i, 1));
       const d = (x - sx) ** 2 + (y - this.stature(i) / 2 - sy) ** 2;
       if (d < near) [near, best] = [d, i];
     }
     return best;
+  }
+
+  /** The tile of the home under a point of the screen, or -1. */
+  homeAt(sx, sy) {
+    const { now, island, camera } = this;
+    const near = (t) => {
+      const [x, y] = this.spot((t % island.width) + 0.5, ((t / island.width) | 0) + 0.5);
+      return Math.hypot(x - sx, y - camera.size * 0.25 - sy);
+    };
+    const reach = Math.max(16, camera.size * 0.5);
+    const close = [...now.house].filter((t, h) => now.strength[h] > 0 && near(t) < reach);
+    return close.sort((a, b) => near(a) - near(b))[0] ?? -1;
+  }
+
+  /** What there is to see inside the home that was tapped. */
+  indoors() {
+    const { now } = this;
+    const h = now.home[this.home];
+    const people = [];
+    now.energy.forEach((e, i) => {
+      if (e <= 0 || this.tileAt(now.px[i], now.py[i]) !== this.home) return;
+      const asleep = now.last_action[i] === 0 && this.daylight() < 0.15;
+      people.push({ i, uid: now.uid[i], age: now.age[i], colour: this.families.of(now, i, -1), asleep });
+    });
+    const [strength, owner, stored] = [now.strength[h], now.owner[h], now.pile[this.home]];
+    const colour = this.families.colour(now, now.family[h]);
+    return { strength, owner, stored, colour, lit: now.fire[this.home] > 0, people };
   }
 
   /** Where forager i is between two looks. */
@@ -112,10 +163,12 @@ export class WorldView {
   tint() {
     const { now, island } = this;
     const growth = new Float32Array(island.kind.length);
-    now.plantx.forEach((x, f) => {
-      if (x >= 0) growth[now.planty[f] * island.width + x] = Math.max(0, now.biomass[f] - 0.12);
+    now.plant.forEach((t, f) => {
+      if (now.biomass[f] > 0) growth[t] = Math.min(1, Math.max(0, now.biomass[f] - 0.12));
     });
-    island.tint({ wet: now.wet, moist: now.moist, growth });
+    const mean = now.climate[0] + SWING * this.season();
+    const snow = island.warmth.map((warmth) => clamp((SNOWS_BELOW - warmth - mean) / 8) * 0.8);
+    island.tint({ wet: now.wet, moist: now.moist, growth, snow });
     this.tinted = now.tick;
   }
 
@@ -159,6 +212,7 @@ export class WorldView {
     };
     const map = camera.size < MAP;
     if (!map) this.putNature(g, blend);
+    this.putHomes(g);
     this.putPeople(g, blend);
     const inView = (wide / camera.size) * ((high + camera.size * 3) / camera.size) * 4;
     if (inView < LIVE_TILES) {
@@ -171,6 +225,7 @@ export class WorldView {
       for (const t of [...things.keys()].sort((a, b) => row(a) - row(b))) stand(things.get(t));
       if (!map) this.shade(g);
     }
+    this.drawMarks(g);
   }
 
   /** Whether a point is near whoever is followed; with nobody followed, whether it is `otherwise` drawn. */
@@ -186,16 +241,17 @@ export class WorldView {
     const { size } = camera;
     const w = this.island.width;
     const near = this.nearby(blend);
-    for (let f = 0; f < now.plantx.length; f++) {
-      if (now.plantx[f] < 0 || !near(now.plantx[f], now.planty[f], size >= CLOSE)) continue;
-      const x = now.plantx[f] + 0.32 + 0.36 * chance(f, 1);
-      const y = now.planty[f] + 0.32 + 0.36 * chance(f, 2);
+    for (let f = 0; f < now.plant.length; f++) {
+      const t = now.plant[f];
+      if (now.biomass[f] < 0.2 || !near(t % w, (t / w) | 0, size >= CLOSE)) continue;
+      const x = (t % w) + 0.32 + 0.36 * chance(t, 1);
+      const y = ((t / w) | 0) + 0.32 + 0.36 * chance(t, 2);
       const at = this.spot(x, y);
-      const full = (now.biomass[f] - 0.12) / 0.88;
+      const full = Math.min(1.3, (now.biomass[f] - 0.12) / 0.88);
       if (camera.sees(...at)) this.put(x, y, () => sprites.plant(g, now.look[f], ...at, size, full));
     }
     for (let t = 0; t < now.pile_look.length; t++) {
-      const fire = now.burning[t] || now.hearth[t];
+      const fire = now.fire[t] > 0;
       if (now.pile_look[t] !== MEAT && !fire) continue;
       const x = (t % w) + 0.5;
       const y = ((t / w) | 0) + 0.5;
@@ -218,12 +274,50 @@ export class WorldView {
     }
   }
 
+  /** Every home, in the colour of its family. */
+  putHomes(g) {
+    const { camera, now, island } = this;
+    now.house.forEach((t, h) => {
+      if (now.strength[h] <= 0) return;
+      const [x, y] = [(t % island.width) + 0.5, ((t / island.width) | 0) + 0.5];
+      const at = this.spot(x, y);
+      if (!camera.sees(...at)) return;
+      const colour = this.families.colour(now, now.family[h]);
+      const size = Math.max(camera.size, 13);
+      this.put(x, y, () => {
+        if (t === this.home) ring(g, ...at, size * 1.3);
+        outside(g, ...at, size, now.strength[h], colour, now.fire[t] > 0);
+      });
+    });
+  }
+
+  /** Keeps gifts and blows in sight for a moment. */
+  mark(events) {
+    const w = this.island.width;
+    for (const [kind, , , t] of events) {
+      const good = EVENTS[kind] === "gave";
+      if (!good && !["struck", "raided"].includes(EVENTS[kind])) continue;
+      this.marks.push({ x: (t % w) + 0.5, y: ((t / w) | 0) + 0.5, good, since: this.time });
+    }
+    this.marks = this.marks.filter((m) => this.time - m.since < MARKED).slice(-60);
+  }
+
+  drawMarks(g) {
+    if (this.camera.size < MAP) return;
+    for (const { x, y, good, since } of this.marks) {
+      const [sx, sy] = this.spot(x, y);
+      const age = (this.time - since) / MARKED;
+      if (age < 1) sprites.sign(g, sx, sy - this.camera.size * (0.9 + age * 0.5), good, 1 - age);
+    }
+  }
+
   putPeople(g, blend) {
     const { camera, now, island } = this;
     const dark = this.daylight() < 0.15;
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] <= 0) continue;
       const [x, y] = this.where(i, blend);
+      if (now.home[this.tileAt(x, y)] >= 0) continue; // indoors
       const [sx, sy] = this.spot(x, y);
       if (!camera.sees(sx, sy)) continue;
       const act = now.last_action[i];
@@ -231,7 +325,7 @@ export class WorldView {
       const t = this.tileAt(x, y);
       const lift = now.carried[i] ? camera.size * 0.55 : 0;
       const pose = {
-        facing: walks ? act : now.heading[i],
+        facing: walks ? act : 0,
         stride: walks ? (this.time * 2.2 + i * 0.13) % 1 : -1,
         swims: !lift && (island.kind[t] === SEA || (island.kind[t] === FRESH && now.wet[t] > 0)),
         asleep: act === 0 && dark,
@@ -311,8 +405,8 @@ export class WorldView {
     const { camera, now, island } = this;
     const { wide, high, size } = camera;
     const fires = [];
-    now.hearth.forEach((lit, t) => {
-      if (!lit && !now.burning[t]) return;
+    now.fire.forEach((lit, t) => {
+      if (lit <= 0) return;
       const at = this.spot((t % island.width) + 0.5, ((t / island.width) | 0) + 0.5);
       if (camera.sees(...at)) fires.push([...at, size * 2.6]);
     });

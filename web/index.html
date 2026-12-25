@@ -19,6 +19,7 @@
         <button id="play" aria-label="Pause"></button>
         <div id="speeds" role="group" aria-label="Speed"></div>
         <button id="new">New island</button>
+        <label id="training"><input type="range" min="0" step="1" /><output></output></label>
       </div>
     </main>
     <aside id="brain">
@@ -28,6 +29,13 @@
       </header>
       <canvas id="network" aria-label="Its network, running"></canvas>
       <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
+    </aside>
+    <aside id="home">
+      <header>
+        <h1></h1>
+        <button aria-label="Close">✕</button>
+      </header>
+      <canvas aria-label="Inside the home. Tap someone to see their brain."></canvas>
     </aside>
     <section id="results"></section>
     <p id="tip" hidden></p>

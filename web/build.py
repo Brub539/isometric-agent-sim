@@ -1,6 +1,6 @@
 """Packs the page into one file that needs nothing else: python web/build.py [output]
 
-Inlines the style, the scripts, the compiled engine, the evolved founders and the results. Modules are joined
+Inlines the style, the scripts, the compiled engine, the brain at points of its training and the results. Modules are joined
 in the order they depend on each other, so names must be unique across them; the build stops if they are not.
 """
 import base64
@@ -48,9 +48,9 @@ def pack(data):
 
 
 def main(target):
-    subprocess.run(["cargo", "build", "--release", "--target", "wasm32-unknown-unknown", "--no-default-features"], cwd=ENGINE, check=True)
+    subprocess.run(["cargo", "build", "--release", "--lib", "--target", "wasm32-unknown-unknown"], cwd=ENGINE, check=True)
     files = {"engine.wasm": WASM.read_bytes()}
-    for name in ["data/founders.bin", "data/results.json"]:
+    for name in ["data/school.bin", "data/results.json"]:
         files[name] = (WEB / name).read_bytes()
     page = (WEB / "index.html").read_text()
     page = page.replace('<link rel="stylesheet" href="style.css" />', f"<style>\n{(WEB / 'style.css').read_text()}</style>")

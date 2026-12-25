@@ -4,19 +4,19 @@ import { KEPT, memory, network } from "./brain.js";
 import { el, ready, theme } from "./dom.js";
 import { Engine } from "./engine.js";
 import { MiniMap } from "./minimap.js";
-import { DAY, LIFE_YEAR } from "./names.js";
+import { inside } from "./home.js";
+import { LIFE_YEAR, SEASONS, STAGES, YEAR } from "./names.js";
 import { results } from "./results.js";
 import { gestures } from "./gestures.js";
 import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
-const ISLAND = { width: 80, height: 80, slots: 1200, food: 1900, regrow: 2, animals: 72, founders: 220 };
-const MUTATION = { rate: 0.01, size: 0.1 };
+const ISLAND = { size: 80, founders: 160 };
 const FRAME = 13; // milliseconds a frame may spend on the simulation
 
 const page = { playing: true, speed: 20, owed: 0, seed: 6, thoughts: [], focus: null, map: null };
-let engine, view, founders;
+let engine, view, school; // school: the brain at some points of its training, { steps, brains }
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
@@ -28,9 +28,10 @@ async function load(name) {
 }
 
 function begin(seed) {
-  engine.begin({ ...ISLAND, ...MUTATION, seed }, founders);
+  engine.begin({ ...ISLAND, seed }, school.brains[page.stage]);
   view.begin();
   Object.assign(page, { seed, owed: 0, thoughts: [], map: null, fitted: false, over: false });
+  visit(-1);
   follow(-1);
   play(true);
 }
@@ -53,6 +54,28 @@ function follow(i) {
   }
 }
 
+/** Opens the home on tile t, or closes it with -1. */
+function visit(t) {
+  view.home = t;
+  document.body.classList.toggle("visiting", t >= 0);
+  if (t < 0) return;
+  view.camera.size = Math.max(view.camera.size, 46);
+  view.camera.aim((t % engine.width) + 0.5, Math.floor(t / engine.width) + 0.5);
+}
+
+/** What a tap on the island opens: a person, or else a home, or nothing. */
+function tap(x, y) {
+  const i = view.at(x, y);
+  visit(i >= 0 ? -1 : view.homeAt(x, y));
+  follow(i);
+}
+
+/** Another point of the training: the same island, with the brain as it was then. */
+function teach(stage) {
+  page.stage = stage;
+  $("training").lastChild.textContent = `${school.steps[stage]}M steps`;
+}
+
 function think() {
   const tick = engine.thought(view.selected);
   if (tick) page.thoughts.push(tick);
@@ -72,6 +95,8 @@ function advance(dt) {
     page.over = engine.tick() === 0;
     page.owed -= 1;
     view.look();
+    view.mark(engine.events());
+    if (view.home < 0 && document.body.classList.contains("visiting")) visit(-1);
     if (view.selected >= 0) think();
     else if (document.body.classList.contains("watching")) follow(-1);
   }
@@ -94,6 +119,7 @@ function frame(ms) {
   view.draw(g, wide, high, blend, dt);
   drawMap(blend);
   if (view.selected >= 0) drawBrain(ms);
+  else if (view.home >= 0) drawHome(ms);
   if (ms - told > 300) tell((told = ms));
 }
 
@@ -115,10 +141,19 @@ function drawBrain(ms) {
   memory(...ready($("memory")), theme(), { ticks: page.thoughts });
 }
 
+function drawHome(ms) {
+  const home = view.indoors();
+  const title = $("home").querySelector("h1");
+  title.textContent = STAGES[Math.floor(home.strength)];
+  title.style.setProperty("--family", home.colour);
+  page.guestAt = inside(...ready($("home").querySelector("canvas")), theme(), home, ms / 1000);
+}
+
 function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
-  $("clock").textContent = `Day ${Math.floor(now.tick / DAY) + 1}\n${alive} alive`;
+  const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
+  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${alive} alive`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--family", view.families.of(now, selected, selected));
@@ -137,6 +172,13 @@ function wire() {
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);
+  $("home").querySelector("button").onclick = () => visit(-1);
+  $("home").querySelector("canvas").onclick = (e) => follow(page.guestAt?.(e.offsetX, e.offsetY) ?? -1);
+  const slider = $("training").firstChild;
+  Object.assign(slider, { max: school.steps.length - 1, value: school.steps.length - 1 });
+  slider.oninput = () => teach(+slider.value);
+  slider.onchange = () => begin(page.seed);
+  teach(school.steps.length - 1);
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (name) => {
     page.speed = SPEEDS[name];
@@ -149,7 +191,7 @@ function wire() {
   gestures($("world"), {
     pan: (dx, dy) => ((view.follow = false), view.camera.pan(dx, dy)),
     zoom: (factor, x, y) => view.camera.zoom(factor, x, y),
-    tap: (x, y) => follow(view.at(x, y)),
+    tap,
   });
   $("map").onpointerdown = (e) => {
     view.follow = false;
@@ -161,12 +203,20 @@ function wire() {
   };
 }
 
+/** data/school.bin: how many brains, after how many millions of steps each was saved, then their genes. */
+function open(file, genes) {
+  const [n] = new Float32Array(file, 0, 1);
+  const steps = [...new Float32Array(file, 4, n)];
+  const brains = steps.map((_, k) => new Float32Array(file, 4 * (1 + n + k * genes), genes));
+  return { steps, brains };
+}
+
 async function main() {
-  const [wasm, genomes, found] = await Promise.all(
-    ["engine.wasm", "data/founders.bin", "data/results.json"].map(load),
+  const [wasm, brains, found] = await Promise.all(
+    ["engine.wasm", "data/school.bin", "data/results.json"].map(load),
   );
   engine = await Engine.load(wasm);
-  founders = Float32Array.from(new Int16Array(genomes.buffer), (v) => v / 8192);
+  school = open(brains.buffer, engine.calls.genes_each());
   view = new WorldView(engine);
   results($("results"), JSON.parse(new TextDecoder().decode(found)), tip);
   wire();

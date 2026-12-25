@@ -145,8 +145,10 @@ pub const FARMING: u32 = 1 << 17;
 pub const GIFTS: u32 = 1 << 18;
 pub const FIGHTING: u32 = 1 << 19;
 pub const HOMES: u32 = 1 << 20;
-pub const PARTS: [&str; 21] = [
+/// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
+pub const HINTS: u32 = 1 << 21;
+pub const PARTS: [&str; 22] = [
     "births", "ageing", "night", "temperature", "thirst", "weather", "soil", "company", "hunters", "disease",
-    "hidden_facts", "arms_race", "rarity", "climate", "travel", "tools", "fire", "farming", "gifts", "fighting", "homes",
+    "hidden_facts", "arms_race", "rarity", "climate", "travel", "tools", "fire", "farming", "gifts", "fighting", "homes", "hints",
 ];
 pub const SHAPES: [&str; 4] = ["island", "archipelago", "ring", "ridge"];

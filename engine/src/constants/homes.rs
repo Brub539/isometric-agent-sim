@@ -16,6 +16,8 @@ pub const FLOODS_ABOVE: f64 = 1.25;
 pub const HOME_WARMTH: f64 = 5.0;
 /// C that a fire gives on top for each of them, when walls keep its heat in.
 pub const HEARTH: f64 = 3.0;
+/// Tiles around a home where no other can be begun.
+pub const YARD: i32 = 2;
 /// People that fit under a windbreak that is just begun, and how many more for each unit of strength.
 pub const ROOM: f64 = 2.0;
 pub const ROOM_EACH: f64 = 2.0;

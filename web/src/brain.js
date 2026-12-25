@@ -153,7 +153,7 @@ function drawActs(g, w, theme, at, tick, unit) {
 const EVENTS = [
   ["Ate", "#f4b400", (tick) => tick.said[0] === 9],
   ["Drank", "#15b8b0", (tick) => tick.said[0] === 10],
-  ["Hurt", "#e5484d", (tick) => tick.me[25] > 0.05],
+  ["Hurt", "#e5484d", (tick) => tick.me[7] > 0.05],
 ];
 export const KEPT = 120; // ticks of thought to look back on
 
