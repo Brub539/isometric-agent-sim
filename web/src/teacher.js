@@ -193,7 +193,7 @@ export function teacher(port, breathe) {
       say({ answers: answer() });
     },
     async exam({ brain, seed, ticks, key }) {
-      lend(brain, (at) => calls.begin(0, 0, seed, at, true));
+      lend(brain, (at) => calls.examine(seed, at));
       calls.ground(-1);
       say({ exam: key, ground: answer() });
       let [lived, alive] = [0, 1];

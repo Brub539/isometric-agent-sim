@@ -113,6 +113,7 @@ export class School {
   /** `from`: nothing for an untrained brain, the genes of one, or the state of an earlier school. */
   begin({ from = new Float32Array(1), seed = Math.floor(Math.random() * 1e9), islands = 16, winters = 0.3, again = 0 } = {}) {
     this.close();
+    this.wanted = null;
     Object.assign(this, { ways: { seed, islands, winters, again }, state: from, paused: false });
     this.hire(this.best ?? this.cores);
   }
@@ -159,6 +160,7 @@ export class School {
     others.forEach((o, k) => o.postMessage({ lead: lines[k].port1 }, [lines[k].port1]));
     const ports = lines.map((line) => line.port2);
     lead.postMessage({ meet: ports }, ports);
+    if (this.wanted) this.answers(...this.wanted);
   }
 
   end({ round, state, took, ...rest }) {
@@ -196,11 +198,15 @@ export class School {
 
   /** What the people of all teachers would do in some moments, with each of two brains, added up. */
   answers(brains, go) {
+    this.wanted = [brains, go]; // asked again when others take over before all have answered
+    if (this.ready < this.teachers) return;
     let left = this.teachers;
     const sum = [];
     const add = ({ answers }) => {
       answers.forEach((v, k) => (sum[k] = (sum[k] ?? 0) + v));
-      if (!--left) go(sum);
+      if (--left) return;
+      this.wanted = null;
+      go(sum);
     };
     this.crew.all.forEach((_, k) => this.ask(k, "answers", brains, add));
   }

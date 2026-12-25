@@ -39,7 +39,7 @@ export class Training {
   constructor(engine, wasm, saved, { restart, enter, show }) {
     Object.assign(this, { wasm, saved, restart, enter, show, phase: "setup", from: "nothing" });
     this.genes = engine.calls.genes_each();
-    this.keepsake = new Keepsake(this.genes);
+    this.keepsake = new Keepsake(engine.calls.state_each());
     this.mine = this.keepsake.read("mine"); // the brain that was kept last
     this.before = this.keepsake.read("before"); // and the one before it
     const open = this.keepsake.read("open"); // a training that never came to an end
@@ -47,9 +47,9 @@ export class Training {
     this.settings = { ...Object.fromEntries(Object.entries(SETTINGS).map(([key, s]) => [key, s.first])), ...this.keepsake.read("settings") };
     this.school = new School(wasm, {
       ends: (round) => this.round(round),
-      glance: (k, list) => this.islands.hear(k, list),
+      glance: (k, list) => this.islands.hear(k, list, this.school.teachers),
       hired: () => {
-        this.islands.cells.clear();
+        this.islands.renew();
         if (this.asking) this.pause((this.asking = false)); // nobody is left to answer
       },
       trouble: (left) => this.say(left ? `One core stopped. Going on with ${left}.` : "Going on more slowly, on one core."),
@@ -172,7 +172,8 @@ export class Training {
   /** Islands for the brain of now, and a new stretch of training. */
   begin() {
     const { islands, winters } = this.settings;
-    Object.assign(this, { taught: 0, rounds: 0, deaths: null, life: null, pace: null, curve: [] });
+    Object.assign(this, { taught: 0, rounds: 0, halted: false, deaths: null, life: null, pace: null, curve: [] });
+    this.islands.cells.clear();
     this.school.begin({ from: this.now.state, islands: +islands, winters: +winters });
     this.stayAwake();
     this.go("live");
@@ -188,10 +189,9 @@ export class Training {
   pause(on) {
     this.school.pause(on);
     if (this.phase !== "live") return;
-    this.acts(
-      button(on ? "Go on" : "Pause", () => (this.halted = !on, this.pause(!on))),
-      button("What did they learn?", () => this.go("learn"), "main"),
-    );
+    const ask = button("What did they learn?", () => this.go("learn"), "main");
+    ask.disabled = !this.rounds; // nothing yet
+    this.acts(button(on ? "Go on" : "Pause", () => (this.halted = !on, this.pause(!on))), ask);
   }
 
   /** A round is over, and something was learned from it. */
@@ -208,6 +208,7 @@ export class Training {
     if (performance.now() - (this.stored ?? 0) > SAVES) this.store();
     if (this.phase !== "live") return;
     this.stats();
+    if (this.rounds === 1) this.pause(this.school.paused);
     const { length } = this.settings;
     if (+length && this.taught > +length) this.go("learn");
   }
@@ -367,7 +368,7 @@ export class Training {
       this.now = { ...this.last };
       this.from = this.mine ? "mine" : "nothing";
     }
-    this.keepsake.write("open", null);
+    this.keepsake.write("open", (this.open = null));
     this.fill(this.mine ? this.saved.brains.length : this.stage);
     if (this.settings.auto) this.begin();
     else this.go("setup");

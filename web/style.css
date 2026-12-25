@@ -381,6 +381,9 @@ body[data-view="island"].watching #brain {
   background: var(--wash);
 }
 
+#acts button:disabled {
+  opacity: 0.45;
+}
 @media (max-height: 480px) {
   #live-phase {
     display: grid;
