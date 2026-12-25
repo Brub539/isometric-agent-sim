@@ -41,6 +41,9 @@ def learning(runs, blind):
     yield lines("What they pick up", f"Homes {share[3]['y'][-1]:.0f}%", "In use, %", share, x=steps, top=100)
     deeds = [("Gifts", "gifts"), ("Robberies", "robbery"), ("Thefts", "thefts")]
     each = [{"name": name, "tone": k, "y": mean(measure)} for k, (name, measure) in enumerate(deeds)]
+    killed = [{"y": [100 * r[s]["killed"] for s in steps]} for r in runs] + [{"name": "Mean", "tone": 0, "y": mean("killed", 100)}]
+    calm = min(killed[-1]["y"])
+    yield lines("Killed by others", f"{killed[-1]['y'][0]:.0f}%, {calm:.0f}%, {killed[-1]['y'][-1]:.0f}%", "Of all deaths, %", killed, x=steps)
     yield lines("To each other", f"{each[2]['y'][-1]:.1f} thefts a life", "In a life", each, x=steps)
 
 
