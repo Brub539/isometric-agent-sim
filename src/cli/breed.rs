@@ -65,7 +65,7 @@ pub fn run(args: &[String]) -> Done {
         founders = stock::varied(&founders[0].brain[..], SAVED, MUTATION, seed);
     }
     let lottery = args.get(4).is_some_and(|v| v == "lottery");
-    let set = Settings { w: SIZE, h: SIZE, shape: 0, founders: SIZE * SIZE / 40, parts: ALL };
+    let set = Settings { w: SIZE, h: SIZE, founders: SIZE * SIZE / 90, parts: ALL };
     let customs = Customs { mind: WHOLE, mutation: MUTATION, lottery, ..Customs::default() };
     let begin = |k: usize| Population::new(set, seed + k as u64, founders.clone(), customs);
     let mut islands: Vec<Population> = (0..ISLANDS).into_par_iter().map(begin).collect();

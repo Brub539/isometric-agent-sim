@@ -113,14 +113,14 @@ impl World {
             return;
         };
         let far = gap2(self.animals.x[a], self.animals.y[a], x, y).sqrt();
-        let step = (RUN[kind] * self.animals.speed[a]).min(far);
+        let step = (RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt()).min(far);
         if far > 0.0 {
             let (ex, ey) = (x - self.animals.x[a], y - self.animals.y[a]);
             self.advance(a, ex / far * step, ey / far * step);
         }
         if far < 0.8 && self.animals.pause[a] == 0 {
             self.animals.pause[a] = 5;
-            if self.bite(self.animals.prey[a], BITE[kind]) {
+            if self.bite(self.animals.prey[a], BITE[kind] * self.grown(a)) {
                 self.animals.food[a] = (self.animals.food[a] + KILL_MEAL).min(ANIMAL_FULL);
                 (self.animals.mode[a], self.animals.clock[a]) = (TIRED, KILL_SLEEP);
             }
@@ -140,7 +140,7 @@ impl World {
         }
         let b = (-2 - prey) as usize;
         self.animals.hurt[b] += wound;
-        let dead = self.animals.hurt[b] >= TOUGH[GRAZER as usize];
+        let dead = self.animals.hurt[b] >= TOUGH[GRAZER as usize] * self.grown(b);
         if dead {
             self.animals.food[b] = 0.0;
         }
@@ -167,7 +167,7 @@ impl World {
         };
         let (ex, ey) = (self.animals.x[a] - x, self.animals.y[a] - y);
         let far = (ex * ex + ey * ey).sqrt();
-        let v = RUN[kind] * self.animals.speed[a];
+        let v = RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt();
         if far == 0.0 || !self.advance(a, ex / far * v, ey / far * v) {
             let d = 1 + self.rng.below(8);
             self.advance(a, DX[d] * v, DY[d] * v);

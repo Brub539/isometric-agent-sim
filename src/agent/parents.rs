@@ -50,7 +50,20 @@ impl World {
         }
     }
 
-    /// Every woman who is ready and has a partner beside her conceives.
+    /// i would like a child now. It takes two who want one, beside each other.
+    pub fn woo(&mut self, i: usize) {
+        self.agents.wants[i] = WOOING;
+        self.agents.worked[i] = true;
+    }
+
+    /// Is there a partner beside i who could have a child now?
+    pub fn could_conceive(&self, i: usize) -> bool {
+        let mate = usize::try_from(self.agents.mate[i]).ok();
+        mate.is_some_and(|j| self.apart2(i, j) <= MATE_REACH * MATE_REACH)
+    }
+
+    /// Every woman who is ready, and wants a child with a partner beside her who wants one too,
+    /// conceives.
     pub fn conceive(&mut self) {
         for a in 0..self.agents.len() {
             let b = self.agents.mate[a];
@@ -60,7 +73,8 @@ impl World {
             let b = b as usize;
             let there = self.agents.energy[a] > 0.0 && self.agents.energy[b] > 0.0;
             let near = self.apart2(a, b) <= MATE_REACH * MATE_REACH;
-            if !there || !near || !self.agents.ready[b] {
+            let both = self.agents.wants[a] > 0 && self.agents.wants[b] > 0;
+            if !there || !near || !both || !self.agents.ready[b] {
                 continue;
             }
             let (mother, father) = (self.agents.genes[a], self.agents.genes[b]);
@@ -95,8 +109,8 @@ impl World {
             self.agents.rest[a] = BIRTH_REST;
             self.agents.children[a] += 1;
             let c = self.blank_forager();
-            self.agents.genes[c] = self.agents.unborn[a];
-            self.enter(c, (self.agents.x[a], self.agents.y[a]), 0);
+            let here = (self.agents.x[a], self.agents.y[a]);
+            self.embody(c, here, 0, self.agents.unborn[a]);
             self.agents.mother[c] = self.agents.uid[a];
             self.agents.mother_row[c] = a as i32;
             self.agents.father_row[c] = self.agents.sire_row[a];
@@ -120,9 +134,10 @@ impl World {
         }
     }
 
-    /// Puts a body with these genes into the world.
-    fn enter(&mut self, c: usize, (x, y): (f64, f64), age: i32) {
+    /// Gives row c a body with these genes, at this age and place.
+    pub fn embody(&mut self, c: usize, (x, y): (f64, f64), age: i32, genes: Genes) {
         (self.agents.x[c], self.agents.y[c]) = (x, y);
+        self.agents.genes[c] = genes;
         self.agents.age[c] = age;
         self.agents.female[c] = self.rng.unit() < 0.5;
         self.agents.uid[c] = self.next_uid;
@@ -130,30 +145,15 @@ impl World {
         self.agents.frailty[c] = (0..age).fold(GOMPERTZ_START, |odds, _| odds * GOMPERTZ_GROWTH);
         self.resize(c);
         self.agents.energy[c] = 0.8 * self.agents.cap[c];
-        self.agents.water[c] = if age > 0 { ARRIVE_THIRSTY } else { WATER_FULL };
+        self.agents.water[c] = WATER_FULL;
         self.agents.core[c] = BODY_TEMPERATURE;
     }
 
-    /// A grown newcomer without parents.
-    pub fn settle(&mut self) -> usize {
-        let genes = self.founder_genes();
-        let c = self.blank_forager();
-        self.appear(c, genes);
-        self.agents.line[c] = self.agents.uid[c];
-        c
-    }
-
-    fn appear(&mut self, c: usize, genes: Genes) {
-        let t = self.random_land();
-        self.agents.genes[c] = genes;
-        self.enter(c, self.map.grid.centre(t), ADULT);
-    }
-
-    /// Gives a body other genes than the ones it came with.
-    pub fn embody(&mut self, c: usize, genes: Genes) {
-        self.agents.genes[c] = genes;
-        self.resize(c);
-        self.agents.energy[c] = 0.8 * self.agents.cap[c];
+    /// Gives a body that has just landed other genes than the ones it came with.
+    pub fn reshape(&mut self, i: usize, genes: Genes) {
+        self.agents.genes[i] = genes;
+        self.resize(i);
+        self.agents.energy[i] = 0.8 * self.agents.cap[i];
     }
 
     pub fn mother_near(&self, i: usize) -> Option<usize> {
@@ -178,20 +178,6 @@ impl World {
         if self.agents.water[i] < WATER_FULL && self.agents.water[m] > 0.3 {
             self.agents.water[i] = (self.agents.water[i] + 0.3).min(WATER_FULL);
             self.agents.water[m] -= 0.3;
-        }
-    }
-
-    /// Now and then the sea carries someone to another isle.
-    pub fn travel(&mut self) {
-        let isles = self.map.isles;
-        if isles < 2 || !self.set.has(TRAVEL) || self.rng.unit() >= TRAVEL_ODDS {
-            return;
-        }
-        let i = self.rng.below(self.agents.len());
-        let t = self.random_land();
-        let elsewhere = self.map.isle[t] != self.map.isle[self.tile(i)];
-        if self.agents.energy[i] > 0.0 && self.agents.age[i] >= ADULT && elsewhere {
-            (self.agents.x[i], self.agents.y[i]) = self.map.grid.centre(t);
         }
     }
 }

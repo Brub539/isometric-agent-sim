@@ -1,18 +1,17 @@
 //! What the rules of the world promise.
 
-use isosim_engine::brain::{genome, WHOLE};
 use isosim_engine::constants::*;
-use isosim_engine::evolution::population::{Customs, Population};
 use isosim_engine::planner::Planner;
 use isosim_engine::rng::Rng;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
+use isosim_engine::world::plants::{FIRST, SOWN};
 use isosim_engine::world::Kind;
 
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 fn world(founders: usize, without: u32) -> World {
-    let set = Settings { w: 32, h: 32, shape: 0, founders, parts: EVERYTHING & !without };
+    let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
     World::new(set, 3)
 }
 
@@ -27,6 +26,8 @@ fn meet(w: &mut World, n: usize) -> usize {
         w.uproot(w.tiles.plant_at[t] as usize);
     }
     for i in 0..w.agents.len() {
+        (w.agents.line[i], w.agents.mother[i], w.agents.father[i]) = (w.agents.uid[i], -1, -1);
+        (w.agents.mother_row[i], w.agents.father_row[i]) = (-1, -1);
         (w.agents.x[i], w.agents.y[i]) = w.map.grid.centre(t);
         w.agents.genes[i] = [0.5; N_GENES];
         w.agents.age[i] = 25 * LIFE_YEAR;
@@ -40,6 +41,13 @@ fn meet(w: &mut World, n: usize) -> usize {
     t
 }
 
+/// What everyone does when only the first forager does anything.
+fn alone(w: &World, act: u8) -> Vec<u8> {
+    let mut acts = vec![REST; w.agents.len()];
+    acts[0] = act;
+    acts
+}
+
 fn hold(w: &mut World, i: usize, amount: f64) {
     (w.agents.held_look[i], w.agents.held[i]) = (0, amount);
 }
@@ -51,7 +59,7 @@ fn near(a: f64, b: f64) -> bool {
 #[test]
 fn the_same_seed_gives_the_same_history() {
     let live = |seed: u64| {
-        let set = Settings { w: 32, h: 32, shape: 0, founders: 30, parts: EVERYTHING };
+        let set = Settings { w: 32, h: 32, founders: 30, parts: EVERYTHING };
         let mut planner = Planner::new(seed, [u32::MAX; 2], 1.0);
         let (mut w, mut acts) = (World::new(set, seed), vec![]);
         for _ in 0..600 {
@@ -104,7 +112,7 @@ fn every_need_can_kill() {
         let mut w = world(1, AGEING);
         meet(&mut w, 1);
         harm(&mut w);
-        w.step(&[REST]);
+        w.step(&alone(&w, REST));
         assert_eq!(w.agents.died[0], why);
     }
 }
@@ -114,7 +122,7 @@ fn nobody_outlives_the_oldest_age() {
     let mut w = world(1, 0);
     meet(&mut w, 1);
     w.agents.age[0] = MAX_AGE - 1;
-    w.step(&[REST]);
+    w.step(&alone(&w, REST));
     assert_eq!(w.agents.died[0], OLD);
 }
 
@@ -128,7 +136,7 @@ fn every_direction_is_equally_fast() {
         meet(&mut w, 1);
         let start = (16.5, 16.5);
         (w.agents.x[0], w.agents.y[0]) = start;
-        w.step(&[a]);
+        w.step(&alone(&w, a));
         let (dx, dy) = (w.agents.x[0] - start.0, w.agents.y[0] - start.1);
         let there = |d: f64, step: i32| (d * step as f64 > 0.0) || step == 0 && d.abs() < 1e-9;
         assert!(there(dx, STEP_X[a as usize]) && there(dy, STEP_Y[a as usize]));
@@ -169,6 +177,10 @@ fn a_child_gets_its_genes_from_two_parents_who_pay() {
     (w.agents.pregnant[0], w.agents.pregnant[1]) = (0, 0);
     (w.agents.rest[0], w.agents.rest[1]) = (0, 0);
     w.court();
+    w.woo(0);
+    w.conceive();
+    assert_eq!(w.agents.pregnant[0], 0, "it takes two who want a child");
+    w.woo(1);
     let before = w.agents.energy[1];
     w.conceive();
     assert_eq!(w.agents.pregnant[0], PREGNANCY);
@@ -250,17 +262,102 @@ fn winter_is_colder_and_grows_less_than_summer() {
     assert!(coldest.1 < 0.5 * warmest.1);
 }
 
+/// Lives on under hand-written rules, and looks at the world before and after every tick.
+fn live(size: usize, people: usize, ticks: usize, mut look: impl FnMut(&World, &World)) -> World {
+    let set = Settings { w: size, h: size, founders: people, parts: EVERYTHING };
+    let mut planner = Planner::new(7, [u32::MAX; 2], 1.0);
+    let (mut w, mut before, mut acts) = (World::new(set, 7), World::new(set, 7), vec![]);
+    for _ in 0..ticks {
+        planner.decide(&w, &mut acts);
+        w.step(&acts);
+        look(&before, &w);
+        before.step(&acts);
+    }
+    w
+}
+
 #[test]
-fn a_people_without_brains_of_their_own_gets_newcomers_only_when_asked() {
-    let live = |least: usize| {
-        let set = Settings { w: 32, h: 32, shape: 0, founders: 8, parts: EVERYTHING };
-        let stock =
-            vec![isosim_engine::evolution::stock::one(&genome::random(&mut Rng::from_seed(2)))];
-        let customs = Customs { mind: WHOLE, frozen: true, least, ..Customs::default() };
-        let mut p = Population::new(set, 1, stock, customs);
-        (0..4000).for_each(|_| p.tick());
-        p.world.alive()
+fn everything_alive_has_a_parent_or_was_here_first() {
+    let (mut people, mut animals, mut born) = (0, 0, [0; 3]);
+    live(48, 30, 3000, |before, now| {
+        (people, animals) = (before.next_uid, before.next_uid);
+        for i in (0..now.agents.len()).filter(|&i| now.agents.uid[i] >= people) {
+            assert!(now.agents.mother[i] >= 0 && now.agents.father[i] >= 0);
+            assert_eq!(now.agents.age[i], 0, "nobody arrives grown up");
+            born[0] += 1;
+        }
+        for a in (0..now.animals.len()).filter(|&a| now.animals.uid[a] >= animals) {
+            assert!(now.animals.mother[a] >= 0 && now.animals.age[a] <= 1);
+            born[1] += 1;
+        }
+        for f in (0..now.plants.len()).filter(|&f| now.plants.biomass[f] > 0.0) {
+            let here_before = f < before.plants.len()
+                && before.plants.biomass[f] > 0.0
+                && before.plants.tile[f] == now.plants.tile[f]
+                && before.plants.from[f] == now.plants.from[f];
+            if !here_before {
+                let from = now.plants.from[f];
+                assert!(from == SOWN || from >= 0 && before.tiles.plant_at[from as usize] >= 0);
+                born[2] += 1;
+            }
+        }
+    });
+    assert!(born.iter().all(|&n| n > 0), "people, animals and plants all had young: {born:?}");
+}
+
+#[test]
+fn numbers_change_only_by_birth_and_death() {
+    live(48, 30, 2000, |before, now| {
+        let count = |f: &dyn Fn(usize) -> bool| (0..now.agents.len()).filter(|&i| f(i)).count();
+        let births = count(&|i| now.agents.born[i] > 0);
+        let deaths = count(&|i| now.agents.died[i] != LIVING);
+        assert_eq!(now.alive() + deaths, before.alive() + births);
+    });
+}
+
+#[test]
+fn nothing_grows_where_nothing_can() {
+    let mut w = world(0, 0);
+    for _ in 0..YEAR {
+        for f in (0..w.plants.len()).filter(|&f| w.plants.biomass[f] > 0.0) {
+            let ground = w.map.kind[w.plants.tile[f] as usize] as usize;
+            assert!(GROWTH[ground] > 0.0);
+        }
+        w.step(&[]);
+    }
+    assert!(w.plants.from.iter().any(|&from| from != FIRST), "seedlings came up");
+}
+
+#[test]
+fn an_empty_island_stays_empty() {
+    let mut w = world(20, 0);
+    w.agents.energy.fill(0.0);
+    let kinds: Vec<u8> = (0..3).collect();
+    w.animals.food.fill(0.0);
+    for _ in 0..3000 {
+        w.step(&vec![REST; w.agents.len()]);
+    }
+    assert_eq!(w.alive(), 0);
+    let animals = |kind: u8| {
+        (0..w.animals.len())
+            .filter(|&a| w.animals.kind[a] == kind && w.animals.food[a] > 0.0)
+            .count()
     };
-    assert!(live(8) >= 8);
-    assert!(live(0) < 8);
+    assert!(kinds.into_iter().all(|k| animals(k) == 0));
+}
+
+#[test]
+fn families_land_together_near_water_and_food() {
+    let w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING }, 11);
+    let a = &w.agents;
+    let spread = |v: &[f64]| {
+        let (low, high) = v.iter().fold((f64::MAX, f64::MIN), |(l, h), &x| (l.min(x), h.max(x)));
+        high - low
+    };
+    assert!((30..=70).contains(&a.len()));
+    assert!(spread(&a.x) < 16.0 && spread(&a.y) < 16.0);
+    assert!(a.age.iter().any(|&age| age < ADULT) && a.age.iter().any(|&age| age > ADULT));
+    let children = (0..a.len()).filter(|&i| a.father[i] >= 0);
+    assert!(children.clone().count() > 5);
+    assert!(children.into_iter().all(|i| a.age[a.mother_row[i] as usize] > a.age[i] + ADULT));
 }

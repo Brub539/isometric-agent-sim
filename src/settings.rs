@@ -6,9 +6,7 @@ pub use crate::constants::*;
 pub struct Settings {
     pub w: usize,
     pub h: usize,
-    /// One of SHAPES.
-    pub shape: usize,
-    /// Foragers to begin with.
+    /// About how many people land.
     pub founders: usize,
     /// The parts that are switched on, as bits: AGEING, NIGHT and so on.
     pub parts: u32,

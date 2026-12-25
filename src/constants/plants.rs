@@ -25,8 +25,8 @@ pub const PLANT_MUTATION: f64 = 0.05;
 /// Seedlings that look like another kind [real idea: mimicry].
 pub const LOOK_MUTATION: f64 = 1.0 / 300.0;
 
-/// How readily each ground is colonised.
-pub const GROWTH: [f64; 8] = [0.0, 0.0, 0.35, 1.0, 0.85, 0.6, 0.2, 0.08];
+/// How readily each ground is colonised. Nothing roots in bare rock, snow or water.
+pub const GROWTH: [f64; 8] = [0.0, 0.0, 0.2, 1.0, 0.85, 0.6, 0.0, 0.0];
 /// Units in a full-grown plant, 4 MJ [chosen].
 pub const PLANT_ENERGY: f64 = 40.0;
 /// Biomass nobody can get at, from which it grows again.
@@ -51,11 +51,12 @@ pub const HARVEST_NUTRIENT: f64 = 0.10;
 /// Seeds per tick from a full-grown plant in average light [chosen]. There is no most of plants:
 /// they fill the land until seeds find no room.
 pub const SEEDS: f64 = 0.004;
-/// Tiles a seed travels, and the share that the wind takes anywhere.
+/// Tiles a seed travels from its parent, the share that the wind takes, and how far.
 pub const SPREAD_REACH: usize = 3;
-pub const FAR_SEEDS: f64 = 0.03;
-/// Seeds from beyond the sea, of any look and any strength, per tick and tile of land.
-pub const WILD_SEEDS: f64 = 1.0 / 200_000.0;
+pub const WINDBORNE: f64 = 0.03;
+pub const WIND_REACH: usize = 12;
+/// Tiles of land for each patch of one look that an island starts with.
+pub const PATCH: usize = 20;
 /// The more plants of one look, the more of their seedlings fall ill: none can be more than one
 /// plant in three [real idea: Janzen-Connell].
 pub const CROWDING: f64 = 3.0;

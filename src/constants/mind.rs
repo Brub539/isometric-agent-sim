@@ -19,7 +19,9 @@ pub const KINDLE: u8 = 15;
 pub const FARM: u8 = 16;
 /// Builds a home here, or mends the one that stands here.
 pub const BUILD: u8 = 17;
-pub const N_ACTIONS: usize = 18;
+/// Shows that it wants a child.
+pub const WOO: u8 = 18;
+pub const N_ACTIONS: usize = 19;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
@@ -148,17 +150,16 @@ pub const ARMS_RACE: u32 = 1 << 10;
 pub const RARITY: u32 = 1 << 11;
 /// The climate wanders.
 pub const CLIMATE: u32 = 1 << 12;
-pub const TRAVEL: u32 = 1 << 13;
 /// The things hands can do, each with all that follows from it.
-pub const TOOLS: u32 = 1 << 14;
-pub const FIRE: u32 = 1 << 15;
-pub const FARMING: u32 = 1 << 16;
-pub const GIFTS: u32 = 1 << 17;
-pub const FIGHTING: u32 = 1 << 18;
-pub const HOMES: u32 = 1 << 19;
+pub const TOOLS: u32 = 1 << 13;
+pub const FIRE: u32 = 1 << 14;
+pub const FARMING: u32 = 1 << 15;
+pub const GIFTS: u32 = 1 << 16;
+pub const FIGHTING: u32 = 1 << 17;
+pub const HOMES: u32 = 1 << 18;
 /// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
-pub const HINTS: u32 = 1 << 20;
-pub const PARTS: [&str; 21] = [
+pub const HINTS: u32 = 1 << 19;
+pub const PARTS: [&str; 20] = [
     "ageing",
     "night",
     "temperature",
@@ -172,7 +173,6 @@ pub const PARTS: [&str; 21] = [
     "arms_race",
     "rarity",
     "climate",
-    "travel",
     "tools",
     "fire",
     "farming",
@@ -181,4 +181,3 @@ pub const PARTS: [&str; 21] = [
     "homes",
     "hints",
 ];
-pub const SHAPES: [&str; 4] = ["island", "archipelago", "ring", "ridge"];

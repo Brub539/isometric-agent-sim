@@ -25,7 +25,7 @@ pub const TRAIT_RANGE: (f64, f64) = (0.5, 2.0);
 /// Units a tick for an average animal of each kind. Speed counts squared: muscle is dear.
 pub const ANIMAL_COST: [f64; 3] = [0.2, 0.2, 0.06];
 pub const ANIMAL_FULL: f64 = 160.0;
-/// Splits its energy with a young one above this.
+/// Bears a young one above this.
 pub const ANIMAL_BIRTH: f64 = 120.0;
 /// Units a hunter gets out of one kill, and ticks it sleeps after.
 pub const KILL_MEAL: f64 = 60.0;
@@ -41,9 +41,12 @@ pub const ROAM: f64 = 0.12;
 pub const COVER_SIGHT: f64 = 2.5;
 /// Hunters leave groups this large alone.
 pub const MOBBING: usize = 3;
-/// Per tick, a pair swims over when a kind has died out.
-pub const RETURN_ODDS: f64 = 1.0 / 800.0;
-/// Tiles of land for each animal that an island starts with.
-pub const TILES_EACH: usize = 40;
+/// Tiles of land for each herd or hunter that an island starts with, and how many of each kind
+/// live together.
+pub const TILES_EACH: usize = 100;
+pub const TOGETHER: [usize; 3] = [1, 2, 4];
+/// Ticks until an animal is grown, and the tiles that a young one stays within of its mother.
+pub const GROWN_AT: i32 = 400;
+pub const BESIDE: f64 = 1.5;
 /// Hunters with more than this in them leave everyone alone.
 pub const HUNGRY: f64 = 90.0;

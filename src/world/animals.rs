@@ -19,23 +19,51 @@ impl World {
         self.animals.y[a] as usize * self.set.w + self.animals.x[a] as usize
     }
 
-    /// One animal to begin with for every so many tiles of land.
+    /// The first animals: herds of grazers on grass, and hunters each on ground that suits them. No
+    /// others ever come, so a kind that dies out is gone.
     pub fn begin_animals(&mut self) {
-        if self.set.has(HUNTERS) {
-            for a in 0..self.map.land.len() / TILES_EACH {
-                self.arrive(HERD[a % HERD.len()]);
+        if !self.set.has(HUNTERS) {
+            return;
+        }
+        for k in 0..self.map.land.len() / TILES_EACH {
+            let kind = HERD[k % HERD.len()];
+            let ground = if kind == STALKER { FOREST } else { GRASS };
+            let fits = |t: &u32| self.map.kind[*t as usize] == ground;
+            let mut tiles: Vec<u32> = self.map.land.iter().copied().filter(fits).collect();
+            if tiles.is_empty() {
+                tiles.clone_from(&self.map.land);
+            }
+            let t = tiles[self.rng.below(tiles.len())] as usize;
+            for _ in 0..TOGETHER[kind as usize] {
+                let age = GROWN_AT + self.rng.below(GROWN_AT as usize) as i32;
+                self.add_animal(kind, self.map.grid.centre(t), age);
             }
         }
     }
 
-    fn arrive(&mut self, kind: u8) -> usize {
-        let t = self.random_land();
+    fn add_animal(&mut self, kind: u8, (x, y): (f64, f64), age: i32) -> usize {
         let a = self.blank_animal();
-        (self.animals.x[a], self.animals.y[a]) = self.map.grid.centre(t);
-        self.animals.kind[a] = kind;
+        (self.animals.x[a], self.animals.y[a]) = (x, y);
+        (self.animals.kind[a], self.animals.age[a]) = (kind, age);
+        self.animals.uid[a] = self.next_uid;
+        self.next_uid += 1;
         self.animals.food[a] = 0.6 * ANIMAL_BIRTH;
         self.animals.heading[a] = 1 + self.rng.below(8) as u8;
         a
+    }
+
+    /// Size next to a grown one: born at a quarter of it.
+    pub fn grown(&self, a: usize) -> f64 {
+        0.25 + 0.75 * (self.animals.age[a] as f64 / GROWN_AT as f64).min(1.0)
+    }
+
+    /// Where a young one goes when it has strayed: to its mother.
+    fn to_mother(&self, a: usize) -> Option<(f64, f64)> {
+        let m = usize::try_from(self.animals.mother_row[a]).ok()?;
+        let hers = self.animals.uid[m] == self.animals.mother[a] && self.animals.food[m] > 0.0;
+        let gap = (self.animals.x[m] - self.animals.x[a], self.animals.y[m] - self.animals.y[a]);
+        let strays = gap.0.abs().max(gap.1.abs()) > BESIDE;
+        (self.animals.age[a] < GROWN_AT && hers && strays).then_some(gap)
     }
 
     /// The row of a dead one, or a new row.
@@ -68,6 +96,11 @@ impl World {
     }
 
     fn roam(&mut self, a: usize) {
+        if let Some((dx, dy)) = self.to_mother(a) {
+            let far = (dx * dx + dy * dy).sqrt();
+            self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
+            return;
+        }
         let d = self.animals.heading[a] as usize;
         let ahead = self
             .map
@@ -92,17 +125,10 @@ impl World {
                 self.live_wild(a, lit);
             }
         }
-        if self.rng.unit() < RETURN_ODDS {
-            let kind = self.rng.below(3) as u8;
-            let alive = |a: usize| self.animals.kind[a] == kind && self.animals.food[a] > 0.0;
-            if !(0..self.animals.len()).any(alive) {
-                self.arrive(kind);
-                self.arrive(kind);
-            }
-        }
     }
 
     fn live_wild(&mut self, a: usize, lit: f64) {
+        self.animals.age[a] += 1;
         self.animals.clock[a] = (self.animals.clock[a] - 1).max(0);
         self.animals.pause[a] = (self.animals.pause[a] - 1).max(0);
         self.animals.hurt[a] = (self.animals.hurt[a] - 0.003).max(0.0);
@@ -112,7 +138,7 @@ impl World {
         let (speed, sight) = (self.animals.speed[a], self.animals.sight[a]);
         let kind = self.animals.kind[a];
         let build = 0.4 + 0.4 * speed * speed + 0.2 * sight;
-        self.animals.food[a] -= ANIMAL_COST[kind as usize] * build;
+        self.animals.food[a] -= ANIMAL_COST[kind as usize] * build * self.grown(a);
         if kind == GRAZER {
             self.graze(a);
         } else {
@@ -128,8 +154,8 @@ impl World {
         }
         if self.animals.food[a] <= 0.0 {
             self.animals.food[a] = 0.0;
-        } else if self.animals.food[a] > ANIMAL_BIRTH {
-            self.split(a);
+        } else if self.animals.food[a] > ANIMAL_BIRTH && self.animals.age[a] >= GROWN_AT {
+            self.give_birth(a);
         }
     }
 
@@ -137,7 +163,7 @@ impl World {
         let t = self.animal_tile(a);
         let grass = self.tiles.grass[t];
         self.tiles.grass[t] = grass - GRASS_EATEN * grass;
-        self.animals.food[a] += GRAZING * grass;
+        self.animals.food[a] += GRAZING * grass * self.grown(a);
         if self.animals.mode[a] == ROAMING {
             self.beware(a);
         }
@@ -146,15 +172,13 @@ impl World {
         }
     }
 
-    /// Gives half of what it has to a young one that is much like it.
-    fn split(&mut self, a: usize) {
-        let half = 0.5 * self.animals.food[a];
-        let b = self.blank_animal();
-        self.animals.food[a] = half;
-        self.animals.food[b] = half;
-        self.animals.kind[b] = self.animals.kind[a];
-        (self.animals.x[b], self.animals.y[b]) = (self.animals.x[a], self.animals.y[a]);
-        self.animals.heading[b] = 1 + self.rng.below(8) as u8;
+    /// A small one that is much like its mother, who feeds it up with a third of what she has.
+    fn give_birth(&mut self, a: usize) {
+        let here = (self.animals.x[a], self.animals.y[a]);
+        let b = self.add_animal(self.animals.kind[a], here, 0);
+        self.animals.food[b] = self.animals.food[a] / 3.0;
+        self.animals.food[a] -= self.animals.food[b];
+        (self.animals.mother[b], self.animals.mother_row[b]) = (self.animals.uid[a], a as i32);
         let change = if self.set.has(ARMS_RACE) { ANIMAL_MUTATION } else { 0.0 };
         let (low, high) = TRAIT_RANGE;
         let speed = self.animals.speed[a] + change * self.rng.normal();

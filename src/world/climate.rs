@@ -1,5 +1,6 @@
 //! Rain, seasons, storms and droughts, and a climate that slowly wanders.
 
+use super::paths::Paths;
 use super::relief::blur;
 use super::terrain::{Grid, SIDES as WINDS};
 use crate::constants::*;
@@ -122,13 +123,26 @@ impl World {
         }
     }
 
-    /// Forest, grass, sand and snow follow the climate.
+    /// Forest, grass, sand and snow follow the climate, and with them what can grow and which way is
+    /// cheapest.
     fn cover_ground(&mut self) {
+        let mut changed = false;
         for t in 0..self.map.kind.len() {
             if self.map.kind[t] <= FRESH {
                 continue;
             }
-            self.map.kind[t] = self.map.ground(t, self.climate[0], 1.0 + self.climate[1]);
+            let ground = self.map.ground(t, self.climate[0], 1.0 + self.climate[1]);
+            if ground == self.map.kind[t] {
+                continue;
+            }
+            (self.map.kind[t], changed) = (ground, true);
+            if GROWTH[ground as usize] == 0.0 && self.tiles.plant_at[t] >= 0 {
+                self.uproot(self.tiles.plant_at[t] as usize);
+            }
+        }
+        if changed {
+            self.map.find_wood();
+            self.paths = Paths::new(&self.map);
         }
     }
 }

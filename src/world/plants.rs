@@ -4,6 +4,11 @@ use super::sunlight::MEAN_LIGHT;
 use crate::constants::*;
 use crate::simulation::World;
 
+/// Where a plant came from when that is not another one: it was here before the first people, or
+/// someone sowed it.
+pub const FIRST: i32 = -1;
+pub const SOWN: i32 = -2;
+
 /// What a plant passes on to its seedlings.
 #[derive(Clone, Copy)]
 pub struct Seed {
@@ -13,8 +18,8 @@ pub struct Seed {
 }
 
 impl World {
-    /// The first plants: each look stands for one of the eight kinds, and which is a matter of
-    /// chance.
+    /// The first plants stand in patches of one look, thick on good ground and thin on poor. Each
+    /// look stands for one of the eight kinds, and which is a matter of chance.
     pub fn begin_plants(&mut self) {
         let mut deck = KINDS;
         if self.set.has(HIDDEN_FACTS) {
@@ -22,14 +27,29 @@ impl World {
                 deck.swap(k, self.rng.below(k + 1));
             }
         }
-        for k in 0..self.map.land.len() {
-            if self.rng.unit() < 0.5 {
-                let look = self.rng.below(LOOKS) as u8;
-                let (toxin, bitter) = deck[look as usize];
-                let grown = SPROUT + (1.0 - SPROUT) * self.rng.unit();
-                self.sprout(self.map.land[k] as usize, Seed { look, toxin, bitter }, grown);
+        let land = self.map.land.clone();
+        let patch = |world: &mut Self, k: usize| {
+            let t = land[world.rng.below(land.len())] as usize;
+            (world.map.grid.place(t), k % LOOKS)
+        };
+        let count = land.len().div_ceil(PATCH);
+        let patches: Vec<_> = (0..count).map(|k| patch(self, k)).collect();
+        for &t in &land {
+            let t = t as usize;
+            let (x, y) = self.map.grid.place(t);
+            let near = |p: &&((i32, i32), usize)| (p.0 .0 - x).pow(2) + (p.0 .1 - y).pow(2);
+            let look = patches.iter().min_by_key(near).unwrap().1;
+            if self.vacant(t) && self.rng.unit() < self.welcome(t) {
+                let (toxin, bitter) = deck[look];
+                let grown = SPROUT + (1.0 - SPROUT) * self.tiles.rich[t] * self.rng.unit();
+                self.sprout(t, Seed { look: look as u8, toxin, bitter }, grown, FIRST);
             }
         }
+    }
+
+    /// Odds that a seed takes root on t, if nothing else is against it.
+    fn welcome(&self, t: usize) -> f64 {
+        GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3)
     }
 
     /// How well the light, the water and the nutrients of a tile let a plant grow, around 0.5.
@@ -63,15 +83,6 @@ impl World {
                 self.cast_seed(f);
             }
         }
-        if self.rng.unit() < WILD_SEEDS * self.map.land.len() as f64 {
-            let seed = Seed {
-                look: self.rng.below(LOOKS) as u8,
-                toxin: self.rng.unit(),
-                bitter: self.rng.unit(),
-            };
-            let t = self.random_land();
-            self.settle_seed(t, seed);
-        }
     }
 
     /// Grows plant f by so many ticks' worth of growth at the best rate, and takes the nutrients
@@ -89,12 +100,12 @@ impl World {
 
     fn cast_seed(&mut self, f: usize) {
         let g = self.map.grid;
-        let (x, y) = g.place(self.plants.tile[f] as usize);
-        let mut hop = || self.rng.below(2 * SPREAD_REACH + 1) as i32 - SPREAD_REACH as i32;
-        let near = g.tile(x + hop(), y + hop());
-        let far = self.rng.unit() < FAR_SEEDS;
-        let there = if far { Some(self.random_land()) } else { near };
-        let Some(t) = there else { return };
+        let from = self.plants.tile[f];
+        let (x, y) = g.place(from as usize);
+        let far = self.rng.unit() < WINDBORNE;
+        let reach = if far { WIND_REACH } else { SPREAD_REACH };
+        let mut hop = || self.rng.below(2 * reach + 1) as i32 - reach as i32;
+        let Some(t) = g.tile(x + hop(), y + hop()) else { return };
         let mut seed = self.seed_of(f);
         if self.set.has(ARMS_RACE) {
             seed.toxin = (seed.toxin + PLANT_MUTATION * self.rng.normal()).clamp(0.0, 1.0);
@@ -103,7 +114,7 @@ impl World {
                 seed.look = self.rng.below(LOOKS) as u8;
             }
         }
-        self.settle_seed(t, seed);
+        self.settle_seed(t, seed, from as i32);
     }
 
     pub fn seed_of(&self, f: usize) -> Seed {
@@ -120,25 +131,28 @@ impl World {
             && !self.map.cave[t]
     }
 
-    fn settle_seed(&mut self, t: usize, seed: Seed) {
+    fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {
         if !self.vacant(t) {
             return;
         }
-        let mut odds = GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3);
+        // Seedlings come up in the growing season.
+        let mut odds = self.welcome(t) * self.growing_warmth(t);
         if self.set.has(RARITY) {
             let share = self.looks[seed.look as usize] as f64
                 / self.looks.iter().sum::<i32>().max(1) as f64;
             odds *= 1.0 - CROWDING * share;
         }
         if self.rng.unit() < odds {
-            self.sprout(t, seed, SPROUT);
+            self.sprout(t, seed, SPROUT, from);
         }
     }
 
-    pub fn sprout(&mut self, t: usize, seed: Seed, biomass: f64) {
+    /// A plant comes up on t. `from`: the tile of its parent, or SOWN, or FIRST.
+    pub fn sprout(&mut self, t: usize, seed: Seed, biomass: f64, from: i32) {
         let f = self.free_plants.pop().map_or_else(|| self.plants.push(), |f| f as usize);
         self.plants.tile[f] = t as u32;
         self.plants.look[f] = seed.look;
+        self.plants.from[f] = from;
         self.plants.biomass[f] = biomass;
         self.plants.care[f] = 0.0;
         self.plants.toxin[f] = seed.toxin;
@@ -155,9 +169,5 @@ impl World {
         self.free_plants.push(f as u32);
         self.tiles.plant_at[t] = -1;
         self.mark(t);
-    }
-
-    pub fn random_land(&mut self) -> usize {
-        self.map.land[self.rng.below(self.map.land.len())] as usize
     }
 }

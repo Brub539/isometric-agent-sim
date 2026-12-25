@@ -30,7 +30,7 @@ fn live(g: &Genome, all: &[Senses]) -> Vec<([f32; MEMORY], Thought)> {
 }
 
 /// Only the last tick counts, so everything earlier can matter through memory alone.
-fn loss(g: &Genome, all: &[Senses], weights: &[f32; N_ACTIONS]) -> f64 {
+fn loss(g: &Genome, all: &[Senses], weights: &[f32; CHOICES]) -> f64 {
     let path = live(g, all);
     let last = &path[TICKS - 1].1.logits;
     last.iter().zip(weights).map(|(a, b)| *a as f64 * *b as f64).sum()
@@ -62,7 +62,7 @@ fn gradient_through_time_matches_nudges() {
     let mut grad = vec![0.0; GENES];
     let mut after = [0.0; MEMORY];
     for (t, (memory, thought)) in live(&g, &all).iter().enumerate().rev() {
-        let d = if t == TICKS - 1 { weights } else { [0.0; N_ACTIONS] };
+        let d = if t == TICKS - 1 { weights } else { [0.0; CHOICES] };
         after = backward(&g, (&all[t], memory, thought), &d, &after, &mut grad);
     }
     let run = |w: &[f32]| loss(&w.to_vec().into_boxed_slice().try_into().unwrap(), &all, &weights);
@@ -71,7 +71,7 @@ fn gradient_through_time_matches_nudges() {
         ("act", ACT, STEP),
         ("step", STEP, STORE),
         ("store", STORE, KEEP),
-        ("keep", KEEP, RATE),
+        ("keep", KEEP, GENES),
     ];
     for (name, from, to) in tables {
         let some: Vec<usize> = (0..60).map(|_| from + dice.below(to - from)).collect();

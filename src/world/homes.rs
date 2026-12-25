@@ -25,7 +25,9 @@ impl World {
 
     /// Is there a wall between two tiles that nobody can reach through?
     pub fn walled(&self, t: usize, u: usize) -> bool {
-        super::water::knob("WL",1.0)>0.0 && t != u && (self.roof(t) >= HUT || self.roof(u) >= HUT)
+        super::water::knob("WL", 1.0) > 0.0
+            && t != u
+            && (self.roof(t) >= HUT || self.roof(u) >= HUT)
     }
 
     pub fn note(&mut self, kind: Kind, who: i32, whom: i32, t: usize) {
@@ -108,7 +110,9 @@ impl World {
             self.homes.owner[h] = self.agents.uid[i];
             self.homes.family[h] = self.agents.line[i];
         }
-        let stones = super::water::knob("ST",1.0)>0.0 && self.agents.tool[i] >= MASON && self.stones_at(t);
+        let stones = super::water::knob("ST", 1.0) > 0.0
+            && self.agents.tool[i] >= MASON
+            && self.stones_at(t);
         let ease = match (stones, self.map.wood_at(t)) {
             (true, _) => 1.0 / STONE_WORK,
             (false, true) => 1.0,

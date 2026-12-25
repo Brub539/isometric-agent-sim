@@ -2,7 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::plants::Seed;
+use crate::world::plants::{Seed, SOWN};
 
 impl World {
     /// Are there stones to work with? Bare rock has them, and so have the banks of fresh water.
@@ -63,6 +63,7 @@ impl World {
                 t,
                 Seed { look: food.look, toxin: food.toxin, bitter: food.bitter },
                 SPROUT,
+                SOWN,
             );
         }
         self.agents.worked[i] = true;

@@ -54,7 +54,7 @@ impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
-        let map = Land::generate(grid, set.shape, &mut rng);
+        let map = Land::generate(grid, &mut rng);
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
@@ -83,9 +83,7 @@ impl World {
         world.begin_soil();
         world.begin_plants();
         world.begin_animals();
-        for _ in 0..set.founders {
-            world.settle();
-        }
+        world.land_families(set.founders);
         world.look_around();
         world
     }
@@ -181,7 +179,6 @@ impl World {
         self.spread_illness();
         self.conceive();
         self.deliver();
-        self.travel();
         self.change_weather();
         self.renew_soil();
         self.burn_down();
@@ -219,6 +216,7 @@ impl World {
             return;
         }
         self.agents.last_action[i] = a;
+        self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
         let mother = self.mother_near(i).filter(|_| self.agents.age[i] < CARRIED);
@@ -259,6 +257,7 @@ impl World {
             KINDLE if self.set.has(FIRE) => return self.kindle(i, t),
             BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
+            WOO => self.woo(i),
             _ => {}
         }
         0.0
@@ -290,6 +289,7 @@ impl World {
         can[KINDLE as usize] =
             self.set.has(FIRE) && self.can_burn(t) && self.tiles.fire[t] + FUEL <= FUEL_FULL;
         can[BUILD as usize] = self.can_build(i, t);
+        can[WOO as usize] = self.could_conceive(i);
         let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
         let garden = self.tiles.plant_at[t] >= 0 || (seeds && self.vacant(t));
         can[FARM as usize] = self.set.has(FARMING) && garden;

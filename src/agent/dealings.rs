@@ -137,9 +137,10 @@ impl World {
     fn strike_animal(&mut self, a: usize, power: f64) {
         let kind = self.animals.kind[a] as usize;
         self.animals.hurt[a] += STRIKE * power;
-        if self.animals.hurt[a] >= TOUGH[kind] {
+        if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
             self.animals.food[a] = 0.0;
-            let meat = Food { look: MEAT, amount: MEAT_ON[kind], toxin: 0.0, bitter: 0.0 };
+            let meat =
+                Food { look: MEAT, amount: MEAT_ON[kind] * self.grown(a), toxin: 0.0, bitter: 0.0 };
             self.lay(self.animal_tile(a), meat);
         }
     }

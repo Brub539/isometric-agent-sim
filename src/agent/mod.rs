@@ -4,6 +4,7 @@ use crate::columns::table;
 use crate::constants::N_GENES;
 use genes::Genes;
 
+pub mod arrival;
 pub mod body;
 pub mod comfort;
 pub mod company;
@@ -84,6 +85,8 @@ table! {
         rest: i32 = 0,
         pregnant: i32 = 0,
         ready: bool = false,
+        /// Ticks for which it still wants a child.
+        wants: i32 = 0,
         /// The nearest possible partner, or -1.
         mate: i32 = -1,
         sick: i32 = 0,
@@ -98,7 +101,7 @@ table! {
         blocked: bool = false,
         /// Why it died this tick, or LIVING.
         died: u8 = 0,
-        /// 1 + the mother's row for a child of this tick, -1 for whoever took a dead one's place.
+        /// 1 + the mother's row for a child of this tick.
         born: i32 = 0,
         /// 1 + the father's row for whoever conceived this tick.
         conceived: i32 = 0,
