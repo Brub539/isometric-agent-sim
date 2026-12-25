@@ -246,8 +246,10 @@ impl World {
         self.crowd.each(x, y, 1.0, |j| {
             taken |= j != i && self.agents.energy[j] > 0.0 && self.tile(j) == n;
         });
-        let animal = |a: usize| self.animals.food[a] > 0.0 && self.animal_tile(a) == n;
-        free && !taken && !(0..self.animals.len()).any(animal)
+        self.game_near.each(x, y, 1.0, |a| {
+            taken |= self.animals.food[a] > 0.0 && self.animal_tile(a) == n;
+        });
+        free && !taken
     }
 
     /// Is tile n under the hands of someone on tile t?
