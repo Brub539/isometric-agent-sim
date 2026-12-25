@@ -73,7 +73,7 @@ impl World {
     fn straight(&self, from: usize, to: usize, who: Who) -> Step {
         let shut = match who {
             Who::Person(i) => !self.may_enter(i, to),
-            Who::Animal(_) => self.set.has(WALLS) && self.tiles.home[to] >= 0,
+            Who::Animal(_) => self.set.has(WALLS) && self.roof(to) >= HUT,
             Who::Kin(..) => false,
         };
         let (low, high) = (self.map.level[from] as f64, self.map.level[to] as f64);
