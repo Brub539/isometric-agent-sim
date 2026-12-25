@@ -11,6 +11,7 @@ import { bow, shield, spear } from "./weapons.js";
 const WIDE = 24; // numbers for each of them
 const FAR = 70; // tiles of distance from which the simple body will do
 const HURT = [214, 60, 60];
+const WET = [36, 78, 150];
 const ASHES = [126, 124, 128];
 const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
@@ -50,7 +51,7 @@ void main() {
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
   if (part == ${TOOL}.0) p *= held.w < 0.0 ? 1.0 : 0.0;
-  if (part == ${EYE}.0) p.y = mix(0.7, p.y, mix(0.12, 1.0, awake));
+  if (part == ${EYE}.0) p.y = mix(0.7, p.y, mix(0.16, 1.0, awake));
   if (part == ${LEFT_FOOT}.0 || part == ${RIGHT_FOOT}.0) {
     float round = (pose.x + (side > 0.0 ? 0.0 : 0.5)) * 6.2832;
     float walks = step(0.001, pose.x) * awake;
@@ -73,6 +74,7 @@ void main() {
   p.y += 0.26 * pose.w;
   settle(p, n, size);
   if (part == ${FOOD_HELD}.0) tone = held.rgb;
+  if (part == ${EYE}.0) tone = mix(dress.rgb * 0.35, tone, smoothstep(0.4, 0.6, awake)); // shut
 }`;
 
 const SKIN = own("#ffffff");
@@ -121,11 +123,11 @@ export class People {
       if (!view.camera.sees(x, y)) continue;
       const tall = stature(now.age[i], now.size[i]);
       const family = rgb(view.families.of(now, i, view.selected));
-      const colour = mix(family, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
+      const colour = mix(mix(family, WET, 0.4 * now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
       const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
-      this.rows.add(...spot, ...colour, body.heading, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body));
+      this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body));
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;

@@ -24,7 +24,7 @@ const SIZE_GENE = 4;
 const FOLLOWED = Object.entries({
   px: "agents.x", py: "agents.y", ax: "animals.x", ay: "animals.y", akind: "animals.kind", afood: "animals.food", aage: "animals.age",
   plant: "plants.tile", dwells: "agents.home", house: "homes.tile", weather: "weather", climate: "climate", waters: "waters",
-  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died"),
+  ...table("agents", "energy age uid line carried held held_look tool mother_row mother father last_action genes died asleep soaked"),
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
   ...table("homes", "strength family owner door wood"),

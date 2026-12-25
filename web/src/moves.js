@@ -1,8 +1,8 @@
 // What everybody's body is doing between two looks at the world: where it is, which way it faces, and
 // how its pose passes from one act into the next.
 
-import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, REELS, STALKS, TAKES, between } from "./acts.js";
-import { ADULT, EVENTS } from "./names.js";
+import { CLIMBS, CLINGS, DRAWS, IDLE, POSES, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
+import { ADULT, EVENTS, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
 import { aimed } from "./weapons.js";
 
@@ -11,11 +11,13 @@ const HELD = 0.55; // seconds that a body stays in an act, however fast the cloc
 const REEL = 0.6; // seconds that a blow is felt
 const STRIDE = 5.5; // steps to a tile
 const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
+const BREATHS = 0.28; // of somebody asleep, in a second
+const SHIVER = 0.05; // radians, of somebody soaked
 const SEAT = 0.4; // tiles from the hearth to those who sit around it
 const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
-const [GIVES, HITS, HUNTS, BREAKS, SHOOTS] = [12, 13, 20, 21, 25]; // acts, as in the engine
+const [GIVES, HITS, HUNTS, BREAKS, SHOOTS] = ["Give", "Hit", "Hunt", "Break in", "Shoot"].map((name) => act(name));
 const NOCK = 3; // ticks between two arrows, as in the engine
 const FIGHTS = [HITS, HUNTS, BREAKS, SHOOTS]; // acts with a weapon up
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -34,7 +36,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -110,11 +112,11 @@ export class Moves {
     const [dx, dy] = [x - body.x, y - body.y];
     const far = Math.hypot(dx, dy);
     [body.x, body.y] = [x, y];
-    const act = now.last_action[i];
+    const does = now.last_action[i];
     if (now.held_look[i] >= 0) body.holds = now.held_look[i];
-    if (act > 8 && (act !== body.act || this.time - body.since > HELD)) {
-      if (act !== body.act) body.faces = undefined;
-      [body.act, body.since] = [act, this.time];
+    if (does > 8 && (does !== body.act || this.time - body.since > HELD)) {
+      if (does !== body.act) body.faces = undefined;
+      [body.act, body.since] = [does, this.time];
     }
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
@@ -122,7 +124,7 @@ export class Moves {
     const busy = this.time - body.since < HELD;
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
-    const sleeps = act === 22;
+    const sleeps = now.asleep[i] > 0;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
     const draws = now.drawn?.[i] > 0;
     const wards = this.time - body.wards < WARDS;
@@ -131,7 +133,11 @@ export class Moves {
     if (way === null && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
     const stalks = view.stalks(i);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
-    body.pose = between(body.pose, now.climbed?.[i] > 0 ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks), ease(14, dt));
+    const climbs = now.climbed?.[i] > 0;
+    const goal = climbs ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks);
+    const wet = now.soaked[i];
+    body.pose = between(body.pose, sleeps ? SLEEPS(this.time * BREATHS + body.uid * 0.37, wet) : goal, ease(14, dt));
+    body.shivers = wet > 0.3 ? SHIVER * wet * Math.sin(this.time * 38 + body.uid) : 0;
     body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
     this.sit(now, i, body, dt);
   }
