@@ -10,6 +10,8 @@ const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it
 const LOG = "#9a7350";
 const THATCH = [own("#e2c68e", 0.6), own("#dabd86", 0.6)]; // with the colour of the family
+const HIDE = [own("#c98f52", 0.6), own("#b97f46", 0.6)]; // and on a shelter: darker than any ground
+const BAR = 0.66; // height of a shelter
 
 /** Turns a point of the front wall to side k of the home: front, right, back, left. */
 const toSide = (k, [x, y, z]) => [[x, y, z], [z, y, -x], [-x, y, -z], [-z, y, x]][k];
@@ -61,17 +63,28 @@ function roof() {
   return solid;
 }
 
-/** Strips that lean on a bar between two poles. Part: which strip. */
+/** A shelter: strips laid over a bar between two poles, down to the ground behind and halfway down in
+ * front, closed at both ends. Part: which strip. */
 function windbreak() {
   const solid = new Solid().part(20);
-  for (const x of [-0.5, 0.5]) solid.rod([x, 0, 0.12], [x, 0.66, 0.12], [0.035, 0.03], LOG, { sides: 5 });
-  solid.rod([-0.6, 0.63, 0.12], [0.6, 0.63, 0.12], [0.032, 0.032], LOG, { sides: 5 });
-  for (let k = 0; k < 6; k++) {
-    const [a, b] = [-0.57 + 0.19 * k, -0.57 + 0.19 * (k + 1) - 0.015];
-    const at = (x, up, over) => [x, up * 0.66 + over, -0.52 + 0.66 * up];
-    solid.part((k * 5 + 2) % 6);
-    solid.face([at(a, 0, 0.05), at(a, 1, 0.05), at(b, 1, 0.05), at(b, 0, 0.05)], THATCH[k % 2]);
-    solid.face([at(b, 0, 0), at(b, 1, 0), at(a, 1, 0), at(a, 0, 0)], own("#cdb78f", 0.5));
+  const [wide, front, back] = [0.72, 0.12, -0.6];
+  const [eave, low] = [front + 0.42, BAR * 0.45];
+  for (const x of [-wide, wide]) solid.rod([x, 0, front], [x, BAR + 0.1, front], [0.05, 0.04], LOG, { sides: 5 });
+  solid.rod([-wide - 0.1, BAR, front], [wide + 0.1, BAR, front], [0.045, 0.045], LOG, { sides: 5 });
+  for (const x of [-wide, wide]) {
+    const end = [[x, 0, back], [x, 0, front], [x, BAR, front]];
+    solid.face(x > 0 ? end.toReversed() : end, "#8a6748").face(x > 0 ? end : end.toReversed(), "#6f5440");
+  }
+  const strips = 6;
+  for (let k = 0; k < strips; k++) {
+    const [a, b] = [k, k + 0.94].map((n) => -wide - 0.06 + ((2 * wide + 0.12) * n) / strips);
+    const at = (x, up, over) => [x, up * BAR + over, back - 0.05 + (front - back + 0.05) * up];
+    solid.part((k * 5 + 2) % strips);
+    solid.face([at(a, 0, 0.06), at(a, 1, 0.06), at(b, 1, 0.06), at(b, 0, 0.06)], HIDE[k % 2]);
+    solid.face([at(b, 0, 0), at(b, 1, 0), at(a, 1, 0), at(a, 0, 0)], "#6f5440");
+    const flap = (x, down, over) => [x, BAR + (low - BAR) * down + over, front + (eave - front) * down];
+    solid.face([flap(a, 0, 0.06), flap(a, 1, 0.06), flap(b, 1, 0.06), flap(b, 0, 0.06)], HIDE[k % 2]);
+    solid.face([flap(b, 0, 0), flap(b, 1, 0), flap(a, 1, 0), flap(a, 0, 0)], "#6f5440");
   }
   return solid;
 }
@@ -105,9 +118,9 @@ void main() {
 const SCREEN = `${STATE}
 void main() {
   vec3 p = point;
-  float left = part >= 20.0 ? 1.0 : grown(part, 1.0 + state.x * 2.6);
-  p = mix(vec3(p.x, 0.63, 0.12), p, left);
-  p.y *= (0.62 + 0.19 * state.x) * (1.0 - 0.55 * state.z);
+  float left = part >= 20.0 ? 1.0 : grown(part, 2.0 + state.x * 4.0);
+  p = mix(vec3(p.x, ${BAR}, 0.12), p, left);
+  p.y *= (0.7 + 0.15 * state.x) * (1.0 - 0.55 * state.z);
   stand(p, facing);
 }`;
 

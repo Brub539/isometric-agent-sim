@@ -20,6 +20,7 @@ const COLOURS = {
 const DRY = rgb("#d6cb93");
 const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
+const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles away the home is
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
 const BLEND = 2; // tiles around that a colour leans towards
 const REPAINT = 40; // ticks after which the ground is coloured anew
@@ -58,6 +59,7 @@ export class Ground {
       growth[t] = clamp(now.biomass[k] - 0.12);
       if (now.biomass[k] > 0 && now.care[k] > TENDED) tilled.add(t);
     });
+    const worn = this.worn(now);
     const own = [0, 1, 2].map(() => new Float32Array(bare.length));
     bare.forEach((colour, t) => {
       const living = LIVING.includes(land.kind[t]);
@@ -68,7 +70,7 @@ export class Ground {
     const green = this.blur(growth);
     bare.forEach((_, t) => {
       const lush = land.kind[t] > SAND ? Math.min(0.45, 0.9 * green[t]) : 0;
-      const trodden = now.home[t] >= 0 ? 0.8 : tilled.has(t) ? 0.6 : 0;
+      const trodden = Math.max(worn[t], tilled.has(t) ? 0.6 : 0);
       for (let k = 0; k < 3; k++) {
         let c = own[k][t] * 0.4 + around[k][t] * 0.6;
         c += (LUSH[k] - c) * lush;
@@ -77,6 +79,22 @@ export class Ground {
       pixels[t * 4 + 3] = land.kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;
     });
     this.colours.load(pixels);
+  }
+
+  /** The earth around homes, where everybody walks: it makes a clearing of a camp. */
+  worn(now) {
+    const { width, kind } = this.land;
+    const worn = new Float32Array(kind.length);
+    const reach = WORN.length - 1;
+    now.house.forEach((home, h) => {
+      if (now.strength[h] <= 0) return;
+      for (let y = -reach; y <= reach; y++)
+        for (let x = -reach; x <= reach; x++) {
+          const [t, far] = [home + y * width + x, Math.round(Math.hypot(x, y))];
+          if (far <= reach && kind[t] > FRESH) worn[t] = Math.max(worn[t], WORN[far]);
+        }
+    });
+    return worn;
   }
 
   /** The mean over the square around each tile: first along the rows, then along the columns. */

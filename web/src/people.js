@@ -24,7 +24,7 @@ layout(location = 9) in vec4 gear; // spear, bow, shield, and how far they are r
 void main() {
   vec3 p = point, n = facing;
   float side = p.x < 0.0 ? -1.0 : 1.0;
-  float size = visible(spot.w, 8.0);
+  float size = visible(spot.w, 9.0);
   float awake = 1.0 - pose.w;
   if (part == ${SPEAR}.0) {
     // Upright by the side, or levelled at somebody.
