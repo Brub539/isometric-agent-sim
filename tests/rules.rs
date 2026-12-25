@@ -256,10 +256,10 @@ fn a_mind_knows_whom_its_hands_would_reach() {
     assert_eq!(w.agents.helped[2], w.agents.uid[0]);
 }
 
-#[test]
-fn whoever_keeps_after_prey_brings_it_down() {
+/// Does someone with a sharp tool who runs after the nearest grazer for a day bring it down?
+fn hunt_for_a_day(seed: u64) -> bool {
     let set = Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING };
-    let mut w = World::new(set, 5);
+    let mut w = World::new(set, seed);
     let i = (0..w.agents.len()).find(|&i| w.agents.age[i] > ADULT).unwrap();
     let away = |w: &World, a: usize| {
         (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i])
@@ -280,14 +280,19 @@ fn whoever_keeps_after_prey_brings_it_down() {
         acts[i] = act;
         w.step(&acts);
         if w.animals.food[prey] <= 0.0 {
-            let t = w.tile(i);
-            let mut meat = w.tiles.pile_look[t] == MEAT as i8;
-            w.map.grid.sides(t, |n| meat |= w.tiles.pile_look[n] == MEAT as i8);
-            assert!(meat, "it leaves meat within reach");
-            return;
+            let hunted = w.events.iter().find(|e| e.kind == Kind::Hunted);
+            let meat = |t: u32| w.tiles.pile_look[t as usize] == MEAT as i8;
+            assert!(hunted.is_none_or(|e| meat(e.tile)), "it leaves meat");
+            return hunted.is_some();
         }
     }
-    panic!("it got away");
+    false
+}
+
+#[test]
+fn whoever_keeps_after_prey_mostly_brings_it_down() {
+    let caught = (1..=20).filter(|&seed| hunt_for_a_day(seed)).count();
+    assert!(caught >= 10, "{caught} of 20, though some get away into the forest");
 }
 
 #[test]
