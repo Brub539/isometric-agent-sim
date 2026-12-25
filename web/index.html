@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Isosim</title>
+    <meta name="claude:search" content="A 3D island seen from above where people live, farm, hunt, rob, have children and learn by trial and error through reinforcement learning. Tap someone to see their neural network running, compare brains from untrained to trained with a slider, and train one in the browser. A simulation of artificial life.">
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body data-view="island">
+    <nav id="views">
+      <button value="island">Island</button>
+      <button value="results">Results</button>
+    </nav>
+    <main id="stage">
+      <canvas id="world" aria-label="The island. Tap someone to see their brain."></canvas>
+      <p id="clock"></p>
+      <canvas id="map" aria-label="Map of the island" hidden></canvas>
+      <button id="back" hidden>Back to training</button>
+      <div id="controls">
+        <button id="play" aria-label="Pause"></button>
+        <div id="speeds" role="group" aria-label="Speed"></div>
+        <button id="new">New island</button>
+        <label id="training"><input type="range" min="0" step="1" /><output></output></label>
+        <button id="train">Train</button>
+      </div>
+    </main>
+    <aside id="brain">
+      <header>
+        <h1 id="who"></h1>
+        <button id="close" aria-label="Close">✕</button>
+      </header>
+      <canvas id="network" aria-label="Its network, running"></canvas>
+      <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
+    </aside>
+    <section id="results"></section>
+    <section id="school">
+      <header>
+        <button id="leave">Island</button>
+        <ol id="phases"></ol>
+      </header>
+      <div id="setup-phase" hidden></div>
+      <div id="live-phase" hidden>
+        <canvas id="islands" aria-label="All islands at once. Tap one to go there."></canvas>
+        <div id="stats"></div>
+        <canvas id="curve" aria-label="How long a life lasts, as training goes on"></canvas>
+      </div>
+      <div id="learn-phase" hidden>
+        <h2>What they learned to do</h2>
+        <ol id="moments"></ol>
+      </div>
+      <div id="compare-phase" hidden>
+        <div id="verdict"></div>
+        <canvas id="pairs" aria-label="The same islands with the brain before and the brain now"></canvas>
+      </div>
+      <footer>
+        <p id="word" role="status"></p>
+        <div id="acts"></div>
+      </footer>
+    </section>
+    <p id="tip" hidden></p>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+[package]
+name = "isosim-engine"
+version = "1.0.0"
+edition = "2021"
+description = "The world, the brains and their evolution, for the command line and for the browser"
+license = "MIT"
+
+[lib]
+name = "isosim_engine"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "isosim"
+path = "src/main.rs"
+
+[dependencies]
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+
+[lints.clippy]
+# Rows of a table are often walked by number, because several columns are read at once.
+needless_range_loop = "allow"
+len_without_is_empty = "allow"
+manual_is_multiple_of = "allow"

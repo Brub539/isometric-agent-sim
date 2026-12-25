@@ -1,0 +1,433 @@
+//! Raising walls, doors and towers, and bringing them down.
+
+use super::passage::Who;
+use super::terrain::SIDES;
+use super::Kind;
+use crate::constants::*;
+use crate::simulation::World;
+
+impl World {
+    /// Puts loads of wood and stone on tile t, for whoever `owner` is (a row), or takes them away with
+    /// numbers below 0. With nothing left the tile is free again.
+    pub fn pile_up(&mut self, t: usize, wood: f64, stone: f64, gate: bool, owner: Option<usize>) {
+        let k = self.work_on(t).unwrap_or_else(|| self.found_work(t, gate));
+        let before = (self.rise(t), self.works.gate[k]);
+        self.works.wood[k] = (self.works.wood[k] + wood).clamp(0.0, MOST_WOOD);
+        let most = MOST_LOADS - self.works.wood[k];
+        self.works.stone[k] = (self.works.stone[k] + stone).clamp(0.0, most);
+        if gate {
+            (self.works.gate[k], self.works.door[k]) = (true, 1.0);
+        }
+        if let Some(i) = owner {
+            self.works.owner[k] = self.agents.uid[i];
+            self.works.family[k] = self.agents.line[i];
+            self.works.household[k] = self.agents.home[i];
+        }
+        if self.works.wood[k] + self.works.stone[k] < 1e-6 {
+            self.works.clear(k);
+            self.tiles.work[t] = -1;
+        }
+        if before != (self.rise(t), self.work_on(t).is_some_and(|k| self.works.gate[k])) {
+            self.way_changed(t);
+        }
+    }
+
+    /// Walls take the ground they stand on. A fence with a door goes around it, and what grows there
+    /// goes on growing.
+    fn found_work(&mut self, t: usize, gate: bool) -> usize {
+        if self.tiles.plant_at[t] >= 0 && !gate {
+            self.uproot(self.tiles.plant_at[t] as usize);
+        }
+        let empty =
+            (0..self.works.len()).find(|&k| self.works.wood[k] + self.works.stone[k] <= 0.0);
+        let k = empty.unwrap_or_else(|| self.works.push());
+        self.works.clear(k);
+        self.works.tile[k] = t as u32;
+        self.works.since[k] = self.tick;
+        self.tiles.work[t] = k as i32;
+        k
+    }
+
+    /// Takes something off a door. What is broken lets everybody through.
+    pub fn harm_door(&mut self, k: usize, harm: f64) {
+        let before = self.works.door[k];
+        self.works.door[k] = (before - harm).max(0.0);
+        if before > 0.0 && self.works.door[k] <= 0.0 {
+            self.way_changed(self.works.tile[k] as usize);
+        }
+    }
+
+    /// Is there anything raised on this tile or on one of the eight around it?
+    pub fn beside_wall(&self, t: usize) -> bool {
+        if self.works.tile.is_empty() {
+            return false;
+        }
+        let (x, y) = self.map.grid.place(t);
+        let raised = |a: usize| {
+            self.map
+                .grid
+                .tile(x + STEP_X[a], y + STEP_Y[a])
+                .is_some_and(|n| self.tiles.work[n] >= 0)
+        };
+        (0..AROUND).any(raised)
+    }
+
+    /// Ways and views around tile t have to be worked out anew.
+    pub fn way_changed(&mut self, t: usize) {
+        let World { map, tiles, works, views, .. } = self;
+        let rise = |t: usize| match tiles.work[t] {
+            k if k >= 0 => (works.wood[k as usize] + works.stone[k as usize]).ceil() as i32,
+            _ => 0,
+        };
+        let floor = |t: usize| match tiles.work[t] {
+            k if k >= 0 && works.gate[k as usize] => 0,
+            _ => rise(t),
+        };
+        views.changed(map.grid, &map.level, t, rise, floor);
+        self.find_ways_past(t);
+        self.mark(t);
+        self.find_yards(t);
+    }
+
+    /// How much warmer walls beside tile t keep it: most of all one where the wind comes from. A fence
+    /// with a door stands around its tile, so it is a wall on every side of it.
+    #[inline]
+    pub fn lee(&self, t: usize) -> f64 {
+        if self.works.tile.is_empty() {
+            return 0.0;
+        }
+        let (x, y) = self.map.grid.place(t);
+        let own = if self.footing(t) > 0.0 { 0.0 } else { self.rise(t).min(1.0) };
+        let behind = SIDES[self.map.wind];
+        let shelter = |(sx, sy): (i32, i32)| {
+            let Some(n) = self.map.grid.tile(x + sx, y + sy) else { return 0.0 };
+            let most = if (sx, sy) == (-behind.0, -behind.1) { LEE } else { LEE_ASIDE };
+            most * self.rise(n).min(1.0).max(own)
+        };
+        SIDES.into_iter().map(shelter).sum()
+    }
+
+    /// A wooden wall beside tile t, or on it.
+    pub fn wooden_beside(&self, t: usize) -> Option<usize> {
+        if self.works.tile.is_empty() {
+            return None;
+        }
+        let wooden = |t: usize| self.work_on(t).filter(|&k| self.works.wood[k] > 0.0);
+        let mut found = wooden(t);
+        self.map.grid.sides(t, |n| found = found.or(wooden(n)));
+        found
+    }
+
+    /// A fire is fed with wood out of the wall.
+    pub(crate) fn burn_wall_beside(&mut self, t: usize) {
+        if let Some(k) = self.wooden_beside(t) {
+            self.wear_work(k, 0.25, 0.0, -1);
+        }
+    }
+
+    /// Takes some of the wood and the stone out of a wall. Nothing is left of it when both are gone.
+    fn wear_work(&mut self, k: usize, wood: f64, stone: f64, who: i32) {
+        let (t, owner) = (self.works.tile[k] as usize, self.works.owner[k]);
+        self.pile_up(t, -wood, -stone, false, None);
+        if self.tiles.work[t] < 0 {
+            self.note(Kind::Razed, who, owner, t);
+        }
+    }
+
+    /// A blaze eats the wood of a wall that it has taken hold of.
+    pub(super) fn scorch_work(&mut self, k: usize, wood: f64) {
+        self.wear_work(k, wood.min(self.works.wood[k]), 0.0, -1);
+    }
+
+    /// Weather wears walls down, and fire beside them burns the wood.
+    pub fn age_works(&mut self) {
+        if self.works.tile.is_empty() {
+            return;
+        }
+        for f in 0..self.fires.len() {
+            let t = self.fires[f] as usize;
+            let mut beside = [None; 5];
+            beside[0] = self.work_on(t);
+            let mut n = 1;
+            self.map.grid.sides(t, |s| {
+                beside[n] = self.work_on(s);
+                n += 1;
+            });
+            for k in beside.into_iter().flatten() {
+                if self.works.wood[k] > 0.0 {
+                    let wet = self.tiles.doused[self.works.tile[k] as usize];
+                    self.wear_work(k, WALL_BURNS * (1.0 - wet), 0.0, -1);
+                }
+            }
+        }
+        if self.tick % self.every(SOIL_EVERY) != 0 {
+            return;
+        }
+        let storm = if self.weather[0] > 0 { STORM_WEAR } else { 1.0 };
+        let ticks = self.every(SOIL_EVERY) as f64 * storm;
+        for k in 0..self.works.len() {
+            let (wood, stone) = (self.works.wood[k], self.works.stone[k]);
+            if wood + stone > 0.0 {
+                let rot = |part: f64, rate: f64| if part > 0.0 { rate * ticks } else { 0.0 };
+                self.wear_work(k, rot(wood, WOOD_ROTS), rot(stone, STONE_WEARS), -1);
+            }
+        }
+    }
+
+    /// What a load takes from whoever carries it, in one of its two kinds.
+    #[inline]
+    pub fn burden(&self, i: usize, of: [f64; 2]) -> f64 {
+        self.agents.load[i] * of[self.agents.rock[i] as usize]
+    }
+
+    /// Can i win wood, or stone, where it stands? Its hands must hold nothing else.
+    pub fn can_win(&self, i: usize, t: usize, rock: bool) -> bool {
+        let a = &self.agents;
+        self.set.has(WALLS)
+            && a.held[i] <= 0.0
+            && a.load[i] < 1.0
+            && a.pail[i] <= 0.0
+            && (a.load[i] <= 0.0 || a.rock[i] == rock)
+            && if rock { self.stones_at(t) } else { self.map.wood_at(t) }
+    }
+
+    /// Wins some of a load.
+    pub fn win(&mut self, i: usize, t: usize, rock: bool) -> f64 {
+        if !self.can_win(i, t, rock) {
+            return 0.0;
+        }
+        let kind = rock as usize;
+        let some = self.agents.mass[i] * (WINNING[kind] + TOOL_WINNING[kind] * self.agents.tool[i]);
+        if !rock {
+            self.fell(t, some);
+        }
+        self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
+        self.agents.rock[i] = rock;
+        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        self.agents.worked[i] = true;
+        WORK_COST
+    }
+
+    /// Has i so much of a load of wood on its shoulder?
+    pub fn has_wood(&self, i: usize, some: f64) -> bool {
+        self.set.has(WALLS) && !self.agents.rock[i] && self.agents.load[i] >= some - 1e-9
+    }
+
+    /// Uses up so much of the load of wood that i carries, if it has that much.
+    pub fn use_wood(&mut self, i: usize, some: f64) -> bool {
+        let has = self.has_wood(i, some);
+        if has {
+            self.agents.load[i] -= some;
+            if self.agents.load[i] < 1e-6 {
+                self.agents.load[i] = 0.0;
+            }
+        }
+        has
+    }
+
+    /// Can i put its load down on tile n from where it stands, or could it from beside it?
+    pub fn fits(&self, i: usize, n: usize) -> bool {
+        let a = &self.agents;
+        if !self.set.has(WALLS) || a.load[i] < 1.0 {
+            return false;
+        }
+        let (wood, stone) =
+            self.work_on(n).map_or((0.0, 0.0), |k| (self.works.wood[k], self.works.stone[k]));
+        let room =
+            wood + stone + 1.0 <= MOST_LOADS + 0.5 && (a.rock[i] || wood + 1.0 <= MOST_WOOD + 0.5);
+        room && self.may_raise(i, n)
+    }
+
+    /// Is tile n ground to build on, with nobody on it but i?
+    fn may_raise(&self, i: usize, n: usize) -> bool {
+        let free = self.map.kind[n] != SEA && self.tiles.home[n] < 0 && self.tiles.fire[n] <= 0;
+        let (x, y) = self.map.grid.centre(n);
+        let mut taken = false;
+        self.crowd.each(x, y, 1.0, |j| {
+            taken |= j != i && self.agents.energy[j] > 0.0 && self.tile(j) == n;
+        });
+        self.game_near.each(x, y, 1.0, |a| {
+            taken |= self.animals.food[a] > 0.0 && self.animal_tile(a) == n;
+        });
+        free && !taken
+    }
+
+    /// Is tile n under the hands of someone on tile t?
+    pub fn at_hand(&self, t: usize, n: usize) -> bool {
+        let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
+        (x - nx).abs() <= 1
+            && (y - ny).abs() <= 1
+            && (self.map.level[t] - self.map.level[n]).abs() as i32 <= MAX_STEP
+    }
+
+    /// What i does next about putting its load down on tile n: walk there, or work. None when there is
+    /// nothing more to do.
+    pub fn go_on_with(&mut self, i: usize, n: usize) -> Option<u8> {
+        if !self.fits(i, n) {
+            return None;
+        }
+        if self.agents.aims[i] != n as i32 {
+            (self.agents.aims[i], self.agents.laid[i]) = (n as i32, 0.0);
+        }
+        if self.at_hand(self.tile(i), n) {
+            return Some(LAY);
+        }
+        self.step_towards(i, n)
+    }
+
+    /// Sets the load down on the tile that i has chosen. Returns the energy it took.
+    /// It goes around whatever is there, a plant or the builder itself, and then it has a door. On bare
+    /// ground it is a plain piece.
+    pub fn work_near(&mut self, i: usize) -> f64 {
+        let Ok(n) = usize::try_from(self.agents.aims[i]) else { return 0.0 };
+        let here = self.tile(i);
+        if !self.at_hand(here, n) || !self.fits(i, n) {
+            return 0.0;
+        }
+        self.agents.worked[i] = true;
+        self.agents.laid[i] += LAYING[self.agents.rock[i] as usize];
+        if self.agents.laid[i] < 1.0 {
+            return WORK_COST;
+        }
+        (self.agents.laid[i], self.agents.load[i]) = (0.0, 0.0);
+        let old = self.work_on(n);
+        let around = n == here || self.tiles.plant_at[n] >= 0;
+        let door = old.map_or(around, |k| self.works.gate[k]);
+        let (wood, stone) = if self.agents.rock[i] { (0.0, 1.0) } else { (1.0, 0.0) };
+        self.pile_up(n, wood, stone, door, Some(i).filter(|_| old.is_none()));
+        self.note(Kind::Raised, self.agents.uid[i], -1, n);
+        WORK_COST
+    }
+
+    /// The piece of wall that i would strike: a stranger's within reach, the weakest place first, or
+    /// else one that it knows how to take apart.
+    pub fn piece_at_hand(&self, i: usize) -> Option<usize> {
+        let here = self.tile(i);
+        if !self.set.has(WALLS) || !self.beside_wall(here) {
+            return None;
+        }
+        let (x, y) = self.map.grid.place(here);
+        let holds = |k: usize| {
+            let own = self.knows_latch(Who::Person(i), k);
+            let door = self.works.gate[k] && self.works.door[k] > 0.0;
+            let all = self.works.wood[k] + STONE_HOLDS * self.works.stone[k];
+            if own {
+                1e3 + all
+            } else if door {
+                self.works.door[k]
+            } else {
+                all
+            }
+        };
+        (0..AROUND)
+            .filter_map(|a| self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]))
+            .filter(|&n| self.at_hand(here, n))
+            .filter_map(|n| self.work_on(n))
+            .min_by(|&a, &b| holds(a).total_cmp(&holds(b)))
+    }
+
+    /// Whoever knows how a wall is tied takes it apart and has a load in hand again. Others hack at
+    /// it, and at its door first.
+    pub fn break_wall(&mut self, i: usize, k: usize) -> f64 {
+        let t = self.works.tile[k] as usize;
+        let uid = self.agents.uid[i];
+        let rock = self.works.wood[k] <= 0.0;
+        self.agents.worked[i] = true;
+        if self.knows_latch(Who::Person(i), k) {
+            let free = self.agents.held[i] <= 0.0
+                && (self.agents.load[i] <= 0.0
+                    || self.agents.rock[i] == rock && self.agents.load[i] < 1.0);
+            if free {
+                self.agents.rock[i] = rock;
+                self.agents.load[i] = (self.agents.load[i] + UNTIES).min(1.0);
+            }
+            let (wood, stone) = if rock { (0.0, UNTIES) } else { (UNTIES, 0.0) };
+            self.wear_work(k, wood, stone, uid);
+            return WORK_COST;
+        }
+        self.agents.load[i] = 0.0; // it takes both hands
+        let harm = HACKS * self.pounds(i);
+        self.works.struck[k] = self.tick;
+        self.note(Kind::Raided, uid, self.works.owner[k], t);
+        if self.works.gate[k] && self.works.door[k] > 0.0 {
+            self.harm_door(k, harm / DOOR_HOLDS);
+            if self.works.door[k] <= 0.0 {
+                self.note(Kind::Breached, uid, self.works.owner[k], t);
+            }
+        } else if rock {
+            self.wear_work(k, 0.0, harm / STONE_HOLDS, uid);
+        } else {
+            self.wear_work(k, harm, 0.0, uid);
+        }
+        self.wear_tool(i)
+    }
+
+    /// Works out anew which ground around tile t is closed to strangers, and how large it is.
+    fn find_yards(&mut self, t: usize) {
+        let (x, y) = self.map.grid.place(t);
+        let near: Vec<usize> =
+            (0..AROUND).filter_map(|a| self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a])).collect();
+        self.yards.resize(self.map.kind.len(), 0);
+        for &n in &near {
+            if self.yards[n] > 0 {
+                // All of the old yard is found again by walking about in it, walls included.
+                let old: Vec<usize> = self.ground_from(n, |w, _, to| w.yards[to] > 0);
+                old.into_iter().for_each(|n| self.yards[n] = 0);
+            }
+        }
+        let anybody = Who::Kin(-2, -2);
+        let mut seen: Vec<usize> = vec![];
+        for &n in &near {
+            if self.tiles.work[n] >= 0 || seen.contains(&n) {
+                continue;
+            }
+            let ground = self
+                .ground_from(n, |w, from, to| w.passes(from, to, anybody) && w.no_shut_home(to));
+            if ground.len() <= YARD_MOST {
+                ground.iter().for_each(|&n| self.yards[n] = ground.len() as u16);
+            }
+            seen.extend(ground);
+        }
+    }
+
+    fn no_shut_home(&self, t: usize) -> bool {
+        !self.home_on(t).is_some_and(|h| self.shut(h))
+    }
+
+    /// The tiles that one gets to from tile t, but no more than a few over YARD_MOST.
+    fn ground_from(&self, t: usize, goes: impl Fn(&World, usize, usize) -> bool) -> Vec<usize> {
+        let (mut all, mut k) = (vec![t], 0);
+        while k < all.len() && all.len() <= YARD_MOST {
+            let (x, y) = self.map.grid.place(all[k]);
+            for a in 1..AROUND {
+                let Some(n) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
+                if goes(self, all[k], n) && !all.contains(&n) {
+                    all.push(n);
+                }
+            }
+            k += 1;
+        }
+        all
+    }
+
+    /// How closed the ground at tile t is: 0 in the open, more the smaller the yard.
+    pub fn yard(&self, t: usize) -> f64 {
+        match self.yards.get(t) {
+            Some(&n) if n > 0 => 1.0 - 0.9 * (n as f64 / YARD_MOST as f64).min(1.0),
+            _ => 0.0,
+        }
+    }
+
+    /// Which of the four sides of tile t strangers cannot come in from.
+    pub fn closed_sides(&self, t: usize) -> [bool; 4] {
+        let (x, y) = self.map.grid.place(t);
+        SIDES.map(|(sx, sy)| {
+            let from = self.map.grid.tile(x + sx, y + sy);
+            from.is_none_or(|n| {
+                self.tiles.work[n] >= 0 && self.rise(n) > self.footing(t)
+                    || !self.no_shut_home(n)
+                    || !self.map.passable(x + sx, y + sy, x, y)
+            })
+        })
+    }
+}

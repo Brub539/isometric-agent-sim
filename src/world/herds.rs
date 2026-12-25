@@ -1,0 +1,204 @@
+//! Grazers beside people: how they come to bear them, what draws them, what they do to gardens, and
+//! what they give. Nobody owns an animal, and nothing here asks who somebody is.
+
+use super::animals::ROAMING;
+use crate::constants::*;
+use crate::simulation::World;
+
+impl World {
+    /// What a grazer does besides grazing.
+    pub(super) fn live_near_people(&mut self, a: usize) {
+        if !self.set.has(HERDS) {
+            return;
+        }
+        let w = &mut self.animals;
+        w.milk[a] = (w.milk[a] - 1).max(0);
+        w.food[a] = w.food[a].min(ANIMAL_FULL);
+        w.range_x[a] += (w.x[a] - w.range_x[a]) / RANGE_DRIFT;
+        w.range_y[a] += (w.y[a] - w.range_y[a]) / RANGE_DRIFT;
+        if (self.tick + a as i32) % self.every(LOOKS_EVERY) == 0 {
+            self.get_used_to_people(a);
+            self.animals.lure[a] = self.what_draws(a);
+        }
+        self.browse(a);
+        self.feed(a);
+        let t = self.animal_tile(a);
+        let drops = DROPS * self.animals.waste[a];
+        self.animals.waste[a] -= drops;
+        self.tiles.dung[t] += drops;
+    }
+
+    /// The nutrients in what a grazer has eaten come out of the ground it stands on. Whatever it
+    /// drops, it has taken from somewhere.
+    pub(super) fn swallow_grass(&mut self, a: usize, t: usize, energy: f64) {
+        if self.set.has(HERDS) {
+            let nutrients = (energy / GRASS_NUTRIENT).min(self.tiles.rich[t]);
+            self.tiles.rich[t] -= nutrients;
+            self.animals.waste[a] += nutrients;
+        }
+    }
+
+    /// Dung breaks down into the ground, as far as that has room for it.
+    pub(super) fn rot_dung(&mut self, t: usize) {
+        let some = (self.every(SOIL_EVERY) as f64 * BREAKS_DOWN * self.tiles.dung[t])
+            .min((1.0 - self.tiles.rich[t]).max(0.0));
+        if some > 0.0 {
+            self.tiles.dung[t] -= some;
+            self.tiles.rich[t] += some;
+        }
+    }
+
+    fn get_used_to_people(&mut self, a: usize) {
+        let someone = self.nearest_person_to(a, USED_TO, false).is_some();
+        let young = self.animals.age[a] < GROWN_AT;
+        let change = match someone {
+            _ if self.animals.mode[a] != ROAMING => 0.0,
+            true => SOOTHED * if young { YOUNG_LEARN } else { 1.0 },
+            false => -FORGETS,
+        };
+        self.calm_by(a, change * self.every(LOOKS_EVERY) as f64);
+    }
+
+    fn calm_by(&mut self, a: usize, change: f64) {
+        self.animals.calm[a] = (self.animals.calm[a] + change).clamp(0.0, 1.0);
+    }
+
+    /// Animal a was struck, and those around it saw that.
+    pub fn alarm(&mut self, a: usize) {
+        let (x, y) = (self.animals.x[a], self.animals.y[a]);
+        let World { game_near, animals, .. } = self;
+        game_near.each(x, y, ALARM_REACH, |b| {
+            if (animals.x[b] - x).hypot(animals.y[b] - y) < ALARM_REACH {
+                animals.calm[b] *= if a == b { 0.0 } else { ALARMED };
+            }
+        });
+    }
+
+    fn is_feed(&self, look: i8, toxin: f64) -> bool {
+        (0..MEAT as i8).contains(&look) && toxin < REFUSES
+    }
+
+    /// The tile that a hungry grazer is drawn to: the nearest with a garden plant, or
+    /// with feed on the ground or in somebody's hands, or -1.
+    fn what_draws(&self, a: usize) -> i32 {
+        if self.animals.food[a] >= ANIMAL_BIRTH || self.animals.mode[a] != ROAMING {
+            return -1;
+        }
+        let (x, y) = (self.animals.x[a], self.animals.y[a]);
+        let mut best = (SMELLS * SMELLS, -1);
+        let mut see = |tx: f64, ty: f64, t: usize| {
+            let d2 = (tx - x).powi(2) + (ty - y).powi(2);
+            if d2 < best.0 {
+                best = (d2, t as i32);
+            }
+        };
+        let (gx, gy, reach) = (x as i32, y as i32, SMELLS as i32);
+        for ty in gy - reach..=gy + reach {
+            for tx in gx - reach..=gx + reach {
+                let Some(t) = self.map.grid.tile(tx, ty) else { continue };
+                let garden = usize::try_from(self.tiles.plant_at[t])
+                    .is_ok_and(|f| self.plants.care[f] * self.leaves(f) > TENDER);
+                let feed = self.is_feed(self.tiles.pile_look[t], self.tiles.pile_toxin[t]);
+                if garden || feed && self.tiles.home[t] < 0 {
+                    see(tx as f64 + 0.5, ty as f64 + 0.5, t);
+                }
+            }
+        }
+        self.crowd.each(x, y, SMELLS, |i| {
+            if self.is_feed(self.agents.held_look[i], self.agents.held_toxin[i]) {
+                see(self.agents.x[i], self.agents.y[i], self.tile(i));
+            }
+        });
+        best.1
+    }
+
+    /// Goes where feed draws it, or back into its range. Says whether it did.
+    pub(super) fn is_drawn(&mut self, a: usize) -> bool {
+        if !self.set.has(HERDS) || self.animals.kind[a] != GRAZER {
+            return false;
+        }
+        let (x, y) = (self.animals.x[a], self.animals.y[a]);
+        let (gx, gy, close) = match usize::try_from(self.animals.lure[a]) {
+            Ok(t) => {
+                let (gx, gy) = self.map.grid.centre(t);
+                (gx, gy, 0.4)
+            }
+            _ => (self.animals.range_x[a], self.animals.range_y[a], RANGE),
+        };
+        let (dx, dy) = (gx - x, gy - y);
+        let far = dx.hypot(dy);
+        if far <= close {
+            return self.animals.lure[a] >= 0;
+        }
+        self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM)
+    }
+
+    /// Animal a eats from the plant where it stands. Wild plants are tough, and the better one has
+    /// been tended the more tender it is.
+    fn browse(&mut self, a: usize) {
+        let t = self.animal_tile(a);
+        let young = self.tiles.trees[t];
+        if young > 0.0 && young < CLEARED && self.map.kind[t] != MARSH {
+            self.set_trees(t, (young - NIBBLES * self.grown(a)).max(0.0));
+        }
+        let Ok(f) = usize::try_from(self.tiles.plant_at[t]) else { return };
+        let bite = (BROWSING * self.plants.care[f] * self.grown(a)).min(self.leaves(f));
+        if bite <= 0.0 || self.animals.food[a] >= ANIMAL_FULL {
+            return;
+        }
+        self.plants.biomass[f] -= bite;
+        self.animals.food[a] += bite * PLANT_ENERGY;
+        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
+        self.mark(t);
+    }
+
+    /// And from what lies there in the open.
+    fn feed(&mut self, a: usize) {
+        let t = self.animal_tile(a);
+        let feed = self.is_feed(self.tiles.pile_look[t], self.tiles.pile_toxin[t]);
+        if !feed || self.tiles.home[t] >= 0 || self.animals.food[a] >= ANIMAL_FULL {
+            return;
+        }
+        let bite = (FEEDING * self.grown(a)).min(self.tiles.pile[t]);
+        self.shrink_pile(t, bite);
+        self.animals.food[a] += bite * PLANT_ENERGY * FEED_WORTH;
+        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
+        if self.nearest_person_to(a, USED_TO, false).is_some() {
+            self.calm_by(a, FED_CALM);
+        }
+    }
+
+    /// Tiles at which people make it run: none for one that is used to them.
+    pub(super) fn shies_at(&self, a: usize) -> f64 {
+        NOTICE[GRAZER as usize] * self.animals.sight[a] * (1.0 - self.animals.calm[a])
+    }
+
+    /// Meat on it next to a usual one of its age.
+    pub fn fatness(&self, a: usize) -> f64 {
+        if !self.set.has(HERDS) || self.animals.kind[a] != GRAZER {
+            return 1.0;
+        }
+        LEAN + (1.0 - LEAN) * self.animals.food[a] / USUAL_STORES
+    }
+
+    /// Does animal a have milk, and stand still for it?
+    pub fn gives_milk(&self, a: usize) -> bool {
+        let w = &self.animals;
+        w.kind[a] == GRAZER && w.milk[a] > 0 && w.calm[a] >= TAME && w.food[a] > MILK_FLOOR
+    }
+
+    /// How fast grass grows on t in the warmth of these days.
+    pub(super) fn grass_rate(&self, t: usize) -> f64 {
+        if self.set.has(HERDS) {
+            GRASS_SUMMER * self.growing_warmth(t)
+        } else {
+            GRASS_RATE
+        }
+    }
+
+    /// How many times faster than plants the food on t rots.
+    pub(super) fn spoils(&self, t: usize) -> f64 {
+        let meat = self.set.has(HERDS) && self.tiles.pile_look[t] == MEAT as i8;
+        1.0 + if meat { SPOILS * self.growing_warmth(t) } else { 0.0 }
+    }
+}

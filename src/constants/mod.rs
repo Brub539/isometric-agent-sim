@@ -1,0 +1,40 @@
+//! Every number the world runs on, with its unit and where it comes from.
+//!
+//! Scale. One tile is 100 m across and one level 20 m high. One tick is 3.6 minutes, 400 to a day.
+//! One unit of energy is 100 kJ. The reference body weighs 60 kg.
+//!
+//! Marks: `[real]` taken from a source at this scale, `[scaled]` a real relation whose size or
+//! speed was changed so that it can be watched, `[chosen]` a game-design number with no source. The
+//! README lists the sources.
+//!
+//! Two clocks run faster than the day, both `[scaled]`: a year of seasons lasts three days, and a
+//! year of a body's life lasts 60 ticks. Without that nobody would see a winter, let alone a
+//! grandchild.
+
+mod animals;
+mod body;
+mod families;
+mod hands;
+mod herds;
+mod homes;
+mod land;
+mod mind;
+mod plants;
+mod stocks;
+mod territory;
+mod walls;
+mod weapons;
+
+pub use animals::*;
+pub use body::*;
+pub use families::*;
+pub use hands::*;
+pub use herds::*;
+pub use homes::*;
+pub use land::*;
+pub use mind::*;
+pub use plants::*;
+pub use stocks::*;
+pub use territory::*;
+pub use walls::*;
+pub use weapons::*;

@@ -1,177 +1,118 @@
-# Isometric Agent Simulation
+# Isosim
 
-A procedurally generated isometric world where terrain, water flow, and foraging agents are all simulated from scratch in **pure Python + pygame** — no game engine, no image assets, no ML libraries.
+An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out for themselves how to stay alive, or they die. After eight minutes of learning on four cores, 49% more of them are alive than of people who follow rules written by hand.
 
-![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
-![pygame](https://img.shields.io/badge/pygame-2.6-000000)
-![NumPy](https://img.shields.io/badge/NumPy-013243?logo=numpy&logoColor=white)
-![SciPy](https://img.shields.io/badge/SciPy-8CAA25?logo=scipy&logoColor=white)
-![Tests](https://img.shields.io/badge/tests-14%20passing-brightgreen)
-![License](https://img.shields.io/badge/license-MIT-green)
+The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
-![Three agents foraging across procedurally generated isometric terrain, with a live stats sidebar](docs/demo.gif)
+![People, fields and fires by a river](docs/village.jpg)
 
-*Unedited capture of consecutive frames, played back faster than the simulation actually runs (see [Limitations](#limitations)). Elevation bands run water → sand → grass → stone → snow; the brown poles are food; the sidebar plots each agent's energy against its age-derived ceiling.*
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else, on a phone too. Tap someone to watch their brain at work, or open **Train** and train a brain right there.
 
----
+## What came of it
 
-## Highlights
+Three trainings of 48 million steps from three different starts, eight minutes each on four cores. Then they are examined on 48 islands that nobody trained on:
 
-- **Every sprite is drawn from polygon math at runtime.** The renderer loads no image assets whatsoever — the isometric cubes, their variable-height side faces, and the resource poles are all generated procedurally and cached. The only image file in this repository is the demo above.
-- **Water actually flows.** Steepest-descent flow vectors, neighbour diffusion, temporal momentum, a dryness timer that reclaims isolated cells to grass, and a slow erosion term — agents standing on water are advected by the flow.
-- **Terrain is built, not noised.** Stacked cones → gaussian smoothing → iterative relaxation → **smoothstep terracing**, which produces stepped plateaus without hard banding.
-- **Agents age on a Beta curve.** Maximum energy follows a Beta(2,5) distribution over normalised lifespan, drawn live per agent as an embedded matplotlib plot in the sidebar.
-- **Vision is elevation-gated** — an agent can only see resources at or below its own height, a cheap line-of-sight proxy that makes hills genuinely obstruct.
+| People alive for every 100 who landed, over four years | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
+| --- | ---: | ---: | ---: | ---: |
+| Whatever is possible, by lot | 8 | 8 | 8 | 8 |
+| People who follow [rules written by hand](src/planner) | 111 | 107 | 108 | 101 |
+| **Trained brains**, mean of three | **170** | **179** | **149** | **138** |
+| Each of the three | 182, 151, 178 | 187, 171, 179 | 141, 142, 163 | 145, 134, 136 |
 
-> [!IMPORTANT]
-> **There is no machine learning here.** This repository was previously named "AISim", which was misleading: there is no model, no training loop, and no gradient anywhere in it. Agent behaviour is a greedy nearest-visible-resource heuristic. The name was corrected rather than the claim defended.
+The brains never saw an island larger than 64 tiles. Counting all sizes the same, they keep 49% more people alive than the rules do. The page shows it as charts under **Results**, and [results/page](results/page) holds the numbers behind them.
 
----
+### What they have learned
 
-## Table of Contents
+An act counts as learned only if it is chosen clearly more often than by lot in the situations where it pays, and less where it doesn't. To find out, the same moment is put to the same person twice with one thing changed (`isosim moments`):
 
-- [What it does](#what-it-does)
-- [Quickstart](#quickstart)
-- [How it works](#how-it-works)
-- [Controls](#controls)
-- [Repository structure](#repository-structure)
-- [Limitations](#limitations)
-- [Tech stack](#tech-stack)
-- [License](#license)
+| One thing is changed | They | Before | After | By lot | Learned in |
+| --- | --- | ---: | ---: | ---: | --- |
+| Hungry | eat, or go for food | 18% | 75% | 22% | 3 of 3 |
+| Thirsty | drink, or go for water | 2% | 25% | 8% | 3 of 3 |
+| Hungry, and a stranger has food | strike | 1% | 8% | 6% | 1 of 3 |
 
----
+In daily life all three also make a new tool when theirs is blunt, and want a child when they are well fed. Sleeping when tired, going to a fire when freezing and resting when hurt pass in one training only, and barely. The page looks at daily life alone, where people often drink before they are thirsty, so there drinking passes in one of the three.
 
-## What it does
+**Not learned by any:** feeding one's own hungry child, giving to who is hungry, hunting when hungry, putting food by before winter, building against the cold, going home at night. People do most of these things now and then, but not when it matters. A second check, written apart from this one, looked at fifteen everyday situations, and the three brains answer four, four and five of them well. Making people do an act once, on a copy of the island, showed on two earlier brains that three of the missing acts would pay: feeding one's own starving child, hunting when hungry, and striking for food when starving.
 
-Generates a heightmap, classifies it into water / sand / grass / stone / snow, scatters food, and drops agents into it. Each frame the agents look for the nearest visible resource, walk toward it across terrain that costs energy proportional to slope, eat, age, and eventually die. A sidebar tracks each agent's energy against its age-derived maximum.
+Some habits nobody asked for turn up in all three. They were found by searching everything people do in every kind of circumstance on one set of islands, and held on another (`isosim surprises`):
 
-It is a sandbox, not a game — there is no win condition and nothing to score.
+- The sick court about half as often as the healthy.
+- On strangers' ground people pick things up nearly twice as often as elsewhere.
+- In winter they give a third as often as in the rest of the year.
 
----
+### What didn't work
 
-## Quickstart
+- **Homes don't pay.** People can build a windbreak, a hut and a house, bar the door and lay in stores. Trained people hardly do. Given finished houses they lived no longer, and with homes switched off more of them lived. A winter has only one night.
+- **Faster learning made life poorer at first.** With a small push for trying new things, whatever was a hair worse on average was given up for good: gifts, fights, huts. Three times the push brought them back, and as many people lived.
+- **An act that takes many decisions in a row is not found.** Building a hut took five, and no brain in ten trainings ever built one. Some acts are therefore carried through once chosen, see below.
+- **Territory isn't defended.** People avoid strangers, but not the land of strangers.
 
-```bash
-# 1. Clone
-git clone https://github.com/Brub539/isometric-agent-sim.git
+[results/trials.md](results/trials.md) lists what was tried and what came back.
+
+## Train on your computer
+
+You need [Rust](https://rustup.rs). Then:
+
+```sh
+git clone https://github.com/Brub539/isometric-agent-sim
 cd isometric-agent-sim
-
-# 2. Environment
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-
-# 3. Run
-python src/main.py
-
-# 4. Tests
-python -m pytest tests
+cargo run --release train
 ```
 
-> [!TIP]
-> Run it as `python src/main.py`, **not** `python -m src.main`. The entry point relies on `src/` being on `sys.path`, which only happens when the file is invoked directly.
+It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
 
-> [!WARNING]
-> Expect roughly **3 FPS**, not 60. `clock.tick(60)` is only an upper bound. The cost is the sidebar: it rebuilds a matplotlib figure per agent every frame. This is a known design flaw, not a hardware issue — see [Limitations](#limitations).
+## How it learns
 
----
+- **Rounds.** Four teachers, each with six islands of its own, share one brain. After every 12,000 decisions they learn together, one step for all, and life goes on where it was. An island lasts until everyone on it is dead or two years have passed; then others land on a new one. Nobody is added on the way.
+- **Brain.** 32 hidden units look at each of twelve places in turn with the same weights, so what is learned about one place holds for all. 16 units of memory run through time. A notebook keeps which plants agreed with it, where food and water were, how much and how long ago.
+- **Method.** Proximal policy optimisation with generalised advantage estimation, trained back through 32 decisions of memory. The gradient is written by hand and [tested](tests/gradient.rs) against nudged weights.
+- **Easy winters first.** Where nobody lives through the winter whatever they do, there is nothing to learn. So seasons begin mild and grow harsher as more people come through them, except on every fourth island.
+- **The critic knows more than the brain.** It is used in training only and is told how things really stand at home and with the children. It never tells the brain. Small tests say this helps; on the island it is neither shown nor refuted.
+- **What is wanted.** Being fed, watered, warm, unhurt and rested. Conceiving a child counts, and what happens to it counts half for each parent until it is grown. Nothing else is rewarded: no tool, home, store, field, fire, gift, blow or robbery, and no hint is given.
+- **Controls.** `blind` deals out praise and blame at random. `parts` takes away one part of the mind or of the world at a time. `breed` lets peoples breed for generations, and `lottery` lets chance decide whose genes are passed on.
 
-## How it works
+### What the code does for them
 
-```mermaid
-flowchart LR
-    A["Stacked cones<br/>(random peaks)"] --> B["Gaussian smoothing"]
-    B --> C["Relaxation<br/>(5 iterations)"]
-    C --> D["Smoothstep<br/>terracing"]
-    D --> E["Threshold into<br/>water/sand/grass/stone/snow"]
-    E --> F["Scatter resources<br/>on walkable tiles"]
-    F --> G["Agent loop"]
-    G --> H["Vision:<br/>nearest visible resource"]
-    H --> I["Move: slope-weighted<br/>energy cost"]
-    I --> J["Eat / age / die"]
-    J --> G
-    E --> K["Water simulation"]
-    K --> L["Flow → diffusion →<br/>momentum → erosion"]
-    L --> K
-```
+A brain chooses what to do and where. These things it doesn't have to work out:
 
-### Terrain generation
+- **On offer** are the three best meals in sight, the nearest water, fire, wood, animal and people, home, remembered food and water, and a way away from danger. Legs find the way.
+- **Carried through** once chosen, until it is done or something gets in the way: walking there, eating, picking, running after an animal and hunting it down, cutting a load, building a hut, sleeping. Hurt, a stranger or a wall makes people think again.
+- **By themselves** bodies fall asleep when worn out and strike back at who strikes them, arrows spare the family, and doors fall shut.
 
-`src/environment/terrain.py` builds the heightmap by summing randomly placed cones, blurring with `scipy.ndimage.gaussian_filter`, then running five relaxation passes that cap the maximum height difference between neighbours. The result is normalised and pushed through `smooth_terrace()` — a smoothstep-blended quantiser that creates plateaus with soft edges rather than the hard steps a naive `round()` would give.
+## The world
 
-### Water
+Every number has a unit and a source, or a note that it was chosen: see [src/constants](src/constants).
 
-`src/environment/river_generation.py` computes a steepest-descent flow vector per water cell, diffuses it against its neighbours, then blends with the previous frame's vector for momentum. Cells that stay dry long enough revert to grass, and flow slowly erodes the heightmap beneath it.
+- **Land.** Hills, rivers that find their way to the sea, and pools that rain fills and thirst empties. Soil tires where it is farmed. Trees run out where they are cut, and grow where somebody tends them. Dry grass carries fire.
+- **Seasons.** A year lasts three days. Winter kills plants, and food rots, slower under a roof. One winter in five is much harder, and the late summer before it is colder.
+- **Life.** Everything alive has a parent or was there on the first day. Hunters live off herds of grazers, which get used to people who do them no harm. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
+- **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. They can give, steal, rob and break in, make spears, bows and shields, and put up walls, gates and towers. There is no limit to how many live, only what the land feeds.
 
-### Agents
+### One clock
 
-`src/agent/` splits into `vision.py` (what an agent can see), `movement.py` (slope-weighted movement and its energy cost), and `agent.py` (state, ageing, the Beta-curve energy ceiling).
+Everything lives through the same ticks, in the order that `World::step` lays down: people, animals, illness, births, weather, soil, fire, food, homes, tools, walls, plants. [tests/clock.rs](tests/clock.rs) guards it:
 
----
+- Every rate is given for one tick. Soil, plants and tracks are looked after once in several ticks, for all of those at once, and twice as often comes to the same.
+- A year lived one tick at a time ends exactly like one lived in larger steps. The page and the training run the same code.
+- Nothing in the world reads another clock. The page's time moves only the picture between two ticks.
+- Three lengths belong together: a day of 400 ticks, a year of seasons of three days, and a year of a body's life of 60 ticks. Whoever changes one has to go through all rates.
 
-## Controls
+## Where things are
 
-| Input | Action |
-| :--- | :--- |
-| Arrow keys | Pan the camera |
-| Mouse wheel | Zoom |
-| `+` / `-` | Food respawn interval |
-| `<` / `>` | Ageing interval |
-| `1` / `2` | Simulation speed |
+| | |
+| --- | --- |
+| [src/world](src/world) | land, water, weather, plants, animals, homes |
+| [src/agent](src/agent) | bodies, senses, hands, families |
+| [src/brain](src/brain) | the network, its genes, the notebook |
+| [src/training](src/training) | learning by gradient: teachers, rounds, the critic |
+| [src/evolution](src/evolution) | breeding, the exam, moments and surprises |
+| [src/planner](src/planner) | people who follow written rules, to compare with |
+| [web](web) | the page |
+| [results](results) | what the commands printed, as it was |
 
----
+`cargo test --release` checks the rules of the world and the gradient. `python web/build.py` builds the page.
 
-## Repository structure
+## Sources
 
-```
-.
-├── src/
-│   ├── main.py                      # entry point — run this file directly
-│   ├── agent/
-│   │   ├── agent.py                 # state, ageing, Beta-curve energy ceiling
-│   │   ├── movement.py              # slope-weighted movement + energy cost
-│   │   └── vision.py                # elevation-gated resource detection
-│   ├── environment/
-│   │   ├── terrain.py               # heightmap, smoothstep terracing, walkability
-│   │   ├── river_generation.py      # flow, diffusion, momentum, erosion
-│   │   └── resource.py              # resource placement and regrowth
-│   └── visualization/
-│       ├── primer_vis.py            # render loop, the single event pump
-│       ├── event_bus.py             # one source of frame events (see Limitations)
-│       └── vis_components/          # procedural sprites, sidebar, scrollbar, zoom
-└── tests/                           # 14 tests
-```
-
----
-
-## Limitations
-
-Stated plainly — this is a sandbox experiment, not a finished product.
-
-- **~3 FPS.** The sidebar regenerates a matplotlib figure per agent every frame. Caching the plot, or redrawing it every N frames, would likely recover most of the loss. Nothing else is close to being the bottleneck.
-- **No genetic algorithm and no reinforcement learning.** Directory stubs for both once existed and were empty; they have been removed rather than left as promises.
-- **`carve_river()` is dead code.** The river-carving routine exists and is never called — `add_rivers()` returns empty arrays.
-- **Rendering is single-threaded and unoptimised**, blitting the full terrain each frame with no dirty-rect tracking.
-- **Only three agents by default**, hard-coded in `main.py` alongside the map size.
-
-### Bugs fixed while rehabilitating this repository
-
-| Bug | Effect |
-| :--- | :--- |
-| Two competing `pygame.event.get()` pumps | `event.get()` is destructive, so the sidebar's pump randomly swallowed `QUIT` — **the window's close button worked only intermittently.** Now a single pump publishes to `event_bus`. |
-| `energy_loss = time_since_last_update * 0` | Metabolism multiplied by zero; agents never lost energy to time, which removed the entire survival pressure. |
-| Bounds check used `int()` | `int(-0.4) == 0`, so a step off the left/top edge passed the check and placed the agent at a negative coordinate. Now checks the float position. |
-| `distribute_resources` allowed duplicate placements | Two resources could land on the same tile, so asking for N sometimes produced N-1. |
-| Sidebar blitted the wrong surface | The "Ageing Interval" row rendered the food-respawn text twice. |
-
----
-
-## Tech stack
-
-`pygame` · `numpy` · `scipy` · `matplotlib` · `pytest`
-
----
-
-## License
-
-Released under the [MIT License](LICENSE).
+Walking: Minetti et al. 2002; Soule and Goldman 1972. Ageing: Gurven and Kaplan 2007; Barbi et al. 2018. Bands: Hill et al. 2011. Food and children: Kaplan et al. 2000; Zink and Lieberman 2016. Plant defence: Herms and Mattson 1992. Rivers: Barnes et al. 2014. Learning: Schulman et al. 2016 and 2017; Kingma and Ba 2015; Ng, Harada and Russell 1999.

@@ -1,0 +1,78 @@
+//! What a brain is told, without the zeros. Most of what could be there isn't, so this is a tenth
+//! of the size, and the network never has to look at what is missing.
+
+use crate::agent::senses::Senses;
+use crate::constants::*;
+
+#[derive(Clone, Default)]
+pub struct Packed {
+    /// Which sense, and how strong: first the body, then each place, then each tile near by.
+    facts: Vec<(u16, f32)>,
+    /// Where each of these ends in `facts`.
+    ends: Vec<u16>,
+    /// A bit for each place that is on offer.
+    offered: u32,
+}
+
+impl Packed {
+    pub fn new(s: &Senses) -> Self {
+        let mut p = Packed::default();
+        p.pack(s);
+        p
+    }
+
+    /// Packs other senses, in the room there is already.
+    pub fn pack(&mut self, s: &Senses) {
+        self.facts.clear();
+        self.ends.clear();
+        self.offered = 1;
+        self.add(&s.me);
+        for q in 0..PLACES {
+            // Nobody can choose a place that is not on offer, so nothing is thought about it.
+            if q > 0 && s.goals[q] < 0 {
+                self.ends.push(self.facts.len() as u16);
+                continue;
+            }
+            self.offered |= 1 << q;
+            self.add(&s.places[q]);
+        }
+        s.near.iter().for_each(|near| self.add(&near.place));
+    }
+
+    fn add(&mut self, all: &[f32]) {
+        let there = all.iter().enumerate().filter(|(_, &x)| x != 0.0);
+        self.facts.extend(there.map(|(k, &x)| (k as u16, x)));
+        self.ends.push(self.facts.len() as u16);
+    }
+
+    fn part(&self, k: usize) -> &[(u16, f32)] {
+        let begin = if k == 0 { 0 } else { self.ends[k - 1] as usize };
+        &self.facts[begin..self.ends[k] as usize]
+    }
+
+    #[inline(always)]
+    pub fn me(&self) -> &[(u16, f32)] {
+        self.part(0)
+    }
+
+    #[inline(always)]
+    pub fn place(&self, q: usize) -> &[(u16, f32)] {
+        self.part(1 + q)
+    }
+
+    #[inline(always)]
+    pub fn offers(&self, q: usize) -> bool {
+        self.offered >> q & 1 == 1
+    }
+
+    /// How many tiles near by there are.
+    #[inline(always)]
+    pub fn tiles(&self) -> usize {
+        self.ends.len() - 1 - PLACES
+    }
+
+    #[inline(always)]
+    pub fn near(&self, k: usize) -> &[(u16, f32)] {
+        self.part(1 + PLACES + k)
+    }
+}

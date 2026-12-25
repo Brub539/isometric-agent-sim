@@ -1,0 +1,16 @@
+# What was tried
+
+Each row is a question that was put to the island, and what came back. Numbers are people alive on average over four years for each who landed, on 32 islands of 96 tiles that nothing was trained on, unless something else is said. Two trainings of the same kind differ by some 10%, so one training against another shows only large differences, and it says so where that is all there is.
+
+| Question | What was done | What came of it |
+| --- | --- | --- |
+| Do people need hints? | Small rewards for tools, homes and stores, and none | Taken out. With them people built homes that did nothing for them |
+| Why does nobody live through winter? | Winters as they are from the start, against mild ones that grow harsher as people come through | With harsh winters from the start nobody learned anything beyond them. Growing ones solved it |
+| Is the learning itself slow? | Whole batches of 16 islands lived to their end and looked at ten times, against rounds of 12,000 decisions looked at four times | 1.50 against 1.91 with as many steps, in 6 minutes instead of an hour. Two trainings against one, and the second also hunts better |
+| Why did gifts, fights and huts vanish then? | Asked what each brain would do in the same moment with one thing changed | They were chosen in 0.0% of cases, so nobody could find out any more when they pay |
+| Does more push for trying things bring them back? | .01, .03 and .06 | At .03 gifts, robbery and fights are back and as many people live (1.73 against 1.58, one training each). .06 is too much |
+| Why did nobody ever build? | A hut took five decisions in a row, each hardly ever made | One decision is now carried through until the hut stands |
+| Does a home pay? | The same brain with homes switched off | No: 1.51 with, 1.95 without. A home also killed the plant under it. That was a fault, and mended |
+| What saves people in winter? | Forced on half of the people of an island: a house, sleeping in it, food in it | A house alone saves nobody (34 of 68 reach spring either way), one with six armfuls of food does (59 of 68) |
+| Does a hunt pay? | Forced on hungry people beside a grazer: strike once, or go on until it is down and eat | One blow does nothing. The whole hunt with a spear raises the odds of living on from 36 to 68% |
+| Do people hold land? | Three trainings with and three without a sense for whose ground it is | No difference in people. They avoid strangers, but not the land of strangers |

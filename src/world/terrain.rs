@@ -1,0 +1,325 @@
+//! The parts of an island that only the climate can change, and only slowly.
+
+use super::climate::rainfall;
+use super::relief::{heights, SEA_SHARE};
+use super::rivers::{erode, pools, rivers, Pool};
+use super::sunlight::horizon;
+use crate::constants::*;
+use crate::rng::Rng;
+
+pub const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+
+/// The size of a map. A tile is `y * w + x`; x runs right and down on screen, y left and down.
+#[derive(Clone, Copy, Default)]
+pub struct Grid {
+    pub w: usize,
+    pub h: usize,
+}
+
+impl Grid {
+    #[inline]
+    pub fn tile(&self, x: i32, y: i32) -> Option<usize> {
+        let inside = x >= 0 && y >= 0 && x < self.w as i32 && y < self.h as i32;
+        inside.then(|| y as usize * self.w + x as usize)
+    }
+
+    #[inline]
+    pub fn place(&self, t: usize) -> (i32, i32) {
+        ((t % self.w) as i32, (t / self.w) as i32)
+    }
+
+    /// The middle of a tile.
+    #[inline]
+    pub fn centre(&self, t: usize) -> (f64, f64) {
+        ((t % self.w) as f64 + 0.5, (t / self.w) as f64 + 0.5)
+    }
+
+    /// Calls `f` with each of the four neighbours of tile t that is on the map.
+    #[inline]
+    pub fn sides(&self, t: usize, mut f: impl FnMut(usize)) {
+        let (x, y) = self.place(t);
+        SIDES.iter().filter_map(|(sx, sy)| self.tile(x + sx, y + sy)).for_each(&mut f);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Land {
+    pub grid: Grid,
+    pub level: Vec<i8>,
+    pub kind: Vec<u8>,
+    pub flowx: Vec<f64>,
+    pub flowy: Vec<f64>,
+    /// Every tile of dry land where life can be, in order, and which isle each tile belongs to, or
+    /// -1.
+    pub land: Vec<u32>,
+    pub isle: Vec<i8>,
+    /// Water that reaches the roots in a usual year, from 0 to 1.
+    pub rain: Vec<f64>,
+    pub warmth: Vec<f64>,
+    /// Steepness of the skyline towards the rising and the setting sun.
+    pub horizon: Vec<f64>,
+    pub wind: usize,
+    /// Fresh water, and which pool each tile belongs to, or -1.
+    pub pools: Vec<Pool>,
+    pub pool: Vec<i32>,
+    /// The nearest tile with wood or reeds beside it, within sight of each, or -1.
+    pub wood: Vec<i32>,
+    /// Tiles that wood or reeds can be cut on now, and those where the climate lets trees come up by
+    /// themselves.
+    pub woody: Vec<bool>,
+    pub woodland: Vec<bool>,
+    /// The same for stones to break: rock, and the banks of fresh water.
+    pub stones: Vec<i32>,
+    /// Next to the sea; next to fresh water on the same level.
+    coast: Vec<bool>,
+    shore: Vec<bool>,
+}
+
+/// Steps to every tile within sight, the nearest first.
+fn nearest_first() -> &'static [(i32, i32)] {
+    static AROUND: std::sync::OnceLock<Vec<(i32, i32)>> = std::sync::OnceLock::new();
+    AROUND.get_or_init(|| {
+        let square = -SIGHT..=SIGHT;
+        let across = |dy| square.clone().map(move |dx| (dx, dy));
+        let mut all: Vec<(i32, i32)> = square.clone().flat_map(across).collect();
+        all.sort_by_key(|&(dx, dy)| dx * dx + dy * dy);
+        all
+    })
+}
+
+impl Land {
+    /// Can one walk between two neighbouring tiles? Not over a cliff or the edge of the map.
+    #[inline]
+    pub fn passable(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
+        let Some(there) = self.grid.tile(x1, y1) else { return false };
+        let here = y0 as usize * self.grid.w + x0 as usize;
+        (self.level[there] as i32 - self.level[here] as i32).abs() <= MAX_STEP
+    }
+
+    pub fn generate(grid: Grid, rng: &mut Rng) -> Land {
+        let mut f = heights(grid, rng);
+        let mut ranked = f.clone();
+        ranked.sort_by(f64::total_cmp);
+        let sea = ranked[(f.len() as f64 * SEA_SHARE) as usize];
+        let wind = rng.below(4);
+        let rain = rainfall(grid, &f, sea, wind);
+        for _ in 0..2 {
+            f = erode(grid, &f, sea, &rain);
+        }
+        let mut level = terraces(&f, sea);
+        let water = rivers(grid, &f, sea, &rain, &mut level);
+        let mut map = Land {
+            grid,
+            wind,
+            flowx: water.flowx.clone(),
+            flowy: water.flowy.clone(),
+            ..Land::default()
+        };
+        map.warmth = level.iter().map(|&k| SEA_TEMPERATURE - LAPSE * k as f64).collect();
+        map.horizon = horizon(grid, &level);
+        (map.rain, map.level) = (soak(grid, &rain, &water.fresh), level);
+        map.look_beside(&water.fresh);
+        let ground = |t: usize| if water.fresh[t] { FRESH } else { map.ground(t, 0.0, 1.0) };
+        map.kind = (0..f.len()).map(ground).collect();
+        (map.pools, map.pool) = pools(grid, &water);
+        map.woody = map.kind.iter().map(|&k| matches!(k, FOREST | MARSH)).collect();
+        map.woodland = map.kind.iter().map(|&k| k == FOREST).collect();
+        map.find_isles();
+        map.find_wood();
+        map
+    }
+
+    /// Is there wood or reeds on a tile or beside it?
+    pub fn wood_at(&self, t: usize) -> bool {
+        let (x, y) = self.grid.place(t);
+        (0..AROUND).any(|a| {
+            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
+            there.is_some_and(|n| self.woody[n])
+        })
+    }
+
+    fn grows(&self, t: usize, kind: u8) -> bool {
+        let (x, y) = self.grid.place(t);
+        (0..AROUND).any(|a| {
+            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
+            there.is_some_and(|n| self.woody[n] && self.kind[n] == kind)
+        })
+    }
+
+    /// Do reeds grow on this very tile?
+    pub fn reeds_at(&self, t: usize) -> bool {
+        self.woody[t] && self.kind[t] == MARSH
+    }
+
+    /// Do trees stand on a tile or beside it?
+    pub fn trees_at(&self, t: usize) -> bool {
+        self.grows(t, FOREST)
+    }
+
+    /// Are there stones on a tile, or fresh water beside it that laid them bare?
+    pub fn stones_at(&self, t: usize) -> bool {
+        let mut found = self.kind[t] == ROCK || self.kind[t] == FRESH;
+        self.grid.sides(t, |n| found |= self.kind[n] == FRESH);
+        found
+    }
+
+    pub fn find_wood(&mut self) {
+        self.wood = self.nearest_with(|t| self.wood_at(t));
+        self.stones = self.nearest_with(|t| self.stones_at(t));
+    }
+
+    /// The nearest dry tile within sight of each where something is found, or -1.
+    fn nearest_with(&self, there: impl Fn(usize) -> bool) -> Vec<i32> {
+        let all = 0..self.kind.len();
+        let good: Vec<bool> = all.clone().map(|t| self.kind[t] > FRESH && there(t)).collect();
+        all.map(|t| self.nearest_of(t, |n| good[n])).collect()
+    }
+
+    /// The nearest tile within sight of t that is good, or -1.
+    fn nearest_of(&self, t: usize, good: impl Fn(usize) -> bool) -> i32 {
+        let (x, y) = self.grid.place(t);
+        let there = |&(dx, dy): &(i32, i32)| self.grid.tile(x + dx, y + dy).filter(|&n| good(n));
+        nearest_first().iter().find_map(there).map_or(-1, |n| n as i32)
+    }
+
+    /// Wood ran out on tile t, or there is some again.
+    pub fn wood_changed(&mut self, t: usize, woody: bool) {
+        self.woody[t] = woody;
+        let (x, y) = self.grid.place(t);
+        let reach = SIGHT + 1;
+        for ny in y - reach..=y + reach {
+            for nx in x - reach..=x + reach {
+                if let Some(n) = self.grid.tile(nx, ny) {
+                    let had = usize::try_from(self.wood[n]);
+                    // Nothing changes for whoever has a nearer place that is as good as before.
+                    let same = had.is_ok_and(|w| self.wood_at(w));
+                    if woody || !same {
+                        self.wood[n] =
+                            self.nearest_of(n, |m| self.kind[m] > FRESH && self.wood_at(m));
+                    }
+                }
+            }
+        }
+    }
+
+    fn look_beside(&mut self, fresh: &[bool]) {
+        let g = self.grid;
+        let n = self.level.len();
+        let coast = |t: usize| {
+            let (x, y) = g.place(t);
+            (0..9).filter_map(|a| g.tile(x + STEP_X[a], y + STEP_Y[a])).any(|n| self.level[n] == 0)
+        };
+        let shore = |t: usize| {
+            let mut beside = false;
+            g.sides(t, |n| beside |= fresh[n] && self.level[n] == self.level[t]);
+            beside
+        };
+        (self.coast, self.shore) = ((0..n).map(coast).collect(), (0..n).map(shore).collect());
+    }
+
+    /// What covers a dry tile when it is so much warmer than usual and has so much of its usual
+    /// rain.
+    pub fn ground(&self, t: usize, warmer: f64, wetter: f64) -> u8 {
+        let (level, rain) = (self.level[t] as i32, self.rain[t] * wetter);
+        if level == 0 {
+            SEA
+        } else if self.warmth[t] + warmer < 9.5 {
+            SNOW
+        } else if level >= LEVELS - 2 || (level >= LEVELS - 4 && rain < 0.45) {
+            ROCK
+        } else if self.coast[t] && level == 1 {
+            SAND
+        } else if self.shore[t] && rain > 0.62 {
+            MARSH
+        } else if rain < 0.26 {
+            SAND
+        } else if rain > 0.58 {
+            FOREST
+        } else {
+            GRASS
+        }
+    }
+
+    /// The pieces of land that are large enough and have water.
+    fn find_isles(&mut self) {
+        let dry = self.kind.iter().filter(|&&k| k > FRESH).count();
+        let mut pieces = self.pieces();
+        pieces.sort_by_key(|(tiles, _)| std::cmp::Reverse(tiles.len()));
+        let fit =
+            |(tiles, wet): &(Vec<u32>, bool)| *wet && tiles.len() as f64 >= ISLE_SHARE * dry as f64;
+        let mut lived: Vec<Vec<u32>> =
+            pieces.iter().filter(|p| fit(p)).map(|p| p.0.clone()).take(9).collect();
+        if lived.is_empty() {
+            lived = pieces.into_iter().take(1).map(|p| p.0).collect();
+        }
+        self.isle = vec![-1; self.kind.len()];
+        for (k, tiles) in lived.iter().enumerate() {
+            tiles.iter().for_each(|&t| self.isle[t as usize] = k as i8);
+        }
+        self.land = lived.concat();
+        self.land.sort_unstable();
+    }
+
+    /// Every piece of dry land one can walk across, and whether there is fresh water on it.
+    fn pieces(&self) -> Vec<(Vec<u32>, bool)> {
+        let mut seen = vec![false; self.kind.len()];
+        let mut out = vec![];
+        for s in 0..self.kind.len() {
+            if seen[s] || self.kind[s] <= FRESH {
+                continue;
+            }
+            seen[s] = true;
+            let (mut stack, mut dry, mut wet) = (vec![s], vec![], false);
+            while let Some(t) = stack.pop() {
+                if self.kind[t] == FRESH {
+                    wet = true;
+                } else {
+                    dry.push(t as u32);
+                }
+                self.grid.sides(t, |k| {
+                    let gentle = (self.level[k] as i32 - self.level[t] as i32).abs() <= MAX_STEP;
+                    if gentle && !seen[k] && self.kind[k] != SEA {
+                        seen[k] = true;
+                        stack.push(k);
+                    }
+                });
+            }
+            out.push((dry, wet));
+        }
+        out
+    }
+}
+
+/// Water in the ground: what is left of the rain, and beside rivers and lakes what seeps in from
+/// them. So every valley is green, on the dry side of an island too, and the land between is poor.
+fn soak(g: Grid, rain: &[f64], fresh: &[bool]) -> Vec<f64> {
+    let mut wet: Vec<f64> = rain.iter().map(|r| UPLAND * r).collect();
+    let mut edge: Vec<usize> = (0..fresh.len()).filter(|&t| fresh[t]).collect();
+    let mut seen = fresh.to_vec();
+    for bank in BANKS {
+        let mut next = vec![];
+        for t in edge {
+            g.sides(t, |n| {
+                if !seen[n] {
+                    (seen[n], wet[n]) = (true, wet[n].max(bank));
+                    next.push(n);
+                }
+            });
+        }
+        edge = next;
+    }
+    wet
+}
+
+/// Cuts the slopes above the sea into steps, narrower the higher they are.
+fn terraces(f: &[f64], sea: f64) -> Vec<i8> {
+    let top = f.iter().cloned().fold(f64::MIN, f64::max);
+    let step = |&v: &f64| {
+        if v <= sea {
+            return 0;
+        }
+        let t = (v - sea) / (top - sea);
+        LEVELS.min(1 + (t * (0.80 + 0.20 * t) * LEVELS as f64) as i32) as i8
+    };
+    f.iter().map(step).collect()
+}
