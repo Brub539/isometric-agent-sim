@@ -175,6 +175,11 @@ impl World {
         self.look_around();
     }
 
+    /// The same, where only people were moved.
+    pub fn look_again_quick(&mut self) {
+        self.look_around();
+    }
+
     /// One tick, in which forager i does actions[i].
     pub fn step(&mut self, actions: &[u8]) {
         self.forget_tick();
