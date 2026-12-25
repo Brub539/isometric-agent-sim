@@ -9,6 +9,10 @@ use crate::brain::network::{odds, store, think, Thought};
 use crate::brain::Choice;
 use crate::constants::CHOICES;
 
+/// What memory held before each decision of a stretch, and what was thought. Kept from one stretch
+/// to the next to save making room again.
+pub type Path = Vec<([f32; MEMORY], Thought)>;
+
 /// Lives a stretch again with the network as it is now, and adds the gradient of the loss, back
 /// through its memory. Returns by how much the choices made have become less likely.
 pub fn relive(
@@ -16,27 +20,27 @@ pub fn relive(
     stretch: &[Moment],
     r: &Recipe,
     (mean, spread, share): (f32, f32, f32),
+    path: &mut Path,
     grad: &mut [f32],
 ) -> f32 {
+    path.resize_with(path.len().max(stretch.len()), Default::default);
     let mut memory = scene(&stretch[0]).choice.memory;
-    let mut path: Vec<([f32; MEMORY], Thought)> = Vec::with_capacity(stretch.len());
-    for m in stretch {
-        let mut thought = Thought::default();
-        think(g, &scene(m).senses, &memory, &mut thought);
+    for (m, (before, thought)) in stretch.iter().zip(path.iter_mut()) {
+        think(g, &scene(m).told, &memory, thought);
         let after = store(g, &memory, &thought.hidden[0]);
-        path.push((memory, thought));
+        *before = memory;
         memory = if m.last { [0.0; MEMORY] } else { after };
     }
     let (mut d_after, mut drift) = ([0.0; MEMORY], 0.0);
-    for (m, (memory, thought)) in stretch.iter().zip(&path).rev() {
+    for (m, (memory, thought)) in stretch.iter().zip(path.iter()).rev() {
         if m.last {
             d_after = [0.0; MEMORY];
         }
-        let Scene { senses, choice, .. } = scene(m);
+        let Scene { told, choice, .. } = scene(m);
         let p = odds(&thought.logits, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
         let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share);
-        d_after = backward(g, (senses, memory, thought), &d_logits, &d_after, grad);
+        d_after = backward(g, (told, memory, thought), &d_logits, &d_after, grad);
     }
     drift
 }

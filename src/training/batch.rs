@@ -6,8 +6,8 @@ use rayon::prelude::*;
 use super::critic;
 use super::ppo::STRETCH;
 use super::truth::{self, Truth, TRUTH};
-use crate::agent::senses::Senses;
 use crate::brain::genome::Genome;
+use crate::brain::packed::Packed;
 use crate::brain::Choice;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
@@ -26,10 +26,10 @@ pub const LASTS: i32 = 2 * YEAR;
 /// What a decision was made from. Kept for some of them only, because it is large.
 #[derive(Clone)]
 pub struct Scene {
-    pub senses: Senses,
+    pub told: Packed,
     pub choice: Choice,
     /// The same as the critic saw it.
-    pub view: critic::View,
+    pub view: Vec<(u16, f32)>,
 }
 
 /// One decision, and what came of it until the next.
@@ -225,8 +225,8 @@ impl Island {
             if self.rows[i].len() % STRETCH == 0 {
                 self.keeps[i] = self.dice.unit() < terms.share;
             }
-            let (senses, choice) = (&brain.senses, &brain.choice);
-            let scene = || Scene { senses: senses.clone(), choice: choice.clone(), view };
+            let (told, choice) = (&brain.told, &brain.choice);
+            let scene = || Scene { told: told.clone(), choice: choice.clone(), view: view.clone() };
             let scene = self.keeps[i].then(|| Box::new(scene()));
             self.rows[i].push(Moment { scene, value, ..Moment::default() });
         }

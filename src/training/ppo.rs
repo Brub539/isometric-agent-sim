@@ -234,10 +234,11 @@ impl Trainer {
         let blank = || (vec![0.0; GENES], vec![0.0; critic::SIZE], 0.0);
         let part = |some: &[&[Moment]]| {
             let (mut g, mut c, mut drift) = blank();
+            let mut path = vec![];
             for stretch in some {
-                drift += relive(genome, stretch, recipe, (mean, spread, share), &mut g);
+                drift += relive(genome, stretch, recipe, (mean, spread, share), &mut path, &mut g);
                 let views: Vec<_> =
-                    stretch.iter().map(|m| m.scene.as_ref().unwrap().view).collect();
+                    stretch.iter().map(|m| &m.scene.as_ref().unwrap().view[..]).collect();
                 let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
                 critic::learn(critic, &views, &aims, (share, recipe.credit.far > 0.0), &mut c);
             }

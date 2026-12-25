@@ -20,9 +20,10 @@ pub const VIEWS: usize = 2;
 const ANSWER: usize = UNITS + 1;
 pub const SIZE: usize = LAST + VIEWS * ANSWER;
 
-pub type View = [f32; VIEW];
+/// The same without the zeros: which input, and how strong.
+pub type Packed = [(u16, f32)];
 
-pub fn view(s: &Senses, memory: &[f32; MEMORY], truth: &Truth) -> View {
+pub fn view(s: &Senses, memory: &[f32; MEMORY], truth: &Truth) -> Vec<(u16, f32)> {
     let mut v = [0.0; VIEW];
     v[..PLACE].copy_from_slice(&s.places[0]);
     for place in &s.places[1..] {
@@ -33,7 +34,8 @@ pub fn view(s: &Senses, memory: &[f32; MEMORY], truth: &Truth) -> View {
     v[2 * PLACE..2 * PLACE + SELF].copy_from_slice(&s.me);
     v[2 * PLACE + SELF..KNOWN].copy_from_slice(memory);
     v[KNOWN..].copy_from_slice(truth);
-    v
+    let there = v.iter().enumerate().filter(|(_, &x)| x != 0.0);
+    there.map(|(k, &x)| (k as u16, x)).collect()
 }
 
 pub fn begin(dice: &mut Rng) -> Vec<f32> {
@@ -58,20 +60,19 @@ pub fn begin(dice: &mut Rng) -> Vec<f32> {
     (0..SIZE).map(first).collect()
 }
 
-/// One layer: sums of the inputs times weights, plus a bias, squashed.
-fn layer(w: &[f32], x: &[f32]) -> [f32; UNITS] {
-    let mut out = [0.0; UNITS];
-    let bias = x.len() * UNITS;
-    out.copy_from_slice(&w[bias..bias + UNITS]);
-    for (row, &x) in w.chunks_exact(UNITS).zip(x).filter(|(_, &x)| x != 0.0) {
-        add_scaled(&mut out, x, row);
+/// One layer: sums of the inputs times weights, plus a bias, squashed. The bias is the row after
+/// the last input.
+fn layer(w: &[f32], inputs: usize, x: impl Iterator<Item = (usize, f32)>) -> [f32; UNITS] {
+    let mut out: [f32; UNITS] = w[inputs * UNITS..(inputs + 1) * UNITS].try_into().unwrap();
+    for (k, x) in x {
+        add_scaled(&mut out, x, &w[k * UNITS..(k + 1) * UNITS]);
     }
     out.map(squash)
 }
 
-fn think(w: &[f32], x: &View) -> ([f32; UNITS], [f32; UNITS], [f32; VIEWS]) {
-    let first = layer(&w[..SECOND], x);
-    let second = layer(&w[SECOND..LAST], &first);
+fn think(w: &[f32], x: &Packed) -> ([f32; UNITS], [f32; UNITS], [f32; VIEWS]) {
+    let first = layer(&w[..SECOND], VIEW, x.iter().map(|&(k, x)| (k as usize, x)));
+    let second = layer(&w[SECOND..LAST], UNITS, first.iter().copied().enumerate());
     let value = std::array::from_fn(|v| {
         let row = &w[LAST + v * ANSWER..LAST + (v + 1) * ANSWER];
         dot(&second, &row[..UNITS]) + row[UNITS]
@@ -79,7 +80,7 @@ fn think(w: &[f32], x: &View) -> ([f32; UNITS], [f32; UNITS], [f32; VIEWS]) {
     (first, second, value)
 }
 
-pub fn value(w: &[f32], x: &View) -> [f32; VIEWS] {
+pub fn value(w: &[f32], x: &Packed) -> [f32; VIEWS] {
     think(w, x).2
 }
 
@@ -88,7 +89,7 @@ pub fn value(w: &[f32], x: &View) -> [f32; VIEWS] {
 /// whether the far answer counts too.
 pub fn learn(
     w: &[f32],
-    views: &[View],
+    views: &[&Packed],
     aims: &[[f32; VIEWS]],
     (share, far): (f32, bool),
     grad: &mut [f32],
@@ -100,7 +101,7 @@ pub fn learn(
     let mut d_second = vec![[0.0; UNITS]; n];
     for t in 0..n {
         let value;
-        (first[t], second[t], value) = think(w, &views[t]);
+        (first[t], second[t], value) = think(w, views[t]);
         for v in 0..if far { VIEWS } else { 1 } {
             let (d, row) = (share * (value[v] - aims[t][v]), LAST + v * ANSWER);
             grad[row + UNITS] += d;
@@ -115,19 +116,22 @@ pub fn learn(
             d_first[t][j] = dot(row, &d_second[t]) * (1.0 - first[t][j].abs()).powi(2);
         }
     }
-    credit(&mut grad[SECOND..LAST], &first, &d_second);
-    credit(&mut grad[..SECOND], views, &d_first);
+    dense(&mut grad[SECOND..LAST], &first, &d_second);
+    for t in 0..n {
+        let mut credit =
+            |k: usize, x: f32| add_scaled(&mut grad[k * UNITS..(k + 1) * UNITS], x, &d_first[t]);
+        views[t].iter().for_each(|&(k, x)| credit(k as usize, x));
+        credit(VIEW, 1.0);
+    }
 }
 
-/// Adds every input times every d to the rows of one layer. The last row is the bias.
-fn credit<const N: usize>(rows: &mut [f32], inputs: &[[f32; N]], d: &[[f32; UNITS]]) {
+/// Adds every input times every d to the rows of the second layer, a row at a time, so that each is
+/// fetched and put back once. The last row is the bias.
+fn dense(rows: &mut [f32], inputs: &[[f32; UNITS]], d: &[[f32; UNITS]]) {
     for (j, row) in rows.chunks_exact_mut(UNITS).enumerate() {
         let mut sum: [f32; UNITS] = (&*row).try_into().unwrap();
         for (x, d) in inputs.iter().zip(d) {
-            let x = if j < N { x[j] } else { 1.0 };
-            if x != 0.0 {
-                add_scaled(&mut sum, x, d);
-            }
+            add_scaled(&mut sum, if j < UNITS { x[j] } else { 1.0 }, d);
         }
         row.copy_from_slice(&sum);
     }

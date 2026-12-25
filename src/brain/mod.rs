@@ -5,6 +5,7 @@ pub mod genome;
 pub mod math;
 pub mod network;
 pub mod notebook;
+pub mod packed;
 
 use crate::agent::senses::Senses;
 use crate::constants::*;
@@ -12,6 +13,7 @@ use crate::rng::Rng;
 use genome::{Genome, MEMORY};
 use network::Thought;
 use notebook::Notebook;
+use packed::Packed;
 
 /// The parts of a mind that can be switched off, to see what each is worth.
 pub const REMEMBERS: u32 = 1 << 0;
@@ -44,6 +46,8 @@ pub struct Brain {
     pub notebook: Notebook,
     /// What went through it in the last tick.
     pub senses: Senses,
+    /// The same senses, as the network takes them.
+    pub told: Packed,
     pub thought: Thought,
     pub choice: Choice,
     /// The tile it is on its way to, or -1, ticks until it thinks again, and which way it goes when
@@ -64,6 +68,7 @@ impl Brain {
             memory: [0.0; MEMORY],
             notebook: Notebook::default(),
             senses: Senses::default(),
+            told: Packed::default(),
             thought: Thought::default(),
             choice: Choice::default(),
             goal: -1,
@@ -80,7 +85,8 @@ impl Brain {
         if parts & REMEMBERS == 0 {
             self.memory = [0.0; MEMORY];
         }
-        network::think(&self.genome, &self.senses, &self.memory, &mut self.thought);
+        self.told.pack(&self.senses);
+        network::think(&self.genome, &self.told, &self.memory, &mut self.thought);
         let (act, chance) = network::sample(&self.thought.logits, can, dice);
         self.choice = Choice { memory: self.memory, can: *can, act, chance };
         self.memory = network::store(&self.genome, &self.memory, &self.thought.hidden[0]);
