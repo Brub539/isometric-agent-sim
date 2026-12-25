@@ -348,16 +348,23 @@ fn an_empty_island_stays_empty() {
 
 #[test]
 fn families_land_together_near_water_and_food() {
-    let w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING }, 11);
-    let a = &w.agents;
-    let spread = |v: &[f64]| {
-        let (low, high) = v.iter().fold((f64::MAX, f64::MIN), |(l, h), &x| (l.min(x), h.max(x)));
-        high - low
-    };
-    assert!((30..=70).contains(&a.len()));
-    assert!(spread(&a.x) < 16.0 && spread(&a.y) < 16.0);
-    assert!(a.age.iter().any(|&age| age < ADULT) && a.age.iter().any(|&age| age > ADULT));
-    let children = (0..a.len()).filter(|&i| a.father[i] >= 0);
-    assert!(children.clone().count() > 5);
-    assert!(children.into_iter().all(|i| a.age[a.mother_row[i] as usize] > a.age[i] + ADULT));
+    for seed in 0..20 {
+        let w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING }, seed);
+        let a = &w.agents;
+        let n = a.len() as f64;
+        let (x, y) = (a.x.iter().sum::<f64>() / n, a.y.iter().sum::<f64>() / n);
+        let near = |t: usize, reach: f64| {
+            let (tx, ty) = w.map.grid.centre(t);
+            (tx - x).hypot(ty - y) < reach
+        };
+        assert!((30..=70).contains(&a.len()));
+        assert!((0..a.len()).all(|i| near(w.tile(i), 9.0)));
+        assert!((0..64 * 64).any(|t| w.tiles.wet[t] && near(t, 6.0)), "island {seed} is dry");
+        let food = (0..w.plants.len()).filter(|&f| near(w.plants.tile[f] as usize, 9.0));
+        assert!(food.map(|f| w.plants.biomass[f]).sum::<f64>() > 0.4 * n);
+        assert!(a.age.iter().any(|&age| age < ADULT) && a.age.iter().any(|&age| age > ADULT));
+        let children = (0..a.len()).filter(|&i| a.father[i] >= 0);
+        assert!(children.clone().count() > 5);
+        assert!(children.into_iter().all(|i| a.age[a.mother_row[i] as usize] > a.age[i] + ADULT));
+    }
 }

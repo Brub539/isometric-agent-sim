@@ -31,10 +31,10 @@ impl World {
         }
     }
 
-    /// The best of some places by the sea: the most food in reach, and fresh water close by.
+    /// The best of some places: by the sea, with fresh water at hand and the most food in reach.
     fn landing_place(&mut self) -> usize {
         let grid = self.map.grid;
-        let mut best = (f64::MIN, self.map.land[0] as usize);
+        let mut best = (0.0, self.map.land[0] as usize);
         for _ in 0..LOOKED_AT {
             let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
             let (x, y) = grid.place(t);
@@ -49,7 +49,7 @@ impl World {
                     food += if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
                 }
             }
-            let score = food + 10.0 * f64::min(water, 3.0) + if sea { 30.0 } else { 0.0 };
+            let score = food * f64::min(water / 3.0, 1.0) * if sea { 1.0 } else { 0.3 };
             if score > best.0 {
                 best = (score, t);
             }
