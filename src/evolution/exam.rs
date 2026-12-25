@@ -3,7 +3,6 @@
 use rayon::prelude::*;
 
 use super::population::{Creature, Customs, Population};
-use crate::planner::Planner;
 use crate::settings::*;
 use crate::simulation::World;
 use crate::world::Kind;
@@ -190,19 +189,6 @@ struct Siege {
     last: i32,
 }
 
-/// Lets a people live for so many days and marks them.
-fn sit<P>(mut people: P, tick: fn(&mut P), world: fn(&P) -> &World, days: u64) -> Marks {
-    let (mut marks, mut sieges) = (Marks::default(), vec![]);
-    for _ in 0..days * DAY as u64 {
-        tick(&mut people);
-        marks.look(world(&people));
-        marks.guard(world(&people), &mut sieges);
-    }
-    marks.people = world(&people).alive();
-    marks.asked[GROWN] = 1.0;
-    marks
-}
-
 /// Marks for each of so many islands. The same seed gives the same islands to every brain.
 pub fn exam(
     stock: &[Creature],
@@ -212,19 +198,17 @@ pub fn exam(
 ) -> Vec<Marks> {
     let customs = Customs { mind, frozen: true, ..Customs::default() };
     let set = Settings { w: SIZE, h: SIZE, founders: PEOPLE, parts };
-    let land = |k: u64| Population::new(set, seed + k, stock.to_vec(), customs);
-    let sit = |k| sit(land(k), Population::tick, |p| &p.world, days);
-    (0..islands).into_par_iter().map(sit).collect()
-}
-
-/// The same for people who follow the written rules of the planner, all of them, and learn nothing.
-pub fn exam_of_rules(parts: u32, (islands, seed): (u64, u64), days: u64) -> Vec<Marks> {
-    let set = Settings { w: SIZE, h: SIZE, founders: PEOPLE, parts };
-    let land = |k| (World::new(set, seed + k), Planner::new(seed + k, [u32::MAX; 2], 1.0), vec![]);
-    let tick = |(world, planner, acts): &mut (World, Planner, Vec<u8>)| {
-        planner.decide(world, acts);
-        world.step(acts);
+    let sit = |k: u64| {
+        let mut p = Population::new(set, seed + k, stock.to_vec(), customs);
+        let (mut marks, mut sieges) = (Marks::default(), vec![]);
+        for _ in 0..days * DAY as u64 {
+            p.tick();
+            marks.look(&p.world);
+            marks.guard(&p.world, &mut sieges);
+        }
+        marks.people = p.world.alive();
+        marks.asked[GROWN] = 1.0;
+        marks
     };
-    let sit = |k| sit(land(k), tick, |p| &p.0, days);
     (0..islands).into_par_iter().map(sit).collect()
 }

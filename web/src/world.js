@@ -10,6 +10,7 @@ import { Layout } from "./layout.js";
 import { Moves, stature } from "./moves.js";
 import { Past } from "./past.js";
 import { Fields } from "./plots.js";
+import { Standing } from "./standing.js";
 import { Arrows } from "./weapons.js";
 import { Burns } from "./wildfire.js";
 
@@ -77,6 +78,7 @@ export class WorldView {
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.fields = new Fields();
+    this.standing = new Standing(this.land);
     this.burns = new Burns();
     Object.assign(this, { built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
@@ -100,6 +102,7 @@ export class WorldView {
     if (!last) this.land.kind.set(this.engine.get("map.kind"));
     this.fields.read(now);
     this.burns.read(now);
+    this.standing.read(now);
     now.goal = this.engine.goals().slice();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
@@ -142,6 +145,7 @@ export class WorldView {
     this.blend = blend;
     this.moves.step(this, dt);
     this.arrows.step(this);
+    this.standing.step(dt);
     const ease = 1 - Math.exp(-dt * OPENS);
     this.storm += ((this.now.weather[0] > 0 ? 1 : 0) - this.storm) * ease * 0.3;
     this.clear += ((this.selected >= 0 || this.home >= 0 ? 1 : 0) - this.clear) * ease;

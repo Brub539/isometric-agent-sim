@@ -21,7 +21,9 @@ const SCREEN_HIGH = 0.72;
 const SECTORS = 10; // of a hut
 const EAVES = [0.62, 0.35]; // of a hut: how far out, and how high
 const TOP = 0.98; // of its roof
+const HALF_ROOFED = (WALLED + LOADS) / 2; // loads
 const WITHIN = 0.86; // size of a hut around which a house goes up
+const CONE = 20; // part: the top of its roof, which comes before the rest of it
 const ORDER = [2, 3, 1, 0]; // in which the sides of a house are set: the front last
 
 /** Turns a point of the front wall to side k of the home: front, right, back, left. */
@@ -61,7 +63,7 @@ function masonry() {
   return solid;
 }
 
-/** A round hut. Part: 0 to 9 for the bundles of thatch in the order in which they go, 20 for what stays, 30 and more for the walls. */
+/** A round hut. Part: 0 to 9 for the bundles of thatch in the order in which they go, CONE for its top, 30 and more for the walls. */
 function hut() {
   const solid = new Solid();
   const [foot, eaves, middle] = [around(SECTORS, WATTLE.reach, -Math.PI / SECTORS), around(SECTORS * 2, EAVES[0], -Math.PI / SECTORS), around(SECTORS, 0.36, -Math.PI / SECTORS)];
@@ -81,9 +83,9 @@ function hut() {
     const skirt = [[at(e0, low), at(e1, low - 0.05), at(m0, up)], [at(e1, low - 0.05), at(m1, up), at(m0, up)], [at(e1, low - 0.05), at(e2, low), at(m1, up)]];
     skirt.forEach((face, n) => solid.face(face, STRAW[(k + n) % 2]));
     const wide = (p) => p.map((v) => v * 1.14);
-    solid.part(20).face([at(wide(m0), up - 0.03), at(wide(m1), up - 0.03), [0, TOP, 0]], STRAW[k % 2]);
+    solid.part(CONE).face([at(wide(m0), up - 0.03), at(wide(m1), up - 0.03), [0, TOP, 0]], STRAW[k % 2]);
   }
-  solid.part(20).rod([0, TOP - 0.09, 0], [0, TOP + 0.08, 0], [0.07, 0.03], "#b99a5e", { sides: 5 });
+  solid.part(CONE).rod([0, TOP - 0.09, 0], [0, TOP + 0.08, 0], [0.07, 0.03], "#b99a5e", { sides: 5 });
   return solid;
 }
 
@@ -113,7 +115,7 @@ function roof() {
     const gable = [[-HALF, 0, z], [HALF, 0, z], [0, RIDGE, z]];
     solid.face(z > 0 ? gable : gable.toReversed(), "#8a6748");
   }
-  // A chimney at the back, for what is finished.
+  // A chimney at the back, once half of the roof is on.
   for (let k = 0; k < 9; k++) {
     const [y, half] = [k * 0.16 - TALL, 0.12 - 0.004 * k];
     solid.part(21).box([-half + 0.24, y, -HALF - 0.29], [half + 0.24, y + 0.152, -HALF - 0.09], ROCKS[(k * 3) % 4]);
@@ -178,7 +180,7 @@ const ROOF = `${STATE}
 layout(location = 7) in vec4 was; // the colour it had, and how many strips have the new one
 void main() {
   vec3 p = point;
-  float left = part == 21.0 ? step(state.x, 0.9) : part >= 20.0 ? 1.0 : grown(part, 10.0 - state.x);
+  float left = part == 21.0 ? step(state.x, 5.0) : part >= 20.0 ? 1.0 : grown(part, 10.0 - state.x);
   p = mix(vec3(0, ${RIDGE}, p.z), p, left);
   p.y += ${TALL} + (part == 21.0 ? 0.0 : 1.5 * state.z * state.z);
   stand(p, facing);
@@ -190,7 +192,7 @@ const ROUND = `${STATE}
 layout(location = 7) in vec4 was;
 void main() {
   vec3 p = point;
-  float left = part >= 20.0 ? 1.0 : grown(part, 10.0 - state.x);
+  float left = part >= 30.0 ? 1.0 : part == ${CONE}.0 ? step(state.x, 8.0) : grown(part, 10.0 - state.x);
   p = mix(vec3(0.0, ${TOP}, 0.0), p, left);
   if (part >= 30.0) {
     float angle = (part - 30.0) * ${((2 * Math.PI) / SECTORS).toFixed(4)};
@@ -205,9 +207,9 @@ void main() {
 const SCREEN = `${STATE}
 void main() {
   vec3 p = point;
-  float left = part >= 20.0 ? 1.0 : grown(part, 1.0 + state.x * 3.5);
+  float left = part >= 20.0 ? 1.0 : grown(part, 6.0 * state.x);
   p = mix(vec3(0.0, 0.0, -0.5), p, left);
-  p.y *= (0.8 + 0.1 * state.x) * (1.0 - 0.55 * state.z);
+  p.y *= (0.75 + 0.25 * state.x) * (1.0 - 0.55 * state.z);
   stand(p, facing);
 }`;
 
@@ -232,26 +234,26 @@ export class Homes {
     now.house.forEach((t, h) => {
       const strength = now.strength[h];
       if (strength <= 0) return;
-      const [x, y] = land.centre(t);
+      const { x, y, size: fits, shut } = view.standing.of(t);
       if (!view.camera.sees(x, y)) return;
       const [is, was, strips] = past.colours(t, now, time);
       const [colour, old] = [is, was].map((name) => rgb(name).map((c) => c / 255));
-      const sized = (size) => [x, land.at(x, y), y, size, ...colour, land.outlook(t)];
+      const sized = (size) => [x, land.at(x, y), y, size * fits, ...colour, land.outlook(t)];
       const [open, tilt] = [view.openness(t), past.tremor(t, time)];
-      const { screen, loads, rocks, worn } = built(now, h);
-      if (screen) return this.screens.rows.add(...sized(1), strength, 0, open, tilt, 0, 0, 0, 0);
-      const roofed = loads > WALLED; // until then the hut is what one lives in
+      const { screen, whole, loads, rocks } = built(now, h);
+      if (screen) return this.screens.rows.add(...sized(fits < 1 ? 0.88 : 1), whole, 0, open, tilt, 0, 0, 0, 0);
       const size = loads < 0.5 ? 1 : WITHIN;
       if (loads > 0) {
         if (loads > rocks) this.logs.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
         if (rocks > 0) this.stones.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
       }
       const front = past.front(h, now, time, dt);
+      if (shut) front.wood = 0;
       this.doors.add(front, sized(loads > 3.5 ? 1 : size), loads > 3.5 ? FRONT : ENTRY, open, tilt, view.camera.distant);
-      if (open > 0.97 && roofed) return;
-      const missing = 10 * (roofed ? Math.max(worn, (LOADS - loads) / (LOADS - WALLED)) : worn);
-      if (roofed) this.roofs.rows.add(...sized(1), missing, 0, open, tilt, ...old, strips);
-      else this.huts.rows.add(...sized(size), missing, 0, open, tilt, ...old, strips);
+      // One lives in the hut until half of the roof is on. So there is always a roof in the colour of the group.
+      if (loads < HALF_ROOFED) this.huts.rows.add(...sized(size), 10 * (1 - whole), 0, open, tilt, ...old, strips);
+      if (loads <= WALLED || open > 0.97) return;
+      this.roofs.rows.add(...sized(1), (10 * (LOADS - loads)) / (LOADS - WALLED), 0, open, tilt, ...old, strips);
     });
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }

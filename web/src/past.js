@@ -1,7 +1,7 @@
 // What has happened and still shows: blows and the splinters they leave, doors beaten in, homes that
 // changed hands, the dead. All of it comes from what the engine tells, and all of it fades.
 
-import { HALF, HUT } from "./house.js";
+import { HALF, built } from "./house.js";
 import { DAY, DEATHS, EVENTS, YEAR } from "./names.js";
 import { FOOD } from "./food.js";
 import { stature } from "./moves.js";
@@ -20,6 +20,7 @@ export const RAID_SHOWS = 3; // seconds that the small map tells of one
 const SPLINTERS = 3; // from a blow
 const PASSES = 0.7; // seconds that a door stays open for someone
 const HANDOVER = 3.5; // seconds in which a roof takes on new colours
+const SLIGHT = 0.15; // of a bar, that does not show: walls wear a little before their door does
 const TREMBLES = 0.5; // seconds that a home does after a blow
 const [WOOD, BOARD] = [[0.77, 0.6, 0.41], [0.72, 0.55, 0.36]];
 const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
@@ -262,7 +263,7 @@ export class Past {
   front(h, now, time, dt) {
     const t = now.house[h];
     const home = this.home(t);
-    const sound = Math.max(1, now.strength[h] / HUT);
+    const sound = Math.max(0.05, built(now, h).bears);
     const door = now.door[h];
     const age = (time - home.blow) / TREMBLES;
     const free = now.owner[h] < 0;
@@ -271,7 +272,7 @@ export class Past {
     const look = now.pile_look[t];
     return {
       sound: Math.min(1, door / sound),
-      planks: Math.max(0, Math.min(1, door - sound)),
+      planks: Math.max(0, Math.min(1, (door - sound - SLIGHT) / (1 - SLIGHT))),
       opens: home.swing,
       jolt: age < 1 ? 0.35 * (1 - age) * Math.sin(age * 30) : 0,
       wood: now.wood[h],

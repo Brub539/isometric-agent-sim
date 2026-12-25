@@ -1,4 +1,6 @@
 //! What a body is after. One measure, used wherever something learns: in a life and in training.
+//!
+//! In a line: The only reward is to be alive and well and, counting half, to have children who are. Nothing is ever paid for tools, homes, farming, fire, giving or fighting.
 
 use crate::constants::*;
 use crate::simulation::World;

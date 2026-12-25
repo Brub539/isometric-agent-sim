@@ -9,8 +9,8 @@ isosim train [OUT] [SEED] [blind | PART]
                                                train a brain on all cores, then open the page with it
 isosim page OUT                                open the page with the brains of a run
 isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live and breed
-isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands;
-                                               `rules` instead of a brain: people who follow written rules
+isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands
+isosim judge OUT TRAINING...                   how trainings fare beside chance and written rules, for the page
 isosim moments STOCK...                        what they do in the same moment when one thing is changed
 isosim surprises STOCK                         what they do in some circumstances and not in others
 isosim habits STOCK...                         how people walk, and what they do for nothing
@@ -26,6 +26,7 @@ fn main() -> ExitCode {
         Some("page") if !rest.is_empty() => cli::page::run(rest[0].as_ref(), true),
         Some("breed") if rest.len() >= 4 => cli::breed::run(rest),
         Some("exam") if !rest.is_empty() => cli::exam::run(rest),
+        Some("judge") if rest.len() >= 2 => cli::judge::run(rest),
         Some("moments") if !rest.is_empty() => cli::moments::run(rest),
         Some("surprises") if !rest.is_empty() => cli::surprises::run(&rest[0]),
         Some("habits") if !rest.is_empty() => cli::habits::run(rest),
