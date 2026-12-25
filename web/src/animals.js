@@ -90,7 +90,7 @@ export class Animals {
     this.kinds.forEach(({ rows }) => rows.clear());
     for (let a = 0; a < now.ax.length; a++) {
       if (now.afood[a] <= 0) this.bodies[a] = null;
-      else this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
+      else if (view.camera.sees(now.ax[a], now.ay[a])) this.kinds[now.akind[a]].rows.add(...this.pose(view, a, dt));
     }
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }

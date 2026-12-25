@@ -7,6 +7,7 @@ import { Picture, Program, Surface } from "./gl.js";
 
 const UNDER = 3; // tiles of sea floor drawn beyond the coast. Farther out the sea hides it
 const BLOCK = 10; // tiles along the side of the pieces that are left out when out of sight
+const COARSE = 2; // steps between two corners in the mesh that only casts shadows
 
 /** Reads the picture of heights at a corner of the mesh. */
 export const HEIGHTS = `
@@ -70,32 +71,37 @@ export class Terrain {
     this.land = land;
     this.heights?.drop();
     this.heights = new Picture(this.gl, 2, land.side, land.rows, { heights: true });
-    this.blocks = [];
     const [corners, triangles, numbers] = [[], [], new Map()];
     const corner = (u, v) => {
       const at = v * land.side + u;
       if (!numbers.has(at)) numbers.set(at, corners.push(u, v) / 2 - 1);
       return numbers.get(at);
     };
-    for (let y = 0; y < land.height; y += BLOCK)
-      for (let x = 0; x < land.width; x += BLOCK) {
-        const first = triangles.length;
-        this.block(x, y, corner, triangles);
-        const count = triangles.length - first;
-        if (count) this.blocks.push({ x: x + BLOCK / 2, y: y + BLOCK / 2, first, count });
-      }
+    const mesh = (step) => {
+      const blocks = [];
+      for (let y = 0; y < land.height; y += BLOCK)
+        for (let x = 0; x < land.width; x += BLOCK) {
+          const first = triangles.length;
+          this.block(x, y, step, corner, triangles);
+          const count = triangles.length - first;
+          if (count) blocks.push({ x: x + BLOCK / 2, y: y + BLOCK / 2, first, count });
+        }
+      return blocks;
+    };
+    [this.fine, this.coarse] = [mesh(1), mesh(COARSE)];
     this.surface = new Surface(this.gl, [2], corners, triangles);
     this.level();
   }
 
-  block(x0, y0, corner, triangles) {
+  block(x0, y0, step, corner, triangles) {
     const { land } = this;
     for (let y = y0; y < Math.min(land.height, y0 + BLOCK); y++)
       for (let x = x0; x < Math.min(land.width, x0 + BLOCK); x++) {
         if (land.offshore[y * land.width + x] > UNDER) continue;
-        for (let v = y * FINE; v < (y + 1) * FINE; v++)
-          for (let u = x * FINE; u < (x + 1) * FINE; u++) {
-            const [a, b, c, d] = [corner(u, v), corner(u + 1, v), corner(u, v + 1), corner(u + 1, v + 1)];
+        for (let v = y * FINE; v < (y + 1) * FINE; v += step)
+          for (let u = x * FINE; u < (x + 1) * FINE; u += step) {
+            const [r, w] = [u + step, v + step];
+            const [a, b, c, d] = [corner(u, v), corner(r, v), corner(u, w), corner(r, w)];
             triangles.push(a, c, b, b, c, d);
           }
       }
@@ -110,13 +116,12 @@ export class Terrain {
   draw(scene, sees) {
     (scene.shading ? this.shade : this.lit).use(scene);
     let run = null;
-    for (const { x, y, first, count } of [...this.blocks, { count: 0 }]) {
+    for (const { x, y, first, count } of [...(scene.shading ? this.coarse : this.fine), { count: 0 }]) {
       const seen = count && sees(x, y, BLOCK * 0.75);
       if (seen && run) run.count += count;
       else if (seen) run = { first, count };
       if (seen || !run) continue;
       this.surface.draw(run.first, run.count);
-      this.drawn = (this.drawn || 0) + run.count / 3;
       run = null;
     }
   }

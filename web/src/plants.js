@@ -85,6 +85,7 @@ export class Plants {
       if (now.biomass[f] < FIRST) continue;
       const t = now.plant[f];
       const [x, y] = land.centre(t).map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
+      if (!camera.sees(x, y)) continue;
       const size = 0.28 + 0.34 * clamp((now.biomass[f] - FIRST) / 0.8, 0, 1.6);
       const green = mix(DARK, PALE, chance(t, 3));
       this.kinds[now.look[f]].rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28);

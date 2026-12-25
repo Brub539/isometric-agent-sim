@@ -15,7 +15,7 @@ import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
-const ISLAND = { size: 80, people: 70 };
+const ISLAND = { size: 128, people: 182 };
 const CATCH_UP = 4; // share of what it is behind a batch that is made up for in a second
 const FRAME = 10; // milliseconds a frame may spend on the simulation
 const NEAR = 9; // tiles across the screen around someone who is followed, at most

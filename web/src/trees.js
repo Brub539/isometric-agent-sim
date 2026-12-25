@@ -37,21 +37,32 @@ export class Trees {
     this.kinds = [broadleaf(), fir()].map((solid) => ({
       model: new Model(gl, solid, COPY),
       rows: new Rows(COPY),
+      all: [],
     }));
   }
 
-  gather({ now, land, year }) {
+  /** Only those that can be seen are drawn. */
+  gather(view) {
+    this.plant(view);
+    for (const { model, rows, all } of this.kinds) {
+      rows.clear();
+      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
+      model.load(rows);
+    }
+  }
+
+  /** Works out anew where trees stand and in which colour, if anything has changed. */
+  plant({ now, land, year }) {
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
     const known = this.land === land && this.homes === homes;
     if (known && Math.abs(now.tick - this.tick) < EVERY) return;
     Object.assign(this, { land, homes, tick: now.tick });
     const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
-    this.kinds.forEach(({ rows }) => rows.clear());
+    this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
       if (kind === FOREST && !this.yard(t, built)) this.grow(t, autumn);
     });
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
   /** Whether a tile lies around a home. */
@@ -73,7 +84,7 @@ export class Trees {
       const leaf = mix(...LEAVES[kind], chance(t, 40 + k));
       const turns = kind ? 0 : autumn * (0.5 + 0.5 * chance(t, 50 + k));
       const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
-      this.kinds[kind].rows.add(x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6);
+      this.kinds[kind].all.push([x, land.at(x, y) - 0.03, y, size, ...colour, chance(t, 70 + k) * 6]);
     }
   }
 

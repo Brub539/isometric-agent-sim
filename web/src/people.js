@@ -86,6 +86,7 @@ export class People {
       if (now.energy[i] <= 0) continue;
       const body = moves.bodies[i];
       const [x, y] = moves.place(i);
+      if (!view.camera.sees(x, y)) continue;
       const tall = stature(now.age[i], now.size[i]);
       const family = rgb(view.families.of(now, i, view.selected));
       const colour = mix(family, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);

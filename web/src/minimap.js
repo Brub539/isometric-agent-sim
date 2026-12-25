@@ -1,9 +1,11 @@
-// The whole island in a corner, from straight above and turned like the large picture, with a frame
-// around what is in view there.
+// The whole island in a corner, from straight above and turned like the large picture: a dot for each
+// settlement, in the colour of its largest family, and a frame around what is in view there.
 
 import { light } from "./light.js";
+import { Settlements } from "./settlements.js";
 
 const EDGE = 7; // pixels around the land
+const FINGER = 18; // pixels from a settlement within which a tap means it
 
 export class MiniMap {
   /** `ground`: the Ground whose colours it shows. `wide`: pixels along each side. */
@@ -13,6 +15,7 @@ export class MiniMap {
     const { x, y } = land.middle();
     const reach = Math.max(...land.rim().map(([a, b]) => Math.hypot(a - x, b - y)));
     this.middle = [x, y];
+    this.settlements = new Settlements();
     this.size = (wide / 2 - EDGE) / reach; // pixels for a tile
     const picture = document.createElement("canvas");
     this.picture = Object.assign(picture, { width: land.width, height: land.height });
@@ -64,15 +67,16 @@ export class MiniMap {
       g.lineTo(...this.place(...camera.under(x * camera.wide, y * camera.high)));
     g.closePath();
     g.stroke();
-    if (view.selected >= 0) this.dot(g, view.selected);
+    for (const { x, y, count, line } of this.settlements.of(view.now))
+      this.dot(g, x, y, 2 + Math.sqrt(count) / 2, view.families.colour(view.now, line));
+    const i = view.selected;
+    if (i >= 0) this.dot(g, ...view.moves.place(i), 4, view.families.of(view.now, i, i));
   }
 
-  dot(g, i) {
-    const { view } = this;
-    g.fillStyle = view.families.of(view.now, i, i);
-    g.lineWidth = 2;
+  dot(g, x, y, radius, colour) {
+    g.fillStyle = colour;
     g.beginPath();
-    g.arc(...this.place(...view.moves.place(i)), 4, 0, 7);
+    g.arc(...this.place(x, y), radius, 0, 7);
     g.fill();
     g.stroke();
   }
@@ -83,8 +87,11 @@ export class MiniMap {
     return camera.now.far < camera.farthest * 0.6;
   }
 
-  /** The point of the island under a point of this map. */
+  /** Where a tap on this map leads: to the settlement under it, or else to that point of the island. */
   under(px, py) {
+    const far = ({ x, y }) => Math.hypot(...this.place(x, y).map((p, k) => p - [px, py][k]));
+    const [nearest] = this.settlements.all.toSorted((a, b) => far(a) - far(b));
+    if (nearest && far(nearest) < FINGER) return { x: nearest.x, y: nearest.y };
     const [sin, cos] = this.angle;
     const [a, b] = [px, py].map((p) => (p - this.wide / 2) / this.size);
     return { x: this.middle[0] + a * cos + b * sin, y: this.middle[1] + b * cos - a * sin };

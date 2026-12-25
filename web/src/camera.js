@@ -8,6 +8,7 @@ const START = { turn: Math.PI / 4, tilt: Math.asin(0.55) }; // the angle of old 
 const LOWEST = 0.4; // radians above the ground
 const HIGHEST = 1.4;
 const CLOSEST = 1.7; // tiles across the smaller side of the screen
+const BESIDE = 5; // tiles outside the picture from which a shadow can still fall into it
 const EASE = 9; // how fast the eye follows where it should be; more is faster
 
 export class Camera {
@@ -101,6 +102,13 @@ export class Camera {
   screen(x, height, y) {
     const [a, b, far] = project(this.view, x, height, y);
     return [((a + 1) / 2) * this.wide, ((1 - b) / 2) * this.high, far];
+  }
+
+  /** Whether something that stands there could show, or its shadow. Errs on the side of yes. */
+  sees(x, y) {
+    const [sx, sy, far] = this.screen(x, this.land.at(x, y), y);
+    const margin = BESIDE / (Math.max(far, 1) * this.pixel);
+    return far > 0 && sx > -margin && sx < this.wide + margin && sy > -margin && sy < this.high + margin;
   }
 
   /** The point of the world under a point of the screen, on the level of the one in the middle. */
