@@ -3,6 +3,7 @@
 use super::relief::blur;
 use super::terrain::{Grid, SIDES as WINDS};
 use crate::constants::*;
+use crate::rng::Rng;
 use crate::simulation::World;
 
 /// Rain on every tile, from 0 to 1. Wind takes up water over the sea and loses it over land, most
@@ -43,6 +44,12 @@ fn swing(phase: f64) -> f64 {
     }
 }
 
+/// How warm and how wet an island is next to the others, all its life.
+pub fn climate_of(seed: u64) -> [f64; 2] {
+    let mut dice = Rng::from_seed(seed ^ 0xC11A_7E00);
+    CLIMATES.map(|size| size * (2.0 * dice.unit() - 1.0))
+}
+
 /// The tick of a year in which it is settled how hard the next winter will be: midsummer. The late
 /// summer before a hard one is colder already.
 const SETTLED: i32 = YEAR / 4;
@@ -57,9 +64,9 @@ impl World {
         }
     }
 
-    /// The same with what this winter adds, as anybody notices from the days.
+    /// The same with what this island and this winter add, as anybody notices from the days.
     pub fn warm_days(&self) -> f64 {
-        self.season() - HARD_COLD * (self.winter - 1.0) / SEASON_SWING
+        self.season() + (self.climate[0] - HARD_COLD * (self.winter - 1.0)) / SEASON_SWING
     }
 
     /// Whether days grow longer and warmer, 1 when they do so fastest, in spring, or shorter and
@@ -75,7 +82,6 @@ impl World {
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
         let v = self.map.warmth[t]
-            + self.climate[0]
             + SEASON_SWING * self.warm_days()
             + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 {
@@ -138,7 +144,8 @@ impl World {
         let pull = self.every(SOIL_EVERY) as f64 / CLIMATE_MEMORY;
         let kick = (2.0 * pull).sqrt();
         for (v, size) in [(0, WARMTH_WANDERS), (1, RAIN_WANDERS)] {
-            self.climate[v] += size * kick * self.rng.normal() - pull * self.climate[v];
+            let back = pull * (self.climate[v] - self.lies[v]);
+            self.climate[v] += size * kick * self.rng.normal() - back;
         }
         self.climate[1] = self.climate[1].clamp(-0.6, 0.6);
         if self.tick % DAY == 0 {
@@ -148,7 +155,7 @@ impl World {
 
     /// Forest, grass, sand and snow follow the climate, and with them what can grow and which way is
     /// cheapest.
-    fn cover_ground(&mut self) {
+    pub fn cover_ground(&mut self) {
         let mut changed = false;
         for t in 0..self.map.kind.len() {
             if self.map.kind[t] <= FRESH {

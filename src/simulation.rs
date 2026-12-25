@@ -12,6 +12,7 @@ use crate::agent::Agents;
 use crate::columns::{find, AsColumn, Column};
 use crate::rng::Rng;
 use crate::settings::*;
+use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
@@ -39,6 +40,8 @@ pub struct World {
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
     pub climate: [f64; 2],
+    /// The mean that this drifts around, which differs from island to island.
+    pub lies: [f64; 2],
     /// How hard this winter is: 1, or HARD now and then.
     pub winter: f64,
     /// How far summer and winter lie apart, 1 as far as on most islands.
@@ -76,6 +79,7 @@ impl World {
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
         let map = Land::generate(grid, &mut rng);
+        let lies = if set.has(CLIMATE) { climate_of(seed) } else { [0.0; 2] };
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
             plants: Plants::new(0),
@@ -89,7 +93,8 @@ impl World {
             tick: MORNING,
             next_uid: 0,
             weather: [0, 0],
-            climate: [0.0; 2],
+            climate: lies,
+            lies,
             winter: 1.0,
             swing: 1.0,
             often: 1,
@@ -112,6 +117,7 @@ impl World {
             map,
             rng,
         };
+        world.cover_ground();
         world.begin_water();
         world.begin_soil();
         world.begin_plants();
