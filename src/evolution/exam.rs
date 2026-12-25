@@ -17,7 +17,7 @@ const GIVES: usize = 5;
 const ROBS: usize = 6;
 
 /// Days that an exam lasts: four years of seasons.
-const LONG: i32 = 12;
+pub const LONG: u64 = 12;
 /// Tiles across an island, and people who land there.
 const SIZE: usize = 64;
 const PEOPLE: usize = 45;
@@ -27,6 +27,7 @@ const PEOPLE: usize = 45;
 pub struct Marks {
     pub lived: f64,
     pub lives: f64,
+    ticks: f64,
     /// For each skill, how often it was called for, and how often it was there.
     asked: [f64; SKILLS.len()],
     met: [f64; SKILLS.len()],
@@ -38,6 +39,11 @@ impl Marks {
     /// Ticks from birth to death.
     pub fn life(&self) -> f64 {
         self.lived / self.lives.max(1.0)
+    }
+
+    /// People alive at a time, on average.
+    pub fn crowd(&self) -> f64 {
+        self.lived / self.ticks.max(1.0)
     }
 
     /// How far each skill is in use. Chance alone does any act now and then, so what counts is what
@@ -54,6 +60,7 @@ impl Marks {
             self.asked[k] += o.asked[k];
             self.met[k] += o.met[k];
         }
+        self.ticks += o.ticks;
         self.people += o.people;
     }
 
@@ -64,6 +71,7 @@ impl Marks {
 
     fn look(&mut self, p: &Population) {
         let (w, a, lit) = (&p.world, &p.world.agents, p.world.light());
+        self.ticks += 1.0;
         for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
             self.lived += 1.0;
             if a.age[i] < ADULT {
@@ -89,13 +97,18 @@ impl Marks {
 }
 
 /// Marks for each of so many islands. The same seed gives the same islands to every brain.
-pub fn exam(stock: &[Creature], mind: u32, parts: u32, islands: u64, seed: u64) -> Vec<Marks> {
+pub fn exam(
+    stock: &[Creature],
+    (mind, parts): (u32, u32),
+    (islands, seed): (u64, u64),
+    days: u64,
+) -> Vec<Marks> {
     let customs = Customs { mind, frozen: true, ..Customs::default() };
     let set = Settings { w: SIZE, h: SIZE, founders: PEOPLE, parts };
     let sit = |k: u64| {
         let mut p = Population::new(set, seed + k, stock.to_vec(), customs);
         let mut marks = Marks::default();
-        for _ in 0..LONG * DAY {
+        for _ in 0..days * DAY as u64 {
             p.tick();
             marks.look(&p);
         }

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
-use isosim_engine::evolution::exam::{exam, Marks, SKILLS};
+use isosim_engine::evolution::exam::{exam, Marks, LONG, SKILLS};
 use isosim_engine::evolution::population::Creature;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::PARTS;
@@ -17,7 +17,8 @@ const FRESH: u64 = 90_000;
 fn sit(stock: &[Creature], mind: u32, parts: u32) -> Vec<Marks> {
     let given =
         |name: &str, usual| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
-    exam(stock, mind, parts, given("ISLANDS", ISLANDS), given("SEED", FRESH))
+    let islands = (given("ISLANDS", ISLANDS), given("SEED", FRESH));
+    exam(stock, (mind, parts), islands, given("DAYS", LONG))
 }
 
 pub fn run(paths: &[String]) -> Done {
@@ -78,7 +79,7 @@ pub fn parts(args: &[String]) -> Done {
 }
 
 fn columns(all: &[Marks]) -> (Vec<f64>, Vec<f64>) {
-    (all.iter().map(Marks::life).collect(), all.iter().map(|m| m.people as f64).collect())
+    (all.iter().map(Marks::life).collect(), all.iter().map(|m| m.crowd()).collect())
 }
 
 /// The last two parts of a path.
