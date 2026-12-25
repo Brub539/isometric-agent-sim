@@ -2,12 +2,12 @@
 
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
-/// Eats what is underfoot, or failing that what is held.
+/// Eats what is underfoot or what is held, whichever is more.
 pub const EAT: u8 = 9;
 pub const DRINK_UP: u8 = 10;
 /// Gathers food into the hands.
 pub const TAKE: u8 = 11;
-/// Hands food to whoever is nearest.
+/// Hands food to the hungriest of the family within reach, or else to whoever is nearest.
 pub const GIVE: u8 = 12;
 /// Strikes the nearest animal, or failing that the nearest forager.
 pub const HIT: u8 = 13;
@@ -21,7 +21,9 @@ pub const FARM: u8 = 16;
 pub const BUILD: u8 = 17;
 /// Shows that it wants a child.
 pub const WOO: u8 = 18;
-pub const N_ACTIONS: usize = 19;
+/// Puts food by at home.
+pub const LAY_BY: u8 = 19;
+pub const N_ACTIONS: usize = 20;
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or

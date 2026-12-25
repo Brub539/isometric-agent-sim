@@ -261,6 +261,7 @@ impl World {
             BUILD if self.set.has(HOMES) => return self.build(i, t),
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             WOO => self.woo(i),
+            LAY_BY => self.store(i, t),
             _ => {}
         }
         0.0
@@ -286,7 +287,8 @@ impl World {
             from != crate::agent::hands::Source::Hands && fits && self.agents.held[i] < HANDS * mass
         });
         let someone = self.neighbour(i).is_some();
-        can[GIVE as usize] = holds >= 0 && (self.neediest(i).is_some() || self.may_store(i, t));
+        can[GIVE as usize] = holds >= 0 && self.neediest(i).is_some();
+        can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t);
         can[HIT as usize] = (self.set.has(FIGHTING) && (someone || self.strange_home(i).is_some()))
             || self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);

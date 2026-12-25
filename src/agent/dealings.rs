@@ -26,26 +26,23 @@ impl World {
     }
 
     /// Puts a handful by for later.
-    fn store(&mut self, i: usize, food: Food) {
-        let t = self.tile(i);
-        if self.may_store(i, t) {
-            let amount = HANDFUL.min(food.amount);
-            self.use_held(i, amount);
-            self.lay(t, food.portion(amount));
-            self.agents.worked[i] = true;
-        }
+    pub fn store(&mut self, i: usize, t: usize) {
+        let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
+        let amount = HANDFUL.min(food.amount);
+        self.use_held(i, amount);
+        self.lay(t, food.portion(amount));
+        self.agents.worked[i] = true;
     }
 
     /// Whom a gift of i would go to: the hungriest of its family within reach, or else whoever is
-    /// nearest. At home nobody who is half full counts, because there is the store.
+    /// nearest.
     pub fn neediest(&self, i: usize) -> Option<usize> {
         if !self.set.has(GIFTS) {
             return None;
         }
         let a = &self.agents;
         let full = |j: usize| (a.energy[j] + a.broth[j]) / a.cap[j];
-        let enough = if self.may_store(i, self.tile(i)) { 0.5 } else { f64::MAX };
-        let takes = |j: usize| full(j) < enough && a.gut[j] < GUT * a.mass[j];
+        let takes = |j: usize| a.gut[j] < GUT * a.mass[j];
         let mut found: Option<(f64, usize)> = None;
         self.each_near(i, REACH, |j| {
             let family = a.line[j] == a.line[i] || a.father[j] == a.uid[i];
@@ -60,12 +57,10 @@ impl World {
         found.map(|(_, j)| j).or_else(|| self.neighbour(i).filter(|&j| takes(j)))
     }
 
-    /// Gives a handful to someone, or puts it by at home when nobody there is hungry.
+    /// Gives a handful to someone.
     pub fn give(&mut self, i: usize) {
         let Some(food) = self.in_hands(i) else { return };
-        let Some(j) = self.neediest(i) else {
-            return self.store(i, food);
-        };
+        let Some(j) = self.neediest(i) else { return };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
         let amount = HANDFUL.min(food.amount).min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
