@@ -112,7 +112,8 @@ export class Trees {
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
     const known = this.land === land && this.homes === homes;
     if (known && Math.abs(now.tick - this.tick) < (now.blaze?.some((heat) => heat > 0) ? SMOULDERS : EVERY)) return;
-    Object.assign(this, { land, homes, tick: now.tick });
+    // Not in the same frame in which the ground is painted.
+    Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
     const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
     const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
     this.kinds.forEach((kind) => (kind.all = []));

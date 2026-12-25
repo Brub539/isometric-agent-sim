@@ -9,6 +9,7 @@ import { rgb } from "./theme.js";
 const RIDGE = 0.46; // height of the roof above the walls
 const BARS = 5; // strips of thatch on each side of it
 const LOG = "#9a7350";
+const ROOFS = 0.55; // how much of the snow stays on them: one should see whose they are
 const THATCH = [own("#e2c68e", 0.6), own("#dabd86", 0.6)]; // with the colour of the group
 const HIDE = [own("#c98f52", 0.6), own("#b97f46", 0.6)]; // and on a shelter: darker than any ground
 const BAR = 0.66; // height of a shelter
@@ -159,7 +160,7 @@ export class Homes {
   draw(scene) {
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
-      (scene.shading ? pair.shade : pair.lit).use({ ...scene, snowy: 1 });
+      (scene.shading ? pair.shade : pair.lit).use({ ...scene, snowy: ROOFS });
       model.draw();
     }
   }

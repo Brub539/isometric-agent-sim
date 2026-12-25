@@ -26,11 +26,12 @@ const ORPHAN = "#b7ae9c"; // the roof of a home that nobody owns
 const DROP = [0.45, 0.72, 0.85];
 const STEAM = [1.25, 1.27, 1.3]; // brighter than anything lit
 const ASHES = 40; // cold fires at any time
+const SHOWS = DAY / 4; // ticks for which arms on the ground can be seen
 const DIRT = [0.9, 0.82, 0.68];
 
 export class Past {
   constructor(land, layout) {
-    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], poured: [], seed: 0 });
+    Object.assign(this, { land, layout, bits: [], dust: [], fallen: [], ashes: [], fell: new Map(), poured: [], seed: 0 });
     /** By the tile of a home: whose it is and was, the last blow, and who went through its door. */
     this.homes = new Map();
     this.raids = new Map();
@@ -62,6 +63,7 @@ export class Past {
     this.doorways(before, now, time);
     this.deaths(before, now, groups);
     this.burntOut(before, now, time);
+    this.dropped(now);
     this.age(now, time);
   }
 
@@ -77,6 +79,14 @@ export class Past {
         this.layout.pass(t, time);
       }
     }
+  }
+
+  /** Where arms came to lie of late. Grass soon hides them, or in the end they would lie everywhere. */
+  dropped(now) {
+    const heaps = new Map(now.arms ? Array.from(now.arms.tile, (t, k) => [t, now.arms.spear[k] + now.arms.bow[k] + now.arms.shield[k]]) : []);
+    for (const [t, much] of heaps) if (this.heaps && much > (this.heaps.get(t) ?? 0) + 0.05) this.fell.set(t, now.tick);
+    for (const [t, tick] of this.fell) if (now.tick - tick > SHOWS || !heaps.has(t)) this.fell.delete(t);
+    this.heaps = heaps;
   }
 
   /** Where a fire was there is ash for a while. One that the rain put out hisses. */

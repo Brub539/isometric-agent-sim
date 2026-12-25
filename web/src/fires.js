@@ -96,7 +96,7 @@ void main() {
     float age = fract(time * 0.2 + k * 0.25 + seed);
     up = age;
     float puff = (0.75 + 0.35 * size) / size; // as large over a small flame
-    p *= (0.4 + 2.4 * age) * life * puff * (dress.g < -1.5 ? 1.0 : 0.0);
+    p *= (0.5 + 3.4 * age) * life * puff * (dress.g < -1.5 ? 1.0 : 0.0);
     p.y += 0.6 + 2.4 * age * puff;
     p.xz += (way * 0.25 * age + vec2(0.9, 0.3) * age * age) * puff;
   } else if (part >= ${COALS}.0) {
@@ -149,7 +149,7 @@ out vec4 colour;
 void main() {
   float through = abs(dot(normalize(n), normalize(eye - at)));
   if (kind > 2.5) {
-    float there = 0.42 * through * through * smoothstep(0.0, 0.15, up) * (1.0 - up);
+    float there = 0.4 * through * through * through * smoothstep(0.0, 0.15, up) * (1.0 - up);
     colour = vec4(mix(vec3(0.36, 0.33, 0.31), vec3(0.1, 0.09, 0.1), dark) * there, there);
     return;
   }

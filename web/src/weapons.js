@@ -142,9 +142,10 @@ export class Weapons {
   gather(view) {
     const { now, camera, moves, arrows } = view;
     this.kinds.forEach(({ rows }) => rows.clear());
+    const near = camera.spans < NOTICED;
     for (const { x, high, y, heading, lean, colour } of arrows.all(moves.time))
-      if (camera.sees(x, y)) this.kinds[3].rows.add(x, high, y, LONG, ...colour, heading, lean, 11, 0, 0);
-    if (now.arms && camera.spans < NOTICED) now.arms.tile.forEach((t, k) => this.lay(view, t, k));
+      if (near && camera.sees(x, y)) this.kinds[3].rows.add(x, high, y, LONG, ...colour, heading, lean, 11, 0, 0);
+    if (now.arms && near) now.arms.tile.forEach((t, k) => view.past.fell.has(t) && this.lay(view, t, k));
     this.kinds.forEach(({ model, rows }) => model.load(rows));
   }
 
