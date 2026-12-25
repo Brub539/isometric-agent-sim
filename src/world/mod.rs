@@ -20,6 +20,7 @@ pub mod soil;
 pub mod sunlight;
 pub mod terrain;
 pub mod trees;
+pub mod village;
 pub mod water;
 pub mod works;
 

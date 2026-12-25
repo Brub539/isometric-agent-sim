@@ -41,6 +41,8 @@ pub struct Recipe {
     pub first: u64,
     /// How far summer and winter lie apart at first, 1 for as far as in the end.
     pub mild: f64,
+    /// One island in four begins where people have lived for a while.
+    pub lived_in: bool,
 }
 
 pub const RECIPE: Recipe = Recipe {
@@ -65,6 +67,7 @@ pub const RECIPE: Recipe = Recipe {
     rare: 1.25,
     first: 0,
     mild: 0.3,
+    lived_in: false,
 };
 /// The parts that come after `Recipe::first`.
 const LATER: u32 = WEAPONS | WALLS;
@@ -142,6 +145,7 @@ impl Trainer {
             credit: r.credit,
             share,
             swing: self.swing,
+            lived_in: r.lived_in,
             truth: r.truth,
             years: r.years,
         };

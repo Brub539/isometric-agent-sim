@@ -676,3 +676,29 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
         assert!(lived >= 0.0, "a life was worth {lived}");
     }
 }
+
+/// Training may begin where people have lived for a while: some have a home, some food in it, and
+/// some neither.
+#[test]
+fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
+    let set = Settings { w: 48, h: 48, founders: 60, parts: (1 << PARTS.len()) - 1 };
+    let (mut full, mut empty, mut homeless) = (0, 0, 0);
+    for seed in 0..6 {
+        let mut w = World::new(set, seed);
+        w.begin_lived_in();
+        for h in 0..w.homes.len() {
+            let t = w.homes.tile[h] as usize;
+            assert!(w.homes.strength[h] >= HUT && w.agents.home.contains(&(t as i32)));
+            if w.tiles.pile[t] > 0.0 {
+                full += 1;
+            } else {
+                empty += 1;
+            }
+        }
+        homeless += w.agents.home.iter().filter(|&&t| t < 0).count();
+        for _ in 0..50 {
+            w.step(&vec![REST; w.agents.len()]);
+        }
+    }
+    assert!(full > 5 && empty > 2 && homeless > 5, "{full} full, {empty} empty, {homeless} without");
+}
