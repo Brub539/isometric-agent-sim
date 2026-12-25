@@ -199,3 +199,22 @@ fn a_watcher_sees_two_groups_and_the_land_of_each() {
     assert!(held[w.block_of(t)] == of[0] && held[w.block_of(t + 12)] == of[2]);
     assert_eq!(held.iter().filter(|&&h| h >= 0).count(), 2);
 }
+
+#[test]
+fn whoever_is_struck_by_three_at_once_strikes_back_at_one() {
+    let (mut w, _) = people(4, 0, 0);
+    (0..3).for_each(|i| w.agents.meets[i] = w.agents.uid[3]);
+    let mut all = vec![REST; w.agents.len()];
+    all[..3].fill(HIT);
+    w.step(&all);
+    let hurt = |i: usize| w.agents.hurt[i] > 0.0;
+    assert!(hurt(3) && (0..3).filter(|&i| hurt(i)).count() == 1);
+}
+
+#[test]
+fn a_blow_costs_half_of_a_friendship() {
+    let (mut w, _) = people(2, 0, 0);
+    w.known.set(0, 1, 0.8);
+    go(&mut w, 1, &[HIT, REST]);
+    assert!((w.knows(0, 1) - 0.4).abs() < 0.03);
+}

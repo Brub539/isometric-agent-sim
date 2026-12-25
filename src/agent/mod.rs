@@ -75,6 +75,8 @@ table! {
         rock: bool = false,
         laid: f64 = 0.0,
         aims: i32 = -1,
+        /// The last tick in which it struck back at somebody.
+        struck_back: i32 = -1,
         /// What it tastes this tick.
         bitter: f64 = 0.0,
         sweet: f64 = 0.0,
