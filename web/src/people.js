@@ -11,7 +11,7 @@ import { bow, shield, spear } from "./weapons.js";
 const WIDE = 24; // numbers for each of them
 const FAR = 70; // tiles of distance from which the simple body will do
 const HURT = [214, 60, 60];
-const WET = [36, 78, 150];
+const WET = [24, 92, 190]; // blue with cold, unlike the dead
 const ASHES = [126, 124, 128];
 const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine

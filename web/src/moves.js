@@ -128,9 +128,9 @@ export class Moves {
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
     const draws = now.drawn?.[i] > 0;
     const wards = this.time - body.wards < WARDS;
-    const armed = (busy && FIGHTS.includes(body.act)) || draws || wards;
+    const armed = !sleeps && ((busy && FIGHTS.includes(body.act)) || draws || wards);
     // Whoever has a shield up or a bow drawn looks where it helps.
-    if (way === null && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
+    if (way === null && !sleeps && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
     const stalks = view.stalks(i);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
     const climbs = now.climbed?.[i] > 0;
