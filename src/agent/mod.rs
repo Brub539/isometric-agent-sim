@@ -16,6 +16,7 @@ pub mod genes;
 pub mod hands;
 pub mod livestock;
 pub mod movement;
+pub mod pails;
 pub mod parents;
 pub mod places;
 pub mod senses;
@@ -127,6 +128,9 @@ table! {
         milked: f64 = 0.0,
         /// Dung that it carries, as nutrients.
         dung: f64 = 0.0,
+        /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
+        bucket: f64 = 0.0,
+        pail: f64 = 0.0,
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,

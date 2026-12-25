@@ -84,6 +84,11 @@ impl World {
             place[P_GRASS] = near * self.tiles.grass[t] as f32;
             place[P_DUNG] = near * (self.tiles.dung[t] / ARMFUL).min(1.0) as f32;
         }
+        if self.set.has(STOCKS) {
+            place[P_TREES] = near * self.tiles.trees[t] as f32;
+            place[P_BLAZE] = near * self.heat_around(t) as f32;
+            place[P_SOIL] = near * self.tiles.rich[t] as f32;
+        }
     }
 
     /// What can be seen of animal a from as near as that.

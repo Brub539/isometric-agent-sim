@@ -130,6 +130,7 @@ impl World {
         self.feel_arms(i, &mut out.me);
         self.reach_out(i, out);
         self.feel_animals(i, &mut out.me);
+        self.feel_pail(i, out);
         self.look_near(i, here, out);
     }
 

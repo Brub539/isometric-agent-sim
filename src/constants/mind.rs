@@ -109,6 +109,7 @@ pub const KILLED: u8 = 5;
 pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
+pub const BURNT: u8 = 9;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;

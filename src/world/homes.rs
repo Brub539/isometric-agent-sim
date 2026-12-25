@@ -139,7 +139,8 @@ impl World {
             let mut low = false;
             self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH);
             let mut burns = 0.0;
-            if !self.fires.is_empty() {
+            // Where fire can get away, it does that to a home instead of eating at it from outside.
+            if !self.fires.is_empty() && !self.set.has(STOCKS) {
                 self.map.grid.sides(t, |n| burns += (self.tiles.fire[n] > 0) as u8 as f64);
             }
             self.homes.strength[h] -= WEAR * storm.max(if low { flood } else { 1.0 });

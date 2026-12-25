@@ -109,8 +109,10 @@ impl World {
             if thing.water > 0.0 && far < water.0 {
                 water = (far, Some(t));
             }
-            if thing.fire && far < fire.0 {
-                fire = (far, Some(t));
+            // One that got away catches the eye from twice as far.
+            let far_fire = if self.tiles.blaze[t] > 0.0 { far / 2.0 } else { far };
+            if thing.fire && far_fire < fire.0 {
+                fire = (far_fire, Some(t));
             }
             let taste = |look: u8| 1.0 + 0.9 * book.taste(look) as f64;
             let of = |look: u8, amount: f32| {
@@ -221,6 +223,9 @@ impl World {
                 let place = &mut out.places[LIVE_AT];
                 (place[P_MINE], place[P_HOME]) = (near, near);
                 place[P_RAIDED] = self.hears_raid(here, t) as u8 as f32;
+                if self.set.has(STOCKS) && self.clear_view(here, t) {
+                    place[P_BLAZE] = near * self.heat_around(t) as f32;
+                }
                 if let Some(store) = book.store(self, t) {
                     (place[P_FOOD_WAS], place[P_AGO]) = (near * store.much, store.ago);
                 }

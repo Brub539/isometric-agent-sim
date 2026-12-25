@@ -134,6 +134,11 @@ impl World {
         }
     }
 
+    /// A blaze eats the wood of a wall that it has taken hold of.
+    pub(super) fn scorch_work(&mut self, k: usize, wood: f64) {
+        self.wear_work(k, wood.min(self.works.wood[k]), 0.0, -1);
+    }
+
     /// Weather wears walls down, and fire beside them burns the wood.
     pub fn age_works(&mut self) {
         if self.works.tile.is_empty() {
@@ -150,7 +155,8 @@ impl World {
             });
             for k in beside.into_iter().flatten() {
                 if self.works.wood[k] > 0.0 {
-                    self.wear_work(k, WALL_BURNS, 0.0, -1);
+                    let wet = self.tiles.doused[self.works.tile[k] as usize];
+                    self.wear_work(k, WALL_BURNS * (1.0 - wet), 0.0, -1);
                 }
             }
         }
@@ -180,6 +186,7 @@ impl World {
         self.set.has(WALLS)
             && a.held[i] <= 0.0
             && a.load[i] < 1.0
+            && a.pail[i] <= 0.0
             && (a.load[i] <= 0.0 || a.rock[i] == rock)
             && if rock { self.stones_at(t) } else { self.map.wood_at(t) }
     }

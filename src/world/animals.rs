@@ -87,7 +87,7 @@ impl World {
                 continue;
             }
             let t = ny as usize * self.set.w + nx as usize;
-            let dry = self.map.kind[t] != SEA && !self.tiles.wet[t];
+            let dry = self.map.kind[t] != SEA && !self.tiles.wet[t] && self.tiles.blaze[t] <= 0.0;
             if dry && self.passes(self.animal_tile(a), t, Who::Animal(a)) {
                 (self.animals.x[a], self.animals.y[a]) = (nx, ny);
                 return true;

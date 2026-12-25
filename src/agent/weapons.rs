@@ -31,7 +31,8 @@ impl World {
 
     /// The most food that i can hold beside its weapons.
     pub fn arms_full(&self, i: usize) -> f64 {
-        HANDS * self.agents.mass[i] * self.carries(i, FILLS)
+        let pail = if self.agents.bucket[i] > 0.0 { PAIL_FILLS } else { 0.0 };
+        HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
     }
 
     pub fn turn_to(&mut self, i: usize, (x, y): (f64, f64)) {
