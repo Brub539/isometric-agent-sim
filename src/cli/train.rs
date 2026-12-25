@@ -17,8 +17,7 @@ use isosim_engine::training::{ppo::*, school::*};
 use super::{all, page, Done};
 
 /// Millions of steps after which the brain is saved. Training ends with the last.
-const SAVES: [f64; 13] =
-    [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 40.0, 48.0];
+const SAVES: [f64; 13] = [0.0, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 40.0, 48.0];
 /// Teachers, islands of each, decisions in a round, and ticks that an island lives on at a time.
 const TEACHERS: u64 = 4;
 const ISLANDS: usize = 6;
