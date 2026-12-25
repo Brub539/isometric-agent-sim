@@ -61,8 +61,6 @@ pub struct Land {
     /// Fresh water, and which pool each tile belongs to, or -1.
     pub pools: Vec<Pool>,
     pub pool: Vec<i32>,
-    /// A cavern opens here.
-    pub cave: Vec<bool>,
     /// The nearest tile with wood or reeds beside it, within sight of each, or -1.
     pub wood: Vec<i32>,
     /// Next to the sea; next to fresh water on the same level.
@@ -106,7 +104,6 @@ impl Land {
         map.kind = (0..f.len()).map(ground).collect();
         (map.pools, map.pool) = pools(grid, &water);
         map.find_isles();
-        map.find_caves(rng);
         map.find_wood();
         map
     }
@@ -118,29 +115,6 @@ impl Land {
             let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
             there.is_some_and(|n| matches!(self.kind[n], FOREST | MARSH))
         })
-    }
-
-    /// Caverns open at the foot of cliffs, a few on each island and none close to another.
-    fn find_caves(&mut self, rng: &mut Rng) {
-        self.cave = vec![false; self.kind.len()];
-        let foot = |t: &u32| {
-            let (t, mut found) = (*t as usize, false);
-            self.grid.sides(t, |n| found |= self.level[n] >= self.level[t] + 2);
-            found && self.isle[t] >= 0
-        };
-        let mut feet: Vec<u32> = self.land.iter().copied().filter(foot).collect();
-        for _ in 0..self.land.len().div_ceil(LAND_EACH_CAVE) {
-            if feet.is_empty() {
-                return;
-            }
-            let t = feet[rng.below(feet.len())] as usize;
-            self.cave[t] = true;
-            let (x, y) = self.grid.place(t);
-            feet.retain(|&u| {
-                let (ux, uy) = self.grid.place(u as usize);
-                (ux - x).abs().max((uy - y).abs()) >= CAVES_APART
-            });
-        }
     }
 
     pub fn find_wood(&mut self) {

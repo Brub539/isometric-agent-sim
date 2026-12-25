@@ -18,11 +18,11 @@ export const SENSES = {
   Water: [20],
   People: [9, 10, 11, 12, 13, 14, 15, 16, 35],
   Animals: [17, 18, 19],
-  Homes: [32, 33, 34, 38],
+  Homes: [32, 33, 34],
   Fire: [21],
   Land: [22, 25, 26, 27, 36, 37],
   Near: [23],
-  Recalled: [24, 28, 29, 30, 31, 39],
+  Recalled: [24, 28, 29, 30, 31, 38],
 };
 
 /** What it can choose, and which of the engine's choices belong to each: places first, then acts. */

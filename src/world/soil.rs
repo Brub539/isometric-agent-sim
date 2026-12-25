@@ -93,12 +93,7 @@ impl World {
 
     /// Share of the rot that is kept away from food on t.
     fn keeps(&self, t: usize) -> f64 {
-        let cave = match self.map.cave[t] {
-            true if self.stones_at(t) && self.map.kind[t] != ROCK => DAMP_KEEPS,
-            true => DRY_KEEPS,
-            false => 0.0,
-        };
-        cave.max(KEEPS * self.roof(t))
+        KEEPS * self.roof(t)
     }
 
     pub fn rot_piles(&mut self) {

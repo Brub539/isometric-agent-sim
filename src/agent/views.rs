@@ -67,7 +67,6 @@ pub struct Thing {
     pub fire: bool,
     /// Strength of the home here, from 0 to 1.
     pub home: f32,
-    pub cave: bool,
 }
 
 /// How food looks from afar: there at all, and how much.
@@ -85,7 +84,6 @@ impl Default for Thing {
             water: 0.0,
             fire: false,
             home: 0.0,
-            cave: false,
         }
     }
 }

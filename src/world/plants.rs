@@ -128,7 +128,6 @@ impl World {
             && GROWTH[self.map.kind[t] as usize] > 0.0
             && self.tiles.fire[t] <= 0
             && self.tiles.home[t] < 0
-            && !self.map.cave[t]
     }
 
     fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {
