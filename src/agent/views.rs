@@ -23,6 +23,59 @@ fn can_see(g: Grid, level: &[i8], (x0, y0): (i32, i32), (x1, y1): (i32, i32)) ->
     })
 }
 
+/// The same where people have raised walls. `rise` says by how many half levels a tile was raised, and
+/// `floor` how high above the ground one stands there.
+fn can_see_over(
+    g: Grid,
+    level: &[i8],
+    (x0, y0): (i32, i32),
+    (x1, y1): (i32, i32),
+    rise: &impl Fn(usize) -> i32,
+    floor: &impl Fn(usize) -> i32,
+) -> bool {
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let n = dx.abs().max(dy.abs());
+    let ground = |t: usize| 2 * level[t] as i32;
+    let (here, there) = (g.tile(x0, y0).unwrap(), g.tile(x1, y1).unwrap());
+    let mine = ground(here) + floor(here);
+    let drop = ground(there) - mine - 1;
+    (1..n).all(|k| {
+        let (x, y) = between((x0, y0), (dx, dy), n, k);
+        let t = g.tile(x, y).unwrap();
+        n * (ground(t) + rise(t) - mine - 2) <= drop * k
+    })
+}
+
+/// The k-th tile of n on a straight line.
+fn between((x, y): (i32, i32), (dx, dy): (i32, i32), n: i32, k: i32) -> (i32, i32) {
+    (x + (2 * dx * k + n).div_euclid(2 * n), y + (2 * dy * k + n).div_euclid(2 * n))
+}
+
+fn in_sight((dx, dy): (i32, i32)) -> bool {
+    dx * dx + dy * dy <= SIGHT * SIGHT + 3 * SIGHT
+}
+
+fn all_around() -> impl Iterator<Item = (i32, i32)> {
+    (-SIGHT..=SIGHT).flat_map(|dy| (-SIGHT..=SIGHT).map(move |dx| (dx, dy)))
+}
+
+fn cell((dx, dy): (i32, i32)) -> usize {
+    ((dy + SIGHT) * SPAN as i32 + dx + SIGHT) as usize
+}
+
+/// For each tile around someone, the tiles that are seen past it.
+fn behind() -> &'static Vec<Vec<(i32, i32)>> {
+    static BEHIND: std::sync::OnceLock<Vec<Vec<(i32, i32)>>> = std::sync::OnceLock::new();
+    BEHIND.get_or_init(|| {
+        let mut lists = vec![vec![]; SPAN * SPAN];
+        for far in all_around().filter(|&far| in_sight(far)) {
+            let n = far.0.abs().max(far.1.abs());
+            (1..n).for_each(|k| lists[cell(between((0, 0), far, n, k))].push(far));
+        }
+        lists
+    })
+}
+
 pub struct Views {
     pub rows: Vec<[u32; SPAN]>,
 }
@@ -44,6 +97,34 @@ impl Views {
             rows
         };
         Views { rows: (0..g.w * g.h).map(around).collect() }
+    }
+
+    /// Works out anew whatever is seen past tile t, or from it, after it was raised or lowered.
+    pub fn changed(
+        &mut self,
+        g: Grid,
+        level: &[i8],
+        t: usize,
+        rise: impl Fn(usize) -> i32,
+        floor: impl Fn(usize) -> i32,
+    ) {
+        let (x, y) = g.place(t);
+        let mut look = |from: (i32, i32), far: (i32, i32)| {
+            let to = (from.0 + far.0, from.1 + far.1);
+            let (Some(here), Some(_)) = (g.tile(from.0, from.1), g.tile(to.0, to.1)) else {
+                return;
+            };
+            let (row, bit) = ((far.1 + SIGHT) as usize, 1 << (far.0 + SIGHT));
+            if can_see_over(g, level, from, to, &rise, &floor) {
+                self.rows[here][row] |= bit;
+            } else {
+                self.rows[here][row] &= !bit;
+            }
+        };
+        all_around().filter(|&far| in_sight(far)).for_each(|far| look((x, y), far));
+        for near in all_around() {
+            behind()[cell(near)].iter().for_each(|&far| look((x - near.0, y - near.1), far));
+        }
     }
 
     #[inline(always)]

@@ -40,6 +40,10 @@ table! {
         felt: f64 = 0.0,
         poison: f64 = 0.0,
         tired: f64 = 0.0,
+        /// How wet its skin is, from 0 to 1.
+        soaked: f64 = 0.0,
+        /// Ticks until it surfaces from sleep, or 0 if it is awake.
+        asleep: i32 = 0,
         /// Food in the hands: its look or -1, biomass, poison and bitterness.
         held_look: i8 = -1,
         held: f64 = 0.0,
@@ -104,6 +108,8 @@ table! {
         /// It did what it tried to do.
         worked: bool = false,
         blocked: bool = false,
+        /// Ticks for which it has been climbing what is in its way.
+        climbed: f64 = 0.0,
         /// Why it died this tick, or LIVING.
         died: u8 = 0,
         /// 1 + the mother's row for a child of this tick.

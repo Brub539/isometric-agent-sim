@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::passage::Who;
 
 impl World {
     /// What is underfoot: a river that has run dry is sand, and ice walks like snow.
@@ -19,12 +20,8 @@ impl World {
     }
 
     fn try_move(&mut self, i: usize, nx: f64, ny: f64) -> bool {
-        let (x, y) = (self.agents.x[i] as i32, self.agents.y[i] as i32);
-        let mut free = nx >= 0.0 && ny >= 0.0 && self.map.passable(x, y, nx as i32, ny as i32);
-        if free && !self.homes.tile.is_empty() {
-            let there = ny as usize * self.set.w + nx as usize;
-            free = there == self.tile(i) || self.may_enter(i, there);
-        }
+        let there = self.map.grid.tile(nx.floor() as i32, ny.floor() as i32);
+        let free = there.is_some_and(|there| self.passes(self.tile(i), there, Who::Person(i)));
         if free {
             (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }
@@ -33,7 +30,7 @@ impl World {
 
     fn stride(&self, i: usize, kind: u8) -> f64 {
         let load = 1.0 - 0.2 * self.agents.held[i] / HANDS;
-        let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
+        let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
         BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit
     }
@@ -58,6 +55,9 @@ impl World {
         let (x, y) = (self.agents.x[i], self.agents.y[i]);
         let (nx, ny) = (x + DX[a] * v, y + DY[a] * v);
         let mut far = v;
+        if let Some(cost) = self.climb(i, t, a, (nx, ny)) {
+            return cost;
+        }
         if !self.try_move(i, nx, ny) {
             let slides = STEP_X[a] != 0 && STEP_Y[a] != 0;
             far = v * D;

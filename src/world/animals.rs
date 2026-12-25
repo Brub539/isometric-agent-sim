@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::passage::Who;
 
 pub const ROAMING: u8 = 0;
 pub const CHASING: u8 = 1;
@@ -86,7 +87,7 @@ impl World {
             }
             let t = ny as usize * self.set.w + nx as usize;
             let dry = self.map.kind[t] != SEA && !self.tiles.wet[t];
-            if dry && self.map.passable(x as i32, y as i32, nx as i32, ny as i32) {
+            if dry && self.passes(self.animal_tile(a), t, Who::Animal(a)) {
                 (self.animals.x[a], self.animals.y[a]) = (nx, ny);
                 return true;
             }
@@ -95,6 +96,9 @@ impl World {
     }
 
     fn roam(&mut self, a: usize) {
+        if self.is_drawn(a) {
+            return;
+        }
         if let Some((dx, dy)) = self.to_mother(a) {
             let far = (dx * dx + dy * dy).sqrt();
             self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
@@ -155,6 +159,7 @@ impl World {
         let grass = self.tiles.grass[t];
         self.tiles.grass[t] = grass - GRASS_EATEN * grass;
         self.animals.food[a] += GRAZING * grass * self.grown(a);
+        self.browse(a);
         if self.animals.mode[a] == ROAMING {
             self.beware(a);
         }

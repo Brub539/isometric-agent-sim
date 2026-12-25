@@ -32,9 +32,9 @@ impl World {
     pub fn may_stack(&self, i: usize, t: usize) -> bool {
         self.in_hands(i).is_none()
             && self.map.wood_at(t)
-            && self.home_on(t).is_some_and(|h| {
-                self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE
-            })
+            && self
+                .home_on(t)
+                .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
     }
 
     /// Puts a handful of food by for later, or with free hands a load of wood.
@@ -101,19 +101,20 @@ impl World {
     fn power(&self, j: usize) -> f64 {
         let a = &self.agents;
         let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
-        a.mass[j] * (1.0 - 0.5 * a.tired[j]) * tool
+        a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
     }
 
-    /// Strikes someone, who loses what it holds and strikes back. Nobody can strike back at a blow
-    /// out of a door. Returns the energy it took.
+    /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
+    /// came out of a door. Returns the energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
         let Some(j) = self.neighbour(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
         let out_of_door = self.walled(self.tile(i), self.tile(j));
-        if !out_of_door {
+        if !out_of_door && self.agents.asleep[j] <= 0 {
             self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
         }
         self.agents.hurt[j] += BLOW * self.power(i);
         self.agents.harmed[j] = self.agents.uid[i];
+        self.agents.asleep[j] = 0;
         self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
         if !out_of_door {
             self.rob(i, j);
@@ -128,7 +129,7 @@ impl World {
 
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
-        let Some(h) = self.strange_home(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
+        let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
         self.batter(i, h, self.power(i));
         self.wear_blow(i)
     }

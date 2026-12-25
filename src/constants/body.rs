@@ -26,11 +26,26 @@ pub const GOMPERTZ_START: f64 = 1.47e-4 / LIFE_YEAR as f64;
 pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
 /// The odds of dying stop rising near 105 years, at one in two each year [real: Barbi et al. 2018].
 pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
-/// Tiredness gained walking and lost resting, per tick [chosen].
+/// Tiredness gained walking, and lost resting if nobody needs sleep, per tick [chosen].
 pub const TIRING: f64 = 1.0 / 400.0;
 pub const RESTING: f64 = 1.0 / 150.0;
-/// Of a fatal wound, per tick [chosen].
+/// Tiredness gained awake and lost in good sleep, per tick: with half a day's walking that makes
+/// about six hours of sleep a day [real: 5.7 to 7.1 among foragers, Yetish et al. 2015].
+pub const WEARYING: f64 = 1.0 / 800.0;
+pub const SLEEPS_OFF: f64 = 1.0 / 130.0;
+/// Of a fatal wound, per tick [chosen], and how many times that asleep and awake.
 pub const HEALING: f64 = 1.0 / 500.0;
+pub const HEALS_ASLEEP: f64 = 2.0;
+pub const HEALS_AWAKE: f64 = 0.5;
+/// Nobody can fall asleep who is less tired than this.
+pub const DROWSY: f64 = 0.35;
+/// Ticks until a sleeper surfaces and can get up or sleep on [real: cycles of about 90 minutes].
+pub const SLEEP_CYCLE: i32 = 25;
+/// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
+pub const WET_SLEEP: f64 = 0.4;
+pub const COLD_SLEEP: f64 = 0.5;
+/// What a sleeping body burns next to one that is awake and still [real: about 0.8].
+pub const ASLEEP_COST: f64 = 0.8;
 /// Poison cleared a tick, and the harm and the energy that one unit of it costs a tick.
 pub const POISON_OUT: f64 = 0.01;
 pub const POISON_HARM: f64 = 0.004;
@@ -52,8 +67,14 @@ pub const SHIVER: f64 = 1.2;
 pub const CHILLING: f64 = 0.10;
 /// C that it wins back in a tick.
 pub const WARMING: f64 = 0.01;
-/// C, how much colder it feels in water.
+/// C, how much colder it feels in water, or with a wet skin.
 pub const WET_CHILL: f64 = 6.0;
+/// C, how much colder the wind of a storm feels where nothing breaks it.
+pub const WIND_CHILL: f64 = 4.0;
+/// Ticks of storm until one is wet through, and to dry again, in the air and by a fire.
+pub const SOAKING: f64 = 30.0;
+pub const DRYING: f64 = 150.0;
+pub const DRYING_BY_FIRE: f64 = 30.0;
 /// Tiles, and the share of the extra heat that company saves [real: 15-53% in animals].
 pub const HUDDLE_REACH: f64 = 2.5;
 pub const HUDDLE_WARMTH: f64 = 0.4;

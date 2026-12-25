@@ -12,7 +12,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::paths::Paths;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Event, Homes, Plants, Tiles};
+use crate::world::{Animals, Event, Homes, Plants, Tiles, Works};
 
 pub struct World {
     pub set: Settings,
@@ -21,6 +21,7 @@ pub struct World {
     pub plants: Plants,
     pub animals: Animals,
     pub homes: Homes,
+    pub works: Works,
     pub agents: Agents,
     /// What happened between people in the last tick.
     pub events: Vec<Event>,
@@ -59,6 +60,7 @@ impl World {
             plants: Plants::new(0),
             animals: Animals::new(0),
             homes: Homes::new(0),
+            works: Works::new(0),
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
@@ -106,6 +108,7 @@ impl World {
             "agents" => self.agents.column(name),
             "animals" => self.animals.column(name),
             "homes" => self.homes.column(name),
+            "works" => self.works.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -210,12 +213,18 @@ impl World {
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
         let t = self.tile(i);
+        // A sleeper does nothing, not even in the tick in which it surfaces.
+        let a = if self.agents.asleep[i] > 0 { REST } else { a };
+        // A climb counts only while one keeps at it.
+        if a != self.agents.last_action[i] {
+            self.agents.climbed[i] = 0.0;
+        }
+        self.agents.last_action[i] = if self.agents.asleep[i] > 0 { SLEEP } else { a };
         let why = self.live(i, t, lit);
         if why != LIVING {
             self.die(i, why);
             return;
         }
-        self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
@@ -226,7 +235,7 @@ impl World {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
             cost = self.walk(i, t, a as usize);
-        } else {
+        } else if !self.set.has(SLEEPING) {
             self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
         if mother.is_none() {
@@ -261,6 +270,7 @@ impl World {
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
+            SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
             _ => {}
         }
         0.0
@@ -289,7 +299,8 @@ impl World {
         can[GIVE as usize] = holds >= 0 && self.takes_from(i).is_some();
         can[LAY_BY as usize] = holds >= 0 && self.may_store(i, t) || self.may_stack(i, t);
         can[HIT as usize] = self.set.has(FIGHTING) && someone;
-        can[BREAK as usize] = self.set.has(FIGHTING) && self.strange_home(i).is_some();
+        can[BREAK as usize] = self.set.has(RAIDS) && self.strange_home(i).is_some();
+        can[SLEEP as usize] = self.can_sleep(i, t);
         can[HUNT as usize] = self.wild_neighbour(i).is_some();
         can[MAKE as usize] = self.set.has(TOOLS) && self.agents.tool[i] < 1.0 && self.stones_at(t);
         can[KINDLE as usize] = self.set.has(FIRE) && self.hearth(t).is_some();
