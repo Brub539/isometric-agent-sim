@@ -115,7 +115,12 @@ impl World {
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
         let rested = self.agents.tired[i] <= 0.0;
-        self.agents.asleep[i] = if needs || rested { 0 } else { a.asleep[i] - 1 };
+        let left = if needs || rested { 0 } else { a.asleep[i] - 1 };
+        // A whole cycle has gone by.
+        if a.asleep[i] == 1 {
+            self.settle(i, t);
+        }
+        self.agents.asleep[i] = left;
     }
 
     /// Below this it has to make extra heat.

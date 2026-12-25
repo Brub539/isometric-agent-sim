@@ -128,6 +128,7 @@ impl World {
         let wound = self.parry(j, BLOW * power, here, me);
         self.agents.hurt[j] += wound;
         self.agents.harmed[j] = me;
+        self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.note(Kind::Struck, me, whom, self.tile(j));
         if !out_of_door && apart2 < REACH * REACH && wound > 0.0 {

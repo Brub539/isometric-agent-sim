@@ -87,7 +87,9 @@ impl World {
             self.agents.unborn[a] = self.mix(&mother, &father);
             self.agents.sire[a] = self.agents.uid[b];
             self.agents.sire_row[a] = b as i32;
-            self.move_in(a, b);
+            if !self.set.has(GROUPS) {
+                self.move_in(a, b);
+            }
             self.agents.pregnant[a] = PREGNANCY;
             self.agents.conceived[a] = b as i32 + 1;
             self.agents.energy[b] -= FATHER_COST;
@@ -125,6 +127,7 @@ impl World {
             self.agents.line[c] = self.agents.line[a];
             self.agents.generation[c] = 1 + self.agents.generation[a];
             self.agents.born[c] = a as i32 + 1;
+            self.introduce(c);
         }
     }
 
