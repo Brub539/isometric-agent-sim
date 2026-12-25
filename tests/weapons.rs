@@ -200,6 +200,9 @@ fn arrows_spare_the_family_and_stop_at_hills_and_closed_doors() {
     w.map.level[10 * 32 + 12] = 1;
     w.look_again();
     let t = 10 * 32 + 13;
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
     while w.roof(t) < HOUSE {
         (w.agents.load[1], w.agents.rock[1]) = (1.0, false);
         w.build(1, t);

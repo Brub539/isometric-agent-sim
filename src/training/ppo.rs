@@ -41,7 +41,7 @@ pub const RECIPE: Recipe = Recipe {
         far: 0.0,
     },
     clip: 0.2,
-    entropy: 0.01,
+    entropy: 0.03,
     drift: 0.1,
     blind: false,
     truth: true,

@@ -77,16 +77,17 @@ def learning():
 def senses():
     """The same moment twice, one thing changed: how much likelier the act that answers it becomes, for each run."""
     told, about = {}, None
-    for line in read("moments")[1:]:
+    for line in read("moments")[2:]:
         if not line.startswith(" "):
             about = line.split(":")[0]
-        elif "m00.0" not in line:
+        elif "m00.0" not in line and " 0 islands" not in line:
             value, error = re.search(r"([+-][\d.]+) \( *([\d.]+)\)", line).groups()
             told.setdefault(about, []).append((float(value), float(error)))
     rows = []
     for about, runs in told.items():
         value = sum(v for v, _ in runs) / len(runs)
         reach = SURE * sum(e * e for _, e in runs) ** 0.5 / len(runs)
+        about = about.split(",")[0]
         rows.append({"name": about, "value": value, "low": value - reach, "high": value + reach})
     rows.sort(key=lambda r: -r["value"])
     key = f"{rows[0]['name']}: {rows[0]['value']:+.0f} points"
