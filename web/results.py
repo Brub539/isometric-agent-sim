@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SURE = 1.96  # standard errors on each side of 95%
 NAMES = {"tastes": "Taste", "hidden_facts": "Unknown plants", "thirst": "Thirst"}
 NEEDS = ["ageing", "night", "temperature", "thirst", "weather", "soil"]  # without them the world is easier, not poorer
-RULE = "Rewarded: being fed, warm and well, having children, and children who stay well, with a small hint for tools, a home and a store. Never: giving, robbing, farming or making fire."
+RULE = "Rewarded: being fed, warm and well, having children, and children who stay well. Never: tools, homes, stores, farming, fire, giving or robbing."
 
 
 def read(name):
@@ -48,7 +48,7 @@ def learning():
         yield {"name": "Trained", "tone": 0, "y": mean(runs, measure)}
         if unhinted:
             yield {"name": "No hints", "tone": 1, "y": mean(unhinted, measure)}
-        yield {"name": "Random praise", "y": mean([exam("blind")], measure)}
+        yield from [{"name": "Random praise", "y": mean([exam(r)], measure)} for r in there("blind")]
 
     life, people = mean(runs, "life"), mean(runs, "people")
     yield over_training("Training", f"{life[-1] / life[0]:.1f}× longer lives", "Ticks lived", [*compare("life")], runs)

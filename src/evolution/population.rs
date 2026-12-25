@@ -204,23 +204,14 @@ impl Population {
         }
         self.care();
         self.births();
-        if self.world.set.has(WHOLE_LOSS) {
-            self.welcome();
-        }
+        self.welcome();
         self.look_back();
     }
 
     /// What happens to children matters to their parents.
     fn care(&mut self) {
         let a = &self.world.agents;
-        let always = self.world.set.has(LINEAGE);
-        let counts = |&j: &usize| self.brains[j].is_some() && (always || a.age[j] < ADULT);
-        let mut young: Vec<usize> = (0..a.len()).filter(counts).collect();
-        if always {
-            // The youngest first, so that what happens to grandchildren has reached their parents.
-            young.sort_unstable_by_key(|&j| -a.uid[j]);
-        }
-        for j in young {
+        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.age[j] < ADULT) {
             for p in parents(&self.world, j) {
                 self.rewards[p] += KINSHIP as f32 * self.rewards[j];
                 self.loves[p] += KINSHIP as f32 * self.loves[j];

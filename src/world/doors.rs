@@ -139,7 +139,6 @@ impl World {
     /// Whoever comes to stay owns a home from now on, and brings along the children who are not
     /// grown up. Those who lived here have lost it.
     pub(super) fn move_into(&mut self, i: usize, h: usize) {
-        let before = self.wealth(i);
         let (t, uid, line) = (self.homes.tile[h], self.agents.uid[i], self.agents.line[i]);
         let had = self.homes.owner[h];
         if had != uid && self.homes.strength[h] > 0.0 {
@@ -155,7 +154,6 @@ impl World {
         }
         (self.homes.owner[h], self.homes.family[h]) = (uid, line);
         self.agents.home[i] = t as i32;
-        self.agents.windfall[i] += self.wealth(i) - before;
     }
 
     /// Whoever is beaten at home finds itself outside.

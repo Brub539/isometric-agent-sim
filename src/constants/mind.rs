@@ -305,32 +305,25 @@ pub const FARMING: u32 = 1 << 15;
 pub const GIFTS: u32 = 1 << 16;
 pub const FIGHTING: u32 = 1 << 17;
 pub const HOMES: u32 = 1 << 18;
-/// Learners are shown what a tool, a home and food put by are worth. See `wealth`.
-pub const HINTS: u32 = 1 << 19;
 /// Doors can be broken.
-pub const RAIDS: u32 = 1 << 20;
+pub const RAIDS: u32 = 1 << 19;
 /// Only sleep takes tiredness away.
-pub const SLEEPING: u32 = 1 << 21;
+pub const SLEEPING: u32 = 1 << 20;
 /// Rain wets the skin, and wind blows away its warmth.
-pub const EXPOSED: u32 = 1 << 22;
+pub const EXPOSED: u32 = 1 << 21;
 /// Walls, doors and towers.
-pub const WALLS: u32 = 1 << 23;
+pub const WALLS: u32 = 1 << 22;
 /// Spears, bows and shields.
-pub const WEAPONS: u32 = 1 << 24;
+pub const WEAPONS: u32 = 1 << 23;
 /// Grazers eat gardens and what lies in the open, get used to people, give milk and dung, and live
 /// by the grass of the season.
-pub const HERDS: u32 = 1 << 25;
-/// Dying costs all the wellbeing one had, instead of the same for everyone, and being born brings
-/// it. See `World::reward`.
-pub const WHOLE_LOSS: u32 = 1 << 26;
-/// Children go on counting for their parents when they are grown, and after a parent's death.
-pub const LINEAGE: u32 = 1 << 27;
+pub const HERDS: u32 = 1 << 24;
 /// Wood runs out where it is cut and trees can be planted, ground that is worked stays worked for a
 /// while, fire spreads, and water can be carried.
-pub const STOCKS: u32 = 1 << 28;
+pub const STOCKS: u32 = 1 << 25;
 /// People know those they live beside, and see the signs that others leave on the ground.
-pub const GROUPS: u32 = 1 << 29;
-pub const PARTS: [&str; 30] = [
+pub const GROUPS: u32 = 1 << 26;
+pub const PARTS: [&str; 27] = [
     "ageing",
     "night",
     "temperature",
@@ -350,15 +343,12 @@ pub const PARTS: [&str; 30] = [
     "gifts",
     "fighting",
     "homes",
-    "hints",
     "raids",
     "sleep",
     "exposure",
     "walls",
     "weapons",
     "herds",
-    "whole_loss",
-    "lineage",
     "stocks",
     "groups",
 ];

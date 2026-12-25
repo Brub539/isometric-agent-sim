@@ -122,9 +122,6 @@ table! {
         sick: i32 = 0,
         immune: i32 = 0,
         carried: bool = false,
-        /// What it gained this tick by moving into a home that others built and filled. It is never
-        /// rewarded for that.
-        windfall: f64 = 0.0,
         /// The uid of whoever it last chose to walk up to, or -1.
         meets: i32 = -1,
         /// The uid of the animal it last went after, or -1, and the energy it has had from milk.

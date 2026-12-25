@@ -1,9 +1,8 @@
 //! Trains an untrained brain on all cores and saves it along the way. Stopped at any time, it goes on
 //! from the last save when started again. At the end it opens the page with the new brains.
 //!
-//! blind: praise and blame are dealt out at random. plain: no hint of what a tool, a home or a store
-//! is worth. The name of a part of the mind (memory, tastes, places) or of the world (night, sleep,
-//! homes) switches that part off. Several can be named.
+//! blind: praise and blame are dealt out at random. The name of a part of the mind (memory, tastes,
+//! places) or of the world (night, sleep, homes) switches that part off. Several can be named.
 
 use std::fs;
 use std::io::Write;
@@ -30,7 +29,7 @@ pub fn run(args: &[String]) -> Done {
     let named = |all: &[&str]| -> u32 {
         all.iter().enumerate().map(|(k, part)| (asked(part) as u32) << k).sum()
     };
-    let parts = all() & !named(&PARTS) & !if asked("plain") { HINTS } else { 0 };
+    let parts = all() & !named(&PARTS);
     let off = named(&FACULTIES);
     let recipe = Recipe { blind: asked("blind"), ..RECIPE };
     let mut trainer = Trainer::untrained(seed, recipe, parts, WHOLE & !off);

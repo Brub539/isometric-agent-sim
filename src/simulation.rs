@@ -238,7 +238,7 @@ impl World {
     fn forget_tick(&mut self) {
         self.events.clear();
         let a = &mut self.agents;
-        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet, &mut a.windfall] {
+        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet] {
             column.fill(0.0);
         }
         for column in [&mut a.born, &mut a.conceived] {

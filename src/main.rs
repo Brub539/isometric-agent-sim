@@ -5,7 +5,7 @@ use std::process::ExitCode;
 mod cli;
 
 const HELP: &str = "\
-isosim train [OUT] [SEED] [blind | plain | PART]
+isosim train [OUT] [SEED] [blind | PART]
                                                train a brain on all cores, then open the page with it
 isosim page OUT                                open the page with the brains of a run
 isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live and breed
