@@ -105,18 +105,9 @@ impl World {
         }
     }
 
-    /// Fires burn down. Whoever is at home puts wood from the pile on before the hearth goes out.
     pub fn burn_down(&mut self) {
         for k in 0..self.fires.len() {
             let t = self.fires[k] as usize;
-            if let Some(h) = self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
-                let mut manned = false;
-                self.each_inside(h, |_| manned = true);
-                if manned && self.tiles.fire[t] <= 1 {
-                    self.homes.wood[h] -= 1.0;
-                    self.tiles.fire[t] += FUEL;
-                }
-            }
             self.tiles.fire[t] =
                 if self.weather[0] > 0 && !self.sheltered(t) { 0 } else { self.tiles.fire[t] - 1 };
             if self.tiles.fire[t] <= 0 {

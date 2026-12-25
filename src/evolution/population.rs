@@ -58,7 +58,8 @@ pub struct Population {
     pub brains: Vec<Option<Box<Brain>>>,
     pub customs: Customs,
     stock: Arc<Vec<Creature>>,
-    actions: Vec<u8>,
+    /// What each does this tick. Set by `think`, carried out by `act`.
+    pub actions: Vec<u8>,
     comfort: Vec<f64>,
     /// What the last tick brought each.
     pub rewards: Vec<f32>,

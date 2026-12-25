@@ -45,7 +45,7 @@ pub struct World {
     pub(crate) things: Vec<Thing>,
     pub(crate) marks: Marks,
     pub(crate) views: Views,
-    pub(crate) crowd: Crowd,
+    pub crowd: Crowd,
     pub paths: Paths,
 }
 
