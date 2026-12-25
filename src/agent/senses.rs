@@ -117,7 +117,7 @@ impl World {
             out.faces = j as i32;
             me[S_FACES] = (a.held[j] / (HANDS * a.mass[j])) as f32;
             me[S_FACES_KIN] = flag(a.line[i] == a.line[j]);
-            me[S_FACES_ASLEEP] = flag(a.asleep[j]);
+            me[S_FACES_ASLEEP] = flag(a.asleep[j] > 0);
         }
         if let Some(h) = self.strange_home(i) {
             me[S_RAIDS] = (self.tiles.pile[self.homes.tile[h] as usize] / LARDER).min(1.0) as f32;
@@ -180,7 +180,7 @@ impl World {
             (P_HUNGRY, a.energy[j] < 0.4 * a.cap[j]),
             (P_LADEN, a.held[j] > 0.0),
             (P_SICK, a.sick[j] > 0),
-            (P_ASLEEP, a.asleep[j]),
+            (P_ASLEEP, a.asleep[j] > 0),
         ];
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);

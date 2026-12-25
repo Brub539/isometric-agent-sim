@@ -30,15 +30,20 @@ pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
 pub const TIRING: f64 = 1.0 / 400.0;
 pub const RESTING: f64 = 1.0 / 150.0;
 /// Tiredness gained awake and lost in good sleep, per tick: with half a day's walking that makes
-/// eight hours of sleep a day [real].
+/// about six hours of sleep a day [real: 5.7 to 7.1 among foragers, Yetish et al. 2015].
 pub const WEARYING: f64 = 1.0 / 800.0;
-pub const SLEEPS_OFF: f64 = 1.0 / 200.0;
+pub const SLEEPS_OFF: f64 = 1.0 / 130.0;
 /// Of a fatal wound, per tick [chosen], and how many times that asleep and awake.
 pub const HEALING: f64 = 1.0 / 500.0;
 pub const HEALS_ASLEEP: f64 = 2.0;
 pub const HEALS_AWAKE: f64 = 0.5;
-/// What is left of good sleep in pouring rain.
-pub const WET_SLEEP: f64 = 0.3;
+/// Ticks until a sleeper surfaces and can get up or sleep on [real: cycles of about 90 minutes].
+pub const SLEEP_CYCLE: i32 = 25;
+/// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
+pub const WET_SLEEP: f64 = 0.4;
+pub const COLD_SLEEP: f64 = 0.5;
+/// What a sleeping body burns next to one that is awake and still [real: about 0.8].
+pub const ASLEEP_COST: f64 = 0.8;
 /// Poison cleared a tick, and the harm and the energy that one unit of it costs a tick.
 pub const POISON_OUT: f64 = 0.01;
 pub const POISON_HARM: f64 = 0.004;

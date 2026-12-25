@@ -213,7 +213,7 @@ impl Population {
             if world.agents.energy[i] <= 0.0 {
                 continue;
             }
-            if world.agents.asleep[i] {
+            if world.agents.asleep[i] > 0 {
                 (actions[i], brain.busy) = (SLEEP, 0);
                 continue;
             }

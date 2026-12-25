@@ -51,6 +51,12 @@ impl World {
         1.0 - (self.roof(t) / HUT).clamp(trees, 1.0)
     }
 
+    /// What tiredness takes away, from 0 to 1. It is hardly felt until late.
+    pub fn weary(&self, i: usize) -> f64 {
+        let tired = self.agents.tired[i];
+        if self.set.has(SLEEPING) { tired * tired } else { tired }
+    }
+
     /// Swimming and rain wet the skin, and air and fire dry it.
     fn get_wet(&mut self, i: usize, t: usize) {
         if !self.set.has(EXPOSED) {
@@ -71,7 +77,8 @@ impl World {
 
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
     /// one shivers. Whoever is tired out falls asleep on the spot. Cold, thirst, hunger, a
-    /// blow or one on the door wake up; so does having slept enough.
+    /// blow or one on the door wake up; so does having slept enough. Between
+    /// two cycles of sleep one can choose to get up.
     fn sleep(&mut self, i: usize, t: usize, extra: f64) {
         if !self.set.has(SLEEPING) {
             return;
@@ -80,13 +87,15 @@ impl World {
             self.agents.tired[i] = 0.0;
             return;
         }
-        if !self.agents.asleep[i] {
+        if self.agents.asleep[i] <= 0 {
             self.agents.tired[i] = (self.agents.tired[i] + WEARYING).min(1.0);
-            self.agents.asleep[i] = self.agents.tired[i] >= 1.0 && !self.swims(t);
+            if self.agents.tired[i] >= 1.0 && !self.swims(t) {
+                self.agents.asleep[i] = SLEEP_CYCLE;
+            }
             return;
         }
         let pours = self.pours_on(t);
-        let good = (1.0 - extra / SHIVER) * (1.0 - (1.0 - WET_SLEEP) * pours);
+        let good = (1.0 - (1.0 - COLD_SLEEP) * extra / SHIVER) * (1.0 - (1.0 - WET_SLEEP) * pours);
         self.agents.tired[i] = (self.agents.tired[i] - SLEEPS_OFF * good).max(0.0);
         let a = &self.agents;
         let raided = self.home_on(t).is_some_and(|h| self.raided(h));
@@ -94,7 +103,8 @@ impl World {
             || a.water[i] <= 0.0
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
-        self.agents.asleep[i] = !needs && self.agents.tired[i] > 0.0;
+        let rested = self.agents.tired[i] <= 0.0;
+        self.agents.asleep[i] = if needs || rested { 0 } else { a.asleep[i] - 1 };
     }
 
     /// Below this it has to make extra heat.
@@ -155,7 +165,8 @@ impl World {
         self.get_wet(i, t);
         let extra = self.keep_warm(i, t, lit);
         self.sleep(i, t, extra);
-        let mut cost = rate * (1.0 + extra);
+        let still = if self.agents.asleep[i] > 0 { ASLEEP_COST } else { 1.0 };
+        let mut cost = rate * (still + extra);
         if self.agents.pregnant[i] > 0 {
             cost += MOTHER_COST / PREGNANCY as f64;
             self.agents.pregnant[i] = (self.agents.pregnant[i] - 1).max(1);
@@ -202,7 +213,7 @@ impl World {
             return why;
         }
         if harm == 0.0 && self.agents.energy[i] > 0.2 * self.agents.cap[i] {
-            let speed = match self.agents.asleep[i] {
+            let speed = match self.agents.asleep[i] > 0 {
                 _ if !self.set.has(SLEEPING) => 1.0,
                 true => HEALS_ASLEEP,
                 false => HEALS_AWAKE,

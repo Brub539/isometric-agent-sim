@@ -235,13 +235,13 @@ fn only_sleep_makes_up_for_being_awake() {
     act_for(&mut w, 60, &acts);
     assert!(w.agents.tired[0] < 0.3 && w.agents.tired[1] > 0.5);
     assert!(w.agents.hurt[0] < 0.1 && w.agents.hurt[1] > 0.2, "sleep heals");
-    assert!(w.agents.asleep[0]);
+    assert!(w.agents.asleep[0] > 0);
     let before = w.agents.hurt[1];
     w.hit(1);
-    assert!(!w.agents.asleep[0] && w.agents.hurt[1] == before, "a sleeper can't strike back");
+    assert!(w.agents.asleep[0] == 0 && w.agents.hurt[1] == before, "a sleeper can't strike back");
     w.agents.tired[1] = 1.0;
     w.step(&vec![REST; w.agents.len()]);
-    assert!(w.agents.asleep[1], "whoever is tired out falls asleep on the spot");
+    assert!(w.agents.asleep[1] > 0, "whoever is tired out falls asleep on the spot");
 }
 
 #[test]

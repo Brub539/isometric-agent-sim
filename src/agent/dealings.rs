@@ -101,7 +101,7 @@ impl World {
     fn power(&self, j: usize) -> f64 {
         let a = &self.agents;
         let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
-        a.mass[j] * (1.0 - 0.5 * a.tired[j]) * tool
+        a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
     }
 
     /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
@@ -109,12 +109,12 @@ impl World {
     pub fn hit(&mut self, i: usize) -> f64 {
         let Some(j) = self.neighbour(i).filter(|_| self.set.has(FIGHTING)) else { return 0.0 };
         let out_of_door = self.walled(self.tile(i), self.tile(j));
-        if !out_of_door && !self.agents.asleep[j] {
+        if !out_of_door && self.agents.asleep[j] <= 0 {
             self.agents.hurt[i] += STRUCK_BACK * BLOW * self.power(j);
         }
         self.agents.hurt[j] += BLOW * self.power(i);
         self.agents.harmed[j] = self.agents.uid[i];
-        self.agents.asleep[j] = false;
+        self.agents.asleep[j] = 0;
         self.note(Kind::Struck, self.agents.uid[i], self.agents.uid[j], self.tile(j));
         if !out_of_door {
             self.rob(i, j);

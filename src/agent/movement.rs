@@ -33,7 +33,7 @@ impl World {
 
     fn stride(&self, i: usize, kind: u8) -> f64 {
         let load = 1.0 - 0.2 * self.agents.held[i] / HANDS;
-        let fit = (1.0 - 0.4 * self.agents.tired[i]) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
+        let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
         BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit
     }

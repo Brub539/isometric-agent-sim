@@ -215,7 +215,7 @@ impl World {
             self.die(i, why);
             return;
         }
-        let a = if self.agents.asleep[i] { SLEEP } else { a };
+        let a = if self.agents.asleep[i] > 0 { SLEEP } else { a };
         self.agents.last_action[i] = a;
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
@@ -262,7 +262,7 @@ impl World {
             FARM if self.set.has(FARMING) => return self.farm(i, t),
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
-            SLEEP => self.agents.asleep[i] = true,
+            SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
             _ => {}
         }
         0.0
