@@ -13,11 +13,13 @@ pub struct Thought {
     /// Hidden units for each place.
     pub hidden: [[f32; HIDDEN]; PLACES],
     pub logits: [f32; CHOICES],
+    /// The same hidden units for each of the tiles near by.
+    pub near: Vec<[f32; HIDDEN]>,
 }
 
 impl Default for Thought {
     fn default() -> Self {
-        Thought { hidden: [[0.0; HIDDEN]; PLACES], logits: [0.0; CHOICES] }
+        Thought { hidden: [[0.0; HIDDEN]; PLACES], logits: [0.0; CHOICES], near: vec![] }
     }
 }
 
@@ -35,23 +37,29 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
     for (k, &x) in memory.iter().enumerate() {
         add(&mut shared, g, PLACE + SELF + k, x);
     }
-    // Nobody can choose a place that is not on offer, so nothing is thought about it.
-    let offered = |q: usize| q == 0 || s.goals[q] >= 0;
-    for q in 0..PLACES {
-        let (place, hidden) = (&s.places[q], &mut out.hidden[q]);
-        if !offered(q) {
-            *hidden = [0.0; HIDDEN];
-            continue;
-        }
+    let look = |place: &[f32; PLACE]| {
         let mut sum = shared;
         for (k, &x) in place.iter().enumerate().filter(|(_, &x)| x != 0.0) {
             add(&mut sum, g, k, x);
         }
-        *hidden = sum.map(squash);
+        sum.map(squash)
+    };
+    // Nobody can choose a place that is not on offer, so nothing is thought about it.
+    let offered = |q: usize| q == 0 || s.goals[q] >= 0;
+    for q in 0..PLACES {
+        out.hidden[q] = if offered(q) { look(&s.places[q]) } else { [0.0; HIDDEN] };
     }
+    out.near.clear();
+    out.near.extend(s.near.iter().map(|near| look(&near.place)));
     out.logits = [0.0; CHOICES];
     for q in (1..PLACES).filter(|&q| offered(q)) {
         out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
+    }
+    for (k, hidden) in out.near.iter().enumerate() {
+        for j in 0..JOBS {
+            let row = PUT + j * HIDDEN;
+            out.logits[job_choice(j, k)] = dot(hidden, &g[row..row + HIDDEN]) * SHARP - MANY;
+        }
     }
     let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();
     for (k, &h) in out.hidden[0].iter().enumerate() {
@@ -64,6 +72,10 @@ pub fn think(g: &[f32; GENES], s: &Senses, memory: &[f32; MEMORY], out: &mut Tho
 
 /// How strongly the network holds to what it prefers.
 pub const SHARP: f32 = 2.0;
+
+/// There are many tiles and one is much like another, so together they weigh as much as one other
+/// choice at first: the logarithm of how many there are.
+pub const MANY: f32 = 3.2;
 
 /// The act that column a of the table of acts stands for.
 #[inline(always)]

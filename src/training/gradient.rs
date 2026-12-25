@@ -79,6 +79,24 @@ pub fn backward(
             credit(grad, f, x, &d);
         }
     }
+    for (k, h) in thought.near.iter().enumerate() {
+        let mut d = [0.0; HIDDEN];
+        for j in 0..JOBS {
+            let want = SHARP * d_logits[job_choice(j, k)];
+            if want != 0.0 {
+                add_scaled(&mut d, want, &g[PUT + j * HIDDEN..PUT + (j + 1) * HIDDEN]);
+                add_scaled(&mut grad[PUT + j * HIDDEN..PUT + (j + 1) * HIDDEN], want, h);
+            }
+        }
+        for k in 0..HIDDEN {
+            d[k] *= (1.0 - h[k].abs()).powi(2);
+            d_shared[k] += d[k];
+        }
+        let place = &senses.near[k].place;
+        for (f, &x) in place.iter().enumerate().filter(|(_, &x)| x != 0.0) {
+            credit(grad, f, x, &d);
+        }
+    }
     for (f, &x) in senses.me.iter().enumerate().filter(|(_, &x)| x != 0.0) {
         credit(grad, PLACE + f, x, &d_shared);
     }

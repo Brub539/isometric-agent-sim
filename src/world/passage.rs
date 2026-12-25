@@ -83,7 +83,9 @@ impl World {
         if shut || cliff || low + mine - high - hurdle > TOO_HIGH {
             return Step::Shut;
         }
-        let up = high + hurdle - low - mine - (high - low).clamp(0.0, 1.0);
+        // A gentle slope is no climb, up or down, but what stands on it is one from either side.
+        let rises = high - low;
+        let up = rises - rises.clamp(-1.0, 1.0) + hurdle - mine;
         if up <= 0.0 {
             return Step::Open;
         }
@@ -187,7 +189,7 @@ impl World {
         }
         let Step::Climb(ticks) = self.step_into(t, there, Who::Person(i)) else { return None };
         // What one holds is in the way: a full load makes it take three times as long.
-        let load = self.agents.held[i] / (HANDS * self.agents.mass[i]);
+        let load = self.agents.held[i] / (HANDS * self.agents.mass[i]) + self.agents.load[i];
         let fit = 1.0 - 0.5 * self.agents.hurt[i].min(1.0);
         self.agents.climbed[i] += fit / (1.0 + 2.0 * load);
         self.agents.worked[i] = true;

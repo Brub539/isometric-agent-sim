@@ -21,7 +21,7 @@ pub const FACULTIES: [&str; 3] = ["memory", "tastes", "places"];
 pub const WHOLE: u32 = (1 << FACULTIES.len()) - 1;
 
 /// A choice, with all it was made from besides the senses.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Choice {
     /// What memory held before.
     pub memory: [f32; MEMORY],
@@ -29,6 +29,12 @@ pub struct Choice {
     pub act: u8,
     /// The odds of doing just this.
     pub chance: f32,
+}
+
+impl Default for Choice {
+    fn default() -> Self {
+        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: REST, chance: 0.0 }
+    }
 }
 
 #[derive(Clone)]
@@ -45,6 +51,8 @@ pub struct Brain {
     pub goal: i32,
     /// The row of the animal it runs after, or -1.
     pub prey: i32,
+    /// What it is going to do to the tile that it goes to, or REST.
+    pub job: u8,
     pub busy: u8,
     pub heading: u8,
 }
@@ -60,6 +68,7 @@ impl Brain {
             choice: Choice::default(),
             goal: -1,
             prey: -1,
+            job: REST,
             busy: 0,
             heading: 1,
         }

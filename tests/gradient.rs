@@ -1,7 +1,7 @@
 //! The gradients written by hand must match what happens when a weight is nudged, back through
 //! ticks of memory.
 
-use isosim_engine::agent::senses::Senses;
+use isosim_engine::agent::senses::{Near, Senses};
 use isosim_engine::brain::genome::*;
 use isosim_engine::brain::network::{store, think, Thought};
 use isosim_engine::constants::*;
@@ -16,6 +16,9 @@ fn some_senses(dice: &mut Rng) -> Senses {
     s.places.iter_mut().flatten().for_each(|v| *v = any());
     s.me.iter_mut().for_each(|v| *v = any());
     s.goals = [0; PLACES];
+    for tile in 0..7 {
+        s.near.push(Near { tile, place: std::array::from_fn(|_| any()), can: [true; JOBS] });
+    }
     s
 }
 
@@ -72,7 +75,8 @@ fn gradient_through_time_matches_nudges() {
         ("act", ACT, STEP),
         ("step", STEP, STORE),
         ("store", STORE, KEEP),
-        ("keep", KEEP, GENES),
+        ("keep", KEEP, PUT),
+        ("put", PUT, GENES),
     ];
     for (name, from, to) in tables {
         let some: Vec<usize> = (0..60).map(|_| from + dice.below(to - from)).collect();

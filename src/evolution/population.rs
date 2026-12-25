@@ -234,6 +234,7 @@ impl Population {
                     (Ok(prey), _) => {
                         world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal))
                     }
+                    (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, brain.job, goal),
                     (_, Ok(goal)) => world.step_towards(i, goal),
                     _ => Some(actions[i]).filter(|&act| world.possible(i)[act as usize]),
                 };
@@ -245,20 +246,28 @@ impl Population {
             }
             sense(world, i, brain, customs.mind);
             let hands = world.possible(i);
-            let can = std::array::from_fn(|c| match c {
-                0 => true,
-                1..=WAYS => brain.senses.goals[c] >= 0,
-                _ => hands[c + 8 - WAYS],
+            let near = &brain.senses.near;
+            let can = std::array::from_fn(|c| match chosen(c) {
+                Choose::Plain(0) => true,
+                Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
+                Choose::Plain(c) => hands[c + 8 - WAYS],
+                Choose::Job(job, k) => near.get(k).is_some_and(|n| n.can[(job - LAY) as usize]),
             });
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             thought[i] = true;
-            (actions[i], brain.goal) = match choice {
-                0 => (REST, -1),
-                1..=WAYS => {
-                    let goal = brain.senses.goals[choice];
+            brain.job = REST;
+            (actions[i], brain.goal) = match chosen(choice) {
+                Choose::Plain(0) => (REST, -1),
+                Choose::Plain(c @ 1..=WAYS) => {
+                    let goal = brain.senses.goals[c];
                     (world.step_towards(i, goal as usize).unwrap_or(REST), goal)
                 }
-                _ => ((choice + 8 - WAYS) as u8, -1),
+                Choose::Plain(c) => ((c + 8 - WAYS) as u8, -1),
+                Choose::Job(job, k) => {
+                    let goal = brain.senses.near[k].tile as usize;
+                    brain.job = job;
+                    (world.go_on_with(i, job, goal).unwrap_or(REST), goal as i32)
+                }
             };
             if let FAMILY | MEET = choice {
                 world.agents.meets[i] = world.agents.uid[brain.senses.who[choice] as usize];
@@ -267,6 +276,7 @@ impl Population {
             brain.busy = match actions[i] {
                 act if BRIEF.contains(&act) && !world.aims(i, act) => 0,
                 _ if brain.prey >= 0 => CHASE - 1,
+                _ if brain.job != REST => JOB - 1,
                 _ => STINT - 1,
             };
         }

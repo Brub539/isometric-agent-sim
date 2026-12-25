@@ -33,9 +33,10 @@ impl World {
         let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
         self.air(t, lit)
             + HOME_WARMTH * self.roof(t)
+            + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + HEARTH * self.roof(t) } else { 0.0 }
             - WET_CHILL * wet
-            - WIND_CHILL * self.pours_on(t)
+            - WIND_CHILL * self.pours_on(t) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
     }
 
     pub fn swims(&self, t: usize) -> bool {
@@ -54,7 +55,11 @@ impl World {
     /// What tiredness takes away, from 0 to 1. It is hardly felt until late.
     pub fn weary(&self, i: usize) -> f64 {
         let tired = self.agents.tired[i];
-        if self.set.has(SLEEPING) { tired * tired } else { tired }
+        if self.set.has(SLEEPING) {
+            tired * tired
+        } else {
+            tired
+        }
     }
 
     /// Swimming and rain wet the skin, and air and fire dry it.

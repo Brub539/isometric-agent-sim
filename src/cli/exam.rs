@@ -8,7 +8,7 @@ use isosim_engine::evolution::population::Creature;
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::PARTS;
 
-use super::{error, mean, Done, ALL};
+use super::{all, error, mean, Done};
 
 /// Islands, and the first of their seeds. Nothing was ever tuned or chosen on these.
 const ISLANDS: u64 = 48;
@@ -27,7 +27,7 @@ pub fn run(paths: &[String]) -> Done {
     let off = FACULTIES.iter().position(|part| *part == paths[0]);
     let mind = WHOLE & !off.map_or(0, |k| 1 << k);
     let world = PARTS.iter().position(|part| *part == paths[0]);
-    let parts = ALL & !world.map_or(0, |k| 1 << k);
+    let parts = all() & !world.map_or(0, |k| 1 << k);
     for path in &paths[(off.is_some() || world.is_some()) as usize..] {
         let all = sit(&stock::load(Path::new(path))?, mind, parts);
         let (lives, people) = columns(&all);
@@ -60,10 +60,10 @@ pub fn parts(args: &[String]) -> Done {
     let [path, named @ ..] = args else { return Err("which brain?".into()) };
     let asked = |name: &str| named.is_empty() || named.iter().any(|n| n == name);
     let stock = stock::load(Path::new(path))?;
-    let whole = columns(&sit(&stock, WHOLE, ALL));
+    let whole = columns(&sit(&stock, WHOLE, all()));
     println!("{:14} {:>16} {:>16}   (standard error)", "worth, %", "life", "people");
-    let minds = FACULTIES.iter().enumerate().map(|(k, name)| (*name, WHOLE & !(1 << k), ALL));
-    let worlds = PARTS.iter().enumerate().map(|(k, name)| (*name, WHOLE, ALL & !(1 << k)));
+    let minds = FACULTIES.iter().enumerate().map(|(k, name)| (*name, WHOLE & !(1 << k), all()));
+    let worlds = PARTS.iter().enumerate().map(|(k, name)| (*name, WHOLE, all() & !(1 << k)));
     for (name, mind, parts) in minds.chain(worlds).filter(|part| asked(part.0)) {
         let less = columns(&sit(&stock, mind, parts));
         let worth = |a: &[f64], b: &[f64]| {

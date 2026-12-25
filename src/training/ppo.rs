@@ -42,10 +42,7 @@ pub const RECIPE: Recipe = Recipe {
     epochs: 10,
     rate: 1e-3,
     credit: Credit {
-        views: [
-            Horizon { gamma: 0.998, lambda: 0.95 },
-            Horizon { gamma: 0.9995, lambda: 0.99 },
-        ],
+        views: [Horizon { gamma: 0.998, lambda: 0.95 }, Horizon { gamma: 0.9995, lambda: 0.99 }],
         far: 0.0,
     },
     clip: 0.2,
@@ -85,6 +82,7 @@ impl Trainer {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
         genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),
@@ -113,7 +111,14 @@ impl Trainer {
         let seed = (self.dice.unit() * 4e9) as u64 * 64;
         let r = &self.recipe;
         let share = (r.kept as f64 / (1.2 * self.before).max(1.0)).min(1.0);
-        let terms = Terms { parts: self.parts, mind: self.mind, credit: r.credit, share, truth: r.truth, years: r.years };
+        let terms = Terms {
+            parts: self.parts,
+            mind: self.mind,
+            credit: r.credit,
+            share,
+            truth: r.truth,
+            years: r.years,
+        };
         self.batch = Some(match self.batch.take().filter(|_| r.years > 0) {
             Some(lived) => lived.go_on(seed, &self.genome, terms),
             None => Batch::new(r.islands, seed, &self.genome, terms),
