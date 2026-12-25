@@ -72,7 +72,7 @@ export class Engine {
 
   /** Begins a square island where about so many people land, all with much the same brain. */
   begin({ size, people, seed }, brain) {
-    this.lend(brain, (at) => this.calls.begin(size, people, seed, at, false));
+    this.lend(brain, (at) => this.calls.begin(size, people, seed, at));
     this.width = this.height = this.get("map.level").length ** 0.5;
   }
 

@@ -3,8 +3,8 @@
 
 use rayon::prelude::*;
 
-use super::batch::{weigh, Moment, Scene};
 use super::critic;
+use super::island::{weigh, Moment, Scene};
 use super::ppo::{Recipe, Trainer};
 use super::truth::{Truth, TRUTH};
 use crate::agent::senses::Senses;
@@ -191,12 +191,10 @@ fn person(
             _ => {}
         }
         row.push(Moment {
-            scene: Some(Box::new(scene)),
-            value,
             rewards: [reward as f32; critic::VIEWS],
             ticks: STEP,
             last,
-            ..Moment::default()
+            ..Moment::new(scene, value)
         });
         if last {
             life = Life::new(&mut dice);
