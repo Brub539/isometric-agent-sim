@@ -690,11 +690,11 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
 }
 
 /// Training may begin where people have lived for a while: some have a home, some food in it, and
-/// some neither.
+/// some neither. Some have a fence around plants, and some wood on their shoulders.
 #[test]
 fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
     let set = Settings { w: 48, h: 48, founders: 60, parts: (1 << PARTS.len()) - 1 };
-    let (mut full, mut empty, mut homeless) = (0, 0, 0);
+    let (mut full, mut empty, mut homeless, mut fenced, mut laden) = (0, 0, 0, 0, 0);
     for seed in 0..6 {
         let mut w = World::new(set, seed);
         w.begin_lived_in();
@@ -707,10 +707,16 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
                 empty += 1;
             }
         }
+        fenced += w.works.gate.iter().filter(|&&gate| gate).count();
+        laden += w.agents.load.iter().filter(|&&load| load > 0.0).count();
         homeless += w.agents.home.iter().filter(|&&t| t < 0).count();
         for _ in 0..50 {
             w.step(&vec![REST; w.agents.len()]);
         }
     }
-    assert!(full > 5 && empty > 2 && homeless > 5, "{full} full, {empty} empty, {homeless} without");
+    assert!(
+        full > 5 && empty > 2 && homeless > 5,
+        "{full} full, {empty} empty, {homeless} without"
+    );
+    assert!(fenced > 5 && laden > 5, "{fenced} fences and {laden} loads");
 }

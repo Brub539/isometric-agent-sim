@@ -80,7 +80,7 @@ pub const TILLED_LASTS: f64 = 1500.0;
 pub const WORKED: f64 = 0.1;
 /// How much faster plants grow on the loosest ground.
 pub const LOOSE: f64 = 0.4;
-/// Share of the nutrients of loose ground that SOIL_EVERY ticks of storm wash down a slope.
-pub const WASHES: f64 = 0.03;
+/// Share of the nutrients of loose ground that a tick of storm washes down a slope.
+pub const WASHES: f64 = 0.00075;
 /// Share of its nutrients that a plant draws from each of the four tiles beside it.
 pub const ROOTS_REACH: f64 = 0.12;

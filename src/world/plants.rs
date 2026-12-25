@@ -63,7 +63,8 @@ impl World {
 
     pub fn tend_plants(&mut self) {
         let lit = self.light();
-        let every = PLANT_EVERY as usize;
+        let every = self.every(PLANT_EVERY) as usize;
+        let ticks = every as f64;
         let last = self.plants.len();
         for f in (self.tick as usize % every..last).step_by(every) {
             let b = self.plants.biomass[f];
@@ -71,17 +72,17 @@ impl World {
                 continue;
             }
             let t = self.plants.tile[f] as usize;
-            if self.rng.unit() < PLANT_EVERY as f64 / PLANT_LIFE {
+            if self.rng.unit() < ticks / PLANT_LIFE {
                 self.uproot(f);
                 continue;
             }
-            self.grow(f, PLANT_EVERY as f64 * self.growing(t, lit));
+            self.grow(f, ticks * self.growing(t, lit));
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
-            let bites = (FROST_BITES * self.winter * PLANT_EVERY as f64 * frost).min(1.0);
+            let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);
             self.plants.biomass[f] -= bites * leaves;
-            self.plants.care[f] *= 1.0 - PLANT_EVERY as f64 / CARE_LASTS;
-            if self.rng.unit() < SEEDS * PLANT_EVERY as f64 * b * lit / MEAN_LIGHT {
+            self.plants.care[f] *= 1.0 - ticks / CARE_LASTS;
+            if self.rng.unit() < SEEDS * ticks * b * lit / MEAN_LIGHT {
                 self.cast_seed(f);
             }
         }

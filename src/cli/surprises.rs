@@ -46,7 +46,10 @@ const CHOICES: [&str; N_ACTIONS - 8 + WAYS] = [
 
 pub fn run(path: &str) -> Done {
     let (proved, lost) = search(&stock::load(Path::new(path))?, ISLANDS, FRESH);
-    println!("odds in %, with and without, on {} islands that had no part in the search", ISLANDS / 2);
+    println!(
+        "odds in %, with and without, on {} islands that had no part in the search",
+        ISLANDS / 2
+    );
     for s in &proved {
         let (what, when) = (CHOICES[s.choice], CIRCUMSTANCES[s.when].0);
         let (with, without) = (100.0 * s.with, 100.0 * s.without);

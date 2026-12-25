@@ -127,6 +127,6 @@ impl World {
 
     /// What was poured out dries off again.
     pub(super) fn dry_off(&mut self, t: usize) {
-        self.tiles.doused[t] *= 1.0 - DRIES_OFF * SOIL_EVERY as f64;
+        self.tiles.doused[t] *= 1.0 - DRIES_OFF * self.every(SOIL_EVERY) as f64;
     }
 }

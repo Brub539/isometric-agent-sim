@@ -63,9 +63,9 @@ pub const REFUSES: f64 = 0.3;
 /// plants, PLANT_ENERGY / HARVEST_NUTRIENT.
 pub const GRASS_NUTRIENT: f64 = 400.0;
 /// Share of what is in its gut that it drops in a tick, and the share of dung on the ground that
-/// the soil takes in at each update of it.
+/// the soil takes in in a tick.
 pub const DROPS: f64 = 1.0 / 200.0;
-pub const BREAKS_DOWN: f64 = 0.02;
+pub const BREAKS_DOWN: f64 = 0.0005;
 /// Dung in the arms of a grown body, what it gathers in a tick, and digs into a garden in one.
 pub const ARMFUL: f64 = 0.30;
 pub const FORKFUL: f64 = 0.05;

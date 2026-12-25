@@ -1,7 +1,9 @@
 //! What the rules of spears, bows and shields promise.
 
 use isosim_engine::agent::weapons::Craft;
+use isosim_engine::brain::WHOLE;
 use isosim_engine::constants::*;
+use isosim_engine::evolution::population::{Customs, Population};
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
@@ -374,4 +376,56 @@ fn weapons_are_laid_down_at_home() {
     w.step(&acts(&w, &[LAY_BY]));
     assert_eq!(w.agents.spear[0], 0.0);
     assert!(w.arms_on(t).is_some());
+}
+
+/// Someone who has just chosen to strike a grazer a tile away, in the middle of a field, with a
+/// stranger so many tiles off.
+fn hunter_and(stranger: f64) -> (Population, usize) {
+    let (w, _) = field(2, 0);
+    let mut p = Population::new(w.set, 3, vec![], Customs { mind: WHOLE, ..Customs::default() });
+    p.world = w;
+    let w = &mut p.world;
+    w.agents.x[1] = w.agents.x[0] + stranger;
+    let a = 0;
+    beast(w, w.agents.x[0] + 1.0, w.agents.y[0]);
+    w.agents.spear[0] = 0.5;
+    w.agents.stalks[0] = w.animals.uid[a];
+    w.look_again();
+    let began = (w.agents.hurt[0], w.dangers_near(0));
+    let b = p.brains[0].as_mut().unwrap();
+    (b.prey, b.job, b.busy, b.began) = (a as i32, HUNT, 39, began);
+    (p, a)
+}
+
+#[test]
+fn a_hunt_is_gone_on_with_until_the_animal_is_down() {
+    let (mut p, a) = hunter_and(9.0);
+    let mut blows = 0;
+    while p.world.animals.food[a] > 0.0 {
+        p.think();
+        assert!(!p.thought[0], "stopped to think after {blows} blows");
+        blows += (p.actions[0] == HUNT) as i32;
+        p.act();
+    }
+    assert!(blows > 1);
+    p.think();
+    assert!(p.thought[0], "went on after it was down");
+}
+
+#[test]
+fn a_stranger_who_comes_close_or_a_bad_wound_makes_a_hunter_think() {
+    let (mut p, _) = hunter_and(9.0);
+    p.world.agents.x[1] = p.world.agents.x[0] + 2.0;
+    p.world.look_again();
+    p.think();
+    assert!(p.thought[0], "did not look up");
+    let (mut p, _) = hunter_and(9.0);
+    p.world.agents.hurt[0] += 0.3;
+    p.world.agents.felt[0] = p.world.agents.hurt[0];
+    p.think();
+    assert!(p.thought[0], "did not mind its wounds");
+    // Who was there from the start is no news.
+    let (mut p, _) = hunter_and(2.0);
+    p.think();
+    assert!(!p.thought[0]);
 }

@@ -205,7 +205,12 @@ pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
             p.tick();
             if p.world.tick % EVERY == 0 {
                 MOMENTS.iter().enumerate().for_each(|(m, moment)| {
-                    put(&p, moment, brains, &mut sums.iter_mut().map(|s| &mut s[m]).collect::<Vec<_>>())
+                    put(
+                        &p,
+                        moment,
+                        brains,
+                        &mut sums.iter_mut().map(|s| &mut s[m]).collect::<Vec<_>>(),
+                    )
                 });
             }
         }
@@ -222,9 +227,8 @@ pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
 fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut [f64; 3]]) {
     let w = &p.world;
     let n = w.agents.len();
-    let awake = |&i: &usize| {
-        w.agents.energy[i] > 0.0 && w.agents.asleep[i] <= 0 && !w.agents.carried[i]
-    };
+    let awake =
+        |&i: &usize| w.agents.energy[i] > 0.0 && w.agents.asleep[i] <= 0 && !w.agents.carried[i];
     let start = w.tick as usize % n;
     let some = (start..n).chain(0..start).filter(awake).filter(|&i| (moment.fits)(w, i));
     for i in some.take(ASKED) {

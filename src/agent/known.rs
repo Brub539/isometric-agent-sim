@@ -41,8 +41,9 @@ impl Known {
         self.how[j * self.span + i] = how;
     }
 
-    fn fade(&mut self) {
-        self.how.iter_mut().for_each(|k| *k = if *k < 0.01 { 0.0 } else { *k * REMEMBERED });
+    fn fade(&mut self, ticks: i32) {
+        let left = 1.0 - ticks as f32 * FADES;
+        self.how.iter_mut().for_each(|k| *k = if *k < 0.01 { 0.0 } else { *k * left });
     }
 }
 
@@ -84,11 +85,12 @@ impl World {
     }
 
     pub(crate) fn get_acquainted(&mut self) {
-        if self.tick % MEET_EVERY != 0 {
+        let (meet, forget) = (self.every(MEET_EVERY), self.every(FORGET_EVERY));
+        if self.tick % meet != 0 {
             return;
         }
-        if self.tick % FORGET_EVERY == 0 {
-            self.known.fade();
+        if self.tick % forget == 0 {
+            self.known.fade(forget);
         }
         for i in 0..self.agents.len() {
             if self.agents.energy[i] <= 0.0 {
@@ -100,7 +102,7 @@ impl World {
                 let (ex, ey) = (agents.x[j] - x, agents.y[j] - y);
                 if j < i && agents.energy[j] > 0.0 && ex * ex + ey * ey <= TALKING * TALKING {
                     let how = known.get(i, j);
-                    known.set(i, j, how + GETS_TO_KNOW * (1.0 - how));
+                    known.set(i, j, how + meet as f32 * GETS_TO_KNOW * (1.0 - how));
                 }
             });
         }
