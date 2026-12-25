@@ -3,10 +3,10 @@
 export const HIDDEN = 32;
 export const MEMORY = 16;
 export const WAYS = 11; // places it can choose to go to
-export const OUT = 20; // acts done on the spot, rest among them
-export const PLACE = 47; // numbers a brain gets about one place
+export const OUT = 22; // acts done on the spot, rest among them
+export const PLACE = 53; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 53; // numbers it gets about its own body
+export const SELF = 61; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
