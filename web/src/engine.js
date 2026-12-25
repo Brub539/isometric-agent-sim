@@ -106,6 +106,16 @@ export class Engine {
     return this.calls.column(...place) ? this.answer() : undefined;
   }
 
+  /** Who belongs together (a group for each row of people, or -1), and for each block of 4 by 4 tiles
+   * who holds it (-1 nobody, -2 several) and how fresh the signs there are. Measured from what people do. */
+  territory() {
+    if (!this.calls.territory?.()) return null;
+    const all = this.answer().slice();
+    const people = 1 + all[0];
+    const blocks = (all.length - people) / 2;
+    return { people: all.subarray(1, people), blocks: all.subarray(people, people + blocks), fresh: all.subarray(people + blocks) };
+  }
+
   /** The tile each forager is walking to, or -1. */
   goals() {
     this.calls.goals();

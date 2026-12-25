@@ -27,16 +27,20 @@ pub struct Signs {
 impl Signs {
     pub fn new(w: usize, h: usize) -> Self {
         let (cols, rows) = (w.div_ceil(BLOCK), h.div_ceil(BLOCK));
-        Signs { cols, rows, trails: vec![[NONE; TRAILS]; cols * rows], stands: vec![NONE; cols * rows] }
+        Signs {
+            cols,
+            rows,
+            trails: vec![[NONE; TRAILS]; cols * rows],
+            stands: vec![NONE; cols * rows],
+        }
     }
 
     fn tread(&mut self, b: usize, uid: i32, row: u32) {
         let trails = &mut self.trails[b];
         let known = trails.iter().position(|t| t.uid == uid);
         let k = known.unwrap_or_else(|| {
-            let least = (1..TRAILS).fold(0, |k, n| {
-                if trails[n].fresh < trails[k].fresh { n } else { k }
-            });
+            let least =
+                (1..TRAILS).fold(0, |k, n| if trails[n].fresh < trails[k].fresh { n } else { k });
             // Whoever comes new treads out the faintest.
             trails[least] = Trail { uid, row, fresh: 0.0 };
             least
@@ -75,7 +79,8 @@ impl World {
         let b = self.block_of(t);
         let all = self.signs.trails[b].iter().chain(std::iter::once(&self.signs.stands[b]));
         all.map(of).filter_map(|(row, fresh, uid)| {
-            let lives = fresh > 0.02 && self.agents.uid[row] == uid && self.agents.energy[row] > 0.0;
+            let lives =
+                fresh > 0.02 && self.agents.uid[row] == uid && self.agents.energy[row] > 0.0;
             lives.then_some((row, fresh))
         })
     }

@@ -7,6 +7,7 @@ use crate::brain::genome::{Mutation, GENES};
 use crate::brain::network::odds;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
+use crate::evolution::groups::Watcher;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
@@ -25,6 +26,7 @@ struct Page {
     numbers: Vec<f32>,
     /// Four numbers for every event since they were last read: kind, who, to whom, on which tile.
     events: Vec<i32>,
+    watcher: Watcher,
 }
 
 thread_local! {
@@ -86,7 +88,10 @@ pub unsafe extern "C" fn begin(
         let brain = brain.to_vec().into_boxed_slice().try_into().unwrap();
         stock = vec![stock::one(&brain)];
     }
-    on(|p| p.island = Some(Population::new(set, seed as u64, stock, customs)))
+    on(|p| {
+        p.island = Some(Population::new(set, seed as u64, stock, customs));
+        p.watcher = Watcher::default();
+    })
 }
 
 /// Opens a school of so many islands. `from` holds nothing for an untrained brain, GENES numbers for
@@ -190,6 +195,22 @@ pub extern "C" fn events() -> bool {
     on(|p| {
         p.numbers = p.events.iter().map(|&v| v as f32).collect();
         p.events.clear();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Who belongs together and who holds which land, as a watcher sees it: how many rows of people there
+/// are, the group of each or -1, then for each block of BLOCK tiles the group that holds it, -1 for
+/// nobody or -2 for several, and then for each block how fresh its signs are. Ask now and then, not
+/// every tick.
+#[no_mangle]
+pub extern "C" fn territory() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let seen = p.watcher.look(&island.world);
+        p.numbers = vec![seen.people.len() as f32];
+        p.numbers.extend(seen.people.iter().chain(&seen.blocks).map(|&g| g as f32));
+        p.numbers.extend(seen.fresh);
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

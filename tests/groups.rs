@@ -3,7 +3,7 @@
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::brain::notebook::Notebook;
 use isosim_engine::constants::*;
-use isosim_engine::evolution::groups::{groups, land};
+use isosim_engine::evolution::groups::{groups, land, Watcher};
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
@@ -217,4 +217,20 @@ fn a_blow_costs_half_of_a_friendship() {
     w.known.set(0, 1, 0.8);
     go(&mut w, 1, &[HIT, REST]);
     assert!((w.knows(0, 1) - 0.4).abs() < 0.03);
+}
+
+#[test]
+fn a_group_keeps_its_number_when_people_leave_it_and_the_smaller_part_gets_a_new_one() {
+    let (mut w, _) = people(5, 0, 0);
+    let mut watcher = Watcher::default();
+    let all = |w: &mut World, how: &dyn Fn(usize, usize) -> bool| {
+        (0..5).for_each(|i| (0..i).for_each(|j| w.known.set(i, j, how(i, j) as u8 as f32)));
+    };
+    all(&mut w, &|_, _| true);
+    let before = watcher.look(&w).people[0];
+    all(&mut w, &|i, j| (i < 2) == (j < 2));
+    let after = watcher.look(&w).people;
+    assert!(after[2] == before && after[4] == before && after[0] != before && after[0] >= 0);
+    all(&mut w, &|_, _| true);
+    assert!(watcher.look(&w).people[..5].iter().all(|&g| g == before));
 }
