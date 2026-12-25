@@ -62,6 +62,12 @@ pub const CLIMATE_MEMORY: f64 = 24_000.0;
 pub const WARMTH_WANDERS: f64 = 1.5;
 pub const RAIN_WANDERS: f64 = 0.15;
 
+/// One winter in so many is a hard one: how many times faster its frost kills, and how much colder
+/// it is for each time more, C [chosen].
+pub const HARD_ODDS: f64 = 0.2;
+pub const HARD: f64 = 4.0;
+pub const HARD_COLD: f64 = 1.0;
+
 /// Ticks from dawn to dawn.
 pub const DAY: i32 = 400;
 /// Share of the day with the sun up.

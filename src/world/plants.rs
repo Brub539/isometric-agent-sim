@@ -76,8 +76,9 @@ impl World {
             }
             self.grow(f, PLANT_EVERY as f64 * self.growing(t, lit));
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
-            let leaves = (self.plants.biomass[f] - ROOTS).max(0.0);
-            self.plants.biomass[f] -= FROST_BITES * PLANT_EVERY as f64 * frost * leaves;
+            let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
+            let bites = (FROST_BITES * self.winter * PLANT_EVERY as f64 * frost).min(1.0);
+            self.plants.biomass[f] -= bites * leaves;
             self.plants.care[f] *= 1.0 - PLANT_EVERY as f64 / CARE_LASTS;
             if self.rng.unit() < SEEDS * PLANT_EVERY as f64 * b * lit / MEAN_LIGHT {
                 self.cast_seed(f);

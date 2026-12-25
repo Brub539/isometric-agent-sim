@@ -133,6 +133,10 @@ impl World {
         self.animals.food[a] -= ANIMAL_COST[kind as usize] * build * self.grown(a);
         if kind == GRAZER {
             self.graze(a);
+        } else if self.animals.mode[a] == FLEEING {
+            self.flee(a);
+        } else if self.animals.hurt[a] > WARY {
+            self.shy_away(a);
         } else if lit > 0.25 || self.animals.mode[a] == CHASING {
             self.hunt(a);
         }

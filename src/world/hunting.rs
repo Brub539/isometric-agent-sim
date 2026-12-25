@@ -159,8 +159,17 @@ impl World {
         }
     }
 
+    /// A wounded hunter keeps away from people until it has healed.
+    pub fn shy_away(&mut self, a: usize) {
+        let reach = NOTICE[HUNTER as usize] * self.animals.sight[a];
+        if let Some((_, i)) = self.nearest_person_to(a, reach, false) {
+            (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, i as i32);
+            self.animals.clock[a] = STAMINA[HUNTER as usize];
+        }
+    }
+
     pub fn flee(&mut self, a: usize) {
-        let kind = GRAZER as usize;
+        let kind = self.animals.kind[a] as usize;
         let place = self.position(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
         let Some((x, y)) = place else {
             (self.animals.mode[a], self.animals.clock[a]) = (TIRED, RECOVER[kind]);

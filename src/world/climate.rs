@@ -44,6 +44,9 @@ fn swing(phase: f64) -> f64 {
     }
 }
 
+/// When winter begins.
+const HALF_YEAR: i32 = YEAR / 2;
+
 impl World {
     /// 1 at midsummer, -1 at midwinter.
     pub fn season(&self) -> f64 {
@@ -59,6 +62,7 @@ impl World {
         let v = self.map.warmth[t]
             + self.climate[0]
             + SEASON_SWING * self.season()
+            - HARD_COLD * (self.winter - 1.0)
             + DAY_SWING * (light - 0.45);
         if self.weather[0] > 0 {
             v - STORM_COOLING
@@ -96,6 +100,11 @@ impl World {
         }
         if !self.set.has(WEATHER) {
             return;
+        }
+        match self.tick % YEAR {
+            0 => self.winter = 1.0,
+            HALF_YEAR if self.rng.unit() < HARD_ODDS => self.winter = HARD,
+            _ => {}
         }
         for v in &mut self.weather {
             *v = (*v - 1).max(0);

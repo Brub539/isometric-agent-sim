@@ -16,6 +16,9 @@ pub const STAMINA: [i32; 2] = [45, 25];
 pub const RECOVER: [i32; 2] = [90, 20];
 /// Of a wound that kills a reference body.
 pub const BITE: [f64; 2] = [0.3, 0.0];
+/// The wound from which a hunter keeps away from people [real idea: wolves that were hunted avoid
+/// us]. Without it, people who can fight kill off every hunter within a few years.
+pub const WARY: f64 = 0.2;
 /// How many times worse a bite is for a grazer: hunters are made for them.
 pub const TEARS: f64 = 2.0;
 /// Change of speed or sight from parent to young, one standard deviation, and how far they can go.

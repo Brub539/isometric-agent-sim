@@ -30,6 +30,8 @@ pub struct World {
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
     pub climate: [f64; 2],
+    /// How hard this winter is: 1, or HARD now and then.
+    pub winter: f64,
     /// What each pool of fresh water holds, 1 for each of its tiles when full.
     pub waters: Vec<f64>,
     /// How many plants there are of each look.
@@ -63,6 +65,7 @@ impl World {
             next_uid: 0,
             weather: [0, 0],
             climate: [0.0; 2],
+            winter: 1.0,
             waters: vec![],
             looks: [0; LOOKS],
             fires: vec![],
