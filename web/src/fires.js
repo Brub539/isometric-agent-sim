@@ -3,6 +3,7 @@
 
 import { Model, Program, Rows } from "./gl.js";
 import { HUT } from "./house.js";
+import { RIDGE } from "./plots.js";
 import { COPY, Solid, programs } from "./solids.js";
 import { chance, clamp } from "./theme.js";
 
@@ -199,7 +200,7 @@ export class Fires {
       const roof = now.home[t] >= 0 && now.strength[now.home[t]] >= HUT;
       const high = SIZES[0] + (SIZES[1] - SIZES[0]) * heat(left);
       const size = roof ? Math.min(INDOORS, high) : high;
-      this.rows.add(x, land.at(x, y), y, size, heat(left), 2 * Math.ceil(left / LOAD), lives(left), chance(t, 8));
+      this.rows.add(x, land.at(x, y) + (now.beds.has(t) ? RIDGE : 0), y, size, heat(left), 2 * Math.ceil(left / LOAD), lives(left), chance(t, 8));
     });
     this.burning = this.rows.length;
     if (camera.spans < SIMPLER)

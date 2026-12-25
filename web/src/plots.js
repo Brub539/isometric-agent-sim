@@ -3,11 +3,13 @@
 // bare, and grass takes it back.
 
 import { Model, Rows } from "./gl.js";
+import { FINE } from "./land.js";
 import { DAY } from "./names.js";
 import { Solid, own, programs } from "./solids.js";
+import { HEIGHTS } from "./terrain.js";
 import { mix, rgb } from "./theme.js";
 
-const WIDE = 16;
+const WIDE = 12;
 export const TENDED = 0.08; // care from which a plant is part of a plot
 const SOWN = -2; // where a plant comes from that somebody sowed, as in the engine
 const BARE = 1.5 * DAY; // ticks after which grass has taken back a bed
@@ -17,7 +19,6 @@ const FURROW = 0.02;
 const [DRY, WET] = ["#9c7a55", "#5f4530"].map(rgb);
 const TURF = own("#ffffff");
 const NEARBY = [50, 75]; // tiles from the eye between which beds sink into the colour of the ground
-const CORNERS = [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]];
 const BANK = 100; // parts from 100: the bank on each side: right, far, left, near
 
 /** Whether people look after a plant: they sowed it, or they have tended it of late. */
@@ -46,36 +47,47 @@ const profile = (z) => FURROW + (RIDGE - FURROW) * (0.5 + 0.5 * Math.cos(z * 6 *
 
 function bed() {
   const solid = new Solid();
-  const [along, across] = [4, 18];
+  const [along, across] = [FINE, 6 * FINE]; // its corners lie on those of the ground
   const at = (i, j) => {
-    const [x, z] = [-0.5 + i / along, j / across - 0.5];
+    const [x, z] = [i / along - 0.5, j / across - 0.5].map((v) => v * 1.012); // a hair wider, so that no gap shows
     const slope = (profile(z + 0.01) - profile(z - 0.01)) / 0.02;
     const crumbs = 0.008 * Math.sin(i * 5.1 + j * 2.3) * (i % along ? 1 : 0);
     return [[x, profile(z) + crumbs, z], [0, 1 / Math.hypot(1, slope), -slope / Math.hypot(1, slope)]];
   };
   solid.weave(along, across, at, own());
   [[0.5, 0, 0], [0, -0.5, 1], [-0.5, 0, 0], [0, 0.5, 1]].forEach(([x, z, lies], k) => {
-    const [a, b] = lies ? [[-0.54, 0, z], [0.54, 0, z]] : [[x, 0, -0.54], [x, 0, 0.54]];
-    solid.part(BANK + k).rod(a, b, [0.07, 0.07], TURF, { sides: 7 });
+    solid.part(BANK + k);
+    for (let n = 0; n < FINE; n++) {
+      const [a, b] = [n, n + 1].map((m) => (m === 0 ? -0.54 : m === FINE ? 0.54 : m / FINE - 0.5));
+      const ends = lies ? [[a, 0, z], [b, 0, z]] : [[x, 0, a], [x, 0, b]];
+      solid.rod(...ends, [0.07, 0.07], TURF, { sides: 7, caps: n === 0 || n === FINE - 1 });
+    }
   });
   return solid;
 }
 
-/** The bed follows the ground: beds side by side have the same height where they meet. A bank stands only
- * where the field ends. */
+/** The bed lies on the ground wherever that goes. A bank stands only where the field ends. */
 const LIES = `
-layout(location = 6) in vec4 corners; // how high the ground is there: north-west, north-east, south-west, south-east
-layout(location = 7) in vec4 more; // on which sides the field ends, how much is left, a bump in the middle
+layout(location = 6) in vec4 more; // on which sides the field ends, how much is left
+${HEIGHTS}
+/** The ground as terrain.js draws it, in two triangles for each of its squares. */
+float below(vec2 place) {
+  vec2 u = place * ${FINE}.0, k = fract(u);
+  ivec2 p = ivec2(floor(u));
+  float a = height(p), b = height(p + ivec2(1, 0)), c = height(p + ivec2(0, 1)), d = height(p + 1);
+  return k.x + k.y < 1.0 ? a + (b - a) * k.x + (c - a) * k.y : d + (c - d) * (1.0 - k.x) + (b - d) * (1.0 - k.y);
+}
 void main() {
   float far = smoothstep(${NEARBY[0]}.0, ${NEARBY[1]}.0, distance(eye, spot.xyz));
   vec3 p = point;
   int side = int(part) - ${BANK};
   if (side >= 0 && (int(more.x) >> side) % 2 == 0) p.y = -0.2;
   p.y = p.y * (1.0 - far) * (0.35 + 0.65 * more.y) - 0.12 * far - 0.09 * (1.0 - more.y);
-  vec2 k = clamp(p.xz + 0.5, 0.0, 1.0);
-  p.y += mix(mix(corners.x, corners.y, k.x), mix(corners.z, corners.w, k.x), k.y) + more.z * 16.0 * k.x * (1.0 - k.x) * k.y * (1.0 - k.y);
-  vec2 rises = vec2(corners.y + corners.w - corners.x - corners.z, corners.z + corners.w - corners.x - corners.y) / 2.0;
-  settle(p, normalize(facing - vec3(rises.x, 0, rises.y)), 1.0);
+  vec2 here = spot.xz + p.xz;
+  float ground = below(here);
+  p.y += ground - spot.y;
+  vec2 rises = vec2(below(here + vec2(0.1, 0)), below(here + vec2(0, 0.1))) - ground;
+  settle(p, normalize(facing - vec3(rises.x, 0, rises.y) * 10.0), 1.0);
   if (side >= 0) tone = mix(dress.rgb, vec3(0.66, 0.66, 0.42), 0.6);
 }`;
 
@@ -95,16 +107,7 @@ export class Plots {
         if (!camera.sees(x, y)) continue;
         const earth = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3)).map((c) => c / 255);
         const ends = [t + 1, t - w, t - 1, t + w].reduce((sum, n, k) => sum + (now.beds.has(n) ? 0 : 1 << k), 0);
-        const high = land.at(x, y);
-        const corners = CORNERS.map(([u, v]) => land.at(x + u, y + v) - high);
-        // Where the ground swells between the corners, the bed does too.
-        const [nw, ne, sw, se] = corners;
-        const bump = Math.max(-(nw + ne + sw + se) / 4, ...CORNERS.map(([u, v]) => {
-          const [a, b] = [0.5 + u / 2, 0.5 + v / 2];
-          const flat = (nw * (1 - a) + ne * a) * (1 - b) + (sw * (1 - a) + se * a) * b;
-          return (land.at(x + u / 2, y + v / 2) - high - flat) * 1.78;
-        }));
-        this.rows.add(x, high + 0.022, y, 1, ...earth, 0, ...corners, ends, left, Math.max(0, bump), 0);
+        this.rows.add(x, land.at(x, y), y, 1, ...earth, 0, ends, left, 0, 0);
       }
     this.model.load(this.rows);
   }
