@@ -88,7 +88,8 @@ pub const MOMENTS: [Moment; 13] = [
         name: "Tired",
         does: "lies down to sleep",
         fits: |w, i| w.can_sleep(i, w.tile(i)),
-        before: |w, i| w.agents.tired[i] = 0.4,
+        // Nobody falls asleep before it is DROWSY, so this asks whether it lies down once it can.
+        before: |w, i| w.agents.tired[i] = 0.1,
         after: |w, i| w.agents.tired[i] = 0.9,
         choices: &[act(SLEEP)],
     },
@@ -153,30 +154,26 @@ pub const MOMENTS: [Moment; 13] = [
         choices: &[act(HIT)],
     },
     Moment {
-        name: "Prey in sight, with a spear",
-        does: "hunts, being hungry",
+        name: "Prey in reach, being hungry",
+        does: "hunts",
         fits: |w, i| grown(w, i) && prey_near(w, i),
-        before: |w, i| {
-            feed(w, i, 0.25);
-            arm(w, i, 0.0)
-        },
-        after: |w, i| {
-            feed(w, i, 0.25);
-            arm(w, i, 1.0)
-        },
+        before: |w, i| feed(w, i, 0.95),
+        after: |w, i| feed(w, i, 0.25),
         choices: &[act(HUNT), ANIMAL],
     },
     Moment {
-        name: "Winter is coming",
+        // The season is told by how warm the days are, which is the same in early spring and in late
+        // autumn, so high summer is set against the first weeks of winter.
+        name: "Winter has begun",
         does: "takes food or puts it by, being full",
         fits: |w, i| grown(w, i) && w.within_reach(i, w.tile(i)).is_some(),
         before: |w, i| {
             feed(w, i, 0.95);
-            w.tick = YEAR / 20
+            w.tick = YEAR / 4
         },
         after: |w, i| {
             feed(w, i, 0.95);
-            w.tick = YEAR / 2 - YEAR / 20
+            w.tick = YEAR * 13 / 20
         },
         choices: &[act(TAKE), act(LAY_BY)],
     },
