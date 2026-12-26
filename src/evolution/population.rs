@@ -32,6 +32,8 @@ pub struct Customs {
     /// A control: children get the genes of two of the living drawn by lot, and not those of their
     /// parents. Whoever does well leaves no more behind than anyone else.
     pub lottery: bool,
+    /// For tests: the row of one person plus one, and the choices it does not have.
+    pub barred: (usize, u64),
 }
 
 /// What i senses, with what it remembers of places, plants and people.
@@ -290,6 +292,13 @@ impl Population {
         network::odds(&brain.thought.logits, &offered(world, i, &brain))
     }
 
+    /// For tests: whatever was done to i from outside is not a reward. Its children's bodies as well.
+    pub fn settle_comfort(&mut self, i: usize) {
+        self.comfort[i] = self.world.comfort(i);
+        let uid = self.world.agents.uid[i];
+        for j in 0..self.brains.len() { if self.brains[j].is_some() && (self.world.agents.mother[j] == uid || self.world.agents.father[j] == uid) { self.comfort[j] = self.world.comfort(j); } }
+    }
+
     /// What i would be told, remember and could choose from in a world that differs from its own.
     pub fn posed(&self, world: &World, i: usize) -> Option<(Packed, [f32; MEMORY], [bool; CHOICES])> {
         let mut brain = self.brains[i].clone()?;
@@ -315,7 +324,10 @@ impl Population {
                 continue;
             }
             sense(world, i, brain, customs.mind);
-            let can = offered(world, i, brain);
+            let mut can = offered(world, i, brain);
+            if customs.barred.0 == i + 1 {
+                can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1 >> c & 1 == 0);
+            }
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             actions[i] = set_out(world, i, brain, choice);
             thought[i] = true;

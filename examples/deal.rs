@@ -1,0 +1,197 @@
+//! deal STOCK...: what does it bring to do it, and when does the gain come? In a moment that fits, the island is copied twice with the same dice. On one copy the person
+//! is made to do the thing and then left to its own brain, on the other it is left to its own brain from the start. What each tick brings the doer (its own body, and half of its
+//! children, exactly what training pays) is added up, a later tick counting .998 of the one before. N islands, CASES=1,2,.. , PER pairs for each island and case.
+use isosim_engine::brain::WHOLE;
+use isosim_engine::evolution::{population::*, stock};
+use isosim_engine::settings::*;
+use isosim_engine::simulation::World;
+use rayon::prelude::*;
+type F = fn(&World, usize) -> bool;
+/// What to do in the k-th tick since: an act, Free for its own choice this tick, or Done.
+enum Do { Act(u8), Free, Own, Done }
+type P = fn(&World, usize, i32, &mut [i32; 4]) -> Do;
+struct Case { name: &'static str, fits: F, make: fn(&mut World, usize), plan: P, last: i32 }
+/// Free gifts to one of the two copies: the most that the thing itself could be worth.
+fn gift(w: &mut World, i: usize, what: &str) {
+    let t = w.tile(i);
+    match what {
+        "armful" => hand(w, i, 1.0),
+        "spear" => w.agents.spear[i] = 1.0,
+        "belly" => { w.agents.energy[i] = 0.98 * w.agents.cap[i]; w.agents.gut[i] = 0.9 * w.agents.mass[i] * 0.8; w.agents.broth[i] = 20.0; }
+        "meat" => w.lay(t, isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 }),
+        "larder" => { let h = w.agents.home[i] as usize; let look = if w.tiles.pile_look[h] >= 0 { w.tiles.pile_look[h] as u8 } else { 0 }; w.lay(h, isosim_engine::agent::hands::Food { look, amount: 4.0, toxin: 0.0, bitter: 0.0 }); }
+        "hut" => { for _ in 0..80 { if w.roof(t) >= HUT { break; } w.agents.load[i] = 1.0; w.agents.rock[i] = false; w.build(i, t); } w.agents.load[i] = 0.0; }
+        "house" => { let h = w.home_on(w.agents.home[i] as usize).unwrap(); w.homes.strength[h] = HOUSE; w.homes.timber[h] = 6.0; w.homes.rock[h] = 6.0; w.homes.door[h] = w.sound_door(h); }
+        "field" => { let g = w.map.grid; let (x, y) = g.place(t); for a in -1..=1 { for b in -1..=1 { if let Some(q) = g.tile(x + a, y + b) { if w.tiles.plant_at[q] < 0 && w.vacant(q) { w.sprout(q, isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, -1); } let f = w.tiles.plant_at[q]; if f >= 0 { w.tiles.tilled[q] = 1.0; w.plants.care[f as usize] = 1.0; w.plants.toxin[f as usize] = 0.0; } } } } }
+        "heal" => w.agents.hurt[i] = 0.0,
+        _ => {}
+    }
+}
+fn full(w: &World, i: usize) -> f64 { (w.agents.energy[i] + w.agents.broth[i]) / w.agents.cap[i] }
+fn grown(w: &World, i: usize) -> bool { w.agents.age[i] >= ADULT }
+fn y(w: &World) -> i32 { w.tick % YEAR }
+fn grazer(w: &World, i: usize) -> bool { w.wild_neighbour(i).is_some_and(|a| w.animals.kind[a] == GRAZER) }
+fn dist(w: &World, s: usize, t: usize) -> i32 { let ((x, y), (a, b)) = (w.map.grid.place(s), w.map.grid.place(t)); (x - a).abs().max((y - b).abs()) }
+fn home_near(w: &World, i: usize, far: i32) -> bool { usize::try_from(w.agents.home[i]).is_ok_and(|t| t != w.tile(i) && w.roof(t) >= HUT && dist(w, t, w.tile(i)) <= far) }
+fn cold(w: &World, i: usize) -> bool { w.air(w.tile(i), w.light()) < w.critical(i) - 5.0 }
+fn night(w: &World) -> bool { w.tick % DAY > (DAYLIGHT * DAY as f64) as i32 }
+fn plant(w: &World, i: usize, leaves: f64) -> bool { let q = w.tiles.plant_at[w.tile(i)]; q >= 0 && w.plants.toxin[q as usize] < 0.2 && w.leaves(q as usize) > leaves }
+fn nothing(_: &mut World, _: usize) {}
+fn child(w: &World, i: usize) -> bool { w.neighbour(i).is_some_and(|j| w.parent_of(i, j) && w.agents.age[j] < ADULT && !w.agents.carried[j] && w.agents.age[j] > NURSING) }
+fn hand(w: &mut World, j: usize, amount: f64) { w.agents.held_look[j] = 0; (w.agents.held[j], w.agents.held_toxin[j], w.agents.held_bitter[j]) = (amount, 0.0, 0.0); }
+fn starve_child(w: &mut World, i: usize) { let j = w.neighbour(i).unwrap(); w.agents.energy[j] = 0.2 * w.agents.cap[j]; w.agents.gut[j] = 0.0; w.agents.broth[j] = 0.0; hand(w, i, 1.0); }
+fn spear(w: &mut World, i: usize) { w.agents.spear[i] = 1.0; }
+/// Strikes, runs after, goes to the meat and eats it.
+fn hunt(w: &World, i: usize, k: i32, s: &mut [i32; 4]) -> Do {
+    let here = w.tile(i);
+    if k == 0 { s[0] = w.wild_neighbour(i).map_or(-1, |a| w.animals.uid[a]); s[1] = -1; }
+    if s[1] >= 0 { // the meat lies there
+        let t = s[1] as usize;
+        if w.tiles.pile_look[t] != MEAT as i8 || w.tiles.pile[t] < 0.05 { return Do::Done; }
+        if here != t { return w.step_towards(i, t).map_or(Do::Done, Do::Act); }
+        return if w.can(i, EAT) && full(w, i) < 0.98 { Do::Act(EAT) } else { Do::Done };
+    }
+    match (0..w.animals.len()).find(|&a| w.animals.uid[a] == s[0] && w.animals.food[a] > 0.0) {
+        Some(a) => {
+            s[2] = w.animal_tile(a) as i32;
+            if w.wild_neighbour(i) == Some(a) { return Do::Act(HUNT); }
+            if dist(w, here, s[2] as usize) > 8 { return Do::Done; }
+            w.step_towards(i, s[2] as usize).map_or(Do::Act(HUNT), Do::Act)
+        }
+        None => { // it is down
+            let near = |t: &usize| w.tiles.pile_look[*t] == MEAT as i8 && w.tiles.pile[*t] > 0.3;
+            let g = w.map.grid; let (x, y) = g.place(s[2].max(0) as usize);
+            let found = (-2..=2).flat_map(|a| (-2..=2).map(move |b| (a, b))).filter_map(|(a, b)| g.tile(x + a, y + b)).find(near);
+            match found { Some(t) if s[2] >= 0 => { s[1] = t as i32; hunt(w, i, k.max(1), s) } _ => Do::Done }
+        }
+    }
+}
+fn go_home(w: &World, i: usize) -> Option<u8> { w.step_towards(i, w.agents.home[i].max(0) as usize) }
+fn armful(w: &World, i: usize, keep: bool, s: &mut [i32; 4]) -> Do {
+    if s[0] == 0 { if plant(w, i, 0.05) && w.takes_food(i, w.within_reach(i, w.tile(i))) { return Do::Act(TAKE); } s[0] = 1; }
+    if keep && y(w) < 1100 && y(w) > 500 && full(w, i) > 0.5 && w.agents.held[i] > 0.0 { s[1] = 1; return Do::Free; }
+    Do::Done
+}
+const fn once(a: u8) -> u8 { a }
+const CASES: &[Case] = &[
+ Case { name: "0 rob: hungry, empty hands, a stranger beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && !w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
+ Case { name: "1 hunt: hungry (<.5), grazer in reach | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(HUNT) } else { Do::Done }, last: 400 },
+ Case { name: "2 hunt: hungry (<.5), grazer in reach | until it is down and eaten", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "3 hunt: very hungry (<.25), grazer in reach | until it is down and eaten", fits: |w, i| grown(w, i) && full(w, i) < 0.25 && grazer(w, i), make: nothing, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "4 hunt: full (>.8), grazer in reach | until it is down and eaten", fits: |w, i| grown(w, i) && full(w, i) > 0.8 && grazer(w, i), make: nothing, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "5 hunt: hungry (<.5), both given a spear | until it is down and eaten", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: spear, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "6 hunt: hungry (<.5), both given a spear | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: spear, plan: |_, _, k, _| if k == 0 { Do::Act(HUNT) } else { Do::Done }, last: 400 },
+ Case { name: "7 sleep: tired over .7, fed (>.4) | lies down here", fits: |w, i| grown(w, i) && w.agents.tired[i] > 0.7 && full(w, i) > 0.4 && w.can_sleep(i, w.tile(i)), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(SLEEP) } else { Do::Done }, last: 400 },
+ Case { name: "8 sleep: tired .36 to .5, fed (>.4) | lies down here", fits: |w, i| grown(w, i) && w.agents.tired[i] < 0.5 && full(w, i) > 0.4 && w.can_sleep(i, w.tile(i)), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(SLEEP) } else { Do::Done }, last: 400 },
+ Case { name: "9 home: cold, tired over .5, own hut within 12 tiles | goes home and sleeps", fits: |w, i| grown(w, i) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && cold(w, i) && home_near(w, i, 12), make: nothing, plan: |w, i, k, _| if k > 80 { Do::Done } else { match go_home(w, i) { Some(a) => Do::Act(a), None if w.agents.asleep[i] <= 0 && w.can_sleep(i, w.tile(i)) && k < 81 => { Do::Act(SLEEP) } _ => Do::Done } }, last: 400 },
+ Case { name: "10 home: the same moments | sleeps on the spot", fits: |w, i| grown(w, i) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && cold(w, i) && home_near(w, i, 12) && w.can_sleep(i, w.tile(i)), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(SLEEP) } else { Do::Done }, last: 400 },
+ Case { name: "11 hut: no roof of its own, before winter (450 to 750) | builds until a hut stands", fits: |w, i| grown(w, i) && (450..750).contains(&y(w)) && (w.agents.home[i] < 0 || w.roof(w.agents.home[i] as usize) < WINDBREAK) && w.can_build(i, w.tile(i)), make: nothing, plan: |w, i, k, _| if k < 45 && w.roof(w.tile(i)) < HUT && w.can_build(i, w.tile(i)) { Do::Act(BUILD) } else { Do::Done }, last: 700 },
+ Case { name: "12 hut: the same in spring and early summer (0 to 300)", fits: |w, i| grown(w, i) && y(w) < 300 && (w.agents.home[i] < 0 || w.roof(w.agents.home[i] as usize) < WINDBREAK) && w.can_build(i, w.tile(i)), make: nothing, plan: |w, i, k, _| if k < 45 && w.roof(w.tile(i)) < HUT && w.can_build(i, w.tile(i)) { Do::Act(BUILD) } else { Do::Done }, last: 700 },
+ Case { name: "13 armful: tick 560 to 760, full, on a good plant | picks and keeps it until half empty", fits: |w, i| grown(w, i) && (560..760).contains(&y(w)) && full(w, i) > 0.75 && plant(w, i, 0.4) && w.agents.held[i] < 0.2 && w.takes_food(i, w.within_reach(i, w.tile(i))), make: nothing, plan: |w, i, _, s| armful(w, i, true, s), last: 600 },
+ Case { name: "14 armful: the same moments | picks, then does as it likes", fits: |w, i| grown(w, i) && (560..760).contains(&y(w)) && full(w, i) > 0.75 && plant(w, i, 0.4) && w.agents.held[i] < 0.2 && w.takes_food(i, w.within_reach(i, w.tile(i))), make: nothing, plan: |w, i, _, s| armful(w, i, false, s), last: 600 },
+ Case { name: "15 store: tick 560 to 800, full, holds an armful, own hut within 10 | carries it home and puts it by", fits: |w, i| grown(w, i) && (560..800).contains(&y(w)) && full(w, i) > 0.6 && home_near(w, i, 10), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, _| if k > 80 { Do::Done } else { match go_home(w, i) { Some(a) => Do::Act(a), None if w.agents.held[i] > 0.0 && w.can(i, LAY_BY) => Do::Act(LAY_BY), None => Do::Done } }, last: 600 },
+ Case { name: "16 child: own child beside made hungry (.2), food in hand | gives three handfuls", fits: |w, i| grown(w, i) && child(w, i), make: starve_child, plan: |w, i, k, _| if k < 3 && w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, last: 400 },
+ Case { name: "17 tend: tick 0 to 350, full (>.7), on a good plant | tends it for 10 ticks", fits: |w, i| grown(w, i) && y(w) < 350 && full(w, i) > 0.7 && plant(w, i, 0.05), make: nothing, plan: |w, i, k, _| if k < 10 && w.tiles.plant_at[w.tile(i)] >= 0 { Do::Act(FARM) } else { Do::Done }, last: 1000 },
+ Case { name: "18 sow: tick 0 to 350, full (>.7), bare ground, given a handful of seed | sows and tends it 10 ticks", fits: |w, i| grown(w, i) && y(w) < 350 && full(w, i) > 0.7 && w.vacant(w.tile(i)), make: |w, i| hand(w, i, 0.2), plan: |_, _, k, _| if k < 11 { Do::Act(FARM) } else { Do::Done }, last: 1000 },
+ Case { name: "19 fire: cold, no fire near, can make one | makes one (up to 8 tries)", fits: |w, i| grown(w, i) && cold(w, i) && !w.fire_near(w.agents.x[i], w.agents.y[i]) && w.can(i, KINDLE), make: nothing, plan: |w, i, k, _| if k < 8 && !w.fire_near(w.agents.x[i], w.agents.y[i]) && w.can(i, KINDLE) { Do::Act(KINDLE) } else { Do::Done }, last: 400 },
+ Case { name: "20 house: in its own hut with wood here | works on for 40 ticks", fits: |w, i| { let t = w.tile(i); grown(w, i) && w.agents.home[i] == t as i32 && w.roof(t) >= HUT && w.can_build(i, t) && (w.map.wood_at(t) || w.agents.load[i] > 0.5) && full(w, i) > 0.6 }, make: nothing, plan: |w, i, k, _| if k < 40 && w.can_build(i, w.tile(i)) { Do::Act(BUILD) } else { Do::Done }, last: 700 },
+ Case { name: "21 eat (control): hungry (<.5), good plant here | kept from eating for 30 ticks", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && plant(w, i, 0.3), make: nothing, plan: |_, _, k, _| if k < 30 { Do::Act(REST) } else { Do::Done }, last: 400 },
+ Case { name: "22 hunt: very hungry (<.25), nothing to eat here, grazer in reach | until down and eaten", fits: |w, i| grown(w, i) && full(w, i) < 0.25 && grazer(w, i) && !plant(w, i, 0.1) && w.agents.held[i] < 0.05, make: nothing, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "23 hunt: hungry (<.5), both given a bow | until it is down and eaten", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: |w, i| { w.agents.bow[i] = 1.0; w.agents.arrows[i] = QUIVER; }, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "24 hunt: hungry (<.5) in late winter (850 to 1150), both given a spear | until it is down and eaten", fits: |w, i| grown(w, i) && (850..1150).contains(&y(w)) && full(w, i) < 0.5 && grazer(w, i), make: spear, plan: |w, i, k, s| if k < 80 { hunt(w, i, k, s) } else { Do::Done }, last: 400 },
+ Case { name: "25 hut HABIT: from tick 500 on for 700 ticks | builds when without a hut and wood is here, goes home for every sleep", fits: |w, i| grown(w, i) && (490..540).contains(&y(w)), make: nothing, plan: |w, i, k, _| { let t = w.tile(i); let own = usize::try_from(w.agents.home[i]).ok().filter(|&h| w.roof(h) >= HUT); if full(w, i) < 0.3 { return Do::Own; }
+   match own { Some(h) if w.agents.tired[i] > 0.45 && dist(w, h, t) <= 15 => match go_home(w, i) { Some(a) => Do::Act(a), None if w.can_sleep(i, t) => Do::Act(SLEEP), None => Do::Own }, None if k < 600 && w.can_build(i, t) && (w.map.wood_at(t) || w.roof(t) > 0.0) => Do::Act(BUILD), _ => Do::Own } }, last: 700 },
+ Case { name: "26 sleep HABIT: from tick 500 on for 700 ticks | never sleeps before .7, then at once", fits: |w, i| grown(w, i) && (490..540).contains(&y(w)), make: nothing, plan: |w, i, _, _| if w.agents.tired[i] > 0.7 && w.can_sleep(i, w.tile(i)) && full(w, i) > 0.2 { Do::Act(SLEEP) } else { Do::Own }, last: 700 },
+ Case { name: "27 GIFT armful: at tick 640 to 760, empty hands", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: nothing, plan: |_, _, _, _| Do::Done, last: 600 },
+ Case { name: "28 GIFT armful: in late winter (900 to 1050), empty hands, hungry (<.5)", fits: |w, i| grown(w, i) && (900..1050).contains(&y(w)) && w.agents.held[i] < 0.1 && full(w, i) < 0.5, make: nothing, plan: |_, _, _, _| Do::Done, last: 400 },
+ Case { name: "29 GIFT larder: 4 units in the own hut within 10, at tick 600 to 760", fits: |w, i| grown(w, i) && (600..760).contains(&y(w)) && home_near(w, i, 10), make: nothing, plan: |_, _, _, _| Do::Done, last: 600 },
+ Case { name: "30 GIFT hut: no roof of its own, tick 450 to 750", fits: |w, i| grown(w, i) && (450..750).contains(&y(w)) && (w.agents.home[i] < 0 || w.roof(w.agents.home[i] as usize) < WINDBREAK) && w.can_build(i, w.tile(i)), make: nothing, plan: |_, _, _, _| Do::Done, last: 700 },
+ Case { name: "31 GIFT house: its hut becomes a finished house, tick 450 to 750", fits: |w, i| grown(w, i) && (450..750).contains(&y(w)) && w.agents.home[i] >= 0 && w.roof(w.agents.home[i] as usize) >= HUT && w.home_on(w.agents.home[i] as usize).is_some_and(|h| w.homes.strength[h] < 2.5), make: nothing, plan: |_, _, _, _| Do::Done, last: 700 },
+ Case { name: "32 GIFT meat: a carcass at the feet of a hungry one (<.5) with a grazer in reach", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |_, _, _, _| Do::Done, last: 400 },
+ Case { name: "33 GIFT field: worked ground with grown crops on up to 9 tiles, tick 0 to 200", fits: |w, i| grown(w, i) && y(w) < 200 && w.vacant(w.tile(i)), make: nothing, plan: |_, _, _, _| Do::Done, last: 1000 },
+ Case { name: "34 KEEP HABIT: tick 640 to 760, both given an armful | not eaten nor given away before nearly starving (<.2) or tick 1000", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |w, i, _, _| if w.agents.held[i] > 0.0 && full(w, i) > 0.2 && y(w) > 600 && y(w) < 1000 { Do::Free } else { Do::Done }, last: 600 },
+ Case { name: "35 GIFT larder: 4 units in the own hut within 10, in deep winter (880 to 1000)", fits: |w, i| grown(w, i) && (880..1000).contains(&y(w)) && home_near(w, i, 10), make: nothing, plan: |_, _, _, _| Do::Done, last: 400 },
+ Case { name: "36 GIFT spear: tick 640 to 760, no weapon", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.spear[i] <= 0.0 && w.agents.bow[i] <= 0.0, make: nothing, plan: |_, _, _, _| Do::Done, last: 600 },
+ Case { name: "37 SAVE HABIT: tick 640 to 760, both given an armful | keeps it, eats it from tick 850 on when under half full (or before that when under .15)", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |w, i, _, _| { let full = full(w, i); let t = y(w); if w.agents.held[i] <= 0.0 || t < 600 { Do::Done } else if (t > 850 && full < 0.5 || full < 0.15) && w.can(i, EAT_HELD) { Do::Act(EAT_HELD) } else { Do::Free } }, last: 600 },
+ Case { name: "38 SAVE HABIT, clean: tick 640 to 760, both given an armful | cannot eat, give or put by out of the hand before tick 850 unless under .15, from then on eats it when under half full", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |w, i, _, _| { let full = full(w, i); let t = y(w); if w.agents.held[i] <= 0.0 || t < 600 { Do::Done } else if (t > 850 && full < 0.5 || full < 0.15) && w.can(i, EAT_HELD) { Do::Act(EAT_HELD) } else { Do::Own } }, last: 600 },
+ Case { name: "39 BANK HABIT: tick 640 to 760, both given an armful | it is gone from the world and comes back into the hand from tick 850 on when under half full (or before, under .15)", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |_, _, _, _| Do::Own, last: 600 },
+ Case { name: "40 BANK HABIT 3: the same with three more armfuls that come back one by one", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |_, _, _, _| Do::Own, last: 600 },
+];
+const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
+/// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.
+#[derive(Default, Clone, Copy)]
+struct Came { sum: [f64; 9], near: f64, lives: f64, spent: f64, energy: f64, done: f64, meat: f64 }
+fn live(p: &Population, case: &Case, i: usize, seed: u64, does: bool) -> Came {
+    let mut p = p.clone(); p.stir(seed);
+    (case.make)(&mut p.world, i);
+    if does && case.name.contains("GIFT") { gift(&mut p.world, i, case.name.split("GIFT ").nth(1).unwrap().split(':').next().unwrap()); }
+    let uid = p.world.agents.uid[i]; let (mut sum, mut decided, mut on, mut s) = (0.0, 0, does, [0i32; 4]);
+    let mut c = Came { lives: 1.0, ..Came::default() }; let ate = p.world.agents.eaten[i];
+    p.settle_comfort(i);
+    let mut bank = 0.0; if does && case.name.contains("BANK") { bank = if case.name.starts_with("40") { 4.0 } else { 1.0 }; p.world.agents.held[i] = 0.0; p.world.agents.held_look[i] = -1; }
+    for k in 0..case.last {
+        if bank > 0.0 && p.world.agents.held[i] <= 0.0 && p.world.agents.asleep[i] <= 0 { let f = full(&p.world, i); let t = y(&p.world); if (t > 850 && f < 0.5) || f < 0.15 { hand(&mut p.world, i, 1.0); bank -= 1.0; } }
+        if does && case.name.starts_with("38") { let act = |a: u8| 1u64 << (a as usize - 8 + WAYS); p.customs.barred = if on && p.world.agents.held[i] > 0.0 { (i + 1, act(EAT_HELD) | act(GIVE) | act(LAY_BY)) } else { (0, 0) }; }
+        p.think();
+        if p.thought[i] { decided += 1; }
+        if on && p.world.agents.asleep[i] <= 0 {
+            match (case.plan)(&p.world, i, k, &mut s) {
+                Do::Act(a) => { p.actions[i] = a; c.spent += 1.0; if let Some(b) = &mut p.brains[i] { b.busy = 0; } }
+                Do::Free => { let a = p.actions[i]; let hungry_plant = p.world.can(i, EAT);
+                    if matches!(a, EAT_HELD | GIVE | LAY_BY) { p.actions[i] = if hungry_plant && a == EAT_HELD { EAT } else { REST }; if let Some(b) = &mut p.brains[i] { b.busy = 0; } } }
+                Do::Own => {}
+                Do::Done => on = false,
+            }
+        } else if on && k > 0 && p.world.agents.asleep[i] > 0 && !case.name.contains("HABIT") { on = false; }
+        let had = p.world.agents.held[i]; let belly = full(&p.world, i);
+        p.act();
+        if std::env::var("TRACE").is_ok() && does && k < 400 && had > 0.3 && (p.world.agents.held[i] < had - 0.15 || p.world.agents.died[i] != LIVING) { eprintln!("LOST\t{}\t{:.2}\t{:.2}\t{:.2}\tact{}\t{}", y(&p.world), belly, had, p.world.agents.held[i], p.actions[i], p.world.agents.died[i] != LIVING); }
+        let r = p.rewards[i] as f64;
+        c.done += p.world.events.iter().filter(|e| e.kind == isosim_engine::world::Kind::Hunted && e.who == uid).count() as f64;
+        if p.world.agents.ate[i] == MEAT as i8 { c.meat += 1.0; }
+        sum += 0.998f64.powi(k) * r; c.near += 0.998f64.powi(k) * 0.95f64.powi(decided) * r;
+        if let Some(q) = AT.iter().position(|&a| a == k + 1) { c.sum[q] = sum; }
+        if p.world.agents.died[i] != LIVING || p.world.agents.uid[i] != uid { c.lives = 0.0; for q in 0..9 { if AT[q] > k { c.sum[q] = sum; } } break; }
+    }
+    for q in 0..9 { if AT[q] > case.last { c.sum[q] = sum; } }
+    c.energy = p.world.agents.eaten[i] - ate; c
+}
+fn main() {
+    if std::env::var("NOSTRIKE").is_ok() { SHUT.store(1u64 << (HIT as usize - 8 + WAYS), std::sync::atomic::Ordering::Relaxed); }
+    let get = |n: &str, d: usize| std::env::var(n).map_or(d, |v| v.parse().unwrap());
+    let (n, per, size, from) = (get("N", 48), get("PER", 8), get("SIZE", 48), get("FROM", 560_000) as u64);
+    let which: Vec<usize> = std::env::var("CASES").map_or((0..CASES.len()).collect(), |v| v.split(',').map(|x| x.parse().unwrap()).collect());
+    for path in std::env::args().skip(1) {
+        let f = stock::load(std::path::Path::new(&path)).unwrap();
+        let rows: Vec<Vec<(usize, Came, Came)>> = (0..n).into_par_iter().with_max_len(1).map(|k| {
+            let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
+            let mut p = Population::new(set, from + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
+            let mut out = vec![]; let mut often = vec![0; CASES.len()]; let mut next = vec![40i32; CASES.len()];
+            while p.world.tick < 5 * YEAR / 2 && p.world.alive() > 0 && which.iter().any(|&c| often[c] < per) {
+                p.tick(); let now = p.world.tick; let w = &p.world; let m = w.agents.len(); let start = (now as usize * 7919) % m;
+                for &c in &which {
+                    if often[c] >= per || now < next[c] { continue; }
+                    let free = |i: usize| w.agents.energy[i] > 0.0 && w.agents.asleep[i] <= 0 && !w.agents.carried[i];
+                    let Some(i) = (start..m).chain(0..start).find(|&i| free(i) && (CASES[c].fits)(w, i)) else { continue };
+                    often[c] += 1; next[c] = now + 2 * YEAR / per as i32 / 2 * if y(w) > 0 { 1 } else { 1 } / 3;
+                    let seed = (from + k as u64) * 1_000_003 + now as u64 * 31 + c as u64;
+                    out.push((c, live(&p, &CASES[c], i, seed, false), live(&p, &CASES[c], i, seed, true)));
+                }
+            }
+            out
+        }).collect();
+        println!("## {} | gain of doing it, in hundredths (1 = from starved to full is 100), by ticks after: {:?}", path.rsplit('/').next().unwrap(), AT);
+        for &c in &which {
+            let of = |f: &dyn Fn(&Came) -> f64| -> (f64, f64, f64, usize) {
+                let isl: Vec<Vec<f64>> = rows.iter().map(|r| r.iter().filter(|x| x.0 == c).map(|x| f(&x.2) - f(&x.1)).collect::<Vec<_>>()).filter(|v: &Vec<f64>| !v.is_empty()).collect();
+                let all: Vec<f64> = isl.iter().flatten().copied().collect(); let m = all.len() as f64; let mean = all.iter().sum::<f64>() / m;
+                let g = isl.len() as f64; let se = (isl.iter().map(|v| v.iter().map(|x| x - mean).sum::<f64>().powi(2)).sum::<f64>() * g / (g - 1.0).max(1.0)).sqrt() / m;
+                let sd = (all.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / m).sqrt(); (mean, se, sd, all.len())
+            };
+            let plain = |f: &dyn Fn(&Came) -> f64, arm: usize| { let v: Vec<f64> = rows.iter().flatten().filter(|x| x.0 == c).map(|x| f(if arm == 0 { &x.1 } else { &x.2 })).collect(); v.iter().sum::<f64>() / v.len() as f64 };
+            let cols: String = (0..9).filter(|&q| AT[q] <= CASES[c].last).map(|q| { let (m, e, _, _) = of(&|x| x.sum[q]); format!(" {:+.1}({:.1})", 100.0 * m, 100.0 * e) }).collect();
+            let (nm, ne, sd, cnt) = of(&|x| x.near); let (lm, le, _, _) = of(&|x| x.lives); let (em, ee, _, _) = of(&|x| x.energy);
+            println!("{}\t{}\t| credit sees {:+.1}({:.1}) spread {:.0} | lives {:.0}% {:+.1}({:.1}) | eats {:+.0}({:.0}) | {:.0} ticks | kills {:.2} left alone {:.2}, ticks eating meat {:.1} left alone {:.1} | n {}", CASES[c].name, cols, 100.0 * nm, 100.0 * ne, 100.0 * sd, 100.0 * plain(&|x| x.lives, 0), 100.0 * lm, 100.0 * le, em, ee, plain(&|x| x.spent, 1), plain(&|x| x.done, 1), plain(&|x| x.done, 0), plain(&|x| x.meat, 1), plain(&|x| x.meat, 0), cnt);
+        }
+    }
+}
