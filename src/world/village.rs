@@ -57,6 +57,21 @@ impl World {
         self.look_around();
     }
 
+    /// Everyone has lived through lean weeks: some are nearly starved and some are half full, and a few
+    /// have found something and hold it in their hands.
+    pub fn go_hungry(&mut self) {
+        let look = self.common_food();
+        for i in 0..self.agents.len() {
+            self.agents.energy[i] = self.agents.cap[i] * (0.15 + 0.6 * self.rng.unit());
+            (self.agents.gut[i], self.agents.broth[i]) = (0.0, 0.0);
+            if self.agents.age[i] >= ADULT && self.rng.unit() < LADEN_ODDS {
+                self.agents.held_look[i] = look as i8;
+                self.agents.held[i] = self.rng.unit();
+            }
+        }
+        self.look_around();
+    }
+
     /// Some families have fenced a few of the plants around them, and some people have wood with them.
     fn begin_with_fences(&mut self) {
         if !self.set.has(WALLS) {

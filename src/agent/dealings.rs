@@ -153,6 +153,8 @@ impl World {
         let wound = self.parry(j, BLOW * power, here, me);
         self.agents.hurt[j] += wound;
         self.agents.harmed[j] = me;
+        self.agents.hit_at[j] = self.tick;
+        (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
         self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.note(Kind::Struck, me, whom, self.tile(j));

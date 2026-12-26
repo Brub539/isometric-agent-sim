@@ -107,6 +107,10 @@ table! {
         father_row: i32 = -1,
         /// Tiles where it knows of buried food, or -1.
         pits: [i32; KNOWN_PITS] = [-1; KNOWN_PITS],
+        /// The tick in which it was last struck, and in which it last struck somebody, and whom.
+        hit_at: i32 = -1000,
+        hits_at: i32 = -1000,
+        hits: i32 = -1,
         /// The tile of its home, or -1.
         home: i32 = -1,
         sire: i32 = -1,

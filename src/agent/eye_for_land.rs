@@ -56,6 +56,20 @@ impl World {
     pub(super) fn recognise(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
         if self.set.has(GROUPS) {
             raise(place, P_KNOWN, near * self.knows(i, j));
+            if self.tick - self.agents.hit_at[j] < OUTCRY {
+                raise(place, P_WRONGED, near);
+            }
+            raise(place, P_WRONGS, near * self.wrongs(i, j));
+        }
+    }
+
+    /// Did j just strike somebody? From 0 to 1, the more the better i knows whom it hit.
+    pub(super) fn wrongs(&self, i: usize, j: usize) -> f32 {
+        let hit = usize::try_from(self.agents.hits[j]).ok().filter(|&k| k != i);
+        match hit.filter(|_| self.tick - self.agents.hits_at[j] < OUTCRY) {
+            Some(k) if self.akin(i, k) => 1.0,
+            Some(k) => 0.2 + 0.8 * self.knows(i, k),
+            None => 0.0,
         }
     }
 }

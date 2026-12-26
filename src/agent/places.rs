@@ -283,6 +283,8 @@ impl World {
             let kin = self.ours(i, j);
             let strikes = groups && self.knows(i, j) < KNOWN;
             let d2 = if strikes { d2 / (STRIKING * STRIKING) } else { d2 };
+            let glares = groups && self.wrongs(i, j) > KNOWN;
+            let d2 = if glares { d2 / (GLARING * GLARING) } else { d2 };
             let full = a.energy[j] / a.cap[j];
             if kin && full < family.0 {
                 family = (full, Some(j));

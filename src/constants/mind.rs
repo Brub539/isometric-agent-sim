@@ -102,7 +102,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 70;
+pub const PLACE: usize = 72;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -175,6 +175,10 @@ pub const P_KNOWN: usize = 65;
 pub const P_OURS: usize = 66;
 pub const P_THEIRS: usize = 67;
 pub const P_THEIRS_WAS: usize = 68;
+/// Somebody there was struck just now; and somebody there just struck another, the more so the better
+/// I know whoever was hit.
+pub const P_WRONGED: usize = 70;
+pub const P_WRONGS: usize = 71;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.

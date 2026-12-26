@@ -172,6 +172,8 @@ impl World {
         }
         let wound = self.parry(j, ARROW * well, from, me);
         self.agents.harmed[j] = me;
+        self.agents.hit_at[j] = self.tick;
+        (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
         self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.agents.pierced[j] = true;

@@ -3,6 +3,10 @@
 /// Biomass a reference body can carry in a net, and gathers in a tick.
 pub const HANDS: f64 = 1.5;
 pub const HANDFUL: f64 = 0.2;
+/// Ticks for which others see that somebody was struck, and by whom, and how much nearer such a
+/// striker seems than others.
+pub const OUTCRY: i32 = 10;
+pub const GLARING: f64 = 3.0;
 /// Units of energy that any work with the hands costs a tick.
 pub const WORK_COST: f64 = 0.08;
 

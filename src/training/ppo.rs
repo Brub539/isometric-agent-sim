@@ -54,7 +54,7 @@ pub const RECIPE: Recipe = Recipe {
     blind: false,
     truth: true,
     mild: 0.3,
-    stages: [Stage::Landing; 4],
+    stages: [Stage::Landing, Stage::Landing, Stage::Landing, Stage::Lean],
 };
 /// The share of people left after two years above which seasons get harder, that below which they get
 /// milder, and by how much.

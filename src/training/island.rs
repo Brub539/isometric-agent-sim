@@ -97,10 +97,13 @@ pub enum Stage {
     Settled,
     /// The same in late summer, and lived only until the next spring.
     Autumn,
+    /// Lived in, in the first half of winter, and nobody is full.
+    Lean,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 3] = [Stage::Landing, Stage::Settled, Stage::Autumn];
+    pub const ALL: [Stage; 4] =
+        [Stage::Landing, Stage::Settled, Stage::Autumn, Stage::Lean];
 
     /// Brings a landing to this stage.
     pub fn set(self, world: &mut World) {
@@ -108,6 +111,10 @@ impl Stage {
             Stage::Landing => {}
             Stage::Settled => world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
             Stage::Autumn => world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
+            Stage::Lean => {
+                world.begin_lived_in(YEAR * 3 / 5, YEAR * 4 / 5);
+                world.go_hungry();
+            }
         }
     }
 }
