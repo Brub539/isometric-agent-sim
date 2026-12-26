@@ -93,3 +93,13 @@ pub const MEAT_ENERGY: f64 = 1.6;
 /// Biomass that food on the ground loses in a tick, and that in the hand.
 pub const ROT: f64 = 0.0015;
 pub const HELD_ROT: f64 = 0.001;
+/// Biomass that goes into the ground or out of it in a tick, the most that a pit holds, and the
+/// share of the rot that the earth keeps away.
+pub const DIGS: f64 = 0.25;
+pub const PIT_HOLDS: f64 = 4.0;
+pub const PIT_KEEPS: f64 = 0.8;
+/// Tiles from which one sees where somebody digs, ticks for which the earth is loose, and places
+/// that one keeps in mind.
+pub const PIT_SEEN: f64 = 3.0;
+pub const LOOSE_EARTH: i32 = 60;
+pub const KNOWN_PITS: usize = 4;

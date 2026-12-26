@@ -76,6 +76,9 @@ impl World {
         if self.may_lay_arms(i, t) && !self.may_stack(i, t) {
             return self.lay_down(i);
         }
+        if self.may_bury(i, t) {
+            return self.bury(i, t);
+        }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
         self.use_held(i, food.amount);
         self.lay(t, food);

@@ -74,6 +74,11 @@ impl World {
         if thing.pile != NOTHING {
             raise(place, P_PLANT + thing.pile as usize, near * shown(thing.heap));
         }
+        if self.knows_pit(i, there) {
+            let food = self.pit_on(there);
+            raise(place, P_PLANT + food.look as usize, near * shown(food.amount as f32));
+            place[P_STORE] = near * food.amount.min(1.0) as f32;
+        }
         place[P_WATER] = near * thing.water;
         place[P_FIRE] = near * thing.fire as u8 as f32;
         if thing.home > 0.0 {
@@ -131,6 +136,15 @@ impl World {
             let (x, y) = self.map.grid.place(t);
             (((x - x0).pow(2) + (y - y0).pow(2)) as f64).sqrt()
         };
+        for t in self.pits_of(i).filter(|&t| t != here) {
+            if self.tiles.pit_look[t] < 0 && away(t) <= reach {
+                continue;
+            }
+            // How much is left there it only learns on the spot.
+            let much = if away(t) <= reach { self.tiles.pit[t].min(2.0) } else { 1.0 };
+            let old = Recollection { tile: t, much: 1.0, ago: 0.0 };
+            meals.push((much / (2.0 + away(t)), t, Some(old).filter(|_| away(t) > reach)));
+        }
         for old in book.food(self).filter(|old| away(old.tile) > reach) {
             let worth = old.much as f64 * (1.0 - old.ago as f64);
             meals.push((worth / (2.0 + away(old.tile)), old.tile, Some(old)));
@@ -186,6 +200,9 @@ impl World {
             if let Some(old) = old {
                 out.places[q][P_FOOD_WAS] = near * old.much;
                 out.places[q][P_AGO] = old.ago;
+            }
+            if self.agents.pits[i].contains(&(t as i32)) {
+                out.places[q][P_STORE] = near;
             }
             let (x, y) = self.map.grid.place(t);
             meals.retain(|m| {

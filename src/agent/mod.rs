@@ -1,7 +1,7 @@
 //! Foragers: their bodies, what they sense and what they can do.
 
 use crate::columns::table;
-use crate::constants::N_GENES;
+use crate::constants::{KNOWN_PITS, N_GENES};
 use genes::Genes;
 
 pub mod arrival;
@@ -105,6 +105,8 @@ table! {
         father: i32 = -1,
         mother_row: i32 = -1,
         father_row: i32 = -1,
+        /// Tiles where it knows of buried food, or -1.
+        pits: [i32; KNOWN_PITS] = [-1; KNOWN_PITS],
         /// The tile of its home, or -1.
         home: i32 = -1,
         sire: i32 = -1,

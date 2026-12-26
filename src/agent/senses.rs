@@ -181,6 +181,9 @@ impl World {
         if let Some((_, food)) = self.within_reach(i, here) {
             spot[P_PLANT + food.look as usize] = shown(food.amount as f32);
         }
+        if self.knows_pit(i, here) {
+            spot[P_STORE] = self.tiles.pit[here].min(1.0) as f32;
+        }
         spot[P_WATER] = self.drinks_from(i, here).is_some() as u8 as f32;
         spot[P_FIRE] = (self.tiles.fire[here] > 0) as u8 as f32;
         spot[P_UNDERFOOT] = 1.0;

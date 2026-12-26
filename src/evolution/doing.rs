@@ -74,7 +74,7 @@ fn lasts(world: &World, i: usize, brain: &Brain, act: u8) -> u8 {
     match act {
         _ if BRIEF.contains(&act) && !world.aims(i, act) => 1,
         // Whatever is put down lies there after one tick.
-        LAY_BY if world.home_on(world.tile(i)).is_none() => 1,
+        LAY_BY if world.home_on(world.tile(i)).is_none() && !world.may_bury(i, world.tile(i)) => 1,
         _ if brain.prey >= 0 => CHASE,
         _ if brain.job != REST => JOB,
         HEW => HAUL,

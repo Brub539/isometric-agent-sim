@@ -11,6 +11,7 @@ pub mod homes;
 pub mod hunting;
 pub mod passage;
 pub mod paths;
+pub mod pits;
 pub mod plants;
 pub mod plots;
 pub mod relief;
@@ -40,6 +41,13 @@ table! {
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        /// Food buried here, who buried it, and until when the earth is loose enough to see.
+        pit_look: i8 = -1,
+        pit: f64 = 0.0,
+        pit_toxin: f64 = 0.0,
+        pit_bitter: f64 = 0.0,
+        pit_by: i32 = -1,
+        pit_loose: i32 = -1,
         /// The row of the home that stands here, or -1.
         home: i32 = -1,
         /// The row of the wall, door or tower that stands here, or -1.
@@ -186,6 +194,9 @@ pub enum Kind {
     /// others by sleeping there.
     LetIn,
     MovedIn,
+    /// Someone buried food, or dug some up that the other had buried.
+    Buried,
+    DugUp,
 }
 
 table! {

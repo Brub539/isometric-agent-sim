@@ -327,7 +327,9 @@ pub const HERDS: u32 = 1 << 24;
 pub const STOCKS: u32 = 1 << 25;
 /// People know those they live beside, and see the signs that others leave on the ground.
 pub const GROUPS: u32 = 1 << 26;
-pub const PARTS: [&str; 27] = [
+/// Food can be buried, and only who knows the place finds it again.
+pub const PITS: u32 = 1 << 27;
+pub const PARTS: [&str; 28] = [
     "ageing",
     "night",
     "temperature",
@@ -355,4 +357,5 @@ pub const PARTS: [&str; 27] = [
     "herds",
     "stocks",
     "groups",
+    "pits",
 ];

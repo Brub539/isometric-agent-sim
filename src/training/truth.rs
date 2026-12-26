@@ -49,6 +49,8 @@ pub fn tell(w: &World) -> Vec<Truth> {
             t[STORE] = (w.tiles.pile[tile] * PLANT_ENERGY / a.cap[i]).min(4.0) as f32 / 2.0;
             t[WOOD] = w.homes.wood[h] as f32 / 4.0;
         }
+        let buried: f64 = w.pits_of(i).map(|pit| w.tiles.pit[pit]).sum();
+        t[STORE] = (t[STORE] + (buried * PLANT_ENERGY / a.cap[i]) as f32 / 2.0).min(2.0);
     }
     for k in (0..w.works.len()).filter(|&k| w.works.gate[k] && w.works.door[k] > 0.0) {
         let Ok(f) = usize::try_from(w.tiles.plant_at[w.works.tile[k] as usize]) else { continue };

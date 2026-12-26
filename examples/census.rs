@@ -13,7 +13,7 @@ fn main() {
     for path in std::env::args().skip(1) {
         let f = stock::load(std::path::Path::new(&path)).unwrap();
         let all: Vec<Sums> = (0..n).into_par_iter().with_max_len(1).map(|k| {
-            let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: size, h: size, founders: size * size / 90, parts: if std::env::var("NOPITS").is_ok() { ((1u32 << PARTS.len()) - 1) & !PITS } else { (1u32 << PARTS.len()) - 1 } };
             let mut p = Population::new(set, 510_000 + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
             let mut s = Sums::new();
             let mut slept: HashMap<i32, (f64, bool)> = HashMap::new(); // tiredness when it fell asleep
@@ -57,6 +57,12 @@ fn main() {
                         add(&mut s, "asleep, share of the night", (night && a.asleep[i] > 0) as u8 as f64, night as u8 as f64);
                         add(&mut s, "asleep, share of the day", (!night && a.asleep[i] > 0) as u8 as f64, !night as u8 as f64);
                         if (y == 700 || y == 1000) && w.tick > 0 { add(&mut s, "has a sound home in winter, share", (a.home[i] >= 0 && w.roof(a.home[i] as usize) >= HUT) as u8 as f64, 1.0); }
+                        if (y == 640 || y == 880) && w.tick > 0 {
+                            let own: f64 = w.pits_of(i).filter(|&t| w.tiles.pit_by[t] == a.uid[i]).map(|t| w.tiles.pit[t]).sum();
+                            let hut = usize::try_from(a.home[i]).ok().filter(|&t| w.home_on(t).is_some()).map_or(0.0, |t| w.tiles.pile[t] / (0..a.len()).filter(|&j| a.energy[j] > 0.0 && a.age[j] >= ADULT && a.home[j] == a.home[i]).count().max(1) as f64);
+                            let (b, h, all) = if y == 640 { ("kept in the ground by its own hand at tick 640, units", "kept in its hut for each grown-up at tick 640, units", "kept in all at tick 640, units") } else { ("kept in the ground by its own hand at tick 880, units", "kept in its hut for each grown-up at tick 880, units", "kept in all at tick 880, units") };
+                            add(&mut s, b, own, 1.0); add(&mut s, h, hut, 1.0); add(&mut s, all, own + hut + a.held[i], 1.0);
+                        }
                         if y == 640 { add(&mut s, "food in the hands at tick 640, units", a.held[i], 1.0); }
                         if y == 880 { add(&mut s, "food in the hands at tick 880, units", a.held[i], 1.0); }
                         if w.tick % 50 == 0 && a.asleep[i] <= 0 {
@@ -87,12 +93,12 @@ fn main() {
                 let years = w.alive() as f64 / YEAR as f64;
                 let mut c: BTreeMap<&'static str, f64> = BTreeMap::new();
                 for e in &w.events {
-                    let name = match e.kind { Kind::Hunted => "kills an animal, times a person and year (all ages)", Kind::Robbed => "robs, times a person and year (all ages)", Kind::Built => "finishes a windbreak or hut, times a person and year (all ages)", Kind::Stole => "takes from a store of others, times a person and year (all ages)", Kind::Raided => "blows on doors, times a person and year (all ages)", Kind::Gave => "gives food, times a person and year (all ages)", _ => continue };
+                    let name = match e.kind { Kind::Hunted => "kills an animal, times a person and year (all ages)", Kind::Robbed => "robs, times a person and year (all ages)", Kind::Built => "finishes a windbreak or hut, times a person and year (all ages)", Kind::Buried => "buries, ticks a person and year (all ages)", Kind::DugUp => if e.who == e.whom { "digs up its own, ticks a person and year (all ages)" } else { "digs up what others buried, ticks a person and year (all ages)" }, Kind::Stole => "takes from a store of others, times a person and year (all ages)", Kind::Raided => "blows on doors, times a person and year (all ages)", Kind::Gave => "gives food, times a person and year (all ages)", _ => continue };
                     *c.entry(name).or_default() += 1.0;
                     if e.kind == Kind::Robbed { lasthit.insert(e.who, (w.tick, e.whom)); add(&mut s, "robbers struck by a third within 12 ticks, share", 0.0, 1.0); }
                 }
                 for e in w.events.iter().filter(|e| e.kind == Kind::Struck) { if let Some(&(t, v)) = lasthit.get(&e.whom) { if w.tick - t <= 12 && w.tick > t && e.who != v { add(&mut s, "robbers struck by a third within 12 ticks, share", 1.0, 0.0); lasthit.remove(&e.whom); } } }
-                for name in ["kills an animal, times a person and year (all ages)", "robs, times a person and year (all ages)", "finishes a windbreak or hut, times a person and year (all ages)", "takes from a store of others, times a person and year (all ages)", "blows on doors, times a person and year (all ages)", "gives food, times a person and year (all ages)"] { add(&mut s, name, c.get(name).copied().unwrap_or(0.0), years); }
+                for name in ["buries, ticks a person and year (all ages)", "digs up its own, ticks a person and year (all ages)", "digs up what others buried, ticks a person and year (all ages)", "kills an animal, times a person and year (all ages)", "robs, times a person and year (all ages)", "finishes a windbreak or hut, times a person and year (all ages)", "takes from a store of others, times a person and year (all ages)", "blows on doors, times a person and year (all ages)", "gives food, times a person and year (all ages)"] { add(&mut s, name, c.get(name).copied().unwrap_or(0.0), years); }
                 if w.alive() == 0 { break; }
             }
             s

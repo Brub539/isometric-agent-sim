@@ -31,6 +31,7 @@ impl Food {
 pub enum Source {
     Plant(usize),
     Pile,
+    Pit,
     Hands,
 }
 
@@ -57,6 +58,9 @@ impl World {
             let (f, seed) = (f as usize, self.seed_of(f as usize));
             let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
             return Some((Source::Plant(f), Food { look, amount: self.leaves(f), toxin, bitter }));
+        }
+        if self.knows_pit(i, t) && self.tiles.pit[t] > lies.map_or(0.0, |food| food.amount) {
+            return Some((Source::Pit, self.pit_on(t)));
         }
         if let Some(food) = lies {
             return Some((Source::Pile, food));
@@ -98,6 +102,7 @@ impl World {
                 self.watch_store(i, t);
                 self.shrink_pile(t, amount);
             }
+            Source::Pit => self.dig_up(i, t, amount),
             Source::Hands => self.use_held(i, amount),
         }
     }
@@ -222,7 +227,11 @@ impl World {
             return;
         }
         // Picking goes by the handful. What lies in a heap is gathered up in one go.
-        let most = if from == Source::Pile { food.amount } else { HANDFUL.min(food.amount) };
+        let most = match from {
+            Source::Pile => food.amount,
+            Source::Pit => DIGS.min(food.amount),
+            _ => HANDFUL.min(food.amount),
+        };
         let some = food.portion(most.min(room));
         self.remove(i, t, from, some.amount);
         self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));

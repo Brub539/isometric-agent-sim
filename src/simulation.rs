@@ -244,6 +244,7 @@ impl World {
         self.burn_down();
         self.burn_on();
         self.rot_piles();
+        self.rot_pits();
         self.age_homes();
         self.wear_arms();
         self.age_works();
@@ -288,6 +289,7 @@ impl World {
             return;
         }
         self.agents.wants[i] = (self.agents.wants[i] - 1).max(0);
+        self.feel_ground(i, t);
         self.agents.held[i] = (self.agents.held[i] - HELD_ROT).max(0.0);
         self.use_held(i, 0.0);
         let mother = self.mother_near(i).filter(|_| self.agents.age[i] < CARRIED);
@@ -383,7 +385,7 @@ impl World {
             TAKE => self.takes_food(i, self.within_reach(i, t)) || self.takes_else(i, t),
             GIVE => holds >= 0 && self.takes_from(i).is_some(),
             LAY_BY => {
-                holds >= 0 && self.may_store(i, t)
+                holds >= 0 && (self.may_store(i, t) || self.may_bury(i, t))
                     || self.may_stack(i, t)
                     || self.may_lay_arms(i, t)
             }
