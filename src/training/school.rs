@@ -391,6 +391,14 @@ impl Teacher {
         self.brains.retain(|&round, _| stories.iter().any(|s| taught(s, round)));
     }
 
+    /// For tests: what was decided in this round, weighed.
+    pub fn rows(&self) -> &[Vec<Moment>] {
+        &self.rows
+    }
+    pub fn listen(&mut self, rounds: u32) {
+        self.trainer.listening = rounds;
+    }
+
     pub fn grounds(&self) -> &[Ground] {
         &self.grounds
     }
@@ -425,6 +433,24 @@ pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
     let mut told = [0.0; Round::TOLD];
     rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
     let all = Round::from_told(told);
+    study(teachers, &all);
+    let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
+    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
+    all
+}
+
+/// The same, and somebody looks at what was decided before it is learned from.
+pub fn round_seen(teachers: &mut [Teacher], enough: usize, slice: usize, mut see: impl FnMut(&[Teacher], &Round)) -> Round {
+    let each = enough.div_ceil(teachers.len());
+    let live = |t: &mut Teacher| {
+        while t.live(slice) < each {}
+        t.weigh()
+    };
+    let rounds: Vec<Round> = teachers.par_iter_mut().with_max_len(1).map(live).collect();
+    let mut told = [0.0; Round::TOLD];
+    rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
+    let all = Round::from_told(told);
+    see(teachers, &all);
     study(teachers, &all);
     let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
     teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
