@@ -12,7 +12,7 @@ fn main() {
     let (n, size, from) = (get("N", 24) as u64, get("SIZE", 64), get("FROM", 620_000) as u64);
     for path in std::env::args().skip(1) {
         let c = stock::load(std::path::Path::new(&path)).unwrap()[0].clone();
-        let all = judge(&People::Brain(c, WHOLE), size, from..from + n, (1u32 << PARTS.len()) - 1);
+        let all = judge(&People::Brain(c, WHOLE), size, from..from + n, if std::env::var("NOPITS").is_ok() { ((1u32 << PARTS.len()) - 1) & !PITS } else { (1u32 << PARTS.len()) - 1 });
         let v: Vec<f64> = all.iter().map(|i| i.people / i.landed as f64).collect();
         println!("{path}\t{shut}\t{}", v.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(" "));
     }
