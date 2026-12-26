@@ -63,7 +63,7 @@ cd isometric-agent-sim
 cargo run --release train
 ```
 
-It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. `MILLIONS=200` before it trains for 200 million steps instead of 48. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
+It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. `cargo run --release train runs/1 1 until-done` doesn't end after 48 million steps but when people no longer gain by it, which takes about an hour. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
 
 ## How it learns
 
