@@ -89,8 +89,20 @@ class Judged:
         return [r for r in self.rows if r["who"] == who and r["millions"] == at and size in (None, r["size"])]
 
     def points(self):
-        """Millions of steps at which every whole training was looked at."""
-        return sorted(set.intersection(*({r["millions"] for r in self.rows if r["who"] == n} for n in self.whole)))
+        """Millions of steps at which every whole training was looked at, and None for the end if they ended apart."""
+        common = set.intersection(*({r["millions"] for r in self.rows if r["who"] == n} for n in self.whole))
+        apart = len({self.end[n] for n in self.whole}) > 1
+        return [*sorted(common), *([None] if apart else [])]
+
+    def clock(self):
+        """When those points came, on average over the trainings: in minutes if they were written down."""
+        saves = [{save[0]: save[1] / 60 for save in self.told[n]["saves"]} for n in self.whole]
+        timed = all(saves)
+        if not timed:
+            saves = [{r["millions"]: r["millions"] for r in self.rows if r["who"] == n} for n in self.whole]
+        ends = [self.end[n] for n in self.whole]
+        when = [mean([s[end if p is None else p] for s, end in zip(saves, ends)]) for p in self.points()]
+        return when, "minutes" if timed else "million steps"
 
     def people(self, rows):
         """People alive for every 100 who landed, all sizes of islands counting the same."""
@@ -171,22 +183,16 @@ def beats(j):
     return {"kind": "dots", "title": title, "note": note, "xName": "People alive for every 100 who landed", "rows": rows}
 
 
-def seconds(j, name):
-    return {save[0]: save[1] for save in j.told[name]["saves"]}
-
-
 def learning(j):
     """People over the training, beside the written rules."""
     size = 96
     trainings = j.whole
     points = j.points()
-    timed = all(seconds(j, n) for n in trainings)
-    x = [mean([seconds(j, n)[p] for n in trainings]) / 60 for p in points] if timed else points
+    x, unit = j.clock()
     each = [[j.people(j.of(n, p, size)) for p in points] for n in trainings]
     middle = [mean(v) for v in zip(*each)]
     rules = j.people(j.of("rules", 0, size))
     over = next((k for k in range(len(x)) if all(v > rules for v in middle[k:])), None)
-    unit = "minutes" if timed else "million steps"
     if over:
         share = (rules - middle[over - 1]) / (middle[over] - middle[over - 1])
         title = f"They pass the hand-written rules after {span(x[over - 1] + share * (x[over] - x[over - 1]), unit)} of training"
@@ -235,9 +241,7 @@ def deeds(j):
     by need; and what was not learned. Learned is what they choose clearly more often than by chance where it helps, and less often where it does not."""
     size = 96
     points = j.points()
-    timed = all(seconds(j, n) for n in j.whole)
-    x = [mean([seconds(j, n)[p] for n in j.whole]) / 60 for p in points] if timed else points
-    unit = "minutes" if timed else "million steps"
+    x, unit = j.clock()
     finished = [j.of(n) for n in j.whole]
     learned, some, habits, missing = [], [], [], []
 
