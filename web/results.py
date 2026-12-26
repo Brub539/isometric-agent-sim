@@ -96,7 +96,8 @@ class Judged:
 
     def clock(self):
         """When those points came, on average over the trainings: in minutes if they were written down."""
-        saves = [{save[0]: save[1] / 60 for save in self.told[n]["saves"]} for n in self.whole]
+        # A brain is saved under its millions of steps with one place after the point.
+        saves = [{round(save[0], 1): save[1] / 60 for save in self.told[n]["saves"]} for n in self.whole]
         timed = all(saves)
         if not timed:
             saves = [{r["millions"]: r["millions"] for r in self.rows if r["who"] == n} for n in self.whole]

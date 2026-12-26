@@ -1,6 +1,6 @@
 # Isosim
 
-An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out for themselves how to stay alive, or they die. After ten minutes of learning on four cores, 60% more of them are alive than of people who follow rules written by hand.
+An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out for themselves how to stay alive, or they die. After an hour of learning on four cores, 84% more of them are alive than of people who follow rules written by hand.
 
 The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
@@ -10,16 +10,16 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 ## What came of it
 
-Three trainings of 48 million steps from three different starts, eight to twelve minutes each on four cores. Then they are examined on 48 islands that nobody trained on:
+Three trainings from three different starts, each until people no longer gained by it: 184, 192 and 208 million steps, 45 to 53 minutes on four cores. Then they are examined on 48 islands that nobody trained on:
 
 | People alive for every 100 who landed, over four years | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
 | Whatever is possible, by lot | 7 | 7 | 7 | 7 |
 | People who follow [rules written by hand](src/planner) | 122 | 141 | 137 | 135 |
-| **Trained brains**, mean of three | **198** | **225** | **219** | **213** |
-| Each of the three | 214, 187, 192 | 228, 216, 233 | 229, 200, 229 | 243, 180, 216 |
+| **Trained brains**, mean of three | **243** | **262** | **248** | **236** |
+| Each of the three | 215, 293, 222 | 233, 302, 252 | 223, 283, 240 | 219, 264, 224 |
 
-The brains never saw an island larger than 64 tiles. Counting all sizes the same, they keep 60% more people alive than the rules do. The page shows it as charts under **Results**, and [results/page](results/page) holds the numbers behind them.
+The brains never saw an island larger than 64 tiles. Counting all sizes the same, they keep 84% more people alive than the rules do. After the first 48 million steps, about twelve minutes, it was 217 for every 100 on islands of 96 tiles, and at the end 262. The page shows it as charts under **Results**, and [results/page](results/page) holds the numbers behind them.
 
 ### What they have learned
 
@@ -27,22 +27,27 @@ An act counts as learned only if it is chosen clearly more often than by lot in 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 14% | 74% | 23% | 3 of 3 |
-| Thirsty | drink, or go for water | 2% | 33% | 8% | 3 of 3 |
-| Winter is coming, and they are well fed | take food, or put it by | 6% | 10% | 5% | 1 of 3 |
-| Hungry, and a stranger has food | strike | 2% | 8% | 6% | 1 of 3 |
+| Hungry | eat, or go for food | 14% | 71% | 21% | 3 of 3 |
+| Thirsty | drink, or go for water | 1% | 32% | 8% | 3 of 3 |
+| Hungry, and a stranger has food | strike | 0.2% | 24% | 6% | 3 of 3 |
+| One's own child is hungry | give it food | 20% | 30% | 5% | 1 of 3 |
+| A stranger is hungry | give food | 14% | 23% | 5% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's.
 
-In daily life all three also make a new tool when theirs is blunt.
+In daily life two of the three also make a new tool when theirs is blunt.
 
-**Not learned by any:** feeding one's own hungry child, giving to who is hungry, hunting when hungry, sleeping when tired, building against the cold, going home at night. People do most of these things, but not clearly more when it matters. Building is chosen more often in the cold, yet still less often than by lot. A second check, written apart from this one, put fifteen everyday situations to three brains trained before homes changed, and they answered four, four and five of them well. Making people do an act once, on a copy of the island, showed on two earlier brains that three of the missing acts would pay: feeding one's own starving child, hunting when hungry, and striking for food when starving.
+**It takes long.** After 48 million steps two of the three struck for food, and none gave more to who was hungry. Making people do an act once, on a copy of the island, had shown on earlier brains that three missing acts would pay: striking for food when starving, feeding one's own starving child, and hunting when hungry. With four times the training the first came in all three and the second in one. Hunting still hasn't. Feeding others doesn't make a people larger, though: with gifts switched off, slightly more of them live (4 to 5% with each of the three).
+
+**Not learned by any:** hunting when hungry, sleeping when tired, building against the cold, going home at night, storing for winter. People do most of these things, but not clearly more when it matters. Building is chosen more often in the cold, yet still less often than by lot.
 
 Some habits nobody asked for turn up in all three. They were found by searching everything people do in every kind of circumstance on one set of islands, and held on another (`isosim surprises`):
 
+- They take things with them twice as often on the land of others as elsewhere, and half as often on the land of their own people, where they give more.
 - Beside their own child people give food away about twice as often as elsewhere.
-- When cold they feed a fire about twice as often.
-- The hungry sleep a fifth as often as others.
+- When cold they feed a fire two to three times as often.
+- With a hunter in sight they go after animals half as often.
+- The hungry sleep a quarter as often as others.
 
 ### What didn't work
 
