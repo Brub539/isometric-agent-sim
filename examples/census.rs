@@ -75,6 +75,13 @@ fn main() {
                             add(&mut s, "own hungry child in reach and food in hand, share of waking moments", child.is_some_and(|j| a.energy[j] < 0.4 * a.cap[j] && a.held[i] > 0.05) as u8 as f64, 1.0);
                         }
                     }
+                    if (y == 640 || y == 880 || y == 1050) && w.tick > 0 {
+                        let grown = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT).count() as f64;
+                        let name = match y { 640 => "roots in the ground for each grown-up at tick 640, units", 880 => "roots in the ground for each grown-up at tick 880, units", _ => "roots in the ground for each grown-up at tick 1050, units" };
+                        add(&mut s, name, w.tiles.pit.iter().sum::<f64>(), grown);
+                        let leaf = match y { 640 => "leaves on plants for each grown-up at tick 640, units", 880 => "leaves on plants for each grown-up at tick 880, units", _ => "leaves on plants for each grown-up at tick 1050, units" };
+                        add(&mut s, leaf, (0..w.plants.len()).filter(|&f| w.plants.biomass[f] > 0.0).map(|f| w.leaves(f)).sum::<f64>(), grown);
+                    }
                     if y == 700 { for h in 0..w.homes.len() { if w.homes.strength[h] >= HUT && w.homes.owner[h] >= 0 { let t = w.homes.tile[h] as usize; add(&mut s, "food in a hut at tick 700, units", w.tiles.pile[t], 1.0); add(&mut s, "huts that are finished houses, share", (w.homes.strength[h] >= HOUSE - 0.01) as u8 as f64, 1.0); add(&mut s, "huts that have at least one load in the walls, share", (w.homes.timber[h] + w.homes.rock[h] >= 0.9) as u8 as f64, 1.0); } }
                         let grown = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT).count() as f64;
                         add(&mut s, "huts for ten grown-ups", 10.0 * (0..w.homes.len()).filter(|&h| w.homes.strength[h] >= HUT && w.homes.owner[h] >= 0).count() as f64, grown);
