@@ -78,7 +78,7 @@ fn hoard(w: &World, i: usize, s: &mut [i32; 4], pick: bool) -> Do {
     let here = w.tile(i);
     if s[1] == 0 {
         if pick && s[3] == 0 { if plant(w, i, 0.05) && w.takes_food(i, w.within_reach(i, here)) { return Do::Act(TAKE); } s[3] = 1; }
-        if w.may_bury(i, here) { s[0] = here as i32 + 1; return Do::Act(LAY_BY); }
+        if no_pit(w, i, here) { s[0] = here as i32 + 1; return Do::Act(LAY_BY); }
         s[1] = 1; if s[0] == 0 { return Do::Done; }
     }
     let t = s[0] as usize - 1;
@@ -101,7 +101,7 @@ fn keeper(w: &World, i: usize, s: &mut [i32; 4], pit: bool) -> Do {
         if f < 0.6 { return Do::Own; }
         let held = w.agents.held[i]; let more = plant(w, i, 0.1) && w.takes_food(i, w.within_reach(i, here));
         if held > 0.0 && !(more && held < 0.9) {
-            if spot < 0 { if pit && w.may_bury(i, here) { s[0] = here as i32 + 1; return Do::Act(LAY_BY); } return Do::Own; }
+            if spot < 0 { if pit && no_pit(w, i, here) { s[0] = here as i32 + 1; return Do::Act(LAY_BY); } return Do::Own; }
             let t = spot as usize;
             if here == t { return if w.can(i, LAY_BY) { Do::Act(LAY_BY) } else { Do::Own }; }
             if dist(w, here, t) > 15 { if pit { s[0] = 0; } return Do::Own; }
@@ -122,6 +122,7 @@ fn keeper(w: &World, i: usize, s: &mut [i32; 4], pit: bool) -> Do {
     Do::Own
 }
 fn seen(w: &World, i: usize) -> bool { (0..w.agents.len()).any(|j| j != i && w.agents.energy[j] > 0.0 && w.agents.asleep[j] <= 0 && !w.akin(i, j) && w.agents.age[j] > 300 && (w.agents.x[i] - w.agents.x[j]).hypot(w.agents.y[i] - w.agents.y[j]) < PIT_SEEN + 0.5) }
+fn no_pit(_: &World, _: usize, _: usize) -> bool { false }
 const fn once(a: u8) -> u8 { a }
 const CASES: &[Case] = &[
  Case { name: "0 rob: hungry, empty hands, a stranger beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && !w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
@@ -168,7 +169,7 @@ const CASES: &[Case] = &[
  Case { name: "40 BANK HABIT 3: the same with three more armfuls that come back one by one", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1, make: |w, i| hand(w, i, 1.0), plan: |_, _, _, _| Do::Own, last: 600 },
  Case { name: "41 BURY HABIT: tick 640 to 760, both given an armful | buries it on the spot and comes back to eat it from tick 850 on when under half full", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1 && w.vacant(w.tile(i)), make: |w, i| hand(w, i, 1.0), plan: |w, i, _, s| hoard(w, i, s, false), last: 600 },
  Case { name: "42 PICK AND BURY HABIT: tick 560 to 760, full, on a good plant | picks an armful, buries it there and comes back for it", fits: |w, i| grown(w, i) && (560..760).contains(&y(w)) && full(w, i) > 0.75 && plant(w, i, 0.4) && w.agents.held[i] < 0.2 && w.takes_food(i, w.within_reach(i, w.tile(i))), make: nothing, plan: |w, i, _, s| hoard(w, i, s, true), last: 600 },
- Case { name: "43 BURY UNSEEN HABIT: as 41, but waits up to 80 ticks for a moment in which no stranger is near enough to see it", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1 && w.vacant(w.tile(i)), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, s| { if s[1] == 0 && s[0] == 0 && k < 80 && (seen(w, i) || !w.may_bury(i, w.tile(i))) { return if w.agents.held[i] > 0.0 { Do::Own } else { Do::Done }; } hoard(w, i, s, false) }, last: 600 },
+ Case { name: "43 BURY UNSEEN HABIT: as 41, but waits up to 80 ticks for a moment in which no stranger is near enough to see it", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.held[i] < 0.1 && w.vacant(w.tile(i)), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, s| { if s[1] == 0 && s[0] == 0 && k < 80 && (seen(w, i) || !no_pit(w, i, w.tile(i))) { return if w.agents.held[i] > 0.0 { Do::Own } else { Do::Done }; } hoard(w, i, s, false) }, last: 600 },
  Case { name: "44 GIFT pit: 4 units in the ground here that only it knows of, tick 600 to 760, then does as it likes", fits: |w, i| grown(w, i) && (600..760).contains(&y(w)) && w.vacant(w.tile(i)) && w.home_on(w.tile(i)).is_none(), make: nothing, plan: |_, _, _, _| Do::Done, last: 600 },
  Case { name: "45 GIFT pit HABIT: the same, and comes back to eat there from tick 850 on when under half full", fits: |w, i| grown(w, i) && (600..760).contains(&y(w)) && w.vacant(w.tile(i)) && w.home_on(w.tile(i)).is_none(), make: nothing, plan: |w, i, _, s| { if s[0] == 0 { s[0] = w.agents.pits[i][0] + 1; s[1] = 1; } if s[0] == 0 { return Do::Done; } hoard(w, i, s, false) }, last: 600 },
  Case { name: "46 GIFT larder HABIT: 4 units in the own hut within 10, tick 600 to 760, comes back to eat there from tick 850 on when under half full", fits: |w, i| grown(w, i) && (600..760).contains(&y(w)) && home_near(w, i, 10), make: nothing, plan: |w, i, _, s| { let h = w.agents.home[i]; if h < 0 { return Do::Own; } let (t, f) = (h as usize, full(w, i)); if w.tiles.pile[t] < 0.05 { return Do::Own; } if s[2] == 0 && (y(w) > 850 && f < 0.5 || y(w) < 500 || f < 0.15) { s[2] = 1; } if s[2] == 1 { if w.tile(i) != t { return if dist(w, w.tile(i), t) > 30 { Do::Own } else { w.step_towards(i, t).map_or(Do::Own, Do::Act) }; } if f < 0.95 && w.can(i, EAT) { return Do::Act(EAT); } s[2] = 0; } Do::Own }, last: 600 },

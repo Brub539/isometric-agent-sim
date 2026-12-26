@@ -385,7 +385,7 @@ impl World {
             TAKE => self.takes_food(i, self.within_reach(i, t)) || self.takes_else(i, t),
             GIVE => holds >= 0 && self.takes_from(i).is_some(),
             LAY_BY => {
-                holds >= 0 && (self.may_store(i, t) || self.may_bury(i, t))
+                holds >= 0 && self.may_store(i, t)
                     || self.may_stack(i, t)
                     || self.may_lay_arms(i, t)
             }

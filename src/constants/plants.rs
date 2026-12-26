@@ -95,6 +95,10 @@ pub const ROT: f64 = 0.0015;
 pub const HELD_ROT: f64 = 0.001;
 /// Biomass that goes into the ground or out of it in a tick, the most that a pit holds, and the
 /// share of the rot that the earth keeps away.
+/// Biomass that a plant under full care puts into its roots for each tick of growth at the best rate,
+/// and the most that they hold.
+pub const ROOT_RATE: f64 = 0.01;
+pub const ROOT_HOLDS: f64 = 1.5;
 pub const DIGS: f64 = 0.25;
 pub const PIT_HOLDS: f64 = 4.0;
 pub const PIT_KEEPS: f64 = 0.8;

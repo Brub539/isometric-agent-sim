@@ -82,6 +82,7 @@ impl World {
             let f = self.tiles.plant_at[t] as usize;
             self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
             self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
+            self.show_pit(i, t);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
             let Some(food) = seeds.filter(|_| self.vacant(t)) else {

@@ -76,7 +76,9 @@ impl World {
                 self.uproot(f);
                 continue;
             }
-            self.grow(f, ticks * self.growing(t, lit));
+            let grows = ticks * self.growing(t, lit);
+            self.grow(f, grows);
+            self.swell(f, grows);
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
             let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);

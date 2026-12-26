@@ -1,6 +1,6 @@
-//! Food buried in the ground. It rots slowly, no passer-by sees it and no blow gets at it. But
-//! whoever watched somebody bury it or dig it up knows the place as well, and so does whoever comes
-//! by while the earth is still loose.
+//! Food in the ground: the roots of plants that somebody tends. Frost doesn't reach it, no passer-by
+//! sees it and no blow gets at it. But whoever watched somebody work there knows the place as well,
+//! and so does whoever comes by while the earth is still loose.
 
 use super::Kind;
 use crate::agent::hands::Food;
@@ -14,33 +14,29 @@ static SEEN: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SEEN",
 static EARTH: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("EARTH", LOOSE_EARTH as f64));
 
 impl World {
-    /// Can i bury here what it holds? Not in a home, not in water or rock, and not on top of
-    /// something else that it knows of. Feed for an animal beside it is laid out in the open.
-    pub fn may_bury(&self, i: usize, t: usize) -> bool {
-        self.set.has(PITS)
-            && self.agents.held[i] > 0.0
-            && self.home_on(t).is_none()
-            && self.map.kind[t] > FRESH
-            && self.map.kind[t] != ROCK
-            && (self.tiles.pit_look[t] < 0 || self.tiles.pit_look[t] == self.agents.held_look[i])
-            && self.tiles.pit[t] < PIT_HOLDS
-            && self.wild_neighbour(i).is_none()
-    }
-
-    /// Digs in as much as goes in a tick.
-    pub(crate) fn bury(&mut self, i: usize, t: usize) {
-        let Some(food) = self.in_hands(i) else { return };
-        let food = food.portion(DIGS.min(food.amount));
-        self.use_held(i, food.amount);
-        let all = if self.tiles.pit_look[t] < 0 { food } else { self.pit_on(t).with(food) };
+    /// The roots of a plant that somebody tends swell, and stay in the ground when frost takes the
+    /// leaves. Nobody sees them from outside.
+    pub(super) fn swell(&mut self, f: usize, ticks: f64) {
+        let (t, care) = (self.plants.tile[f] as usize, self.plants.care[f]);
+        if !self.set.has(PITS) || care < CARE / 2.0 {
+            return;
+        }
+        let seed = self.seed_of(f);
+        if self.tiles.pit_look[t] >= 0 && self.tiles.pit_look[t] != seed.look as i8 {
+            return;
+        }
+        let room = (ROOT_HOLDS - self.tiles.pit[t]).max(0.0);
+        let some = (ROOT_RATE * care * ticks * self.plants.biomass[f]).min(room);
+        if some <= 0.0 {
+            return;
+        }
+        self.draw_nutrients(t, self.nutrients_in(f) * some);
+        let new = Food { look: seed.look, amount: some, toxin: seed.toxin, bitter: seed.bitter };
+        let all = if self.tiles.pit_look[t] < 0 { new } else { self.pit_on(t).with(new) };
         self.tiles.pit_look[t] = all.look as i8;
         self.tiles.pit[t] = all.amount;
         self.tiles.pit_toxin[t] = all.toxin;
         self.tiles.pit_bitter[t] = all.bitter;
-        self.tiles.pit_by[t] = self.agents.uid[i];
-        self.agents.worked[i] = true;
-        self.note(Kind::Buried, self.agents.uid[i], -1, t);
-        self.show_pit(i, t);
     }
 
     pub fn pit_on(&self, t: usize) -> Food {
@@ -70,7 +66,7 @@ impl World {
 
     /// The earth on t is loose now, and all who see i at work there know the place from then on.
     /// Among trees and reeds one has to be nearer.
-    fn show_pit(&mut self, i: usize, t: usize) {
+    pub(crate) fn show_pit(&mut self, i: usize, t: usize) {
         self.tiles.pit_loose[t] = self.tick + *EARTH as i32;
         let near = if self.in_cover(t) { *SEEN / 2.0 } else { *SEEN };
         let near = near.min(self.sight());
@@ -118,7 +114,9 @@ impl World {
         if !self.set.has(PITS) {
             return;
         }
-        if self.tiles.pit_look[t] < 0 {
+        let f = self.tiles.plant_at[t];
+        let tended = f >= 0 && self.plants.care[f as usize] >= CARE;
+        if self.tiles.pit_look[t] < 0 && !tended {
             for known in self.agents.pits[i].iter_mut().filter(|known| **known == t as i32) {
                 *known = -1;
             }

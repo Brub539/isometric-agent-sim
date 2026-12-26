@@ -58,7 +58,7 @@ fn main() {
                         add(&mut s, "asleep, share of the day", (!night && a.asleep[i] > 0) as u8 as f64, !night as u8 as f64);
                         if (y == 700 || y == 1000) && w.tick > 0 { add(&mut s, "has a sound home in winter, share", (a.home[i] >= 0 && w.roof(a.home[i] as usize) >= HUT) as u8 as f64, 1.0); }
                         if (y == 640 || y == 880) && w.tick > 0 {
-                            let own: f64 = w.pits_of(i).filter(|&t| w.tiles.pit_by[t] == a.uid[i]).map(|t| w.tiles.pit[t]).sum();
+                            let own: f64 = w.pits_of(i).filter(|&t| w.tiles.pit_look[t] >= 0).map(|t| w.tiles.pit[t]).sum();
                             let hut = usize::try_from(a.home[i]).ok().filter(|&t| w.home_on(t).is_some()).map_or(0.0, |t| w.tiles.pile[t] / (0..a.len()).filter(|&j| a.energy[j] > 0.0 && a.age[j] >= ADULT && a.home[j] == a.home[i]).count().max(1) as f64);
                             let (b, h, all) = if y == 640 { ("kept in the ground by its own hand at tick 640, units", "kept in its hut for each grown-up at tick 640, units", "kept in all at tick 640, units") } else { ("kept in the ground by its own hand at tick 880, units", "kept in its hut for each grown-up at tick 880, units", "kept in all at tick 880, units") };
                             add(&mut s, b, own, 1.0); add(&mut s, h, hut, 1.0); add(&mut s, all, own + hut + a.held[i], 1.0);
