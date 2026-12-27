@@ -68,7 +68,7 @@ pub fn run(args: &[String]) -> Done {
 
     let last = SAVES[SAVES.len() - 1];
     let until_done = asked("until-done");
-    let most = if until_done { f64::MAX } else { last };
+    let most = if until_done || std::env::var("LONG").is_ok() { f64::MAX } else { last };
     let mut end = std::env::var("MILLIONS").map_or(Ok(most), |v| v.parse::<f64>())?.min(most);
     // How people fared at each look, a line for each.
     let looks = out.join("looks.txt");
