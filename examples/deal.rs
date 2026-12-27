@@ -16,7 +16,7 @@ fn gift(w: &mut World, i: usize, what: &str) {
     let t = w.tile(i);
     match what {
         "armful" => hand(w, i, 1.0),
-        "spear" => w.agents.spear[i] = 1.0,
+        "spear" | "spear HABIT" => w.agents.spear[i] = 1.0,
         "belly" => { w.agents.energy[i] = 0.98 * w.agents.cap[i]; w.agents.gut[i] = 0.9 * w.agents.mass[i] * 0.8; w.agents.broth[i] = 20.0; }
         "meat" => w.lay(t, isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 }),
         "pit" | "pit HABIT" => { w.agents.pits[i] = [-1; KNOWN_PITS]; w.agents.pits[i][0] = t as i32; w.tiles.pit[t] = 4.0; w.tiles.pit_look[t] = 0; w.tiles.pit_by[t] = w.agents.uid[i]; }
@@ -190,6 +190,12 @@ const CASES: &[Case] = &[
  Case { name: "50 bring: the same, on a good plant with empty hands | picks, takes it there and gives", fits: |w, i| grown(w, i) && full(w, i) > 0.5 && w.agents.held[i] < 0.1 && plant(w, i, 0.4) && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.5), make: nothing, plan: |w, i, k, s| bring(w, i, k, s, true), last: 400 },
  Case { name: "52 bring: as 49, but in late winter (tick 850 to 1150) and the child under a quarter fed", fits: |w, i| grown(w, i) && (850..1150).contains(&y(w)) && full(w, i) > 0.4 && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.25), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, s| bring(w, i, k, s, false), last: 400 },
  Case { name: "51 give: own child under half fed beside, food in hand by itself | gives", fits: |w, i| grown(w, i) && w.agents.held[i] > 0.1 && child(w, i) && full(w, w.neighbour(i).unwrap()) < 0.5, make: nothing, plan: |w, i, k, _| if k < 5 && w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, last: 400 },
+ Case { name: "53 GIFT spear HABIT: tick 640 to 760, no weapon, for 600 ticks | given a spear, hunts whatever grazer comes in reach when under 0.6 fed, until it is eaten", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.spear[i] <= 0.0 && w.agents.bow[i] <= 0.0, make: nothing, plan: |w, i, _, s| {
+   if s[3] == 0 { if full(w, i) < 0.6 && grazer(w, i) { s[3] = 1; return hunt(w, i, 0, s); } return Do::Own; }
+   match hunt(w, i, 1, s) { Do::Done => { s[3] = 0; Do::Own } d => d } }, last: 600 },
+ Case { name: "54 hunting HABIT: the same without the gift, with whatever it has", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.spear[i] <= 0.0 && w.agents.bow[i] <= 0.0, make: nothing, plan: |w, i, _, s| {
+   if s[3] == 0 { if full(w, i) < 0.6 && grazer(w, i) { s[3] = 1; return hunt(w, i, 0, s); } return Do::Own; }
+   match hunt(w, i, 1, s) { Do::Done => { s[3] = 0; Do::Own } d => d } }, last: 600 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.
