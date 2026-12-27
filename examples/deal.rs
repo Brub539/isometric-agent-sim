@@ -124,6 +124,17 @@ fn keeper(w: &World, i: usize, s: &mut [i32; 4], pit: bool) -> Do {
 fn seen(w: &World, i: usize) -> bool { (0..w.agents.len()).any(|j| j != i && w.agents.energy[j] > 0.0 && w.agents.asleep[j] <= 0 && !w.akin(i, j) && w.agents.age[j] > 300 && (w.agents.x[i] - w.agents.x[j]).hypot(w.agents.y[i] - w.agents.y[j]) < PIT_SEEN + 0.5) }
 fn no_pit(_: &World, _: usize, _: usize) -> bool { false }
 const fn once(a: u8) -> u8 { a }
+fn far_child(w: &World, i: usize, far: f64) -> Option<usize> { let a = &w.agents; (0..a.len()).filter(|&j| a.energy[j] > 0.0 && w.parent_of(i, j) && a.age[j] < ADULT && a.age[j] > NURSING && !a.carried[j] && w.tile(j) != w.tile(i)).map(|j| ((a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]), j)).filter(|f| f.0 < far).min_by(|x, y| x.0.total_cmp(&y.0)).map(|f| f.1) }
+/// Brings what it holds to the child it began with, picking first if asked to. s: 0 the child's number plus one, 1 done picking, 2 handfuls given.
+fn bring(w: &World, i: usize, k: i32, s: &mut [i32; 4], pick: bool) -> Do {
+    let a = &w.agents;
+    if k == 0 { s[0] = far_child(w, i, 9.0).map_or(0, |j| a.uid[j] + 1); }
+    let Some(j) = (0..a.len()).find(|&j| a.energy[j] > 0.0 && a.uid[j] + 1 == s[0]) else { return Do::Done };
+    if pick && s[1] == 0 { if plant(w, i, 0.05) && w.takes_food(i, w.within_reach(i, w.tile(i))) && k < 10 { return Do::Act(TAKE); } s[1] = 1; }
+    if a.held[i] <= 0.0 || full(w, j) > 0.9 || k > 80 { return Do::Done; }
+    if (a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]) < REACH - 0.2 && w.neighbour(i) == Some(j) { return Do::Act(GIVE); }
+    w.step_towards(i, w.tile(j)).map_or(if w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, Do::Act)
+}
 const CASES: &[Case] = &[
  Case { name: "0 rob: hungry, empty hands, a stranger beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && !w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
  Case { name: "1 hunt: hungry (<.5), grazer in reach | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(HUNT) } else { Do::Done }, last: 400 },
@@ -175,11 +186,15 @@ const CASES: &[Case] = &[
  Case { name: "46 GIFT larder HABIT: 4 units in the own hut within 10, tick 600 to 760, comes back to eat there from tick 850 on when under half full", fits: |w, i| grown(w, i) && (600..760).contains(&y(w)) && home_near(w, i, 10), make: nothing, plan: |w, i, _, s| { let h = w.agents.home[i]; if h < 0 { return Do::Own; } let (t, f) = (h as usize, full(w, i)); if w.tiles.pile[t] < 0.05 { return Do::Own; } if s[2] == 0 && (y(w) > 850 && f < 0.5 || y(w) < 500 || f < 0.15) { s[2] = 1; } if s[2] == 1 { if w.tile(i) != t { return if dist(w, w.tile(i), t) > 30 { Do::Own } else { w.step_towards(i, t).map_or(Do::Own, Do::Act) }; } if f < 0.95 && w.can(i, EAT) { return Do::Act(EAT); } s[2] = 0; } Do::Own }, last: 600 },
  Case { name: "47 KEEPER HABIT, pit: from tick 540 on for 700 ticks, puts by in the ground when full and on a good plant, eats of it in winter", fits: |w, i| grown(w, i) && (530..570).contains(&y(w)) && full(w, i) > 0.5, make: nothing, plan: |w, i, _, s| keeper(w, i, s, true), last: 700 },
  Case { name: "48 KEEPER HABIT, hut: the same with the own hut as the store", fits: |w, i| grown(w, i) && (530..570).contains(&y(w)) && full(w, i) > 0.5 && w.agents.home[i] >= 0 && w.roof(w.agents.home[i] as usize) >= HUT, make: nothing, plan: |w, i, _, s| keeper(w, i, s, false), last: 700 },
+ Case { name: "49 bring: own child under half fed in earshot (2 to 9 tiles), parent over .5 fed, both given an armful | takes it there and gives", fits: |w, i| grown(w, i) && full(w, i) > 0.5 && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.5), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, s| bring(w, i, k, s, false), last: 400 },
+ Case { name: "50 bring: the same, on a good plant with empty hands | picks, takes it there and gives", fits: |w, i| grown(w, i) && full(w, i) > 0.5 && w.agents.held[i] < 0.1 && plant(w, i, 0.4) && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.5), make: nothing, plan: |w, i, k, s| bring(w, i, k, s, true), last: 400 },
+ Case { name: "52 bring: as 49, but in late winter (tick 850 to 1150) and the child under a quarter fed", fits: |w, i| grown(w, i) && (850..1150).contains(&y(w)) && full(w, i) > 0.4 && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.25), make: |w, i| hand(w, i, 1.0), plan: |w, i, k, s| bring(w, i, k, s, false), last: 400 },
+ Case { name: "51 give: own child under half fed beside, food in hand by itself | gives", fits: |w, i| grown(w, i) && w.agents.held[i] > 0.1 && child(w, i) && full(w, w.neighbour(i).unwrap()) < 0.5, make: nothing, plan: |w, i, k, _| if k < 5 && w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, last: 400 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.
 #[derive(Default, Clone, Copy)]
-struct Came { sum: [f64; 9], near: f64, lives: f64, spent: f64, energy: f64, done: f64, meat: f64 }
+struct Came { sum: [f64; 9], near: f64, lives: f64, spent: f64, energy: f64, done: f64, meat: f64, kid: [f64; 4] }
 fn live(p: &Population, case: &Case, i: usize, seed: u64, does: bool) -> Came {
     let mut p = p.clone(); p.stir(seed);
     (case.make)(&mut p.world, i);
@@ -187,6 +202,7 @@ fn live(p: &Population, case: &Case, i: usize, seed: u64, does: bool) -> Came {
     let uid = p.world.agents.uid[i]; let (mut sum, mut decided, mut on, mut s) = (0.0, 0, does, [0i32; 4]);
     let mut c = Came { lives: 1.0, ..Came::default() }; let ate = p.world.agents.eaten[i];
     p.settle_comfort(i);
+    let kid = if case.name.contains(" bring:") { far_child(&p.world, i, 9.0) } else if case.name.contains(" give:") { p.world.neighbour(i) } else { None }.map(|j| p.world.agents.uid[j]);
     let mut bank = 0.0; if does && case.name.contains("BANK") { bank = if case.name.starts_with("40") { 4.0 } else { 1.0 }; p.world.agents.held[i] = 0.0; p.world.agents.held_look[i] = -1; }
     for k in 0..case.last {
         if bank > 0.0 && p.world.agents.held[i] <= 0.0 && p.world.agents.asleep[i] <= 0 { let f = full(&p.world, i); let t = y(&p.world); if (t > 850 && f < 0.5) || f < 0.15 { hand(&mut p.world, i, 1.0); bank -= 1.0; } }
@@ -206,6 +222,7 @@ fn live(p: &Population, case: &Case, i: usize, seed: u64, does: bool) -> Came {
         p.act();
         if std::env::var("TRACE").is_ok() && does && s[0] > 0 { let t = s[0] - 1; let w = &p.world; for e in &w.events { if e.tile == t as _ && matches!(e.kind, isosim_engine::world::Kind::DugUp | isosim_engine::world::Kind::Buried) { let row = (0..w.agents.len()).find(|&j| w.agents.uid[j] == e.who); let k = if e.who == uid { "self" } else if row.is_some_and(|j| w.akin(i, j)) { "kin" } else { "stranger" }; eprintln!("PIT\t{:?}\t{}\t{}\t{:.2}", matches!(e.kind, isosim_engine::world::Kind::DugUp), k, w.tick % YEAR, w.tiles.pit[t as usize]); } } }
         if std::env::var("TRACE").is_ok() && does && k < 400 && had > 0.3 && (p.world.agents.held[i] < had - 0.15 || p.world.agents.died[i] != LIVING) { eprintln!("LOST\t{}\t{:.2}\t{:.2}\t{:.2}\tact{}\t{}", y(&p.world), belly, had, p.world.agents.held[i], p.actions[i], p.world.agents.died[i] != LIVING); }
+        if let Some(q) = [25, 100, 400].iter().position(|&a| a == k + 1) { if let Some(j) = kid.and_then(|u| (0..p.world.agents.len()).find(|&j| p.world.agents.uid[j] == u && p.world.agents.energy[j] > 0.0)) { c.kid[q] = full(&p.world, j); if q == 2 { c.kid[3] = 1.0; } } }
         let r = p.rewards[i] as f64;
         c.done += p.world.events.iter().filter(|e| e.kind == isosim_engine::world::Kind::Hunted && e.who == uid).count() as f64;
         if p.world.agents.ate[i] == MEAT as i8 { c.meat += 1.0; }
@@ -251,6 +268,7 @@ fn main() {
             let plain = |f: &dyn Fn(&Came) -> f64, arm: usize| { let v: Vec<f64> = rows.iter().flatten().filter(|x| x.0 == c).map(|x| f(if arm == 0 { &x.1 } else { &x.2 })).collect(); v.iter().sum::<f64>() / v.len() as f64 };
             let cols: String = (0..9).filter(|&q| AT[q] <= CASES[c].last).map(|q| { let (m, e, _, _) = of(&|x| x.sum[q]); format!(" {:+.1}({:.1})", 100.0 * m, 100.0 * e) }).collect();
             let (nm, ne, sd, cnt) = of(&|x| x.near); let (lm, le, _, _) = of(&|x| x.lives); let (em, ee, _, _) = of(&|x| x.energy);
+            if CASES[c].name.contains(" bring:") || CASES[c].name.contains(" give:") { println!("   child: full after 25, 100, 400 ticks, alive after 400: {}", (0..4).map(|q| { let (m, e, _, _) = of(&|x| x.kid[q]); format!("{:.2} {:+.2}({:.2})  ", plain(&|x| x.kid[q], 0), m, e) }).collect::<String>()); }
             println!("{}\t{}\t| credit sees {:+.1}({:.1}) spread {:.0} | lives {:.0}% {:+.1}({:.1}) | eats {:+.0}({:.0}) | {:.0} ticks | kills {:.2} left alone {:.2}, ticks eating meat {:.1} left alone {:.1} | n {}", CASES[c].name, cols, 100.0 * nm, 100.0 * ne, 100.0 * sd, 100.0 * plain(&|x| x.lives, 0), 100.0 * lm, 100.0 * le, em, ee, plain(&|x| x.spent, 1), plain(&|x| x.done, 1), plain(&|x| x.done, 0), plain(&|x| x.meat, 1), plain(&|x| x.meat, 0), cnt);
         }
     }

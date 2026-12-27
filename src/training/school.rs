@@ -384,6 +384,7 @@ impl Teacher {
         self.brains.insert(self.rounds, t.genome.clone());
         for Ground { island, story, .. } in &mut self.grounds {
             island.people.teach(&t.genome);
+            island.people.customs.whims = t.recipe.whims;
             story.turns.push((island.people.world.tick, Turn::Taught(self.rounds)));
         }
         let taught = |story: &Story, round| {

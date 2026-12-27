@@ -21,6 +21,8 @@ pub struct Recipe {
     /// Pulls every act that can be done back towards even odds, with a force that does not fade as
     /// the act becomes rare. It names no act.
     pub never: f32,
+    /// How strong the whims are that people have in training; 0: none.
+    pub whims: f32,
     /// The most that a decision counts for because something unusual was told; 1: all the same.
     pub unusual: f32,
     /// Spread below which a fact counts for no more in the steps of learning; 0: facts as they are.
@@ -54,6 +56,7 @@ pub const RECIPE: Recipe = Recipe {
     never: 0.0,
     even: 0.0,
     unusual: 1.0,
+    whims: 0.0,
     drift: 0.1,
     blind: false,
     truth: true,

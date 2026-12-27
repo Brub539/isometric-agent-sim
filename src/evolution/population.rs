@@ -34,6 +34,24 @@ pub struct Customs {
     pub lottery: bool,
     /// For tests: the row of one person plus one, and the choices it does not have.
     pub barred: (usize, u64),
+    /// In training only: how strong whims are. What takes many steps in a row is never found if every
+    /// step is a new throw of the dice, but it is by whoever happens to like doing it for a while.
+    /// They are drawn evenly over all choices.
+    pub whims: f32,
+}
+
+/// Share of the time in which somebody has a whim, and the least and the most ticks that it lasts.
+const FANCIES: f64 = 0.3;
+const WHIM_LASTS: (i32, usize) = (40, 120);
+
+/// Draws a new whim when the last one is over.
+fn fancy(brain: &mut Brain, now: i32, strength: f32, dice: &mut Rng) {
+    if now >= brain.whim_until {
+        let kinds = PLAIN + JOBS;
+        let what = if dice.unit() < FANCIES { dice.below(kinds) } else { kinds };
+        brain.whim = if what < kinds { (what as u8, strength) } else { (REST, 0.0) };
+        brain.whim_until = now + WHIM_LASTS.0 + dice.below(WHIM_LASTS.1) as i32;
+    }
 }
 
 /// What i senses, with what it remembers of places, plants and people.
@@ -335,6 +353,9 @@ impl Population {
             let mut can = offered(world, i, brain);
             if customs.barred.0 == i + 1 {
                 can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1 >> c & 1 == 0);
+            }
+            if customs.whims > 0.0 {
+                fancy(brain, world.tick, customs.whims, dice);
             }
             let choice = brain.decide(&can, customs.mind, dice) as usize;
             actions[i] = set_out(world, i, brain, choice);

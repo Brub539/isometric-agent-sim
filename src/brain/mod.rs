@@ -31,11 +31,13 @@ pub struct Choice {
     pub act: u8,
     /// The odds of doing just this.
     pub chance: f32,
+    /// What it had a whim for just then, and how strong.
+    pub whim: (u8, f32),
 }
 
 impl Default for Choice {
     fn default() -> Self {
-        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: REST, chance: 0.0 }
+        Choice { memory: [0.0; MEMORY], can: [false; CHOICES], act: REST, chance: 0.0, whim: (REST, 0.0) }
     }
 }
 
@@ -61,6 +63,9 @@ pub struct Brain {
     pub heading: u8,
     /// The tiles with food that it knew of when it began to pick, or -1.
     pub meals: [i32; 3],
+    /// In training only: a choice that it likes for a while for no reason, how much, and until when.
+    pub whim: (u8, f32),
+    pub whim_until: i32,
 }
 
 impl Brain {
@@ -79,6 +84,8 @@ impl Brain {
             busy: 0,
             heading: 1,
             meals: [-1; 3],
+            whim: (REST, 0.0),
+            whim_until: 0,
         }
     }
 
@@ -90,8 +97,9 @@ impl Brain {
         }
         self.told.pack(&self.senses);
         network::think(&self.genome, &self.told, &self.memory, &mut self.thought);
+        self.thought.logits[self.whim.0 as usize] += self.whim.1;
         let (act, chance) = network::sample(&self.thought.logits, can, dice);
-        self.choice = Choice { memory: self.memory, can: *can, act, chance };
+        self.choice = Choice { memory: self.memory, can: *can, act, chance, whim: self.whim };
         self.memory = network::store(&self.genome, &self.memory, &self.thought.hidden[0]);
         act
     }
