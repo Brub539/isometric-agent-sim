@@ -12,7 +12,7 @@ use crate::rng::Rng;
 /// The tile underfoot, the strongest of each sense around it, the body, memory, and the truth.
 const KNOWN: usize = 2 * PLACE + SELF + MEMORY;
 pub const VIEW: usize = KNOWN + TRUTH;
-const UNITS: usize = 64;
+const UNITS: usize = crate::brain::genome::asked(option_env!("UNITS"), 64);
 const SECOND: usize = (VIEW + 1) * UNITS;
 const LAST: usize = SECOND + (UNITS + 1) * UNITS;
 /// How many answers it gives: one looks near, one far.
