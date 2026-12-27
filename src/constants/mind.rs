@@ -71,7 +71,7 @@ pub fn job_choice(j: usize, k: usize) -> usize {
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
 /// to do one of the acts after the eight steps.
-pub const WAYS: usize = 12;
+pub const WAYS: usize = 13;
 /// The choices that stand on their own. After them come the jobs, one for each tile near by.
 pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
 pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;

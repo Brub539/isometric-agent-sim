@@ -1,4 +1,4 @@
-//! Where one could go. The eyes and the notebook offer up to eleven places, each described in the
+//! Where one could go. The eyes and the notebook offer up to thirteen places, each described in the
 //! same words and with what the way there costs. The mind weighs them and picks; the legs find the
 //! way.
 
@@ -19,6 +19,8 @@ pub const WARM_AT: usize = 9;
 pub(super) const BUILD_AT: usize = 10;
 const ONWARD: usize = 11;
 pub(super) const STONES_AT: usize = 12;
+/// The hungriest of its own children that it hears.
+pub const CHILD_AT: usize = 13;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
@@ -268,7 +270,7 @@ impl World {
         let groups = self.set.has(GROUPS);
         // How many grown people are in view that one knows, and that one doesn't.
         let (mut friends, mut strangers) = (0.0, 0.0);
-        let mut cry = 0.0f32;
+        let (mut cry, mut child) = (0.0f32, (f64::MAX, None));
         self.crowd.each(a.x[i], a.y[i], reach, |j| {
             if j == i || a.energy[j] <= 0.0 {
                 return;
@@ -277,6 +279,10 @@ impl World {
                 // Its parents know the voice, and need not see it.
                 let far = self.apart2(i, j).sqrt() / (reach + 1.0);
                 cry = cry.max(self.cries(j) * (1.0 - 0.7 * far as f32));
+                let (full, away) = (a.energy[j] / a.cap[j], self.tile(j) != here);
+                if a.age[j] < ADULT && away && !a.carried[j] && full < child.0 {
+                    child = (full, Some(j));
+                }
             }
             let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
             if groups && a.age[j] >= ADULT {
@@ -303,7 +309,7 @@ impl World {
         out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
         // A partner is noticed from further than one can see.
         let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
-        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1)] {
+        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1), (CHILD_AT, child.1)] {
             let Some(j) = j else { continue };
             let near = self.offer(out, q, (i, here), self.tile(j), true);
             self.describe(i, j, near, &mut out.places[q]);

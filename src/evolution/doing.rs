@@ -1,7 +1,7 @@
 //! What a choice sets going, and how long it goes on before a brain is asked again. It never decides
 //! what to do: only how the legs get there, and when there is a reason to think again.
 
-use crate::agent::places::{ANIMAL, FAMILY, MEET};
+use crate::agent::places::{ANIMAL, CHILD_AT, FAMILY, MEET};
 use crate::brain::Brain;
 use crate::settings::*;
 use crate::simulation::World;
@@ -56,7 +56,7 @@ pub(super) fn set_out(world: &mut World, i: usize, brain: &mut Brain, choice: us
     };
     (brain.goal, brain.prey) = (goal, -1);
     match choice {
-        FAMILY | MEET => {
+        FAMILY | MEET | CHILD_AT => {
             world.agents.meets[i] = world.agents.uid[brain.senses.who[choice] as usize]
         }
         ANIMAL => {

@@ -26,6 +26,7 @@ const CHOICES: [&str; N_ACTIONS - 8 + WAYS] = [
     "goes to wood",
     "goes on, or away",
     "goes to stones",
+    "goes to its child",
     "eats what is here",
     "drinks",
     "takes",
