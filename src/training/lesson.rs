@@ -59,12 +59,13 @@ fn loss(
         (advantage > 0.0 && ratio > 1.0 + r.clip) || (advantage < 0.0 && ratio < 1.0 - r.clip);
     let pull = if clipped { 0.0 } else { -advantage * ratio };
     let entropy: f32 = -p.iter().filter(|&&p| p > 0.0).map(|p| p * p.ln()).sum::<f32>();
+    let each = 1.0 / choice.can.iter().filter(|c| **c).count() as f32;
     std::array::from_fn(|a| {
         if !choice.can[a] {
             return 0.0;
         }
         let towards = pull * ((a == act) as u8 as f32 - p[a]);
         let open = if p[a] > 0.0 { p[a] * (p[a].ln() + entropy) } else { 0.0 };
-        share * (towards + r.entropy * open)
+        share * (towards + r.entropy * open + r.never * (p[a] - each))
     })
 }

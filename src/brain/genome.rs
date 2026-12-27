@@ -3,8 +3,18 @@
 use crate::constants::*;
 use crate::rng::Rng;
 
-pub const HIDDEN: usize = 32;
+pub const HIDDEN: usize = asked(option_env!("HIDDEN"), 32);
 pub const MEMORY: usize = 16;
+/// A size asked for while compiling, for comparisons.
+const fn asked(value: Option<&str>, usual: usize) -> usize {
+    let Some(text) = value else { return usual };
+    let (bytes, mut size, mut k) = (text.as_bytes(), 0, 0);
+    while k < bytes.len() {
+        size = 10 * size + (bytes[k] - b'0') as usize;
+        k += 1;
+    }
+    size
+}
 /// Everything a hidden unit listens to: one place, the body, and memory.
 pub const INPUTS: usize = PLACE + SELF + MEMORY;
 /// What can be done on the spot: rest, and the acts after the eight steps.

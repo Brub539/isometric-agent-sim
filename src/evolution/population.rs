@@ -306,6 +306,14 @@ impl Population {
         Some((Packed::new(&brain.senses), brain.memory, offered(world, i, &brain)))
     }
 
+    /// What a judge would be told of i in a world that differs from its own.
+    pub fn viewed(&self, world: &World, i: usize) -> Option<Vec<(u16, f32)>> {
+        let mut brain = self.brains[i].clone()?;
+        sense(world, i, &mut brain, self.customs.mind);
+        let truth = crate::training::truth::tell(world)[i];
+        Some(crate::training::critic::view(&brain.senses, &brain.memory, &truth))
+    }
+
     /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
         let Population { world, brains, actions, customs, dice, thought, .. } = self;

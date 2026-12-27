@@ -4,6 +4,7 @@
 
 pub mod adam;
 pub mod critic;
+pub mod even;
 pub mod gradient;
 pub mod island;
 pub mod lesson;

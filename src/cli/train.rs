@@ -40,7 +40,18 @@ pub fn run(args: &[String]) -> Done {
         all.iter().enumerate().map(|(k, part)| (asked(part) as u32) << k).sum()
     };
     let (parts, mind) = (all() & !named(&PARTS), WHOLE & !named(&FACULTIES));
-    let recipe = Recipe { blind: asked("blind"), ..RECIPE };
+    let knob = |name: &str, usual: f32| -> f32 {
+        std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual)
+    };
+    let recipe = Recipe {
+        blind: asked("blind"),
+        entropy: knob("ENTROPY", RECIPE.entropy),
+        never: knob("NEVER", RECIPE.never),
+        even: knob("EVEN", RECIPE.even),
+        ..RECIPE
+    };
+    let mut recipe = recipe;
+    recipe.credit.views[0].lambda = knob("LAMBDA", recipe.credit.views[0].lambda);
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)
         .unwrap_or_else(|_| Trainer::untrained(seed, recipe, parts, mind).state());

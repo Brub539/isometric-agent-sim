@@ -339,9 +339,15 @@ impl Teacher {
     pub fn take(&mut self, found: &mut [f32]) {
         let n = found[FOUND - 1].max(1.0);
         found[..FOUND - 2].iter_mut().for_each(|v| *v /= n);
-        let (g, rest) = found.split_at(GENES);
+        let (g, rest) = found.split_at_mut(GENES);
         let t = &mut self.trainer;
-        if t.listening == 0 {
+        if t.listening == 0 && t.recipe.even > 0.0 {
+            t.even.slope(g);
+            let mut step = vec![0.0; GENES];
+            t.policy_steps.step(&mut step, g, t.recipe.rate);
+            t.even.step(&mut step);
+            t.genome.iter_mut().zip(step).for_each(|(w, s)| *w += s);
+        } else if t.listening == 0 {
             t.policy_steps.step(&mut t.genome[..], g, t.recipe.rate);
         }
         t.critic_steps.step(&mut t.critic, &rest[..critic::SIZE], 2.0 * t.recipe.rate);
@@ -460,6 +466,11 @@ pub fn round_seen(teachers: &mut [Teacher], enough: usize, slice: usize, mut see
 /// Learns together from what was decided in this round.
 fn study(teachers: &mut [Teacher], all: &Round) {
     let recipe = teachers[0].trainer.recipe;
+    if recipe.even > 0.0 {
+        let mut even = teachers[0].trainer.even.clone();
+        even.note(teachers.iter().flat_map(|t| t.rows.iter().flatten()));
+        teachers.iter_mut().for_each(|t| t.trainer.even = even.clone());
+    }
     let steps = (all.decided as usize / recipe.look).max(1);
     for _ in 0..recipe.epochs {
         teachers.iter_mut().for_each(Teacher::shuffle);
