@@ -51,6 +51,9 @@ pub fn run(args: &[String]) -> Done {
         ..RECIPE
     };
     let mut recipe = recipe;
+    if knob("LEAN", 1.0) == 0.0 {
+        recipe.stages = [isosim_engine::training::island::Stage::Landing; 4];
+    }
     recipe.credit.views[0].lambda = knob("LAMBDA", recipe.credit.views[0].lambda);
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)

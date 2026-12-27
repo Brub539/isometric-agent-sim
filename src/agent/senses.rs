@@ -221,8 +221,20 @@ impl World {
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);
         }
+        if self.parent_of(i, j) {
+            raise(place, P_CRIES, near * self.cries(j));
+        }
         self.see_arms(i, j, near, place);
         self.recognise(i, j, near, place);
+    }
+
+    /// How loud j cries: a child does so when it is less than half full, the hungrier the louder.
+    pub(super) fn cries(&self, j: usize) -> f32 {
+        let a = &self.agents;
+        if !self.set.has(GROUPS) || a.age[j] >= ADULT || a.energy[j] <= 0.0 {
+            return 0.0;
+        }
+        (1.0 - 2.0 * (a.energy[j] + a.broth[j]) / a.cap[j]).max(0.0) as f32
     }
 
     fn see_who_is_here(&self, i: usize, out: &mut Senses) {

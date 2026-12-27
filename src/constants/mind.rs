@@ -102,7 +102,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 72;
+pub const PLACE: usize = 73;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -179,6 +179,8 @@ pub const P_THEIRS_WAS: usize = 68;
 /// I know whoever was hit.
 pub const P_WRONGED: usize = 70;
 pub const P_WRONGS: usize = 71;
+/// How loud a hungry child of mine cries there.
+pub const P_CRIES: usize = 72;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -198,7 +200,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 71;
+pub const SELF: usize = 72;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -291,6 +293,8 @@ pub const S_STRANGERS: usize = 68;
 pub const S_TURNS: usize = 69;
 /// How badly wounded the grazer is that a blow would land on, 1 for about to fall.
 pub const S_PREY_BLEEDS: usize = 70;
+/// How loud its own hungry children cry within earshot.
+pub const S_CRIES: usize = 71;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

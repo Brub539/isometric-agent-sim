@@ -268,9 +268,15 @@ impl World {
         let groups = self.set.has(GROUPS);
         // How many grown people are in view that one knows, and that one doesn't.
         let (mut friends, mut strangers) = (0.0, 0.0);
+        let mut cry = 0.0f32;
         self.crowd.each(a.x[i], a.y[i], reach, |j| {
             if j == i || a.energy[j] <= 0.0 {
                 return;
+            }
+            if self.parent_of(i, j) {
+                // Its parents know the voice, and need not see it.
+                let far = self.apart2(i, j).sqrt() / (reach + 1.0);
+                cry = cry.max(self.cries(j) * (1.0 - 0.7 * far as f32));
             }
             let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
             if groups && a.age[j] >= ADULT {
@@ -292,6 +298,7 @@ impl World {
                 other = (d2, Some(j));
             }
         });
+        out.me[S_CRIES] = cry;
         out.me[S_FRIENDS] = (friends / CROWD).min(1.0);
         out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
         // A partner is noticed from further than one can see.
