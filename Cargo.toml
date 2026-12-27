@@ -26,3 +26,6 @@ codegen-units = 1
 needless_range_loop = "allow"
 len_without_is_empty = "allow"
 manual_is_multiple_of = "allow"
+
+[patch.crates-io]
+rayon = { path = "../rayon" }

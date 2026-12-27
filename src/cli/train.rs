@@ -138,7 +138,11 @@ pub fn run(args: &[String]) -> Done {
             continue;
         }
         let rate = RECIPE.rate * smaller;
-        teachers.iter_mut().for_each(|t| t.trainer.recipe.rate = rate);
+        let left = if knob("FADE", 0.0) > 0.0 { smaller } else { 1.0 };
+        teachers.iter_mut().for_each(|t| {
+            let r = &mut t.trainer.recipe;
+            (r.rate, r.entropy, r.never) = (rate, recipe.entropy * left, recipe.never * left);
+        });
         let round = round(&mut teachers, ROUND, SLICE);
         (lived, deaths) = (lived + round.lived, deaths + round.deaths);
         (story.lives, story.islands) = (story.lives + round.deaths, story.islands + round.ended);
