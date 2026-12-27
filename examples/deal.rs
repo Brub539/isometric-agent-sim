@@ -135,6 +135,18 @@ fn bring(w: &World, i: usize, k: i32, s: &mut [i32; 4], pick: bool) -> Do {
     if (a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]) < REACH - 0.2 && w.neighbour(i) == Some(j) { return Do::Act(GIVE); }
     w.step_towards(i, w.tile(j)).map_or(if w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, Do::Act)
 }
+/// For as long as the plan lasts: whenever that child is under .6 fed, takes it what the hands hold, and picks for it when they are empty and a good plant is here.
+fn nurse(w: &World, i: usize, k: i32, s: &mut [i32; 4]) -> Do {
+    let a = &w.agents;
+    if k == 0 { s[0] = far_child(w, i, 9.0).map_or(0, |j| a.uid[j] + 1); }
+    let Some(j) = (0..a.len()).find(|&j| a.energy[j] > 0.0 && a.uid[j] + 1 == s[0]) else { return Do::Done };
+    if full(w, j) > 0.6 || full(w, i) < 0.3 { return Do::Own; }
+    let room = a.held[i] < 0.6 * a.mass[i];
+    if room && plant(w, i, 0.05) && w.takes_food(i, w.within_reach(i, w.tile(i))) { return Do::Act(TAKE); }
+    if a.held[i] <= 0.0 { return Do::Own; }
+    if (a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]) < REACH - 0.2 && w.neighbour(i) == Some(j) { return if w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Own }; }
+    w.step_towards(i, w.tile(j)).map_or(Do::Own, Do::Act)
+}
 const CASES: &[Case] = &[
  Case { name: "0 rob: hungry, empty hands, a stranger beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && !w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
  Case { name: "1 hunt: hungry (<.5), grazer in reach | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(HUNT) } else { Do::Done }, last: 400 },
@@ -196,6 +208,7 @@ const CASES: &[Case] = &[
  Case { name: "54 hunting HABIT: the same without the gift, with whatever it has", fits: |w, i| grown(w, i) && (640..760).contains(&y(w)) && w.agents.spear[i] <= 0.0 && w.agents.bow[i] <= 0.0, make: nothing, plan: |w, i, _, s| {
    if s[3] == 0 { if full(w, i) < 0.6 && grazer(w, i) { s[3] = 1; return hunt(w, i, 0, s); } return Do::Own; }
    match hunt(w, i, 1, s) { Do::Done => { s[3] = 0; Do::Own } d => d } }, last: 600 },
+ Case { name: "57 bring: NURSE HABIT for 800 ticks | own child under half fed in earshot, parent over .5 fed: feeds it whenever it is under .6", fits: |w, i| grown(w, i) && full(w, i) > 0.5 && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.5), make: nothing, plan: |w, i, k, s| if k < 800 { nurse(w, i, k, s) } else { Do::Done }, last: 800 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.
