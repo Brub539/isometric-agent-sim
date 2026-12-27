@@ -87,6 +87,7 @@ pub fn run(args: &[String]) -> Done {
     let mut log = fs::File::options().create(true).append(true).open(out.join("log.txt"))?;
     let without: Vec<&str> =
         args.iter().skip(2).map(String::as_str).filter(|v| *v != "until-done").collect();
+    let mut slow = teachers[0].trainer.genome.clone();
     let mut story = Story::open(out, seed, &without)?;
     println!("  steps   life  winters  people left  steps/s");
     let (mut clock, mut news, mut lived, mut deaths) = (Instant::now(), done, 0.0, 0.0);
@@ -96,6 +97,7 @@ pub fn run(args: &[String]) -> Done {
             let path = out.join(format!("m{save:04.1}.stock"));
             if !path.exists() {
                 stock::save(&path, &[stock::one(&teachers[0].trainer.genome)])?;
+                stock::save(&out.join(format!("s{save:04.1}.stock")), &[stock::one(&slow)])?;
                 story.save(save)?;
             }
         }
@@ -116,6 +118,7 @@ pub fn run(args: &[String]) -> Done {
                     &out.join(format!("m{end:04.1}.stock")),
                     &[stock::one(&teachers[0].trainer.genome)],
                 )?;
+                stock::save(&out.join(format!("s{end:04.1}.stock")), &[stock::one(&slow)])?;
                 story.save(end)?;
             }
             return page::run(out, true);
@@ -146,6 +149,11 @@ pub fn run(args: &[String]) -> Done {
         });
         let round = round(&mut teachers, ROUND, SLICE);
         (lived, deaths) = (lived + round.lived, deaths + round.deaths);
+        // The mean of the brains of the last few million steps, where what chance did to one of them
+        // evens out.
+        let share = (round.lived / 1e6 / knob("CALM", 3.0) as f64).min(1.0) as f32;
+        let now = &teachers[0].trainer.genome;
+        slow.iter_mut().zip(now.iter()).for_each(|(s, g)| *s += share * (g - *s));
         (story.lives, story.islands) = (story.lives + round.deaths, story.islands + round.ended);
     }
 }
