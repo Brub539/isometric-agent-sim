@@ -12,3 +12,4 @@ pub mod patience;
 pub mod ppo;
 pub mod school;
 pub mod truth;
+pub mod usual;

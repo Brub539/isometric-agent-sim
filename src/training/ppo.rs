@@ -4,6 +4,7 @@
 use super::adam::Adam;
 use super::critic;
 use super::even::Even;
+use super::usual::Usual;
 use super::island::{Credit, Horizon, Moment, Stage};
 use crate::brain::genome::*;
 use crate::rng::Rng;
@@ -20,6 +21,8 @@ pub struct Recipe {
     /// Pulls every act that can be done back towards even odds, with a force that does not fade as
     /// the act becomes rare. It names no act.
     pub never: f32,
+    /// The most that a decision counts for because something unusual was told; 1: all the same.
+    pub unusual: f32,
     /// Spread below which a fact counts for no more in the steps of learning; 0: facts as they are.
     pub even: f32,
     /// Learning from a round ends early when choices have become this different from those made in it
@@ -50,6 +53,7 @@ pub const RECIPE: Recipe = Recipe {
     entropy: 0.03,
     never: 0.0,
     even: 0.0,
+    unusual: 1.0,
     drift: 0.1,
     blind: false,
     truth: true,
@@ -82,6 +86,7 @@ pub struct Trainer {
     pub(super) policy_steps: Adam,
     pub(super) critic_steps: Adam,
     pub(super) even: Even,
+    pub(super) usual: Usual,
     pub(super) dice: Rng,
     /// How far summer and winter lie apart by now.
     pub swing: f64,
@@ -107,6 +112,7 @@ impl Trainer {
             swing: recipe.mild,
             listening: 0,
             even: Even::new(recipe.even),
+            usual: Usual::default(),
             recipe,
             genome,
             parts,

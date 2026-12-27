@@ -48,6 +48,7 @@ pub fn run(args: &[String]) -> Done {
         entropy: knob("ENTROPY", RECIPE.entropy),
         never: knob("NEVER", RECIPE.never),
         even: knob("EVEN", RECIPE.even),
+        unusual: knob("UNUSUAL", RECIPE.unusual),
         ..RECIPE
     };
     let mut recipe = recipe;

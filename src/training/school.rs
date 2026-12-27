@@ -466,6 +466,14 @@ pub fn round_seen(teachers: &mut [Teacher], enough: usize, slice: usize, mut see
 /// Learns together from what was decided in this round.
 fn study(teachers: &mut [Teacher], all: &Round) {
     let recipe = teachers[0].trainer.recipe;
+    if recipe.unusual > 1.0 {
+        let mut usual = teachers[0].trainer.usual.clone();
+        usual.note(teachers.iter().flat_map(|t| t.rows.iter().flatten()));
+        teachers.par_iter_mut().for_each(|t| {
+            t.rows.iter_mut().flatten().for_each(|m| m.weight = usual.weight(m, recipe.unusual));
+            t.trainer.usual = usual.clone();
+        });
+    }
     if recipe.even > 0.0 {
         let mut even = teachers[0].trainer.even.clone();
         even.note(teachers.iter().flat_map(|t| t.rows.iter().flatten()));

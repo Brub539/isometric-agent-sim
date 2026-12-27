@@ -41,6 +41,8 @@ pub struct Moment {
     pub last: bool,
     pub advantage: f32,
     pub aim: [f32; critic::VIEWS],
+    /// How much the brain learns from it next to a usual one: more where something unusual is told.
+    pub weight: f32,
 }
 
 impl Moment {
@@ -53,6 +55,7 @@ impl Moment {
             last: false,
             advantage: 0.0,
             aim: [0.0; critic::VIEWS],
+            weight: 1.0,
         }
     }
 }

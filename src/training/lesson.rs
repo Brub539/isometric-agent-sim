@@ -39,7 +39,7 @@ pub fn relive(
         let Scene { told, choice, .. } = &*m.scene;
         let p = odds(&thought.logits, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
-        let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share);
+        let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share * m.weight);
         d_after = backward(g, (told, memory, thought), &d_logits, &d_after, grad);
     }
     drift
