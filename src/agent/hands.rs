@@ -144,15 +144,23 @@ impl World {
         }
     }
 
+    /// How well i gets food out of there, next to a grown-up. Children gather little, by mouth or by
+    /// hand, from plants or out of the ground. What others have gathered they eat as well as anyone.
+    fn skill(&self, i: usize, from: Source) -> f64 {
+        if matches!(from, Source::Pile | Source::Hands) {
+            return 1.0;
+        }
+        let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
+        CHILD_SKILL + (1.0 - CHILD_SKILL) * grown
+    }
+
     fn eat_from(&mut self, i: usize, t: usize, from: Source, food: Food) {
         let room = GUT * self.agents.mass[i] - self.agents.gut[i];
         if room <= 0.0 {
             return;
         }
         let b = food.amount;
-        let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        let gathers = matches!(from, Source::Plant(_));
-        let skill = if gathers { CHILD_SKILL + (1.0 - CHILD_SKILL) * grown } else { 1.0 };
+        let skill = self.skill(i, from);
         let bite = (skill * SEARCH_RATE * b / (1.0 + SEARCH_RATE * HANDLING * b)).min(room);
         if let Source::Plant(f) = from {
             self.agents.picked[i] += bite;
@@ -229,8 +237,8 @@ impl World {
         // Picking goes by the handful. What lies in a heap is gathered up in one go.
         let most = match from {
             Source::Pile => food.amount,
-            Source::Pit => DIGS.min(food.amount),
-            _ => HANDFUL.min(food.amount),
+            Source::Pit => (DIGS * self.skill(i, from)).min(food.amount),
+            _ => (HANDFUL * self.skill(i, from)).min(food.amount),
         };
         let some = food.portion(most.min(room));
         self.remove(i, t, from, some.amount);
