@@ -21,6 +21,7 @@ fn gift(w: &mut World, i: usize, what: &str) {
         "meat" => w.lay(t, isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 }),
         "pit" | "pit HABIT" => { w.agents.pits[i] = [-1; KNOWN_PITS]; w.agents.pits[i][0] = t as i32; w.tiles.pit[t] = 4.0; w.tiles.pit_look[t] = 0; w.tiles.pit_by[t] = w.agents.uid[i]; }
         "larder" | "larder HABIT" => { let h = w.agents.home[i] as usize; let look = if w.tiles.pile_look[h] >= 0 { w.tiles.pile_look[h] as u8 } else { 0 }; w.lay(h, isosim_engine::agent::hands::Food { look, amount: 4.0, toxin: 0.0, bitter: 0.0 }); }
+        "tame" => { let (x, y) = (w.agents.x[i], w.agents.y[i]); let mut near: Vec<(f64, usize)> = (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0).map(|a| ((w.animals.x[a] - x).hypot(w.animals.y[a] - y), a)).collect(); near.sort_by(|a, b| a.0.total_cmp(&b.0)); for &(_, a) in near.iter().take(2) { w.animals.calm[a] = 1.0; w.animals.keeper[a] = w.agents.uid[i]; w.animals.keeper_row[a] = i as i32; } }
         "hut" => { for _ in 0..80 { if w.roof(t) >= HUT { break; } w.agents.load[i] = 1.0; w.agents.rock[i] = false; w.build(i, t); } w.agents.load[i] = 0.0; }
         "house" => { let h = w.home_on(w.agents.home[i] as usize).unwrap(); w.homes.strength[h] = HOUSE; w.homes.timber[h] = 6.0; w.homes.rock[h] = 6.0; w.homes.door[h] = w.sound_door(h); }
         "field" => { let g = w.map.grid; let (x, y) = g.place(t); for a in -1..=1 { for b in -1..=1 { if let Some(q) = g.tile(x + a, y + b) { if w.tiles.plant_at[q] < 0 && w.vacant(q) { w.sprout(q, isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, -1); } let f = w.tiles.plant_at[q]; if f >= 0 { w.tiles.tilled[q] = 1.0; w.plants.care[f as usize] = 1.0; w.plants.toxin[f as usize] = 0.0; } } } } }
@@ -209,6 +210,7 @@ const CASES: &[Case] = &[
    if s[3] == 0 { if full(w, i) < 0.6 && grazer(w, i) { s[3] = 1; return hunt(w, i, 0, s); } return Do::Own; }
    match hunt(w, i, 1, s) { Do::Done => { s[3] = 0; Do::Own } d => d } }, last: 600 },
  Case { name: "57 bring: NURSE HABIT for 800 ticks | own child under half fed in earshot, parent over .5 fed: feeds it whenever it is under .6", fits: |w, i| grown(w, i) && full(w, i) > 0.5 && far_child(w, i, 9.0).is_some_and(|j| full(w, j) < 0.5), make: nothing, plan: |w, i, k, s| if k < 800 { nurse(w, i, k, s) } else { Do::Done }, last: 800 },
+ Case { name: "58 GIFT tame: the two nearest grazers, within 10 tiles, are tame with it", fits: |w, i| grown(w, i) && (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0 && (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]) < 10.0).count() >= 2, make: nothing, plan: |_, _, _, _| Do::Done, last: 1000 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.

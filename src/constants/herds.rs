@@ -26,6 +26,14 @@ pub const ALARM_REACH: f64 = 5.0;
 /// Calm from which a grazer stands still for a hand.
 pub const TAME: f64 = 0.5;
 
+/// How much of the calm with its keeper is left with a stranger, below which calm it takes to somebody
+/// else, and ticks in which the middle of its range follows a keeper it is tame with, who is no
+/// further off than that many tiles [real idea: animals know who feeds them; the numbers are chosen].
+pub const WITH_STRANGERS: f64 = 0.25;
+pub const TAKES_TO: f64 = 0.1;
+pub const KEEPER_DRIFT: f64 = 30.0;
+pub const KEEPER_NEAR: f64 = 25.0;
+
 /// Tiles from the middle of its range at which a grazer turns back, and ticks in which that middle
 /// follows it [real idea: home ranges].
 pub const RANGE: f64 = 6.0;

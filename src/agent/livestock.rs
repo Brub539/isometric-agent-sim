@@ -13,7 +13,7 @@ impl World {
         if !self.set.has(HERDS) || self.agents.gut[i] >= GUT * self.agents.mass[i] {
             return None;
         }
-        self.nearest_animal(i, REACH, |a| self.gives_milk(a))
+        self.nearest_animal(i, REACH, |a| self.gives_milk(a, i))
     }
 
     /// Drinks from her. What feeds i comes out of what she lives on.
@@ -86,11 +86,11 @@ impl World {
     }
 
     /// What can be seen of animal a from as near as that.
-    pub(super) fn describe_animal(&self, a: usize, near: f32, place: &mut [f32; PLACE]) {
+    pub(super) fn describe_animal(&self, i: usize, a: usize, near: f32, place: &mut [f32; PLACE]) {
         if !self.set.has(HERDS) || self.animals.kind[a] != GRAZER {
             return;
         }
-        place[P_CALM] = near * self.animals.calm[a] as f32;
+        place[P_CALM] = near * self.calm_with(a, i) as f32;
         place[P_YOUNG] = near * (self.animals.age[a] < GROWN_AT) as u8 as f32;
         place[P_IN_MILK] = near * (self.animals.milk[a] > 0) as u8 as f32;
         place[P_HERD] = near * self.herd_around(a);
@@ -107,7 +107,7 @@ impl World {
             return;
         };
         me[S_PREY] = 1.0;
-        me[S_PREY_CALM] = self.animals.calm[a] as f32;
+        me[S_PREY_CALM] = self.calm_with(a, i) as f32;
         me[S_PREY_YOUNG] = (self.animals.age[a] < GROWN_AT) as u8 as f32;
         me[S_PREY_MILK] = (self.animals.milk[a] > 0) as u8 as f32;
         me[S_PREY_FAT] = (self.animals.food[a] / ANIMAL_FULL) as f32;

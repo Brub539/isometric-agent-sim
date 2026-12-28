@@ -124,7 +124,7 @@ impl World {
             out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
         });
         if let Some(a) = self.wild_neighbour(i) {
-            self.describe_animal(a, 1.0, &mut out.places[0]);
+            self.describe_animal(i, a, 1.0, &mut out.places[0]);
         }
         self.feel(i, &mut out.me, here);
         self.feel_arms(i, &mut out.me);

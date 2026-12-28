@@ -331,7 +331,7 @@ impl World {
         let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
         let near = self.offer(out, ANIMAL, (i, here), t, true);
         out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
-        self.describe_animal(a, near, &mut out.places[ANIMAL]);
+        self.describe_animal(i, a, near, &mut out.places[ANIMAL]);
         out.prey = a as i32;
         (kind != GRAZER).then_some(t)
     }

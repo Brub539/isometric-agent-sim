@@ -222,8 +222,10 @@ table! {
         /// Whom it runs after or from: a forager's row, or -2 - the row of an animal.
         prey: i32 = -1,
         heading: u8 = 1,
-        /// How used to people it is, from 0 to 1.
+        /// How used it is to its keeper, from 0 to 1, and who that is: uid and row, or -1.
         calm: f64 = 0.0,
+        keeper: i32 = -1,
+        keeper_row: i32 = -1,
         /// Ticks for which it still has milk.
         milk: i32 = 0,
         /// The middle of the range it keeps to.
