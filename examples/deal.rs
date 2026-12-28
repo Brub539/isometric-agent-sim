@@ -21,7 +21,8 @@ fn gift(w: &mut World, i: usize, what: &str) {
         "meat" => w.lay(t, isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 }),
         "pit" | "pit HABIT" => { w.agents.pits[i] = [-1; KNOWN_PITS]; w.agents.pits[i][0] = t as i32; w.tiles.pit[t] = 4.0; w.tiles.pit_look[t] = 0; w.tiles.pit_by[t] = w.agents.uid[i]; }
         "larder" | "larder HABIT" => { let h = w.agents.home[i] as usize; let look = if w.tiles.pile_look[h] >= 0 { w.tiles.pile_look[h] as u8 } else { 0 }; w.lay(h, isosim_engine::agent::hands::Food { look, amount: 4.0, toxin: 0.0, bitter: 0.0 }); }
-        "tame" => { let (x, y) = (w.agents.x[i], w.agents.y[i]); let mut near: Vec<(f64, usize)> = (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0).map(|a| ((w.animals.x[a] - x).hypot(w.animals.y[a] - y), a)).collect(); near.sort_by(|a, b| a.0.total_cmp(&b.0)); for &(_, a) in near.iter().take(2) { w.animals.calm[a] = 1.0; w.animals.keeper[a] = w.agents.uid[i]; w.animals.keeper_row[a] = i as i32; } }
+        "coat" => w.agents.cloak[i] = 12.0,
+        "tame" => { let (x, y) = (w.agents.x[i], w.agents.y[i]); let mut near: Vec<(f64, usize)> = (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0).map(|a| ((w.animals.x[a] - x).hypot(w.animals.y[a] - y), a)).collect(); near.sort_by(|a, b| a.0.total_cmp(&b.0)); for &(_, a) in near.iter().take(2) { if std::env::var("INMILK").is_ok() { w.animals.milk[a] = IN_MILK; w.animals.food[a] = w.animals.food[a].max(100.0); } w.animals.calm[a] = 1.0; w.animals.keeper[a] = w.agents.uid[i]; w.animals.keeper_row[a] = i as i32; } }
         "hut" => { for _ in 0..80 { if w.roof(t) >= HUT { break; } w.agents.load[i] = 1.0; w.agents.rock[i] = false; w.build(i, t); } w.agents.load[i] = 0.0; }
         "house" => { let h = w.home_on(w.agents.home[i] as usize).unwrap(); w.homes.strength[h] = HOUSE; w.homes.timber[h] = 6.0; w.homes.rock[h] = 6.0; w.homes.door[h] = w.sound_door(h); }
         "field" => { let g = w.map.grid; let (x, y) = g.place(t); for a in -1..=1 { for b in -1..=1 { if let Some(q) = g.tile(x + a, y + b) { if w.tiles.plant_at[q] < 0 && w.vacant(q) { w.sprout(q, isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, -1); } let f = w.tiles.plant_at[q]; if f >= 0 { w.tiles.tilled[q] = 1.0; w.plants.care[f as usize] = 1.0; w.plants.toxin[f as usize] = 0.0; } } } } }
@@ -148,6 +149,16 @@ fn nurse(w: &World, i: usize, k: i32, s: &mut [i32; 4]) -> Do {
     if (a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]) < REACH - 0.2 && w.neighbour(i) == Some(j) { return if w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Own }; }
     w.step_towards(i, w.tile(j)).map_or(Do::Own, Do::Act)
 }
+fn tame_two(w: &mut World, i: usize) { gift(w, i, "tame"); }
+/// Milks a tame one whenever it is under .8 fed and one is in reach, and walks to one in milk within 10 tiles when under .6.
+fn milker(w: &World, i: usize) -> Do {
+    if w.milch(i).is_some_and(|a| w.animals.food[a] > 55.0) && full(w, i) < 0.9 { return Do::Act(DRINK_UP); }
+    if full(w, i) > 0.6 { return Do::Own; }
+    let far = |a: usize| (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]);
+    let best = (0..w.animals.len()).filter(|&a| w.gives_milk(a, i) && w.animals.food[a] > 80.0 && far(a) < 8.0).min_by(|&a, &b| far(a).total_cmp(&far(b)));
+    let Some(a) = best else { return Do::Own };
+    w.step_towards(i, w.animal_tile(a)).map_or(Do::Own, Do::Act)
+}
 const CASES: &[Case] = &[
  Case { name: "0 rob: hungry, empty hands, a stranger beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && !w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
  Case { name: "1 hunt: hungry (<.5), grazer in reach | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && grazer(w, i), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(HUNT) } else { Do::Done }, last: 400 },
@@ -213,6 +224,8 @@ const CASES: &[Case] = &[
  Case { name: "58 GIFT tame: the two nearest grazers, within 10 tiles, are tame with it", fits: |w, i| grown(w, i) && (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0 && (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]) < 10.0).count() >= 2, make: nothing, plan: |_, _, _, _| Do::Done, last: 1000 },
  Case { name: "59 night: tired over .5, no fire near, own hut within 12 tiles, dusk or night | goes home and sleeps, instead of sleeping where it is", fits: |w, i| grown(w, i) && night(w) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && home_near(w, i, 12) && w.can_sleep(i, w.tile(i)) && w.roof(w.tile(i)) <= 0.0, make: nothing, plan: |w, i, k, _| if k > 80 { Do::Done } else { match go_home(w, i) { Some(a) => Do::Act(a), None if w.agents.asleep[i] <= 0 && w.can_sleep(i, w.tile(i)) => Do::Act(SLEEP), _ => Do::Own } }, last: 700 },
  Case { name: "60 night: the same moments | sleeps on the spot", fits: |w, i| grown(w, i) && night(w) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && home_near(w, i, 12) && w.can_sleep(i, w.tile(i)) && w.roof(w.tile(i)) <= 0.0, make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(SLEEP) } else { Do::Done }, last: 700 },
+ Case { name: "61 GIFT coat: tick 450 to 750, 12 C less cold from then on, wherever it is", fits: |w, i| grown(w, i) && (450..750).contains(&y(w)), make: nothing, plan: |_, _, _, _| Do::Done, last: 700 },
+ Case { name: "62 milker HABIT: both have the two nearest grazers tame | milks them whenever under .8 fed, for 700 ticks", fits: |w, i| grown(w, i) && (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0 && (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]) < 10.0).count() >= 2, make: tame_two, plan: |w, i, _, _| milker(w, i), last: 700 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.

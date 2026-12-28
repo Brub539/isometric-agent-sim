@@ -6,6 +6,8 @@ use crate::world::pits::knob;
 
 static GROUND: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("GROUND", BARE_GROUND));
 
+static SHIVERS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SHIVERS", SHIVER));
+
 impl World {
     /// Mass and room for fat, by age and genes.
     pub fn resize(&mut self, i: usize) {
@@ -38,6 +40,7 @@ impl World {
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
         let ground = if lies { *GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
         self.air(t, lit) - ground
+            + if self.air(t, lit) - ground < 20.0 { self.agents.cloak[i] } else { 0.0 }
             + gives(&HOME_WARMTH, self.roof(t))
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
@@ -110,7 +113,7 @@ impl World {
             return;
         }
         let pours = self.pours_on(t);
-        let good = (1.0 - (1.0 - COLD_SLEEP) * extra / SHIVER) * (1.0 - (1.0 - WET_SLEEP) * pours);
+        let good = (1.0 - (1.0 - COLD_SLEEP) * extra / *SHIVERS) * (1.0 - (1.0 - WET_SLEEP) * pours);
         self.agents.tired[i] = (self.agents.tired[i] - SLEEPS_OFF * good).max(0.0);
         let a = &self.agents;
         let raided = self.home_on(t).is_some_and(|h| self.raided(h));
@@ -145,7 +148,7 @@ impl World {
         if air < low {
             let alone = 1.0 - HUDDLE_WARMTH * self.agents.company[i];
             let need = (low - air) / (BODY_TEMPERATURE - low) * alone;
-            extra = need.min(SHIVER);
+            extra = need.min(*SHIVERS);
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
