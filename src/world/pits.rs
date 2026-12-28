@@ -7,7 +7,7 @@ use crate::agent::hands::Food;
 use crate::constants::*;
 use crate::simulation::World;
 
-fn knob(name: &str, d: f64) -> f64 {
+pub fn knob(name: &str, d: f64) -> f64 {
     std::env::var(name).map_or(d, |v| v.parse().unwrap())
 }
 static SEEN: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SEEN", PIT_SEEN));

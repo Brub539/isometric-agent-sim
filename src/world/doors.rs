@@ -4,6 +4,10 @@
 use super::Kind;
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::pits::knob;
+
+/// Only for tests: 1 when strangers who slept in a home don't live there from then on.
+static GUESTS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("GUESTS", 1.0) > 0.0);
 
 impl World {
     /// Does the door of home h keep strangers out? One that nobody owns any more stands open.
@@ -52,9 +56,20 @@ impl World {
         if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
             return;
         }
+        if *GUESTS && !self.at_home_with(i, h) {
+            return;
+        }
         self.bequeath(i);
         self.agents.home[i] = t as i32;
         self.note(Kind::MovedIn, self.agents.uid[i], self.homes.owner[h], t);
+    }
+
+    /// Is one of i's family living in home h, or nobody any more? Others sleep there as guests: it does
+    /// not become theirs.
+    fn at_home_with(&self, i: usize, h: usize) -> bool {
+        let (a, t) = (&self.agents, self.homes.tile[h] as i32);
+        let mut lives = (0..a.len()).filter(|&j| j != i && a.energy[j] > 0.0 && a.home[j] == t).peekable();
+        lives.peek().is_none() || lives.any(|j| self.akin(i, j) || self.parent_of(i, j) || self.parent_of(j, i))
     }
 
     /// How many grown members of its household are in home h and could stand up to someone.

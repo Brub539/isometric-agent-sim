@@ -69,6 +69,9 @@ pub const CHILLING: f64 = 0.10;
 pub const WARMING: f64 = 0.01;
 /// C, how much colder it feels in water, or with a wet skin.
 pub const WET_CHILL: f64 = 6.0;
+/// C, how much colder it feels to whoever sleeps on the bare ground [real: a body loses up to a half
+/// more heat lying on cold earth than on bedding; the size is chosen].
+pub const BARE_GROUND: f64 = 5.0;
 /// C, how much colder the wind of a storm feels where nothing breaks it.
 pub const WIND_CHILL: f64 = 4.0;
 /// Ticks of storm until one is wet through, and to dry again, in the air and by a fire.

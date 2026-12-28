@@ -2,6 +2,9 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::pits::knob;
+
+static GROUND: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("GROUND", BARE_GROUND));
 
 impl World {
     /// Mass and room for fat, by age and genes.
@@ -31,7 +34,10 @@ impl World {
     pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
         let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
-        self.air(t, lit)
+        // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
+        let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
+        let ground = if lies { *GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
+        self.air(t, lit) - ground
             + gives(&HOME_WARMTH, self.roof(t))
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
