@@ -6,6 +6,8 @@ use crate::world::pits::knob;
 
 static GROUND: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("GROUND", BARE_GROUND));
 
+static DROWSY_BY_NIGHT: std::sync::LazyLock<f64> =
+    std::sync::LazyLock::new(|| knob("DROWSY", DROWSY_IN_THE_DARK));
 static SHIVERS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SHIVERS", SHIVER));
 
 impl World {
@@ -91,7 +93,8 @@ impl World {
 
     /// Whoever is tired enough falls asleep.
     pub fn can_sleep(&self, i: usize, t: usize) -> bool {
-        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= DROWSY
+        let drowsy = if self.light() < 0.05 { *DROWSY_BY_NIGHT } else { DROWSY };
+        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= drowsy
     }
 
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where

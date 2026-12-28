@@ -39,6 +39,8 @@ pub const HEALS_ASLEEP: f64 = 2.0;
 pub const HEALS_AWAKE: f64 = 0.5;
 /// Nobody can fall asleep who is less tired than this.
 pub const DROWSY: f64 = 0.35;
+/// The same in the dark, which makes one sleepy [real: foragers sleep by night; the size is chosen].
+pub const DROWSY_IN_THE_DARK: f64 = 0.1;
 /// Ticks of a cycle of sleep [real: about 90 minutes]. Whoever sleeps through one lives there.
 pub const SLEEP_CYCLE: i32 = 25;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.

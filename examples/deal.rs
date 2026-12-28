@@ -279,6 +279,7 @@ fn main() {
         let rows: Vec<Vec<(usize, Came, Came)>> = (0..n).into_par_iter().with_max_len(1).map(|k| {
             let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
             let mut p = Population::new(set, from + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
+            let env = |n: &str, d: f64| std::env::var(n).map_or(d, |v| v.parse().unwrap()); p.world.swing = env("SWING", p.world.swing); p.world.climate[0] -= env("COLDER", 0.0); p.world.lies[0] -= env("COLDER", 0.0);
             let mut out = vec![]; let mut often = vec![0; CASES.len()]; let mut next = vec![40i32; CASES.len()];
             while p.world.tick < 5 * YEAR / 2 && p.world.alive() > 0 && which.iter().any(|&c| often[c] < per) {
                 p.tick(); let now = p.world.tick; let w = &p.world; let m = w.agents.len(); let start = (now as usize * 7919) % m;
