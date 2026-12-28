@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::pits::knob;
 use crate::world::Kind;
 
 /// Food of one look, wherever it is.
@@ -34,6 +35,8 @@ pub enum Source {
     Pit,
     Hands,
 }
+
+static DARK: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("DARK", DARK_HIDES));
 
 impl World {
     /// The part of plant f that can be eaten.
@@ -151,7 +154,14 @@ impl World {
             return 1.0;
         }
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        CHILD_SKILL + (1.0 - CHILD_SKILL) * grown
+        (CHILD_SKILL + (1.0 - CHILD_SKILL) * grown) * self.sees_to_pick(i)
+    }
+
+    /// How well i can tell food from the rest in this light, next to full day. A fire beside it helps.
+    fn sees_to_pick(&self, i: usize) -> f64 {
+        let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
+        let light = if fire { self.light().max(FIRELIGHT) } else { self.light() };
+        1.0 - *DARK * (1.0 - (light / FULL_LIGHT).min(1.0))
     }
 
     fn eat_from(&mut self, i: usize, t: usize, from: Source, food: Food) {

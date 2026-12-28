@@ -1,6 +1,8 @@
 //! Hunters and grazers.
 
-/// Runs its prey down by day.
+/// Light below which hunters hunt, from 0 to 1.
+pub const HUNTS_BELOW: f64 = 0.5;
+/// Runs its prey down.
 pub const HUNTER: u8 = 0;
 /// Eats grass, and is eaten.
 pub const GRAZER: u8 = 1;
