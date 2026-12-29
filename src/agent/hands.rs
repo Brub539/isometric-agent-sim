@@ -2,7 +2,6 @@
 
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::pits::knob;
 use crate::world::Kind;
 
 /// Food of one look, wherever it is.
@@ -35,9 +34,6 @@ pub enum Source {
     Pit,
     Hands,
 }
-
-static BY_FIRE: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("BYFIRE", FIRELIGHT));
-static DARK: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("DARK", DARK_HIDES));
 
 impl World {
     /// The part of plant f that can be eaten.
@@ -162,7 +158,7 @@ impl World {
     fn sees_to_pick(&self, i: usize) -> f64 {
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
         let light = if fire { self.light().max(*BY_FIRE) } else { self.light() };
-        1.0 - *DARK * (1.0 - (light / FULL_LIGHT).min(1.0))
+        1.0 - DARK_HIDES * (1.0 - (light / FULL_LIGHT).min(1.0))
     }
 
     fn eat_from(&mut self, i: usize, t: usize, from: Source, food: Food) {

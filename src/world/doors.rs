@@ -4,10 +4,6 @@
 use super::Kind;
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::pits::knob;
-
-/// Only for tests: 1 when strangers who slept in a home don't live there from then on.
-static GUESTS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("GUESTS", 1.0) > 0.0);
 
 impl World {
     /// Does the door of home h keep strangers out? One that nobody owns any more stands open.
@@ -56,7 +52,7 @@ impl World {
         if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
             return;
         }
-        if *GUESTS && !self.at_home_with(i, h) {
+        if !self.at_home_with(i, h) {
             return;
         }
         self.bequeath(i);

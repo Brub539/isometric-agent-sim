@@ -3,15 +3,11 @@
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::passage::Who;
-use crate::world::pits::knob;
 
 pub const ROAMING: u8 = 0;
 pub const CHASING: u8 = 1;
 pub const TIRED: u8 = 2;
 pub const FLEEING: u8 = 3;
-
-/// Only for tests: 1 when hunters hunt by night and not by day.
-static NIGHTS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("NIGHTS", 1.0) > 0.0);
 
 impl World {
     #[inline]
@@ -164,7 +160,7 @@ impl World {
 
     /// Hunters are out from dusk to dawn, when people sleep [real: lions, leopards and wolves].
     fn hunts_now(&self, lit: f64) -> bool {
-        if *NIGHTS { lit < HUNTS_BELOW } else { lit > 0.25 }
+        lit < HUNTS_BELOW
     }
 
     fn graze(&mut self, a: usize) {

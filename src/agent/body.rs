@@ -2,13 +2,6 @@
 
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::pits::knob;
-
-static GROUND: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("GROUND", BARE_GROUND));
-
-static DROWSY_BY_NIGHT: std::sync::LazyLock<f64> =
-    std::sync::LazyLock::new(|| knob("DROWSY", DROWSY_IN_THE_DARK));
-static SHIVERS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SHIVERS", SHIVER));
 
 impl World {
     /// Mass and room for fat, by age and genes.
@@ -40,7 +33,7 @@ impl World {
         let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
         // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
-        let ground = if lies { *GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
+        let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
         self.air(t, lit) - ground
             + if self.air(t, lit) - ground < 20.0 { self.agents.cloak[i] } else { 0.0 }
             + gives(&HOME_WARMTH, self.roof(t))
@@ -93,7 +86,7 @@ impl World {
 
     /// Whoever is tired enough falls asleep.
     pub fn can_sleep(&self, i: usize, t: usize) -> bool {
-        let drowsy = if self.light() < 0.05 { *DROWSY_BY_NIGHT } else { DROWSY };
+        let drowsy = if self.light() < 0.05 { DROWSY_IN_THE_DARK } else { DROWSY };
         self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= drowsy
     }
 
@@ -116,7 +109,7 @@ impl World {
             return;
         }
         let pours = self.pours_on(t);
-        let good = (1.0 - (1.0 - COLD_SLEEP) * extra / *SHIVERS) * (1.0 - (1.0 - WET_SLEEP) * pours);
+        let good = (1.0 - (1.0 - COLD_SLEEP) * extra / SHIVER) * (1.0 - (1.0 - WET_SLEEP) * pours);
         self.agents.tired[i] = (self.agents.tired[i] - SLEEPS_OFF * good).max(0.0);
         let a = &self.agents;
         let raided = self.home_on(t).is_some_and(|h| self.raided(h));
@@ -151,7 +144,7 @@ impl World {
         if air < low {
             let alone = 1.0 - HUDDLE_WARMTH * self.agents.company[i];
             let need = (low - air) / (BODY_TEMPERATURE - low) * alone;
-            extra = need.min(*SHIVERS);
+            extra = need.min(SHIVER);
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
