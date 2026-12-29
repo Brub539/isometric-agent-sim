@@ -209,7 +209,8 @@ impl Teacher {
             turns: vec![],
         };
         let kind = (story.swing, story.stage);
-        let island = Island::like(set, kind, story.seed, &t.genome, terms);
+        let mut island = Island::like(set, kind, story.seed, &t.genome, terms);
+        island.people.customs.whims = t.recipe.whims;
         Ground { number, island, story, saved: vec![], again: false, before: -1 }
     }
 
@@ -567,7 +568,7 @@ impl Tale {
 
     pub fn begin(&mut self, mind: u32) -> Population {
         let s = &self.story;
-        let customs = Customs { mind, frozen: true, ..Customs::default() };
+        let customs = Customs { mind, frozen: true, whims: RECIPE.whims, ..Customs::default() };
         let landed = vec![stock::one(&self.brains[&s.round])];
         let mut people = Population::new(s.set, s.seed, landed, customs);
         people.world.swing = s.swing;

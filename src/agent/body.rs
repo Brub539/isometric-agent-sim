@@ -35,7 +35,6 @@ impl World {
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
         let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
         self.air(t, lit) - ground
-            + if self.air(t, lit) - ground < 20.0 { self.agents.cloak[i] } else { 0.0 }
             + gives(&HOME_WARMTH, self.roof(t))
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }

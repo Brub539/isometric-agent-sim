@@ -85,8 +85,8 @@ impl World {
     /// Whoever is nearest of the foragers and of the grazers, for a hunter, or of the hunters, for a
     /// grazer.
     fn nearest_body(&self, a: usize, reach: f64, hunting: bool) -> i32 {
-        let person =
-            if hunting { self.nearest_person_to(a, reach, true) } else { self.shies_from(a) };
+        let dares = if hunting { reach } else { self.shies_at(a) };
+        let person = self.nearest_person_to(a, dares, hunting);
         let reach2 = person.map_or(reach * reach, |(d2, _)| d2);
         match (self.nearest_wild(a, reach2, hunting), person) {
             (Some((_, b)), _) => -2 - b as i32,

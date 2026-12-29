@@ -49,8 +49,6 @@ table! {
         tired: f64 = 0.0,
         /// How wet its skin is, from 0 to 1.
         soaked: f64 = 0.0,
-        /// Only for tests: C less cold than it is.
-        cloak: f64 = 0.0,
         /// Ticks until it surfaces from sleep, or 0 if it is awake.
         asleep: i32 = 0,
         /// Food in the hands: its look or -1, biomass, poison and bitterness.

@@ -80,12 +80,10 @@ pub const HANDLING: f64 = 10.0;
 /// How well a newborn gathers from plants, next to a grown-up [real: children gather little, and
 /// are fed by their parents into their teens, Kaplan et al. 2000].
 pub const CHILD_SKILL: f64 = 0.1;
-/// The share of its pace in finding food that darkness takes from a gatherer, the light in which one
-/// sees all there is, and that beside a fire [real: people and other apes gather by day; the
-/// numbers are chosen].
-pub const DARK_HIDES: f64 = 0.8;
+/// The share of its pace in finding food that darkness takes from a gatherer, and the light in which
+/// one sees all there is [real: people and other apes gather by day; the numbers are chosen].
+pub const DARK_HIDES: f64 = 1.0;
 pub const FULL_LIGHT: f64 = 0.4;
-pub const FIRELIGHT: f64 = 0.2;
 /// Biomass a reference gut holds, and what it passes in a tick.
 pub const GUT: f64 = 0.9;
 pub const DIGEST: f64 = 0.03;

@@ -151,14 +151,12 @@ impl World {
             return 1.0;
         }
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        (CHILD_SKILL + (1.0 - CHILD_SKILL) * grown) * self.sees_to_pick(i)
+        (CHILD_SKILL + (1.0 - CHILD_SKILL) * grown) * self.sees_to_pick()
     }
 
-    /// How well i can tell food from the rest in this light, next to full day. A fire beside it helps.
-    fn sees_to_pick(&self, i: usize) -> f64 {
-        let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
-        let light = if fire { self.light().max(*BY_FIRE) } else { self.light() };
-        1.0 - DARK_HIDES * (1.0 - (light / FULL_LIGHT).min(1.0))
+    /// How well i can tell food from the rest in this light, next to full day. The glow of a fire is not enough for that.
+    fn sees_to_pick(&self) -> f64 {
+        1.0 - DARK_HIDES * (1.0 - (self.light() / FULL_LIGHT).min(1.0))
     }
 
     fn eat_from(&mut self, i: usize, t: usize, from: Source, food: Food) {

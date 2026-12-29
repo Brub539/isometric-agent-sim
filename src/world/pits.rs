@@ -7,12 +7,6 @@ use crate::agent::hands::Food;
 use crate::constants::*;
 use crate::simulation::World;
 
-pub fn knob(name: &str, d: f64) -> f64 {
-    std::env::var(name).map_or(d, |v| v.parse().unwrap())
-}
-static SEEN: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SEEN", PIT_SEEN));
-static EARTH: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("EARTH", LOOSE_EARTH as f64));
-
 impl World {
     /// The roots of a plant that somebody tends swell, and stay in the ground when frost takes the
     /// leaves. Nobody sees them from outside.
@@ -67,8 +61,8 @@ impl World {
     /// The earth on t is loose now, and all who see i at work there know the place from then on.
     /// Among trees and reeds one has to be nearer.
     pub(crate) fn show_pit(&mut self, i: usize, t: usize) {
-        self.tiles.pit_loose[t] = self.tick + *EARTH as i32;
-        let near = if self.in_cover(t) { *SEEN / 2.0 } else { *SEEN };
+        self.tiles.pit_loose[t] = self.tick + LOOSE_EARTH;
+        let near = if self.in_cover(t) { PIT_SEEN / 2.0 } else { PIT_SEEN };
         let near = near.min(self.sight());
         let mut saw = vec![];
         self.crowd.each(self.agents.x[i], self.agents.y[i], near, |j| {

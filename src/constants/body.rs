@@ -63,8 +63,9 @@ pub const BARE_CRITICAL: f64 = 27.0;
 pub const COAT_GAIN: f64 = 8.0;
 /// C above the critical temperature before sweating starts.
 pub const COMFORT: f64 = 8.0;
-/// Most extra heat, in multiples of the basal rate.
-pub const SHIVER: f64 = 1.2;
+/// Most extra heat, in multiples of the basal rate [real: shivering reaches about five times the rate
+/// at rest].
+pub const SHIVER: f64 = 4.0;
 /// C that the core loses in a tick for each multiple of the basal rate it falls short.
 pub const CHILLING: f64 = 0.10;
 /// C that it wins back in a tick.

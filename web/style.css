@@ -145,6 +145,9 @@ button[aria-pressed="true"]:not(#play) {
   border-radius: 12px;
   background: rgb(10 34 46 / 0.6);
 }
+#views[hidden] + #stage #map {
+  top: 12px;
+}
 #train,
 .main {
   color: #ffffff;

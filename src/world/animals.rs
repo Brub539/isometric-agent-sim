@@ -202,8 +202,6 @@ impl World {
         (self.animals.mother[b], self.animals.mother_row[b]) = (self.animals.uid[a], a as i32);
         self.animals.milk[a] = IN_MILK;
         self.animals.calm[b] = BORN_CALM * self.animals.calm[a];
-        (self.animals.keeper[b], self.animals.keeper_row[b]) =
-            (self.animals.keeper[a], self.animals.keeper_row[a]);
         let change = if self.set.has(ARMS_RACE) { ANIMAL_MUTATION } else { 0.0 };
         let (low, high) = TRAIT_RANGE;
         let speed = self.animals.speed[a] + change * self.rng.normal();

@@ -5,7 +5,8 @@ import { el, ready, theme } from "./dom.js";
 import { Engine } from "./engine.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
-import { LIFE_YEAR, SEASONS, YEAR } from "./names.js";
+import { HUT } from "./house.js";
+import { ADULT, DAWN_TO_DUSK, DAY, LIFE_YEAR, SEASONS, YEAR } from "./names.js";
 import { Pace } from "./pace.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
@@ -187,12 +188,30 @@ function drawBrain(ms) {
   memory(...ready($("memory")), theme(), { ticks: page.thoughts });
 }
 
+/** How far the day is. */
+function hour(tick) {
+  const at = (tick % DAY) / DAY / DAWN_TO_DUSK;
+  return at >= 1 ? "Night" : at < 0.3 ? "Morning" : at < 0.7 ? "Midday" : "Evening";
+}
+
+/** The share of grown people who are under the roof of a hut or house, as a line to read. */
+function sheltered() {
+  const { now, land } = view;
+  let [all, under] = [0, 0];
+  for (let i = 0; i < now.px.length; i++) {
+    if (now.energy[i] <= 0 || now.age[i] < ADULT) continue;
+    all++;
+    if (now.strength[now.home[land.tile(now.px[i], now.py[i])]] >= HUT) under++;
+  }
+  return all ? `\n${Math.round((100 * under) / all)}% under a roof` : "";
+}
+
 function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
+  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${hour(now.tick)}, ${people}${alive ? sheltered() : ""}`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));

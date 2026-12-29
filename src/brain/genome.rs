@@ -3,7 +3,7 @@
 use crate::constants::*;
 use crate::rng::Rng;
 
-pub const HIDDEN: usize = asked(option_env!("HIDDEN"), 32);
+pub const HIDDEN: usize = asked(option_env!("HIDDEN"), 64);
 pub const MEMORY: usize = 16;
 /// A size asked for while compiling, for comparisons.
 pub const fn asked(value: Option<&str>, usual: usize) -> usize {

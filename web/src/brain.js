@@ -10,7 +10,9 @@ const ACT = Object.entries(ACTS);
 const FEWER = Object.entries(ACTS_SHORT);
 const ROW = 15; // pixels that a row of the acts needs to be read
 const INPUTS = [...SENSE.map(([name]) => name), "Body"];
-const ROWS = HIDDEN / 2; // hidden units stand in two columns
+const COLUMNS = Math.ceil(HIDDEN / 16); // that the hidden units stand in
+const ROWS = Math.ceil(HIDDEN / COLUMNS);
+const ASIDE = 34; // pixels from one column to the next, at most
 /** How many of the strongest links are drawn, by layer. */
 const LINKS = { sense: 14, act: 8, recall: 6, store: 6 };
 const FOCUSED = 3; // times as many for the unit that was tapped
@@ -65,8 +67,9 @@ function layout(w, h) {
   INPUTS.forEach((_, k) => (at[`in${k}`] = [left, row(k, INPUTS.length)]));
   rows.forEach((_, k) => (at[`act${k}`] = [right, row(k, rows.length)]));
   for (let k = 0; k < HIDDEN; k++) {
-    const x = middle + (k < ROWS ? -20 : 20);
-    at[`hidden${k}`] = [x, row((k % ROWS) + (k < ROWS ? 0 : 0.5), ROWS + 0.5)];
+    const column = Math.floor(k / ROWS);
+    const x = middle + (column - (COLUMNS - 1) / 2) * Math.min(ASIDE, (right - left) / (COLUMNS + 1.5));
+    at[`hidden${k}`] = [x, row((k % ROWS) + (column % 2 ? 0.5 : 0), ROWS + 0.5)];
   }
   const step = (right - left) / (MEMORY - 1);
   for (let m = 0; m < MEMORY; m++) at[`memory${m}`] = [left + m * step, h - 16];

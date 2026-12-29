@@ -190,7 +190,7 @@ fn whoever_is_right_behind_slips_in_when_somebody_of_the_house_opens_the_door() 
 }
 
 #[test]
-fn whoever_sleeps_in_the_home_of_others_lives_there_from_then_on() {
+fn whoever_sleeps_in_the_home_of_strangers_is_a_guest_there() {
     let (mut w, t) = at_home();
     go_out(&mut w, t);
     (w.agents.x[1], w.agents.y[1]) = w.map.grid.centre(t);
@@ -203,9 +203,8 @@ fn whoever_sleeps_in_the_home_of_others_lives_there_from_then_on() {
         moved |= w.events.iter().any(|e| e.kind == Kind::MovedIn);
         w.agents.tired[1] = 0.8;
     }
-    assert_eq!(w.agents.home[1], t as i32);
-    assert!(moved, "and it can be seen");
-    assert!(w.agents.home[2] != t as i32 && w.may_enter(1, t) && !w.may_enter(2, t));
+    assert_ne!(w.agents.home[1], t as i32);
+    assert!(!moved, "it does not become theirs");
 }
 
 #[test]

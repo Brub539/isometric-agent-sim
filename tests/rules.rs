@@ -535,7 +535,7 @@ fn a_wounded_hunter_keeps_away_from_people() {
         let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == HUNTER).unwrap();
         (w.animals.food[a], w.animals.hurt[a], w.animals.age[a]) = (0.5 * HUNGRY, wound, GROWN_AT);
         (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + 2.0, w.agents.y[0]);
-        w.tick = MORNING + 40;
+        w.tick = DAY * 4 / 5; // hunters are out by night
         let mut closest = f64::MAX;
         for _ in 0..12 {
             w.step(&vec![REST; w.agents.len()]);
