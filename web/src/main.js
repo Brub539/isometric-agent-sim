@@ -191,19 +191,20 @@ function drawBrain(ms) {
 /** How far the day is. */
 function hour(tick) {
   const at = (tick % DAY) / DAY / DAWN_TO_DUSK;
-  return at >= 1 ? "Night" : at < 0.3 ? "Morning" : at < 0.7 ? "Midday" : "Evening";
+  return at >= 1 ? "Night" : at < 0.375 ? "Morning" : at < 0.625 ? "Noon" : at < 0.875 ? "Afternoon" : "Evening";
 }
 
-/** The share of grown people who are under the roof of a hut or house, as a line to read. */
+/** The shares of grown people who are asleep, and under the roof of a hut or house, as a line to read. */
 function sheltered() {
   const { now, land } = view;
-  let [all, under] = [0, 0];
+  let [all, under, asleep] = [0, 0, 0];
   for (let i = 0; i < now.px.length; i++) {
     if (now.energy[i] <= 0 || now.age[i] < ADULT) continue;
     all++;
+    if (now.asleep[i] > 0) asleep++;
     if (now.strength[now.home[land.tile(now.px[i], now.py[i])]] >= HUT) under++;
   }
-  return all ? `\n${Math.round((100 * under) / all)}% under a roof` : "";
+  return all ? `\n${Math.round((100 * asleep) / all)}% asleep, ${Math.round((100 * under) / all)}% under a roof` : "";
 }
 
 function tell() {

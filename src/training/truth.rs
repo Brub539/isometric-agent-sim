@@ -7,7 +7,7 @@ use crate::constants::*;
 use crate::simulation::World;
 use crate::world::passage::Who;
 
-pub const TRUTH: usize = 13;
+pub const TRUTH: usize = 16;
 pub type Truth = [f32; TRUTH];
 
 const HAS_HOME: usize = 0;
@@ -26,6 +26,8 @@ const GRAZERS: usize = 10;
 const EXPECTS: usize = 11;
 /// What grows behind doors in walls that open to it.
 const FENCED: usize = 12;
+/// Relatives: how many, how well they are, and how badly off the worst is. Filled in by the island.
+pub const FAMILY: usize = 13;
 
 /// The truth about everyone on an island, a row for each.
 pub fn tell(w: &World) -> Vec<Truth> {

@@ -128,8 +128,8 @@ impl World {
         self.pounds(j).max(self.agents.mass[j] * fit * self.spear_blow(j))
     }
 
-    /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
-    /// came out of a door. Returns the energy it took.
+    /// Strikes someone, who loses what it holds. Whether that one strikes back is up to it. Returns the
+    /// energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
         let Some((j, by_arrow)) = self.enemy(i).filter(|_| self.set.has(FIGHTING)) else {
             return 0.0;
@@ -141,15 +141,8 @@ impl World {
         let a = &self.agents;
         let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
         let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
-        let (power, awake) = (self.power(i), a.asleep[j] <= 0);
-        // One body cannot strike back at several at once: that is what friends are for.
-        let free = a.struck_back[j] != self.tick;
+        let power = self.power(i);
         self.turn_to(i, there);
-        if !out_of_door && awake && free && apart2 < self.blow_reach(j).powi(2) {
-            self.agents.struck_back[j] = self.tick;
-            let back = STRUCK_BACK * BLOW * self.power(j);
-            self.agents.hurt[i] += self.parry(i, back, there, whom);
-        }
         let wound = self.parry(j, BLOW * power, here, me);
         self.agents.hurt[j] += wound;
         self.agents.harmed[j] = me;

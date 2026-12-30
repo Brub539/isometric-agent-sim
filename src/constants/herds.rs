@@ -54,6 +54,9 @@ pub const SPOILS: f64 = 5.0;
 pub const SMELLS: f64 = 5.0;
 pub const LOOKS_EVERY: i32 = 8;
 pub const FEEDING: f64 = 0.02;
+/// C above which a grazer lies up in the shade, and tiles that it goes for shade or for water.
+pub const HOT_FOR_GRAZERS: f64 = 26.0;
+pub const HOUR_REACH: i32 = 8;
 /// Share of the energy of leaves and roots that a grazer gets out of them, and the poison from which
 /// it leaves them alone.
 pub const FEED_WORTH: f64 = 0.5;

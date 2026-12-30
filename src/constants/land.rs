@@ -33,6 +33,8 @@ pub const YEAR: i32 = 1200;
 pub const SEASON_SWING: f64 = 13.6;
 /// C between night and noon [real: typical for dry land].
 pub const DAY_SWING: f64 = 12.0;
+/// C that full sun adds for whoever stands in it [real: up to 8 C].
+pub const FULL_SUN: f64 = 8.0;
 pub const STORM_COOLING: f64 = 5.0;
 /// Per tick [chosen].
 pub const STORM_ODDS: f64 = 1.0 / 1400.0;

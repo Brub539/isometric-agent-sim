@@ -38,7 +38,7 @@ impl World {
             - PAIL_SLOWS * self.agents.pail[i];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i)
+        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
     }
 
     /// What the slope ahead does to the cost of a step.

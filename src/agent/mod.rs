@@ -18,6 +18,7 @@ pub mod hands;
 pub mod known;
 pub mod livestock;
 pub mod movement;
+pub mod noise;
 pub mod pails;
 pub mod parents;
 pub mod places;
@@ -69,8 +70,6 @@ table! {
         /// It shot this tick, so its shield is down; it was shot this tick.
         drawn: bool = false,
         pierced: bool = false,
-        /// The tick in which it last struck back.
-        struck_back: i32 = -1,
         /// How much of a load it carries, whether that is stone, how far it has come with a piece of
         /// work, and the tile that the work is on, or -1.
         load: f64 = 0.0,
@@ -143,6 +142,11 @@ table! {
         /// Who gave to it, and who struck it, this tick: a uid or -1.
         helped: i32 = -1,
         harmed: i32 = -1,
+        /// Whom it last heard: uid and row, in which tick, and how loud that was.
+        hears: i32 = -1,
+        hears_row: i32 = -1,
+        heard_at: i32 = -1000,
+        heard_level: f32 = 0.0,
         last_action: u8 = 0,
         /// It did what it tried to do.
         worked: bool = false,

@@ -151,7 +151,9 @@ impl World {
             return 1.0;
         }
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        (CHILD_SKILL + (1.0 - CHILD_SKILL) * grown) * self.sees_to_pick()
+        // The skill comes late in childhood.
+        let skill = CHILD_SKILL + (1.0 - CHILD_SKILL) * grown.powi(4);
+        skill * self.sees_to_pick() * self.vigour(i)
     }
 
     /// How well i can tell food from the rest in this light, next to full day. The glow of a fire is not enough for that.
@@ -212,6 +214,7 @@ impl World {
             || self.can_dip(i, t)
             || self.finds_dung(i, t)
             || self.finds_shoot(i, t)
+            || self.could_sneak(i)
     }
 
     /// Takes food into the hands, or else weapons, water into its bucket, dung, or a shoot.
@@ -227,8 +230,11 @@ impl World {
             self.dip(i, t)
         } else if self.finds_dung(i, t) {
             self.gather_dung(i, t)
-        } else {
+        } else if self.finds_shoot(i, t) {
             self.pull_shoot(i, t)
+        } else {
+            self.sneak(i);
+            0.0
         }
     }
 

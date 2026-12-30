@@ -46,10 +46,9 @@ pub const CARE: f64 = 0.05;
 pub const CARE_LASTS: f64 = 2000.0;
 
 /// Wounds a reference body deals an animal or another forager with its bare hands. Whoever is
-/// struck loses what it holds, and strikes back.
+/// struck loses what it holds.
 pub const STRIKE: f64 = 0.30;
 pub const BLOW: f64 = 0.08;
-pub const STRUCK_BACK: f64 = 0.75;
 pub const STRIKE_COST: f64 = 0.3;
 /// Wounds that kill an animal, and biomass of meat on it, by kind.
 pub const TOUGH: [f64; 2] = [3.6, 1.2];

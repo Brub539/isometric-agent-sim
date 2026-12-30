@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use super::doing::{carry_on, set_out};
+use super::kin::Kin;
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
@@ -55,7 +56,7 @@ fn fancy(brain: &mut Brain, now: i32, strength: f32, dice: &mut Rng) {
 }
 
 /// What i senses, with what it remembers of places, plants and people.
-fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
+fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
     let mut s = std::mem::take(&mut brain.senses);
     world.sense(i, &mut s);
     if mind & PLACES_KNOWN == 0 {
@@ -68,6 +69,7 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
         }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    kin.feel(world, i, &mut s);
     brain.senses = s;
 }
 
@@ -104,6 +106,9 @@ pub struct Population {
     pub thought: Vec<bool>,
     /// Genes of children not yet born, by the row of the mother.
     unborn: Vec<Option<Genome>>,
+    kin: Kin,
+    /// Only for tests: what the last tick brought each one's own body, and the rows of the living.
+    rows: std::collections::HashMap<i32, usize>,
     dice: Rng,
 }
 
@@ -128,6 +133,8 @@ impl Population {
             rewards: vec![],
             thought: vec![],
             unborn: vec![],
+            kin: Kin::default(),
+            rows: Default::default(),
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
         };
         p.make_room();
@@ -150,6 +157,7 @@ impl Population {
     /// Gives everyone who has just landed, from this row on, a brain and the body that goes with it
     /// if there is one: from the stock, or from their parents if those came along.
     fn land(&mut self, first: usize) {
+        self.kin.land(&self.world, first);
         let has_mother = |w: &World, i: usize| w.agents.mother_row[i] >= 0;
         for i in first..self.brains.len() {
             if self.customs.frozen || !has_mother(&self.world, i) {
@@ -255,9 +263,18 @@ impl Population {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
+        self.rows.clear();
+        let a = &self.world.agents;
+        self.rows.extend((0..a.len()).filter(|&i| a.energy[i] > 0.0).map(|i| (a.uid[i], i)));
         self.care();
+        self.kinsfolk();
         self.births();
+        for i in (0..self.brains.len()).filter(|&i| self.world.agents.born[i] > 0) {
+            self.kin.descend(&self.world, i);
+        }
+        self.kin.forget_the_dead(&self.world);
         self.welcome();
+        self.greet();
         self.look_back();
     }
 
@@ -269,6 +286,50 @@ impl Population {
                 self.rewards[p] += KINSHIP as f32 * self.rewards[j];
             }
         }
+    }
+
+    /// The death of relatives is a loss, by how near of kin they are. How well they are doesn't count:
+    /// then everybody would want few of them.
+    fn kinsfolk(&mut self) {
+        let a = &self.world.agents;
+        let mut add = vec![0.0f32; self.rewards.len()];
+        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.died[j] != LIVING) {
+            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
+                // Children not yet grown count already.
+                let child = a.mother[j] == a.uid[i] || a.father[j] == a.uid[i];
+                if !(child && a.age[j] < ADULT) {
+                    add[i] -= weight;
+                }
+            }
+        }
+        self.rewards.iter_mut().zip(add).for_each(|(r, a)| *r += a);
+    }
+
+    /// A newborn's life is a gain for all its relatives, just as its death will be a loss.
+    fn greet(&mut self) {
+        let a = &self.world.agents;
+        for j in (0..self.brains.len()).filter(|&j| a.born[j] > 0) {
+            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
+                if a.mother[j] != a.uid[i] && a.father[j] != a.uid[i] {
+                    self.rewards[i] += weight;
+                }
+            }
+        }
+    }
+
+    /// For the judge of a training: how many relatives everyone has, by how much they count, how well
+    /// they are together, and how badly off the worst is.
+    pub fn family(&self) -> Vec<[f32; 3]> {
+        let mut all = vec![[0.0f32; 3]; self.brains.len()];
+        let a = &self.world.agents;
+        for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0) {
+            let well = self.world.comfort(j) as f32;
+            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
+                let t = &mut all[i];
+                *t = [t[0] + weight / 2.0, t[1] + weight * well / 2.0, t[2].max(1.0 - well)];
+            }
+        }
+        all
     }
 
     /// Whoever is born brings its parents all the wellbeing it has, just as it takes that away when
@@ -285,10 +346,10 @@ impl Population {
     /// Senses for a brain that does not act on them. Looking makes nobody remember anything, so an
     /// island goes on as if nobody had asked.
     pub fn senses(&mut self, i: usize) -> Option<&Brain> {
-        let Population { world, brains, customs, .. } = self;
+        let Population { world, brains, customs, kin, .. } = self;
         let brain = brains[i].as_mut()?;
         let was = (brain.heading, brain.notebook.clone());
-        sense(world, i, brain, customs.mind);
+        sense(world, i, brain, customs.mind, kin);
         (brain.heading, brain.notebook) = was;
         Some(brain)
     }
@@ -300,7 +361,7 @@ impl Population {
         if let Some(genome) = other {
             (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
         }
-        sense(world, i, &mut brain, self.customs.mind);
+        sense(world, i, &mut brain, self.customs.mind, &self.kin);
         network::think(
             &brain.genome,
             &Packed::new(&brain.senses),
@@ -320,21 +381,21 @@ impl Population {
     /// What i would be told, remember and could choose from in a world that differs from its own.
     pub fn posed(&self, world: &World, i: usize) -> Option<(Packed, [f32; MEMORY], [bool; CHOICES])> {
         let mut brain = self.brains[i].clone()?;
-        sense(world, i, &mut brain, self.customs.mind);
+        sense(world, i, &mut brain, self.customs.mind, &self.kin);
         Some((Packed::new(&brain.senses), brain.memory, offered(world, i, &brain)))
     }
 
     /// What a judge would be told of i in a world that differs from its own.
     pub fn viewed(&self, world: &World, i: usize) -> Option<Vec<(u16, f32)>> {
         let mut brain = self.brains[i].clone()?;
-        sense(world, i, &mut brain, self.customs.mind);
+        sense(world, i, &mut brain, self.customs.mind, &self.kin);
         let truth = crate::training::truth::tell(world)[i];
         Some(crate::training::critic::view(&brain.senses, &brain.memory, &truth))
     }
 
     /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
-        let Population { world, brains, actions, customs, dice, thought, .. } = self;
+        let Population { world, brains, actions, customs, dice, thought, kin, .. } = self;
         for (i, slot) in brains.iter_mut().enumerate() {
             thought[i] = false;
             let Some(brain) = slot else { continue };
@@ -349,7 +410,7 @@ impl Population {
                 actions[i] = act;
                 continue;
             }
-            sense(world, i, brain, customs.mind);
+            sense(world, i, brain, customs.mind, kin);
             let mut can = offered(world, i, brain);
             if customs.barred.0 == i + 1 {
                 can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1 >> c & 1 == 0);

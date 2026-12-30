@@ -200,7 +200,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 72;
+pub const SELF: usize = 73;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -295,6 +295,8 @@ pub const S_TURNS: usize = 69;
 pub const S_PREY_BLEEDS: usize = 70;
 /// How loud its own hungry children cry within earshot.
 pub const S_CRIES: usize = 71;
+/// Whether the sun climbs, 1 at dawn, or sinks, -1 at dusk.
+pub const S_SUN: usize = 72;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

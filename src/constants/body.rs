@@ -101,6 +101,12 @@ pub const DRINK: f64 = 8.0;
 /// Of a fatal wound, per tick with no water left.
 pub const PARCHED: f64 = 0.01;
 
+/// C that a body at work warms itself [real: the size is chosen].
+pub const WORK_WARMS: f64 = 6.0;
+/// How much of its pace and skill a body loses for each C too hot: about half in the sun of a hot noon
+/// [real: Foster et al. 2021].
+pub const HEAT_SLOWS: f64 = 0.06;
+
 /// Genes of the body, each from 0 to 1. Every one has a price, so none has a best value everywhere.
 /// HACNS1 makes limbs that climb cheaply but burn more.
 pub const HACNS1: usize = 0;

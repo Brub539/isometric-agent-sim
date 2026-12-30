@@ -167,7 +167,7 @@ impl Island {
 
     /// Everything that was decided since this was last asked, with what each decision was worth.
     pub fn weigh(&mut self, critic: &[f32], credit: &Credit, truth: bool) -> Vec<Vec<Moment>> {
-        let truths = truths(&self.people.world, truth);
+        let truths = truths(&self.people, truth);
         for (i, row) in self.rows.iter_mut().enumerate() {
             let brain = self.people.senses(i);
             let after = brain.map_or([0.0; critic::VIEWS], |b| {
@@ -180,7 +180,7 @@ impl Island {
 
     pub fn tick(&mut self, critic: &[f32], terms: Terms) {
         self.people.think();
-        let truths = truths(&self.people.world, terms.truth);
+        let truths = truths(&self.people, terms.truth);
         let n = self.people.brains.len();
         self.rows.resize_with(n, Vec::new);
         for i in (0..n).filter(|&i| self.people.thought[i]) {
@@ -208,12 +208,14 @@ impl Island {
     }
 }
 
-fn truths(w: &World, told: bool) -> Vec<Truth> {
-    if told {
-        truth::tell(w)
-    } else {
-        vec![[0.0; TRUTH]; w.agents.len()]
+fn truths(p: &Population, told: bool) -> Vec<Truth> {
+    let w = &p.world;
+    if !told {
+        return vec![[0.0; TRUTH]; w.agents.len()];
     }
+    let mut all = truth::tell(w);
+    all.iter_mut().zip(p.family()).for_each(|(t, f)| t[truth::FAMILY..].copy_from_slice(&f));
+    all
 }
 
 /// Generalised advantage estimation (Schulman et al. 2016), backwards through one row, for each

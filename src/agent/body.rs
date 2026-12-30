@@ -34,12 +34,23 @@ impl World {
         // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
         let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
-        self.air(t, lit) - ground
-            + gives(&HOME_WARMTH, self.roof(t))
+        let air = self.air(t, lit) - ground;
+        // Walls and bedding keep warmth in when it is cold, and the sun out when it is hot.
+        let walls = gives(&HOME_WARMTH, self.roof(t)).min((20.0 - air).max(0.0));
+        let still = matches!(self.agents.last_action[i], REST | SLEEP);
+        let works = if self.agents.asleep[i] <= 0 && !still { WORK_WARMS } else { 0.0 };
+        self.sunshine(t) + works + air + walls
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
             - WET_CHILL * wet
             - WIND_CHILL * self.pours_on(t) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
+    }
+
+    /// How much of its usual work i gets done in this heat [real: about half in the sun of a hot noon,
+    /// Foster et al. 2021].
+    pub fn vigour(&self, i: usize) -> f64 {
+        let over = self.feels(i, self.tile(i), self.light()) - self.critical(i) - COMFORT;
+        1.0 / (1.0 + HEAT_SLOWS * over.max(0.0))
     }
 
     pub fn swims(&self, t: usize) -> bool {
@@ -148,6 +159,11 @@ impl World {
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
+            // Heat tires whoever is awake in it.
+            if self.agents.asleep[i] <= 0 {
+                let more = WEARYING * (air - low - COMFORT) / 10.0;
+                self.agents.tired[i] = (self.agents.tired[i] + more).min(1.0);
+            }
         }
         if core < BODY_TEMPERATURE {
             core += WARMING;

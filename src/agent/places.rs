@@ -309,11 +309,17 @@ impl World {
         out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
         // A partner is noticed from further than one can see.
         let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
-        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1), (CHILD_AT, child.1)] {
+        // Whoever made a noise just now draws the eye, even out of sight.
+        let heard = self.heard(i).filter(|&(j, _)| self.tile(j) != here && !a.carried[j]);
+        let meet = heard.map(|h| h.0).or(other.1);
+        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, meet), (CHILD_AT, child.1)] {
             let Some(j) = j else { continue };
             let near = self.offer(out, q, (i, here), self.tile(j), true);
             self.describe(i, j, near, &mut out.places[q]);
             out.who[q] = j as i32;
+            if let Some((_, loud)) = heard.filter(|h| q == MEET && h.0 == j) {
+                raise(&mut out.places[q], P_RAIDED, loud);
+            }
         }
     }
 
