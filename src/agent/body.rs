@@ -3,6 +3,7 @@
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::pits::knob;
+use crate::world::sunlight::{HOURS, SAPS, SLOWS, WORKS};
 
 static GROUND: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("GROUND", BARE_GROUND));
 
@@ -46,13 +47,28 @@ impl World {
         // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
         let ground = if lies { *GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
-        self.air(t, lit) - ground
-            + if self.air(t, lit) - ground < 20.0 { self.agents.cloak[i] } else { 0.0 }
-            + gives(&HOME_WARMTH, self.roof(t))
+        let air = self.air(t, lit) - ground;
+        // Walls and bedding keep warmth in when it is cold, and the sun out when it is hot.
+        let walls = gives(&HOME_WARMTH, self.roof(t));
+        let walls = if *HOURS { walls.min((20.0 - air).max(0.0)) } else { walls };
+        let busy = self.agents.asleep[i] <= 0 && !matches!(self.agents.last_action[i], REST | SLEEP);
+        self.sunshine(t) + if busy { *WORKS } else { 0.0 } + air
+            + if air < 20.0 { self.agents.cloak[i] } else { 0.0 }
+            + walls
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
             - WET_CHILL * wet
             - WIND_CHILL * self.pours_on(t) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
+    }
+
+    /// How much of its usual work i gets done in this heat [real: about half in the sun of a hot noon,
+    /// Foster et al. 2021].
+    pub fn vigour(&self, i: usize) -> f64 {
+        if *SLOWS == 0.0 {
+            return 1.0;
+        }
+        let over = self.feels(i, self.tile(i), self.light()) - self.critical(i) - COMFORT;
+        1.0 / (1.0 + *SLOWS * over.max(0.0))
     }
 
     pub fn swims(&self, t: usize) -> bool {
@@ -160,6 +176,11 @@ impl World {
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
+            // Heat tires whoever is awake in it.
+            if self.agents.asleep[i] <= 0 {
+                let more = *SAPS * WEARYING * (air - low - COMFORT) / 10.0;
+                self.agents.tired[i] = (self.agents.tired[i] + more).min(1.0);
+            }
         }
         if core < BODY_TEMPERATURE {
             core += WARMING;

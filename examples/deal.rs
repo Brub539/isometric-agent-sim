@@ -126,6 +126,9 @@ fn keeper(w: &World, i: usize, s: &mut [i32; 4], pit: bool) -> Do {
 fn seen(w: &World, i: usize) -> bool { (0..w.agents.len()).any(|j| j != i && w.agents.energy[j] > 0.0 && w.agents.asleep[j] <= 0 && !w.akin(i, j) && w.agents.age[j] > 300 && (w.agents.x[i] - w.agents.x[j]).hypot(w.agents.y[i] - w.agents.y[j]) < PIT_SEEN + 0.5) }
 fn no_pit(_: &World, _: usize, _: usize) -> bool { false }
 const fn once(a: u8) -> u8 { a }
+/// The nearest tile with trees or an own roof, for whoever is not on one.
+fn shade(w: &World, i: usize) -> Option<usize> { let here = w.tile(i); let ok = |t: usize| w.map.kind[t] == FOREST; if ok(here) { return None; } let (x, y) = w.map.grid.place(here); (1..=6).find_map(|r: i32| (-r..=r).flat_map(|b| (-r..=r).map(move |a| (a, b))).filter_map(|(a, b)| w.map.grid.tile(x + a, y + b)).find(|&t| ok(t))) }
+fn lie_up(w: &World, i: usize, k: i32, s: &mut [i32; 4]) -> Do { if k == 0 { s[0] = shade(w, i).map_or(-1, |t| t as i32); } if k > 60 || s[0] < 0 { return Do::Done; } if w.map.kind[w.tile(i)] == FOREST { return Do::Act(REST); } w.step_towards(i, s[0] as usize).map_or(Do::Done, Do::Act) }
 fn far_child(w: &World, i: usize, far: f64) -> Option<usize> { let a = &w.agents; (0..a.len()).filter(|&j| a.energy[j] > 0.0 && w.parent_of(i, j) && a.age[j] < ADULT && a.age[j] > NURSING && !a.carried[j] && w.tile(j) != w.tile(i)).map(|j| ((a.x[i] - a.x[j]).hypot(a.y[i] - a.y[j]), j)).filter(|f| f.0 < far).min_by(|x, y| x.0.total_cmp(&y.0)).map(|f| f.1) }
 /// Brings what it holds to the child it began with, picking first if asked to. s: 0 the child's number plus one, 1 done picking, 2 handfuls given.
 fn bring(w: &World, i: usize, k: i32, s: &mut [i32; 4], pick: bool) -> Do {
@@ -225,7 +228,12 @@ const CASES: &[Case] = &[
  Case { name: "59 night: tired over .5, no fire near, own hut within 12 tiles, dusk or night | goes home and sleeps, instead of sleeping where it is", fits: |w, i| grown(w, i) && night(w) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && home_near(w, i, 12) && w.can_sleep(i, w.tile(i)) && w.roof(w.tile(i)) <= 0.0, make: nothing, plan: |w, i, k, _| if k > 80 { Do::Done } else { match go_home(w, i) { Some(a) => Do::Act(a), None if w.agents.asleep[i] <= 0 && w.can_sleep(i, w.tile(i)) => Do::Act(SLEEP), _ => Do::Own } }, last: 700 },
  Case { name: "60 night: the same moments | sleeps on the spot", fits: |w, i| grown(w, i) && night(w) && w.agents.tired[i] > 0.5 && full(w, i) > 0.3 && home_near(w, i, 12) && w.can_sleep(i, w.tile(i)) && w.roof(w.tile(i)) <= 0.0, make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(SLEEP) } else { Do::Done }, last: 700 },
  Case { name: "61 GIFT coat: tick 450 to 750, 12 C less cold from then on, wherever it is", fits: |w, i| grown(w, i) && (450..750).contains(&y(w)), make: nothing, plan: |_, _, _, _| Do::Done, last: 700 },
- Case { name: "62 milker HABIT: both have the two nearest grazers tame | milks them whenever under .8 fed, for 700 ticks", fits: |w, i| grown(w, i) && (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0 && (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]) < 10.0).count() >= 2, make: tame_two, plan: |w, i, _, _| milker(w, i), last: 700 },
+ Case { name: "62 milker HABIT: both have the two nearest grazers tame | milks them whenever under .8 fed, for 700 ticks", fits: |w, i| grown(w, i) && (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER && w.animals.food[a] > 0.0 && (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i]) < 10.0).count() >= 2, make: tame_two, plan: |w, i, _, _| milker(w, i), last: 700 }, 
+ Case { name: "73 stranger: a stranger beside made hungry (.2), food in hand | gives three handfuls", fits: |w, i| grown(w, i) && w.neighbour(i).is_some_and(|j| !w.akin(i, j) && !w.parent_of(i, j) && w.agents.father[j] != w.agents.uid[i] && !w.agents.carried[j] && w.agents.age[j] > NURSING), make: starve_child, plan: |w, i, k, _| if k < 3 && w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, last: 400 },
+ Case { name: "74 relative: a relative who is no own child, made hungry (.2), food in hand | gives three handfuls", fits: |w, i| grown(w, i) && w.neighbour(i).is_some_and(|j| w.akin(i, j) && !w.parent_of(i, j) && !w.agents.carried[j] && w.agents.age[j] > NURSING), make: starve_child, plan: |w, i, k, _| if k < 3 && w.can(i, GIVE) { Do::Act(GIVE) } else { Do::Done }, last: 400 },
+ Case { name: "75 rob: hungry, empty hands, a relative beside holds food | one blow", fits: |w, i| grown(w, i) && full(w, i) < 0.5 && w.agents.held[i] <= 0.0 && w.enemy(i).is_some_and(|(j, far)| !far && w.akin(i, j) && w.agents.held[j] > 0.2), make: nothing, plan: |_, _, k, _| if k == 0 { Do::Act(once(HIT)) } else { Do::Done }, last: 400 },
+ Case { name: "76 shade: noon and after (tick 90 to 130 of the day), warm half, in the open, shade within 6 | rests there for 60 ticks", fits: |w, i| grown(w, i) && (90..130).contains(&(w.tick % DAY)) && y(w) < 600 && shade(w, i).is_some(), make: nothing, plan: |w, i, k, s| lie_up(w, i, k, s), last: 400 },
+ Case { name: "77 shade: morning (tick 5 to 45 of the day), warm half, in the open, shade within 6 | rests there for 60 ticks", fits: |w, i| grown(w, i) && (5..45).contains(&(w.tick % DAY)) && y(w) < 600 && shade(w, i).is_some(), make: nothing, plan: |w, i, k, s| lie_up(w, i, k, s), last: 400 },
 ];
 const AT: [i32; 9] = [10, 25, 50, 100, 200, 400, 600, 700, 1000];
 /// For each arm: what had come by each of AT, what the credit of the training would have handed back, alive at the end, food eaten, ticks spent on the plan, kills.
@@ -283,6 +291,7 @@ fn main() {
             let mut out = vec![]; let mut often = vec![0; CASES.len()]; let mut next = vec![40i32; CASES.len()];
             while p.world.tick < 5 * YEAR / 2 && p.world.alive() > 0 && which.iter().any(|&c| often[c] < per) {
                 p.tick(); let now = p.world.tick; let w = &p.world; let m = w.agents.len(); let start = (now as usize * 7919) % m;
+                if !(get("DAYFROM", 0) as i32..get("DAYTO", 400) as i32).contains(&(now % DAY)) || y(w) as usize >= get("BEFORE", 1200) { continue; }
                 for &c in &which {
                     if often[c] >= per || now < next[c] { continue; }
                     let free = |i: usize| w.agents.energy[i] > 0.0 && w.agents.asleep[i] <= 0 && !w.agents.carried[i];

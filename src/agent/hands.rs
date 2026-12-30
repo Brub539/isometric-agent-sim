@@ -42,6 +42,10 @@ static DARK: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("DARK",
 /// Only for tests: how fast food is found by day, next to the usual.
 static BY_DAY: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("BYDAY", 1.0));
 
+/// Only for tests: how well the youngest find food, and how late in childhood that skill comes.
+static YOUNG: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("YOUNG", CHILD_SKILL));
+static LEARNS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("LEARNS", 1.0));
+
 impl World {
     /// The part of plant f that can be eaten.
     #[inline]
@@ -158,7 +162,7 @@ impl World {
             return 1.0;
         }
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        (CHILD_SKILL + (1.0 - CHILD_SKILL) * grown) * self.sees_to_pick(i)
+        (*YOUNG + (1.0 - *YOUNG) * grown.powf(*LEARNS)) * self.sees_to_pick(i) * self.vigour(i)
     }
 
     /// How well i can tell food from the rest in this light, next to full day. A fire beside it helps.

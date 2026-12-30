@@ -286,6 +286,7 @@ impl World {
         o[S_LIGHT] = lit as f32;
         o[S_SEASON] = self.warm_days() as f32;
         o[S_TURNS] = self.turning() as f32;
+        o[S_SUN] = self.sun_side() as f32;
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
