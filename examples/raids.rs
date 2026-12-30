@@ -35,6 +35,9 @@ fn main() {
                 let awake = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.asleep[i] <= 0).count() as f64 / YEAR as f64;
                 add(&mut s, format!("~{time}: waking people-years"), false, awake);
                 for e in &w.events {
+                    if matches!(e.kind, Kind::Struck | Kind::Raided) { if let Some(&r) = row.get(&e.who) {
+                        // who of those asleep within 10 tiles, struck by nobody and in no raided home, is awake right after
+                        for i in 0..a.len() { if a.energy[i] > 0.0 && a.harmed[i] < 0 && gap(i, r) < 10.0 && was.get(&a.uid[i]).is_some_and(|x| x.0) && w.tile(i) as u32 != e.tile { add(&mut s, format!("{time}: sleepers within 10 tiles of a blow who wake in that tick, share"), a.asleep[i] <= 0, 1.0); } } } }
                     match e.kind {
                         Kind::Raided => {
                             let fresh = last.insert(e.tile, w.tick).is_none_or(|t| w.tick - t > 60);
@@ -49,6 +52,8 @@ fn main() {
                         }
                         Kind::BrokenIn => add(&mut s, format!("~{time}: doors broken in"), true, 0.0),
                         Kind::Stole => add(&mut s, format!("~{time}: takes from a store"), true, 0.0),
+                        Kind::Sneaked => add(&mut s, format!("~{time}: ticks at a latch"), true, 0.0),
+                        Kind::Lifted => add(&mut s, format!("~{time}: handfuls taken from sleepers"), true, 0.0),
                         Kind::Barred => { for q in watch.iter_mut().filter(|q| q.uid == e.who) { q.barred = true; } }
                         Kind::Robbed => {
                             let (slept, _, roof, held) = was.get(&e.whom).copied().unwrap_or((false, -1, false, 0.0));
@@ -119,7 +124,7 @@ fn main() {
         for time in ["night", "day"] {
             let g = |k: &str| t.get(&format!("~{time}: {k}")).copied().unwrap_or_default();
             let (py, aw) = (g("people-years").1, g("waking people-years").1);
-            for k in ["raids on homes", "doors broken in", "takes from a store", "robberies"] { println!("{time:<6}{k:<22}{:>7.0} in all, {:>6.2} for each 1 person-year, {:>6.2} for each waking one", g(k).0, g(k).0 / py, g(k).0 / aw); }
+            for k in ["raids on homes", "doors broken in", "takes from a store", "robberies", "ticks at a latch", "handfuls taken from sleepers"] { println!("{time:<6}{k:<22}{:>7.0} in all, {:>6.2} for each 1 person-year, {:>6.2} for each waking one", g(k).0, g(k).0 / py, g(k).0 / aw); }
         }
         for (k, v) in t.iter().filter(|(k, _)| !k.starts_with('~')) { println!("{:>6.1}%  of {:>6.0}  {k}", 100.0 * v.0 / v.1, v.1); }
     }

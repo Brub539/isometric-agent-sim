@@ -197,6 +197,9 @@ pub enum Kind {
     /// Someone buried food, or dug some up that the other had buried.
     Buried,
     DugUp,
+    /// Someone took food out of the hands of a sleeper, or worked softly at the door of others.
+    Lifted,
+    Sneaked,
 }
 
 table! {

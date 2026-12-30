@@ -225,6 +225,7 @@ impl World {
             || self.can_dip(i, t)
             || self.finds_dung(i, t)
             || self.finds_shoot(i, t)
+            || self.could_sneak(i)
     }
 
     /// Takes food into the hands, or else weapons, water into its bucket, dung, or a shoot.
@@ -240,8 +241,11 @@ impl World {
             self.dip(i, t)
         } else if self.finds_dung(i, t) {
             self.gather_dung(i, t)
-        } else {
+        } else if self.finds_shoot(i, t) {
             self.pull_shoot(i, t)
+        } else {
+            self.sneak(i);
+            0.0
         }
     }
 

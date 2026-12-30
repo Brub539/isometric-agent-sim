@@ -67,6 +67,8 @@ pub struct World {
     /// The rows of hunters, while the animals move.
     pub(crate) hunters: Vec<u32>,
     pub crowd: Crowd,
+    /// Who heard whom in this tick, and how loud. Kept only so that it need not be made anew.
+    pub(crate) heard_now: Vec<(u32, u32, f64)>,
     /// Where the animals are.
     pub game_near: Crowd,
     pub paths: Paths,
@@ -109,6 +111,7 @@ impl World {
             views: Views::new(grid, &map.level),
             hunters: vec![],
             crowd: Crowd::new(set.w, set.h),
+            heard_now: vec![],
             game_near: Crowd::new(set.w, set.h),
             paths: Paths::new(&map),
             known: Known::default(),
@@ -233,6 +236,7 @@ impl World {
             }
         }
         self.sort_crowd();
+        self.listen();
         self.get_acquainted();
         self.leave_signs();
         self.move_animals();
