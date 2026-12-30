@@ -40,14 +40,17 @@ pub const HEALS_AWAKE: f64 = 0.5;
 /// Nobody can fall asleep who is less tired than this.
 pub const DROWSY: f64 = 0.35;
 /// The same in the dark, which makes one sleepy [real: foragers sleep by night; the size is chosen].
-pub const DROWSY_IN_THE_DARK: f64 = 0.1;
+pub const DROWSY_IN_THE_DARK: f64 = 0.0;
 /// Ticks of a cycle of sleep [real: about 90 minutes]. Whoever sleeps through one lives there.
 pub const SLEEP_CYCLE: i32 = 25;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
 pub const WET_SLEEP: f64 = 0.4;
 pub const COLD_SLEEP: f64 = 0.5;
-/// What a sleeping body burns next to one that is awake and still [real: about 0.8].
-pub const ASLEEP_COST: f64 = 0.8;
+/// What a sleeping body burns next to one that is awake and still [chosen; real: about 0.8]. A year has
+/// only three nights here, so each stands for more than a hundred real ones. At 0.8 a night's sleep would cost up to
+/// half of all reserves. Now it costs a few hundredths, and a real one about one. Shivering comes on
+/// top in full, so a cold bed is still dear.
+pub const ASLEEP_COST: f64 = 0.1;
 /// Poison cleared a tick, and the harm and the energy that one unit of it costs a tick.
 pub const POISON_OUT: f64 = 0.01;
 pub const POISON_HARM: f64 = 0.004;

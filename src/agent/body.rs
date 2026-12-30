@@ -116,7 +116,8 @@ impl World {
             || a.water[i] <= 0.0
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
-        let rested = a.tired[i] <= 0.0;
+        // In the dark people sleep on when they are rested.
+        let rested = a.tired[i] <= 0.0 && self.light() >= 0.05;
         // A whole cycle has gone by, and the next one begins.
         let whole = a.asleep[i] == 1;
         let left = if whole { SLEEP_CYCLE } else { a.asleep[i] - 1 };
