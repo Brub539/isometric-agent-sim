@@ -14,7 +14,12 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use isosim_engine::brain::{FACULTIES, WHOLE};
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::*;
-use isosim_engine::training::{island::SIZES, patience::Patience, ppo::*, school::*};
+use isosim_engine::training::{
+    island::SIZES,
+    patience::{Patience, LOOK},
+    ppo::*,
+    school::*,
+};
 
 use super::{all, page, Done};
 
@@ -66,6 +71,7 @@ pub fn run(args: &[String]) -> Done {
     if done > 0.0 {
         println!("goes on from {done:.1}M steps");
     }
+    let mut look = patience.next(done);
     let later = (1..).map(|k| last + LATER * k as f64);
     let saves = SAVES.into_iter().chain(later);
     let mut saves = saves.filter(|&at| at == 0.0 || at > done).peekable();
@@ -106,11 +112,12 @@ pub fn run(args: &[String]) -> Done {
             return page::run(out, true);
         }
         let smaller = if until_done {
-            if at >= patience.next() {
+            if at >= look {
                 let fared: Vec<f64> =
                     teachers.iter_mut().flat_map(|t| std::mem::take(&mut t.fared)).collect();
                 let fared = fared.iter().sum::<f64>() / fared.len().max(1) as f64;
                 patience.tell(fared);
+                look += LOOK;
                 writeln!(fs::File::options().create(true).append(true).open(&looks)?, "{fared}")?;
                 stock::save_numbers(&saved, &teachers[0].trainer.state())?;
             }
