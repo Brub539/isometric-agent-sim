@@ -63,6 +63,9 @@ pub const RENEWAL: f64 = 0.0002;
 
 /// Ticks over which the climate forgets what it was: 60 days, or 20 years of seasons [scaled].
 pub const CLIMATE_MEMORY: f64 = 24_000.0;
+/// By how much islands differ at most in warmth, C, and in rain, as a share [chosen: about as far apart
+/// as Bordeaux and Copenhagen].
+pub const CLIMATES: [f64; 2] = [4.0, 0.15];
 /// How far the climate wanders: C, and a share of the rain, one standard deviation [chosen: some
 /// times what the last centuries saw, and half the step from the last ice age to now].
 pub const WARMTH_WANDERS: f64 = 1.5;

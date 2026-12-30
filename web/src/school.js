@@ -54,12 +54,12 @@ class Crew {
     this.all.forEach((worker, k) => {
       worker.onmessage = ({ data }) => {
         if (!data.glance) this.heard = performance.now(); // that they answer does not mean that they get on
-        if (data.lost) this.gone(lost);
+        if (data.lost) this.gone(lost, data.lost);
         else this.hear?.(k, data);
       };
       worker.onerror = (e) => {
         e.preventDefault?.();
-        this.gone(lost);
+        this.gone(lost, e.message);
       };
       worker.postMessage({ open: { wasm } });
     });
@@ -68,14 +68,14 @@ class Crew {
     document.addEventListener("visibilitychange", this.awake);
     this.watch = setInterval(() => {
       if (document.hidden || this.quiet) this.heard = performance.now();
-      else if (performance.now() - this.heard > SILENT) this.gone(lost);
+      else if (performance.now() - this.heard > SILENT) this.gone(lost, `silent for ${SILENT / 1000} seconds`);
     }, 2000);
   }
 
-  gone(lost) {
+  gone(lost, why) {
     if (!this.hear) return;
     this.dismiss();
-    lost();
+    lost(String(why || "no reason given").slice(0, 120));
   }
 
   tell(message, k) {
@@ -96,7 +96,7 @@ export class School {
   /**
    * `on` hears `ends(round)` after every round, with { state, decided, lived, deaths, ended, empty, landed,
    * left, kept, took, time, teachers }, `glance(k, islands)`, `hired()` when there are new teachers
-   * with new islands, and `trouble(left)` when that is because one was lost.
+   * with new islands, and `trouble(left, why)` when that is because one was lost.
    */
   constructor(wasm, on, cores = navigator.hardwareConcurrency || 2) {
     Object.assign(this, { wasm, on, cores: Math.min(MOST, Math.max(1, cores)), crew: null, best: null });
@@ -122,7 +122,7 @@ export class School {
     this.crew?.dismiss();
     [this.speeds, this.asked] = [[], {}];
     this.on.hired?.();
-    const crew = new Crew(this.wasm, count, (k, message) => this.hear(k, message), () => this.lose());
+    const crew = new Crew(this.wasm, count, (k, message) => this.hear(k, message), (why) => this.lose(why));
     this.crew = crew;
     const { seed, islands, ...ways } = this.ways;
     const all = crew.all.length;
@@ -139,10 +139,11 @@ export class School {
   }
 
   /** One of them stopped, most likely for want of memory. What was learned until the last round is safe. */
-  lose() {
+  lose(why) {
     const fewer = this.crew.all.length - 1;
     this.best = Math.max(1, fewer);
-    this.on.trouble?.(fewer);
+    this.on.trouble?.(fewer, why);
+    if (this.crew.alone) return this.close(); // nobody is left who could go on
     this.hire(fewer);
   }
 
@@ -164,7 +165,7 @@ export class School {
   }
 
   end({ round, state, took, ...rest }) {
-    if (!finite(state)) return this.lose(); // never go on with a broken brain
+    if (!finite(state)) return this.lose("the brain broke"); // never go on with a broken brain
     this.state = state;
     const [decided, , , lived, deaths, ended, empty, landed, left, kept] = round;
     const teachers = this.teachers;

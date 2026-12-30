@@ -148,7 +148,7 @@ impl World {
         }
         self.plants.biomass[f] -= bite;
         self.animals.food[a] += bite * PLANT_ENERGY;
-        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
+        self.animals.waste[a] += bite * self.nutrients_in(f);
         self.mark(t);
     }
 
@@ -162,7 +162,8 @@ impl World {
         let bite = (FEEDING * self.grown(a)).min(self.tiles.pile[t]);
         self.shrink_pile(t, bite);
         self.animals.food[a] += bite * PLANT_ENERGY * FEED_WORTH;
-        self.animals.waste[a] += bite * HARVEST_NUTRIENT;
+        // A heap doesn't tell a crop from wild food, so nothing gives back more than a crop took.
+        self.animals.waste[a] += bite * HARVEST_NUTRIENT / CROP_FOOD;
         if self.nearest_person_to(a, USED_TO, false).is_some() {
             self.calm_by(a, FED_CALM);
         }

@@ -59,8 +59,6 @@ pub struct Brain {
     pub job: u8,
     pub busy: u8,
     pub heading: u8,
-    /// Its wounds, and the strangers and hunters close by, when it began to hunt.
-    pub began: (f64, usize),
     /// The tiles with food that it knew of when it began to pick, or -1.
     pub meals: [i32; 3],
 }
@@ -80,7 +78,6 @@ impl Brain {
             job: REST,
             busy: 0,
             heading: 1,
-            began: (0.0, 0),
             meals: [-1; 3],
         }
     }

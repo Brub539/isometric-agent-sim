@@ -22,9 +22,10 @@ pub const SLIGHT: f64 = 0.05;
 /// out of the trees around it.
 pub const NO_WOOD: f64 = 0.3;
 pub const HUT_WOOD: f64 = 1.5;
-/// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So a house
+/// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So the door of
+/// a hut shuts for a year without storms, which is what lies between SOUND_HUT and HUT, and a house
 /// wants three or four loads a year.
-pub const LASTS: [f64; 3] = [400.0, 2000.0, 5000.0];
+pub const LASTS: [f64; 3] = [400.0, 4800.0, 5000.0];
 /// How many times that wear a storm brings, and water beside it in a wet season.
 pub const STORM_WEAR: f64 = 8.0;
 pub const FLOOD_WEAR: f64 = 6.0;
@@ -53,8 +54,6 @@ pub fn gives(table: &[f64; 4], strength: f64) -> f64 {
     table[below] + share * (table[below + 1] - table[below])
 }
 
-/// Tiles around a home where no other can be begun.
-pub const YARD: i32 = 2;
 /// Whoever is struck at home and is this badly wounded is out of the door.
 pub const DRIVEN_OUT: f64 = 0.4;
 /// What a blow of a reference body with bare hands takes from a door.

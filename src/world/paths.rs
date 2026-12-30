@@ -16,9 +16,9 @@ const SPAN: usize = 2 * REACH as usize + 1;
 const CELLS: usize = SPAN * SPAN;
 /// Costs are kept as whole numbers, so many to a tile of level grass.
 const FINE: f64 = 16.0;
-const NO_WAY: u16 = u16::MAX;
+pub const NO_WAY: u16 = u16::MAX;
 /// More than any step costs, and a power of two.
-const DEAREST: usize = 256;
+const DEAREST_STEP: usize = 256;
 /// The same where there are walls to climb, and the most that a climb counts, in tiles of grass.
 const DEAREST_CLIMB: usize = 1024;
 const LONG_CLIMB: f64 = 40.0;
@@ -32,6 +32,8 @@ type Trip = (u32, u64);
 
 /// For each tile around a goal, what the way there costs and which step to take.
 struct Ways {
+    /// Up to this cost they are worked out. What costs more is not to be trusted.
+    done: u16,
     cost: [u16; CELLS],
     step: [u8; CELLS],
 }
@@ -44,6 +46,8 @@ thread_local! {
 pub struct Paths {
     /// What each of the eight steps from each tile costs.
     steps: Vec<[u16; AROUND]>,
+    /// The least that a step costs anywhere, straight on and across a corner.
+    least: [u16; 2],
     /// The same past walls and shut doors, for whoever can open none. Empty without walls.
     past: Vec<[u16; AROUND]>,
     to: RefCell<Vec<Option<Box<Ways>>>>,
@@ -65,6 +69,7 @@ impl Clone for Paths {
     fn clone(&self) -> Self {
         Paths {
             steps: self.steps.clone(),
+            least: self.least,
             past: self.past.clone(),
             to: RefCell::new(self.steps.iter().map(|_| None).collect()),
             raised: self.raised.clone(),
@@ -79,7 +84,46 @@ fn beside(doors: &[(i32, i32)], (x, y): (i32, i32)) -> bool {
     doors.iter().any(|&(dx, dy)| (dx - x).abs() <= 1 && (dy - y).abs() <= 1)
 }
 
+impl Ways {
+    /// Is it known what the way from this cell costs, or that there is none?
+    fn tell(&self, cell: usize) -> bool {
+        self.done == NO_WAY || self.cost[cell] <= self.done
+    }
+
+    /// What the way from a cell costs, and the first step of it.
+    fn from(&self, cell: usize) -> Option<(u16, u8)> {
+        (self.cost[cell] != NO_WAY).then(|| (self.cost[cell], self.step[cell]))
+    }
+}
+
+/// The cell of a tile, given as tiles from the goal.
+fn cell(dx: i32, dy: i32) -> usize {
+    (dy + REACH) as usize * SPAN + (dx + REACH) as usize
+}
+
+/// The cost of a way in tiles of level grass, and the first step of it.
+fn in_tiles((cost, step): (u16, u8)) -> (f64, u8) {
+    (cost as f64 / FINE, step)
+}
+
 impl Known {
+    /// The ways of this trip, looked up or worked out, so that they tell of the cell `here`.
+    fn among<'a>(
+        kept: &'a mut HashMap<Trip, Box<Known>>,
+        trip: Trip,
+        here: usize,
+        doors: &[(i32, i32)],
+        spread: impl Fn(Option<usize>) -> Ways,
+    ) -> &'a Ways {
+        let known = kept
+            .entry(trip)
+            .or_insert_with(|| Box::new(Known { ways: spread(Some(here)), doors: doors.to_vec() }));
+        if !known.ways.tell(here) {
+            known.ways = spread(None);
+        }
+        &known.ways
+    }
+
     /// Do these ways still hold after the steps from tile n came to cost `new` and not `old`? They do
     /// when none of them uses a step that got dearer, and no step that got cheaper is a better one.
     fn hold(
@@ -143,14 +187,34 @@ impl Paths {
         let all = |t: usize| std::array::from_fn(|a| Paths::step(land, t, a));
         let tiles = land.kind.len();
         let to = RefCell::new((0..tiles).map(|_| None).collect());
+        let steps: Vec<[u16; AROUND]> = (0..tiles).map(all).collect();
+        let least = Paths::least([NO_WAY; 2], &steps);
         Paths {
-            steps: (0..tiles).map(all).collect(),
+            steps,
+            least,
             past: vec![],
             to,
             raised: vec![false; tiles],
             walls: vec![0; tiles],
             past_walls: RefCell::default(),
         }
+    }
+
+    /// The least of these costs and of those steps, straight on and across a corner.
+    fn least(so_far: [u16; 2], steps: &[[u16; AROUND]]) -> [u16; 2] {
+        steps.iter().fold(so_far, |[on, across], s| {
+            [
+                on.min(s[1]).min(s[3]).min(s[5]).min(s[7]),
+                across.min(s[2]).min(s[4]).min(s[6]).min(s[8]),
+            ]
+        })
+    }
+
+    /// Less than this no way costs that goes past a door, or through it, over so many tiles.
+    fn at_least(&self, dx: i32, dy: i32) -> u32 {
+        let (dx, dy) = ((dx.abs() - 1).max(0) as u32, (dy.abs() - 1).max(0) as u32);
+        let [on, across] = self.least.map(|v| v as u32);
+        across.min(2 * on) * dx.min(dy) + on.min(across) * dx.abs_diff(dy)
     }
 
     /// Tile t has been raised or lowered, or its door has. `there`: something stands on it now.
@@ -181,6 +245,7 @@ impl Paths {
         for a in 0..AROUND {
             let Some(n) = land.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
             self.steps[n] = std::array::from_fn(|a| Paths::step(land, n, a));
+            self.least = Paths::least(self.least, &self.steps[n..=n]);
         }
         let kept = self.to.get_mut();
         for gy in (y - REACH).max(0)..=(y + REACH).min(land.grid.h as i32 - 1) {
@@ -191,31 +256,36 @@ impl Paths {
     }
 
     /// Dial's algorithm: like Dijkstra's, but whole numbers let it use plain lists as its queue.
-    /// `cost` is that of step a from a tile, and `dearest` more than any of them.
-    fn spread(
+    /// `cost` is that of step a from a tile, which it is told by number and by place. No step may cost
+    /// as much as `DEAREST`, a power of two. Most ways are short, so the first time it goes little
+    /// further than the cell of who asks, `asks`. The next time it goes all around.
+    fn spread<const DEAREST: usize>(
         &self,
         land: &Land,
         goal: usize,
-        dearest: usize,
-        cost: impl Fn(usize, usize) -> u16,
+        asks: Option<usize>,
+        cost: impl Fn(usize, (i32, i32), usize) -> u16,
     ) -> Ways {
         let (gx, gy) = land.grid.place(goal);
-        let mut ways = Ways { cost: [NO_WAY; CELLS], step: [REST; CELLS] };
+        let mut ways = Ways { done: NO_WAY, cost: [NO_WAY; CELLS], step: [REST; CELLS] };
         // The part of the square around the goal that is on the map.
         let within =
             |g: i32, end: usize| (REACH - g).max(0)..(end as i32 - g + REACH).min(SPAN as i32);
         let (across, down) = (within(gx, land.grid.w), within(gy, land.grid.h));
         let corner = (gy - REACH) as isize * land.grid.w as isize + (gx - REACH) as isize;
         let mut lists = LISTS.take();
-        lists.resize(lists.len().max(dearest), vec![]);
+        lists.resize(lists.len().max(DEAREST), vec![]);
         ways.cost[CELLS / 2] = 0;
         lists[0].push((0, (CELLS / 2) as u16));
         let (mut waiting, mut now) = (1, 0);
-        while waiting > 0 {
-            while let Some((so_far, cell)) = lists[now % dearest].pop() {
+        while waiting > 0 && now <= ways.done as usize {
+            while let Some((so_far, cell)) = lists[now % DEAREST].pop() {
                 waiting -= 1;
                 if so_far > ways.cost[cell as usize] {
                     continue;
+                }
+                if asks == Some(cell as usize) {
+                    ways.done = so_far.saturating_add(so_far / 2);
                 }
                 let (cx, cy) = ((cell as usize % SPAN) as i32, (cell as usize / SPAN) as i32);
                 for a in 1..AROUND {
@@ -225,23 +295,26 @@ impl Paths {
                         continue;
                     }
                     let from = corner + fy as isize * land.grid.w as isize + fx as isize;
-                    let step = cost(from as usize, a);
+                    let step = cost(from as usize, (gx - REACH + fx, gy - REACH + fy), a);
                     if step == NO_WAY {
                         continue;
                     }
                     let (k, sum) = (fy as usize * SPAN + fx as usize, so_far + step);
-                    if sum == ways.cost[k] && dearest == DEAREST_CLIMB {
+                    if sum == ways.cost[k] && DEAREST == DEAREST_CLIMB {
                         // One of two ways alike, whichever was found first.
                         ways.step[k] = ways.step[k].min(a as u8);
                     }
                     if sum < ways.cost[k] {
                         (ways.cost[k], ways.step[k]) = (sum, a as u8);
-                        lists[sum as usize % dearest].push((sum, k as u16));
+                        lists[sum as usize % DEAREST].push((sum, k as u16));
                         waiting += 1;
                     }
                 }
             }
             now += 1;
+        }
+        if waiting > 0 {
+            lists.iter_mut().for_each(Vec::clear);
         }
         LISTS.set(lists);
         ways
@@ -255,17 +328,21 @@ impl Paths {
             return None;
         }
         let mut kept = self.to.borrow_mut();
-        let ways = kept[there].get_or_insert_with(|| {
-            Box::new(self.spread(land, there, DEAREST, |t, a| self.steps[t][a]))
-        });
-        let k = (y - gy + REACH) as usize * SPAN + (x - gx + REACH) as usize;
-        (ways.cost[k] != NO_WAY).then(|| (ways.cost[k] as f64 / FINE, ways.step[k]))
+        let here = cell(x - gx, y - gy);
+        let spread = |asks| {
+            Box::new(self.spread::<DEAREST_STEP>(land, there, asks, |t, _, a| self.steps[t][a]))
+        };
+        let ways = kept[there].get_or_insert_with(|| spread(Some(here)));
+        if !ways.tell(here) {
+            *ways = spread(None);
+        }
+        ways.from(here).map(in_tiles)
     }
 }
 
 impl World {
     /// What step a from tile t costs `who`, climbing included.
-    fn step_cost(&self, t: usize, a: usize, who: Who) -> u16 {
+    pub fn step_cost(&self, t: usize, a: usize, who: Who) -> u16 {
         let (x, y) = self.map.grid.place(t);
         let Some(to) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return NO_WAY };
         let climb = match self.step_into(t, to, who) {
@@ -324,34 +401,45 @@ impl World {
         if (x - gx).abs() > REACH || (y - gy).abs() > REACH {
             return None;
         }
+        let mut kept = paths.past_walls.borrow_mut();
+        if kept.len() > KEPT {
+            kept.clear();
+        }
+        // The way that a stranger would take, which holds for all.
+        let here = cell(x - gx, y - gy);
+        let open = |t: usize, _: (i32, i32), a: usize| paths.past[t][a];
+        let known = Known::among(&mut kept, (there as u32, 0), here, &[], |asks| {
+            paths.spread::<DEAREST_CLIMB>(map, there, asks, open)
+        });
+        let open = known.from(here);
         let who = Who::Kin(self.agents.line[i], self.agents.home[i]);
-        let (mut keys, mut mine) = (0, vec![]);
+        let (mut keys, mut mine, mut shorter) = (0, vec![], false);
         for k in (0..self.works.len()).filter(|&k| self.works.gate[k]) {
+            if self.works.door[k] <= 0.0 || !self.knows_latch(who, k) {
+                continue;
+            }
             let (dx, dy) = map.grid.place(self.works.tile[k] as usize);
-            let near = (dx - gx).abs() <= REACH && (dy - gy).abs() <= REACH;
-            if near && self.works.door[k] > 0.0 && self.knows_latch(who, k) {
+            if (dx - gx).abs() <= REACH && (dy - gy).abs() <= REACH {
                 keys ^= (k as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(k as u32);
                 mine.push((dx, dy));
+                let through = paths.at_least(dx - x, dy - y) + paths.at_least(dx - gx, dy - gy);
+                shorter |= open.is_none_or(|(cost, _)| through <= cost as u32);
             }
         }
+        if !shorter {
+            return open.map(in_tiles);
+        }
         // Only a step into, out of or past a door of one's own is other than for a stranger.
-        let cost = |t: usize, a: usize| {
-            if beside(&mine, map.grid.place(t)) {
+        let cost = |t: usize, at: (i32, i32), a: usize| {
+            if beside(&mine, at) {
                 self.step_cost(t, a, who)
             } else {
                 paths.past[t][a]
             }
         };
-        let mut kept = paths.past_walls.borrow_mut();
-        if kept.len() > KEPT {
-            kept.clear();
-        }
-        let known = kept.entry((there as u32, keys)).or_insert_with(|| {
-            let ways = paths.spread(map, there, DEAREST_CLIMB, cost);
-            Box::new(Known { ways, doors: mine.clone() })
+        let known = Known::among(&mut kept, (there as u32, keys), here, &mine, |asks| {
+            paths.spread::<DEAREST_CLIMB>(map, there, asks, cost)
         });
-        let ways = &known.ways;
-        let k = (y - gy + REACH) as usize * SPAN + (x - gx + REACH) as usize;
-        (ways.cost[k] != NO_WAY).then(|| (ways.cost[k] as f64 / FINE, ways.step[k]))
+        known.from(here).map(in_tiles)
     }
 }

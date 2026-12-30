@@ -3,6 +3,7 @@
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use isosim_engine::world::passage::{Step, Who};
+use isosim_engine::world::paths::NO_WAY;
 use isosim_engine::world::plants::{Seed, FIRST};
 
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
@@ -338,4 +339,37 @@ fn wood_that_is_carried_feeds_a_fire_and_a_home() {
         w.roof(t) - before
     };
     assert!(builds(0.0) < 0.5 * builds(1.0), "without it building a hut is slow");
+}
+
+/// A way is the cheapest when its first step and the way from there cost as much, and no other step
+/// costs less. It has to hold for the family and for strangers while fences and walls come and go.
+#[test]
+fn every_way_is_the_cheapest_whoever_asks() {
+    let (mut w, t) = meadow();
+    let mut dice = isosim_engine::rng::Rng::from_seed(5);
+    let other = stranger(&w);
+    for turn in 0..60 {
+        let mut some = || at(&w, t, dice.below(9) as i32 - 4, dice.below(9) as i32 - 4);
+        let (built, from, to) = (some(), some(), some());
+        let owner = Some([0, other][turn % 2]);
+        match w.work_on(built) {
+            Some(k) if turn % 3 == 0 => w.harm_door(k, 1.0),
+            Some(_) => w.pile_up(built, -4.0, 0.0, false, None),
+            None => w.pile_up(built, 1.0 + (turn % 3) as f64, 0.0, turn % 4 != 0, owner),
+        }
+        for i in [0, other] {
+            let who = Who::Kin(w.agents.line[i], w.agents.home[i]);
+            for here in [from, to, t].into_iter().filter(|&here| here != built) {
+                let (x, y) = w.map.grid.place(here);
+                let on = |a: usize| {
+                    let n = w.map.grid.tile(x + STEP_X[a], y + STEP_Y[a])?;
+                    let step = Some(w.step_cost(here, a, who)).filter(|&cost| cost != NO_WAY)?;
+                    let rest = if n == built { 0.0 } else { w.way(i, n, built)?.0 };
+                    Some((step as f64 / 16.0 + rest, a as u8))
+                };
+                let best = (1..AROUND).filter_map(on).min_by(|a, b| a.partial_cmp(b).unwrap());
+                assert_eq!(w.way(i, here, built), best, "turn {turn}");
+            }
+        }
+    }
 }

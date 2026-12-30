@@ -7,6 +7,7 @@ pub mod critic;
 pub mod gradient;
 pub mod island;
 pub mod lesson;
+pub mod patience;
 pub mod ppo;
 pub mod school;
 pub mod truth;

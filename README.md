@@ -1,25 +1,25 @@
 # Isosim
 
-An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out for themselves how to stay alive, or they die. After eight minutes of learning on four cores, 49% more of them are alive than of people who follow rules written by hand.
+An island where nobody is told how to live. People land in spring in small bands, with nothing in their hands, and the first winter is a day and a half away. Their brains are small recurrent networks that start out knowing nothing. By reinforcement learning they find out for themselves how to stay alive, or they die. After an hour of learning on four cores, 84% more of them are alive than of people who follow rules written by hand.
 
 The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
-![People, fields and fires by a river](docs/village.jpg)
+![Villages of huts among fields by the sea](docs/village.jpg)
 
 **See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else, on a phone too. Tap someone to watch their brain at work, or open **Train** and train a brain right there.
 
 ## What came of it
 
-Three trainings of 48 million steps from three different starts, eight minutes each on four cores. Then they are examined on 48 islands that nobody trained on:
+Three trainings from three different starts, each until people no longer gained by it: 184, 192 and 208 million steps, 45 to 53 minutes on four cores. Then they are examined on 48 islands that nobody trained on:
 
 | People alive for every 100 who landed, over four years | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 8 | 8 | 8 | 8 |
-| People who follow [rules written by hand](src/planner) | 111 | 107 | 108 | 101 |
-| **Trained brains**, mean of three | **170** | **179** | **149** | **138** |
-| Each of the three | 182, 151, 178 | 187, 171, 179 | 141, 142, 163 | 145, 134, 136 |
+| Whatever is possible, by lot | 7 | 7 | 7 | 7 |
+| People who follow [rules written by hand](src/planner) | 122 | 141 | 137 | 135 |
+| **Trained brains**, mean of three | **243** | **262** | **248** | **236** |
+| Each of the three | 215, 293, 222 | 233, 302, 252 | 223, 283, 240 | 219, 264, 224 |
 
-The brains never saw an island larger than 64 tiles. Counting all sizes the same, they keep 49% more people alive than the rules do. The page shows it as charts under **Results**, and [results/page](results/page) holds the numbers behind them.
+The brains never saw an island larger than 64 tiles. Counting all sizes the same, they keep 84% more people alive than the rules do. After the first 48 million steps, about twelve minutes, it was 217 for every 100 on islands of 96 tiles, and at the end 262. The page shows it as charts under **Results**, and [results/page](results/page) holds the numbers behind them.
 
 ### What they have learned
 
@@ -27,25 +27,33 @@ An act counts as learned only if it is chosen clearly more often than by lot in 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 18% | 75% | 22% | 3 of 3 |
-| Thirsty | drink, or go for water | 2% | 25% | 8% | 3 of 3 |
-| Hungry, and a stranger has food | strike | 1% | 8% | 6% | 1 of 3 |
+| Hungry | eat, or go for food | 14% | 71% | 21% | 3 of 3 |
+| Thirsty | drink, or go for water | 1% | 32% | 8% | 3 of 3 |
+| Hungry, and a stranger has food | strike | 0.2% | 24% | 6% | 3 of 3 |
+| One's own child is hungry | give it food | 20% | 30% | 5% | 1 of 3 |
+| A stranger is hungry | give food | 14% | 23% | 5% | 1 of 3 |
 
-In daily life all three also make a new tool when theirs is blunt, and want a child when they are well fed. Sleeping when tired, going to a fire when freezing and resting when hurt pass in one training only, and barely. The page looks at daily life alone, where people often drink before they are thirsty, so there drinking passes in one of the three.
+Where only one of the three learned something, the numbers are that one's.
 
-**Not learned by any:** feeding one's own hungry child, giving to who is hungry, hunting when hungry, putting food by before winter, building against the cold, going home at night. People do most of these things now and then, but not when it matters. A second check, written apart from this one, looked at fifteen everyday situations, and the three brains answer four, four and five of them well. Making people do an act once, on a copy of the island, showed on two earlier brains that three of the missing acts would pay: feeding one's own starving child, hunting when hungry, and striking for food when starving.
+In daily life two of the three also make a new tool when theirs is blunt.
+
+**It takes long.** After 48 million steps two of the three struck for food, and none gave more to who was hungry. Making people do an act once, on a copy of the island, had shown on earlier brains that three missing acts would pay: striking for food when starving, feeding one's own starving child, and hunting when hungry. With four times the training the first came in all three and the second in one. Hunting still hasn't. Feeding others doesn't make a people larger, though: with gifts switched off, slightly more of them live (4 to 5% with each of the three).
+
+**Not learned by any:** hunting when hungry, sleeping when tired, building against the cold, going home at night, storing for winter. People do most of these things, but not clearly more when it matters. Building is chosen more often in the cold, yet still less often than by lot.
 
 Some habits nobody asked for turn up in all three. They were found by searching everything people do in every kind of circumstance on one set of islands, and held on another (`isosim surprises`):
 
-- The sick court about half as often as the healthy.
-- On strangers' ground people pick things up nearly twice as often as elsewhere.
-- In winter they give a third as often as in the rest of the year.
+- They take things with them twice as often on the land of others as elsewhere, and half as often on the land of their own people, where they give more.
+- Beside their own child people give food away about twice as often as elsewhere.
+- When cold they feed a fire two to three times as often.
+- With a hunter in sight they go after animals half as often.
+- The hungry sleep a quarter as often as others.
 
 ### What didn't work
 
-- **Homes don't pay.** People can build a windbreak, a hut and a house, bar the door and lay in stores. Trained people hardly do. Given finished houses they lived no longer, and with homes switched off more of them lived. A winter has only one night.
+- **Homes stood empty for a long time.** One could only build on bare ground, away from neighbours, so home was where nothing else was. Since a home may stand beside a plant and beside others, people live in villages of huts, sleep under roofs and build more in the cold. Whether more people live because of it isn't proven: 6% more than with homes switched off, give or take 6.
 - **Faster learning made life poorer at first.** With a small push for trying new things, whatever was a hair worse on average was given up for good: gifts, fights, huts. Three times the push brought them back, and as many people lived.
-- **An act that takes many decisions in a row is not found.** Building a hut took five, and no brain in ten trainings ever built one. Some acts are therefore carried through once chosen, see below.
+- **An act that takes many decisions in a row is not found.** Building a hut took five, and no brain in ten trainings ever finished one. Some acts are therefore carried through once chosen, see below.
 - **Territory isn't defended.** People avoid strangers, but not the land of strangers.
 
 [results/trials.md](results/trials.md) lists what was tried and what came back.
@@ -60,7 +68,7 @@ cd isometric-agent-sim
 cargo run --release train
 ```
 
-It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
+It uses all cores and shows how long a life lasts as the brains learn. Stop it with Ctrl+C whenever you like; the same command goes on where it stopped. `cargo run --release train runs/1 1 until-done` doesn't end after 48 million steps but when people no longer gain by it, which takes about an hour. At the end it opens the page with your brains in it. `cargo run --release` alone lists everything else it can do.
 
 ## How it learns
 
@@ -77,14 +85,15 @@ It uses all cores and shows how long a life lasts as the brains learn. Stop it w
 A brain chooses what to do and where. These things it doesn't have to work out:
 
 - **On offer** are the three best meals in sight, the nearest water, fire, wood, animal and people, home, remembered food and water, and a way away from danger. Legs find the way.
-- **Carried through** once chosen, until it is done or something gets in the way: walking there, eating, picking, running after an animal and hunting it down, cutting a load, building a hut, sleeping. Hurt, a stranger or a wall makes people think again.
+- **Carried through** once chosen, until it is done or something gets in the way: walking there, eating, picking, running after an animal, cutting a load, building a hut, sleeping. Hurt, a stranger or a wall makes people think again.
 - **By themselves** bodies fall asleep when worn out and strike back at who strikes them, arrows spare the family, and doors fall shut.
 
 ## The world
 
 Every number has a unit and a source, or a note that it was chosen: see [src/constants](src/constants).
 
-- **Land.** Hills, rivers that find their way to the sea, and pools that rain fills and thirst empties. Soil tires where it is farmed. Trees run out where they are cut, and grow where somebody tends them. Dry grass carries fire.
+- **Land.** Hills, rivers that find their way to the sea, and pools that rain fills and thirst empties. Soil tires where it is farmed, and a crop that is cared for on worked ground gives four times the food of a wild plant. Trees run out where they are cut, and grow where somebody tends them. Dry grass carries fire.
+- **Climate.** Some islands are warmer or wetter than others, up to 4 C and 15% of the rain, and drift on from there.
 - **Seasons.** A year lasts three days. Winter kills plants, and food rots, slower under a roof. One winter in five is much harder, and the late summer before it is colder.
 - **Life.** Everything alive has a parent or was there on the first day. Hunters live off herds of grazers, which get used to people who do them no harm. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
 - **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. They can give, steal, rob and break in, make spears, bows and shields, and put up walls, gates and towers. There is no limit to how many live, only what the land feeds.

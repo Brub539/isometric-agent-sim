@@ -120,6 +120,30 @@ fn a_home_burns_down_unless_somebody_pours() {
 }
 
 #[test]
+fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
+    let hurt = |grass: f64, asleep: i32| {
+        let (mut w, t) = meadow(0);
+        w.agents.home[0] = t as i32;
+        while w.roof(t) < SOUND_HUT {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+            w.build(0, t);
+        }
+        if let Ok(f) = usize::try_from(w.tiles.plant_at[t]) {
+            w.uproot(f);
+        }
+        (w.tiles.grass[t], w.tiles.trees[t], w.agents.hurt[0]) = (grass, 0.0, 0.0);
+        w.set_ablaze(t);
+        w.agents.asleep[0] = asleep;
+        (0..10).for_each(|_| w.burn_on());
+        (w.agents.hurt[0], w.agents.asleep[0])
+    };
+    assert_eq!(hurt(0.0, 0).0, 0.0);
+    let (wound, asleep) = hurt(0.0, 20);
+    assert!(wound > 0.0 && wound < 0.1 && asleep == 0, "one tick of it wakes: {wound}");
+    assert!(hurt(1.0, 0).0 > 0.1, "grass burns all around");
+}
+
+#[test]
 fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
     let (mut w, t) = meadow(0);
     let can = w.possible(0);
@@ -260,6 +284,35 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
     let took = HARVEST_NUTRIENT * (w.plants.biomass[f] - had);
     assert!(took > 0.0 && (before - sum(&w) - took).abs() < 1e-9);
     assert!(own - w.tiles.rich[t] < 0.6 * took);
+}
+
+/// The same soil makes far more food of a crop than of a wild plant, and only care and worked ground
+/// together make it a crop. What a grazer drops never holds more than its food took from the soil.
+#[test]
+fn a_crop_makes_more_food_of_the_same_soil() {
+    let food = |care: f64, tilled: f64| {
+        let (mut w, t) = meadow(0);
+        if w.tiles.plant_at[t] >= 0 {
+            w.uproot(w.tiles.plant_at[t] as usize);
+        }
+        let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+        w.sprout(t, seed, 0.3, -2);
+        let f = w.tiles.plant_at[t] as usize;
+        (w.plants.care[f], w.tiles.tilled[t]) = (care, tilled);
+        let (before, had) = (w.tiles.rich.iter().sum::<f64>(), w.plants.biomass[f]);
+        w.grow(f, 20.0);
+        let took = before - w.tiles.rich.iter().sum::<f64>();
+        let made = w.plants.biomass[f] - had;
+        assert!(made > 0.0 && (took - w.nutrients_in(f) * made).abs() < 1e-9);
+        made / took
+    };
+    let wild = food(0.0, 0.0);
+    assert!((wild * HARVEST_NUTRIENT - 1.0).abs() < 1e-6);
+    assert!((food(1.0, 1.0) / wild - CROP_FOOD).abs() < 1e-6);
+    assert!((food(1.0, 0.0) / wild - 1.0).abs() < 1e-6);
+    assert!((food(0.0, 1.0) / wild - 1.0).abs() < 1e-6);
+    let half = food(0.5, 1.0) / wild;
+    assert!(half > 1.0 && half < CROP_FOOD);
 }
 
 #[test]
