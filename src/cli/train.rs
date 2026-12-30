@@ -60,10 +60,22 @@ pub fn run(args: &[String]) -> Done {
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)
         .unwrap_or_else(|_| Trainer::untrained(seed, recipe, parts, mind).state());
+    // START: a trained brain to go on from, in another world or with other wants. The judge learns
+    // alone for a while first, since it knows nothing yet.
+    let start = std::env::var_os("START").filter(|_| !saved.exists());
+    let start = start.map(|from| stock::load(Path::new(&from))).transpose()?;
     let teacher = |k| {
         let mut trainer = Trainer::untrained(seed * 1000 + k, recipe, parts, mind);
         trainer.resume(&state);
-        Teacher::new(trainer, ISLANDS, 0.0)
+        if let Some(from) = &start {
+            trainer.go_on_from(&from[0].brain[..]);
+            trainer.swing = 1.0;
+        }
+        let mut teacher = Teacher::new(trainer, ISLANDS, 0.0);
+        if start.is_some() {
+            teacher.listen(40);
+        }
+        teacher
     };
     let mut teachers: Vec<Teacher> = (0..TEACHERS).map(teacher).collect();
     let steps = |teachers: &[Teacher]| teachers[0].trainer.steps as f64 / 1e6;

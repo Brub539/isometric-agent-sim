@@ -23,6 +23,9 @@ pub struct Creature {
     pub generation: i32,
 }
 
+/// Only for tests: relatives count by being alive alone, not by how well they are.
+static LIVES: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| crate::world::pits::knob("LIVES", 0.0) > 0.0);
 static FAMILY: std::sync::LazyLock<f32> =
     std::sync::LazyLock::new(|| crate::world::pits::knob("FAMILY", 0.0) as f32);
 
@@ -308,7 +311,10 @@ impl Population {
         }
         let a = &self.world.agents;
         // What each one's own body went through in this tick, without what befell its children.
-        let own = |j: usize| (self.own[j] != 0.0).then_some(self.own[j]);
+        let own = |j: usize| match *LIVES {
+            true => (a.died[j] != LIVING).then_some(-1.0),
+            false => (self.own[j] != 0.0).then_some(self.own[j]),
+        };
         let mut add = vec![0.0f32; self.rewards.len()];
         for j in (0..a.len()).filter(|&j| self.brains[j].is_some()) {
             let Some(r) = own(j) else { continue };
@@ -332,7 +338,8 @@ impl Population {
         for j in (0..self.brains.len()).filter(|&j| a.born[j] > 0) {
             for (i, weight) in self.kin.who_care(&self.world, j, &self.rows, *FAMILY) {
                 if a.mother[j] != a.uid[i] && a.father[j] != a.uid[i] {
-                    self.rewards[i] += weight * (1.0 + self.comfort[j]) as f32;
+                    let well = if *LIVES { 0.0 } else { self.comfort[j] };
+                    self.rewards[i] += weight * (1.0 + well) as f32;
                 }
             }
         }

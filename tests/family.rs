@@ -14,7 +14,7 @@ fn relatives_count() {
         (0..a.len())
             .map(|i| {
                 let young = (0..a.len()).any(|j| a.energy[j] > 0.0 && a.age[j] < ADULT + 2 && (a.mother[j] == a.uid[i] || a.father[j] == a.uid[i]));
-                (a.uid[i], p.world.comfort(i), 2.0 * (f[i][0] + f[i][1]), young || a.energy[i] <= 0.0)
+                (a.uid[i], p.world.comfort(i), 2.0 * (f[i][0] + if std::env::var("LIVES").is_ok() { 0.0 } else { f[i][1] }), young || a.energy[i] <= 0.0)
             })
             .collect()
     };

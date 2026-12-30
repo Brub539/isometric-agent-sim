@@ -10,6 +10,11 @@ static DROWSY_BY_NIGHT: std::sync::LazyLock<f64> =
     std::sync::LazyLock::new(|| knob("DROWSY", DROWSY_IN_THE_DARK));
 static SHIVERS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SHIVERS", SHIVER));
 
+/// Only for tests: what a sleeper burns next to somebody awake who rests, and whether people sleep
+/// on in the dark when they are rested.
+static ASLEEP: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("ASLEEP", ASLEEP_COST));
+static THROUGH: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("THROUGH", 0.0) > 0.0);
+
 impl World {
     /// Mass and room for fat, by age and genes.
     pub fn resize(&mut self, i: usize) {
@@ -124,7 +129,7 @@ impl World {
             || a.water[i] <= 0.0
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
-        let rested = a.tired[i] <= 0.0;
+        let rested = a.tired[i] <= 0.0 && !(*THROUGH && self.light() < 0.05);
         // A whole cycle has gone by, and the next one begins.
         let whole = a.asleep[i] == 1;
         let left = if whole { SLEEP_CYCLE } else { a.asleep[i] - 1 };
@@ -192,7 +197,7 @@ impl World {
         self.get_wet(i, t);
         let extra = self.keep_warm(i, t, lit);
         self.sleep(i, t, extra);
-        let still = if self.agents.asleep[i] > 0 { ASLEEP_COST } else { 1.0 };
+        let still = if self.agents.asleep[i] > 0 { *ASLEEP } else { 1.0 };
         let mut cost = rate * (still + extra);
         if self.agents.pregnant[i] > 0 {
             cost += MOTHER_COST / PREGNANCY as f64;
