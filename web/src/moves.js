@@ -1,0 +1,258 @@
+// What everybody's body is doing between two looks at the world: where it is, which way it faces, and
+// how its pose passes from one act into the next.
+
+import { CLIMBS, CLINGS, DIPS, DRAWS, IDLE, MILKS, POSES, POURS, REELS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
+import { makeRoom } from "./apart.js";
+import { ADULT, EVENTS, FRESH, act } from "./names.js";
+import { chance, clamp } from "./theme.js";
+import { aimed } from "./weapons.js";
+
+const PACE = 1.6; // acts done in a second
+const HELD = 0.55; // seconds that a body stays in an act, however fast the clock runs
+const WOOS = act("Child");
+const LAYS = act("Put down"); // a load, on a tile near by
+const POUR = 0.9; // seconds that it takes to empty a bucket
+const REEL = 0.6; // seconds that a blow is felt
+const STRIDE = 5.5; // steps to a tile
+const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
+const BREATHS = 0.28; // of somebody asleep, in a second
+const SHIVER = 0.05; // radians, of somebody soaked
+const ROOM = 0.4; // tiles that each of a crowd takes up
+const ASIDE = 0.7; // tiles from where someone is to where they are drawn, at most
+const SEAT = 0.4; // tiles from the hearth to those who sit around it
+const BACK = 0.3; // tiles from the middle of a parent to the child on its back
+const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
+const LEAP = 0.4; // tiles, and how high
+const [GIVES, HITS, HUNTS, BREAKS] = ["Give", "Hit", "Hunt", "Break in"].map((name) => act(name));
+const NOCK = 3; // ticks between two arrows, as in the engine
+const FIGHTS = [HITS, HUNTS, BREAKS]; // acts with a weapon up
+const GRAZER = 1;
+const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
+
+export class Moves {
+  constructor(land) {
+    this.land = land;
+    this.bodies = [];
+    this.gifts = [];
+    this.time = 0;
+  }
+
+  /** The body of whoever is in row i now. Someone new in the row gets a new one. */
+  body(now, i) {
+    const known = this.bodies[i];
+    if (known?.uid === now.uid[i]) return known;
+    const heading = chance(now.uid[i], 5) * 2 * Math.PI;
+    const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
+  }
+
+  /**
+   * Notes what happened, by uids, so that people turn to each other and to the doors they strike.
+   * `rows` finds the row of a uid.
+   */
+  mark(events, now, rows) {
+    for (const [kind, who, whom, t] of events) {
+      const name = EVENTS[kind];
+      const [i, j] = [rows.get(who), rows.get(whom)];
+      const a = i === undefined ? null : this.body(now, i);
+      const b = j === undefined ? null : this.body(now, j);
+      if (name === "raided" && a) this.turn(a, this.land.centre(t), BREAKS);
+      if (name === "stole" && a) this.pass(this.heap(t), a, now.held_look[i]);
+      if (name === "drivenOut" && b) Object.assign(b, { thrown: this.time, reels: this.time });
+      if (a && (name === "missed" || name === "pierced")) this.turn(a, aimed(now, b, whom, this.land.centre(t)), now.last_action[i]);
+      if (b && (name === "missed" || name === "pierced")) b.wards = this.time;
+      if (name === "blocked" && b) {
+        const from = a ?? aimed(now, null, who, this.land.centre(t));
+        this.turn(b, a ? [a.x, a.y] : from, b.act);
+        b.wards = this.time;
+        if (a) this.turn(a, [b.x, b.y], now.last_action[i]);
+      }
+      if (!a || !b) continue;
+      if (name === "gave") {
+        this.turn(a, [b.x, b.y], GIVES);
+        this.turn(b, [a.x, a.y], -1);
+        this.pass(a, b, a.holds ?? 0);
+      }
+      if (name === "struck") {
+        this.turn(a, [b.x, b.y], HITS);
+        this.turn(b, [a.x, a.y], b.act);
+        b.reels = this.time;
+      }
+      if (name === "robbed") this.pass(b, a, now.held_look[i]);
+    }
+  }
+
+  /** Somebody empties a bucket at a point. */
+  pour(now, i, at) {
+    const body = this.body(now, i);
+    this.turn(body, at, body.act);
+    body.pours = this.time;
+  }
+
+  /** Turns a body to a point, to do something there. */
+  turn(body, [x, y], act) {
+    Object.assign(body, { faces: Math.atan2(x - body.x, y - body.y), act, since: this.time });
+  }
+
+  /** Food goes from one place to another through the air. */
+  pass(from, to, look) {
+    if (look >= 0) this.gifts.push({ from: { x: from.x, y: from.y }, to, since: this.time, look });
+  }
+
+  /** Where the food of a home lies: in a corner at the back. */
+  heap(t) {
+    const [x, y] = this.land.centre(t);
+    const way = this.land.outlook(t) + (3 * Math.PI) / 4;
+    return { x: x + 0.6 * Math.sin(way), y: y + 0.6 * Math.cos(way) };
+  }
+
+  /** One frame on. `where(i)` is where i is at this moment. */
+  step(view, dt) {
+    const { now } = view;
+    this.time += dt;
+    this.gifts = this.gifts.filter((gift) => this.time - gift.since < HELD);
+    this.guests = view.guests();
+    for (let i = 0; i < now.px.length; i++) {
+      if (now.energy[i] > 0) this.go(view, i, this.body(now, i), dt);
+      else this.bodies[i] = null;
+    }
+    // From afar nobody sees who stands on whom.
+    if (!view.camera.distant) this.crowd(view, dt);
+    for (let i = 0; i < now.px.length; i++) if (now.carried[i]) this.ride(now, this.bodies[i], i);
+  }
+
+  /** Those who stand on one spot are drawn beside each other. */
+  crowd(view, dt) {
+    const { now, camera, land } = view;
+    const standing = [];
+    for (let i = 0; i < now.px.length; i++) {
+      const body = this.bodies[i];
+      if (body && !now.carried[i] && !this.guests.has(land.tile(body.x, body.y)) && camera.sees(body.x, body.y)) standing.push(body);
+    }
+    const wet = (t) => land.kind[t] <= FRESH;
+    // Not in the walls of a home, nor in the water for who stands beside it.
+    const bars = (body, x, y) => view.shelter(land.tile(x, y)) || wet(land.tile(x, y)) !== wet(land.tile(body.x, body.y));
+    makeRoom(standing, dt, { room: ROOM, most: ASIDE, bars });
+    for (const body of standing) body.aside = body.apart;
+  }
+
+  go(view, i, body, dt) {
+    const { now, before } = view;
+    const [x, y] = view.where(i);
+    const [dx, dy] = [x - body.x, y - body.y];
+    const far = Math.hypot(dx, dy);
+    [body.x, body.y] = [x, y];
+    const does = now.last_action[i];
+    if (now.held_look[i] >= 0) body.holds = now.held_look[i];
+    if (does > 8 && (does !== body.act || this.time - body.since > HELD)) {
+      if (does !== body.act) body.faces = undefined;
+      [body.act, body.since] = [does, this.time];
+      if (does === WOOS && now.mate[i] >= 0) this.turn(body, view.where(now.mate[i]), does);
+      if (does === LAYS && now.aims?.[i] >= 0) this.turn(body, this.land.centre(now.aims[i]), does);
+    }
+    // Taking and drinking are one act each, whatever is taken or drunk. What came of it says which it was.
+    if (now.pail?.[i] > before.pail?.[i]) Object.assign(body, { does: DIPS, did: this.time });
+    if (now.milked?.[i] > before.milked?.[i]) {
+      Object.assign(body, { does: MILKS, did: this.time });
+      const a = nearest(now, body);
+      if (a >= 0) this.turn(body, [now.ax[a], now.ay[a]], body.act);
+    }
+    const walking = dt > 0 && far > 0.004 && far < 2;
+    body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
+    body.steps = (body.steps + Math.min(far * STRIDE, dt * 3)) % 1;
+    const busy = this.time - body.since < HELD;
+    const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
+    if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
+    const sleeps = now.asleep[i] > 0;
+    body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
+    const draws = now.drawn?.[i] > 0;
+    const wards = this.time - body.wards < WARDS;
+    const armed = !sleeps && ((busy && FIGHTS.includes(body.act)) || draws || wards);
+    // Whoever has a shield up or a bow drawn looks where it helps.
+    if (way === null && !sleeps && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
+    const stalks = view.stalks(i);
+    body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
+    const climbs = now.climbed?.[i] > 0;
+    const goal = climbs ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks);
+    const wet = now.soaked[i];
+    body.pose = between(body.pose, sleeps ? SLEEPS(this.time * BREATHS + body.uid * 0.37, wet) : goal, ease(14, dt));
+    body.shivers = wet > 0.3 ? SHIVER * wet * Math.sin(this.time * 38 + body.uid) : 0;
+    body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
+    this.sit(now, i, body, dt);
+  }
+
+  wanted(body, busy, stalks) {
+    if (this.time - body.reels < REEL) return REELS;
+    if (this.time - body.pours < POUR) return POURS((this.time - body.pours) / POUR);
+    if (this.time - body.did < HELD) return body.does((this.time * PACE) % 1);
+    if (!busy) return stalks ? STALKS : IDLE;
+    return body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
+  }
+
+  /** Inside a home everyone finds a place of their own around the hearth, clear of the door. */
+  sit(now, i, body, dt) {
+    const [cx, cy] = [Math.floor(body.x) + 0.5, Math.floor(body.y) + 0.5];
+    const inside = this.guests.get(this.land.tile(body.x, body.y));
+    let to = [0, 0];
+    if (inside) {
+      const share = (inside.indexOf(i) + 0.5) / inside.length;
+      const turn = this.land.outlook(this.land.tile(cx, cy)) + Math.PI * (0.35 + 1.3 * share);
+      to = [cx + SEAT * Math.sin(turn) - body.x, cy + SEAT * Math.cos(turn) - body.y];
+      if (body.walks < 0.2) body.heading += turned(body.heading, turn + Math.PI) * ease(2, dt);
+    }
+    const k = ease(5, dt);
+    body.aside = body.aside.map((v, n) => v + (to[n] - v) * k);
+    if (inside) body.apart = body.aside; // to go on from there on the way out
+  }
+
+  /** A child on its parent's back. */
+  ride(now, body, i) {
+    const parent = this.bodies[now.mother_row[i]];
+    if (!body || !parent || Math.hypot(parent.x - body.x, parent.y - body.y) > 1) return;
+    const { heading, aside } = parent;
+    [body.x, body.y] = [parent.x - BACK * Math.sin(heading), parent.y - BACK * Math.cos(heading)];
+    Object.assign(body, { heading, aside, pose: CLINGS, rides: true, lies: parent.lies });
+  }
+
+  /** Where forager i is drawn. */
+  place(i) {
+    const { x, y, aside } = this.bodies[i];
+    return [x + aside[0], y + aside[1]];
+  }
+
+  /** Food on its way from one pair of hands to the other: `part`, 0 to 1, of the way is done. */
+  handovers() {
+    return this.gifts.map((gift) => ({ ...gift, part: (this.time - gift.since) / HELD }));
+  }
+
+  /** How high a body is above its footing: thrown out of a home, or climbing. In tiles. */
+  flight(body) {
+    const part = clamp((this.time - body.thrown) / THROWN);
+    return LEAP * Math.sin(part * Math.PI) + (body.climbs ?? 0);
+  }
+
+  /** How hard a body was just struck, from 1 to 0. */
+  shock(body) {
+    return clamp(1 - (this.time - body.reels) / REEL);
+  }
+}
+
+/** The grazer closest to a body, or -1. */
+function nearest(now, { x, y }) {
+  let [best, far] = [-1, 2];
+  now.ax.forEach((ax, a) => {
+    const off = Math.hypot(ax - x, now.ay[a] - y);
+    if (now.afood[a] > 0 && now.akind[a] === GRAZER && off < far) [best, far] = [a, off];
+  });
+  return best;
+}
+
+/** The heading of a step of the engine, 1 to 8. */
+const faced = (way) => Math.PI / 2 - ((way - 1) * Math.PI) / 4;
+
+/** From one heading to another, the short way round. */
+const turned = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Children are small, and genes make a difference. */
+export const stature = (age, size) => 0.62 * (0.42 + 0.58 * clamp(age / ADULT)) * (0.78 + 0.35 * size);

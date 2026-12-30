@@ -1,0 +1,271 @@
+// The page: an island that lives, a look into the brain of whoever is tapped, and what was found.
+
+import { KEPT, memory, network } from "./brain.js";
+import { el, ready, theme } from "./dom.js";
+import { Engine } from "./engine.js";
+import { connect } from "./gl.js";
+import { MiniMap } from "./minimap.js";
+import { LIFE_YEAR, SEASONS, YEAR } from "./names.js";
+import { Pace } from "./pace.js";
+import { results } from "./results.js";
+import { Scene } from "./scene.js";
+import { gestures } from "./gestures.js";
+import { outdoors } from "./settlements.js";
+import { Training } from "./training.js";
+import { WorldView } from "./world.js";
+
+const $ = (id) => document.getElementById(id);
+const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
+const ISLAND = { size: 128, people: 182 };
+const FRAME = 10; // milliseconds a frame may spend on the simulation
+const HASTE = 28; // and while a story is told again
+const NEAR = 9; // tiles across the screen around someone who is followed, at most
+const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
+const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by the shape of the screen
+const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
+const MAP = 140; // pixels along the side of the small map
+
+const page = { playing: true, speed: 20, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
+let engine, view, scene, training;
+const pace = new Pace();
+
+/** Files packed into the page by web/build.py, or beside it while developing. */
+async function load(name) {
+  const packed = globalThis.PACKED?.[name];
+  if (!packed) return new Uint8Array(await (await fetch(name)).arrayBuffer());
+  const raw = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
+  if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
+  const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** Everything on the page starts anew with an island that has just begun. */
+function land() {
+  view.begin();
+  scene.begin(view.land);
+  Object.assign(page, { owed: 0, thoughts: [], map: null, fitted: false, over: false });
+  visit(-1);
+  follow(-1);
+  play(true);
+}
+
+function begin(seed) {
+  page.seed = seed;
+  engine.begin({ ...ISLAND, seed }, training.brain);
+  land();
+}
+
+/** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
+async function enter(told, back) {
+  visiting(true);
+  $("clock").textContent = "Going there";
+  const until = engine.beginStory(told);
+  const once = () => new Promise((go) => requestAnimationFrame(go));
+  const behind = () => engine.get("tick")[0] < until;
+  for (page.telling = true; behind(); await once()) {
+    const start = performance.now();
+    while (behind() && performance.now() - start < HASTE) engine.tick();
+    $("clock").textContent = `Going there\n${Math.round((100 * engine.get("tick")[0]) / until)}%`;
+  }
+  page.telling = false;
+  engine.events();
+  land();
+  $("back").onclick = () => (visiting(false), back());
+}
+
+function visiting(on) {
+  document.body.classList.toggle("visiting", on);
+  $("back").hidden = !on;
+  if (on) show("island");
+}
+
+function play(on) {
+  page.playing = on;
+  $("play").setAttribute("aria-pressed", String(on));
+  $("play").setAttribute("aria-label", on ? "Pause" : "Play");
+}
+
+/** Opens the brain of forager i, or closes it with -1. */
+function follow(i) {
+  view.select(i);
+  page.thoughts = [];
+  page.focus = null;
+  document.body.classList.toggle("watching", i >= 0);
+  if (i >= 0) {
+    view.camera.fly({ far: Math.min(view.camera.goal.far, view.camera.span(NEAR)) });
+    think();
+  }
+}
+
+/** Flies to the home on tile t and lifts its roof, or closes it with -1. */
+function visit(t) {
+  view.home = t;
+  if (t < 0) return;
+  const { camera, land } = view;
+  const [x, y] = land.centre(t);
+  camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt });
+}
+
+/** What a tap on the island opens: a person, or else a home, or nothing. */
+function tap(x, y) {
+  const i = view.at(x, y);
+  visit(i >= 0 ? -1 : view.homeAt(x, y));
+  follow(i);
+}
+
+function think() {
+  const tick = engine.thought(view.selected);
+  if (tick) page.thoughts.push(tick);
+  if (page.thoughts.length > KEPT) page.thoughts.shift();
+}
+
+function show(name) {
+  document.body.dataset.view = name;
+  for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.value === name));
+}
+
+/** Runs the ticks that are due; returns how far the clock is on its way to the next one. */
+function advance(dt) {
+  page.owed += dt * page.speed;
+  const start = performance.now();
+  while (page.owed >= 1 && !page.over && performance.now() - start < FRAME) {
+    page.over = engine.tick() === 0;
+    page.owed -= 1;
+    view.look();
+    view.mark(engine.events());
+    if (view.selected >= 0) think();
+    else if (document.body.classList.contains("watching")) follow(-1);
+  }
+  if (page.owed > 1) page.owed = 0; // too slow to keep up: never pile up a debt
+  return page.owed;
+}
+
+let last = 0;
+let told = 0;
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (ms - last) / 1000);
+  last = ms;
+  if (document.body.dataset.view === "train") training.draw(ms);
+  if (document.body.dataset.view !== "island" || page.telling) return;
+  const blend = page.playing && !page.over ? advance(dt) : 1;
+  const { clientWidth: wide, clientHeight: high } = $("world");
+  if (!wide) return;
+  view.step(blend, dt);
+  view.camera.step(wide, high, dt);
+  if (!page.fitted) greet();
+  scene.fit(pace.after(dt));
+  scene.draw(view, dt);
+  drawMap();
+  if (view.selected >= 0) drawBrain(ms);
+  if (ms - told > 300) tell((told = ms));
+}
+
+/** Begins close to some of those who have just landed. */
+function greet() {
+  const { camera, land, now } = view;
+  camera.fit();
+  const place = outdoors(now, land);
+  const spans = LANDING[camera.high > camera.wide ? "tall" : "wide"];
+  if (place) camera.leap({ ...place, far: camera.span(spans) });
+  page.fitted = true;
+}
+
+function drawMap() {
+  const canvas = $("map");
+  page.map ||= new MiniMap(view, scene.ground, MAP);
+  canvas.hidden = !page.map.needed || (view.selected >= 0 && view.camera.high < CROWDED);
+  if (!canvas.hidden) page.map.draw(ready(canvas)[0]);
+}
+
+function drawBrain(ms) {
+  const tick = page.thoughts.at(-1);
+  if (!tick) return;
+  const weights = engine.weights(view.selected);
+  const state = { tick, weights, focus: page.focus, time: ms / 1000 };
+  page.unitAt = network(...ready($("network")), theme(), state);
+  memory(...ready($("memory")), theme(), { ticks: page.thoughts });
+}
+
+function tell() {
+  const { now, selected } = view;
+  const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
+  const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
+  const people = alive ? `${alive} alive` : "Everyone has died";
+  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}`;
+  if (selected < 0) return;
+  $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
+}
+
+function tip(lines, x, y) {
+  const box = $("tip");
+  box.hidden = !lines;
+  if (!lines) return;
+  box.textContent = lines.join("\n");
+  box.style.left = `${Math.max(6, Math.min(innerWidth - box.offsetWidth - 6, x + 14))}px`;
+  box.style.top = `${Math.max(6, y - box.offsetHeight - 14)}px`;
+}
+
+function wire() {
+  $("play").onclick = () => play(!page.playing);
+  $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
+  $("close").onclick = () => follow(-1);
+  for (const b of $("views").children) b.onclick = () => show(b.value);
+  const choose = (name) => {
+    page.speed = SPEEDS[name];
+    for (const b of $("speeds").children) b.setAttribute("aria-pressed", String(b.textContent === name));
+  };
+  $("speeds").replaceChildren(
+    ...Object.keys(SPEEDS).map((name) => el("button", { onclick: () => choose(name) }, name)),
+  );
+  choose("4×");
+  gestures($("world"), {
+    pan: (from, to) => ((view.follow = false), view.camera.pan(from, to)),
+    turn: (around, over) => view.camera.turn(around, over),
+    zoom: (factor, x, y) => view.camera.zoom(factor, x, y),
+    tap,
+  });
+  $("map").onpointerdown = (e) => {
+    view.follow = false;
+    view.camera.fly(page.map.under(e.offsetX, e.offsetY));
+  };
+  $("network").onclick = (e) => {
+    const unit = page.unitAt?.(e.offsetX, e.offsetY);
+    page.focus = unit === page.focus ? null : unit;
+  };
+}
+
+/** data/school.bin: how many brains, after how many millions of steps each was saved, then their genes. */
+function open(file, genes) {
+  const [n] = new Float32Array(file, 0, 1);
+  const steps = [...new Float32Array(file, 4, n)];
+  const brains = steps.map((_, k) => new Float32Array(file, 4 * (1 + n + k * genes), genes));
+  return { steps, brains };
+}
+
+async function main() {
+  const [wasm, brains, found] = await Promise.all(
+    ["engine.wasm", "data/school.bin", "data/results.json"].map(load),
+  );
+  engine = await Engine.load(wasm);
+  view = new WorldView(engine);
+  const findings = JSON.parse(new TextDecoder().decode(found));
+  const school = open(brains.buffer, engine.calls.genes_each());
+  results($("results"), findings, school.brains.at(-1), tip);
+  $("views").hidden = !findings.cards.length;
+  wire();
+  show("island");
+  const gl = connect($("world"));
+  if (!gl) return void ($("clock").textContent = "This page needs WebGL 2");
+  scene = new Scene(gl);
+  training = new Training(engine, wasm, school, {
+    restart: () => begin(page.seed),
+    enter,
+    show: (open) => show(open ? "train" : "island"),
+  });
+  begin(page.seed);
+  requestAnimationFrame(frame);
+}
+
+main();

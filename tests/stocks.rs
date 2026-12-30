@@ -1,0 +1,310 @@
+//! What the world promises about water that is carried and fire that gets away.
+
+use isosim_engine::constants::*;
+use isosim_engine::settings::Settings;
+use isosim_engine::simulation::World;
+
+const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+
+/// Dry level grass, five by five, with somebody in the middle and nobody else anywhere.
+fn meadow(without: u32) -> (World, usize) {
+    (1..).find_map(|seed| meadow_on(seed, without)).unwrap()
+}
+
+fn meadow_on(seed: u64, without: u32) -> Option<(World, usize)> {
+    let set = Settings { w: 64, h: 64, founders: 8, parts: EVERYTHING & !without };
+    let mut w = World::new(set, seed);
+    let square = |w: &World, t: usize| -> Vec<Option<usize>> {
+        let (x, y) = w.map.grid.place(t);
+        let around = (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (x + dx, y + dy)));
+        around.map(|(x, y)| w.map.grid.tile(x, y)).collect()
+    };
+    let flat = |&t: &usize| {
+        square(&w, t)
+            .iter()
+            .all(|n| n.is_some_and(|n| w.map.kind[n] == GRASS && w.map.level[n] == w.map.level[t]))
+    };
+    let t = (0..w.map.kind.len()).find(flat)?;
+    for n in square(&w, t).into_iter().flatten() {
+        (w.tiles.grass[n], w.tiles.moist[n]) = (1.0, 0.0);
+    }
+    for i in 0..w.agents.len() {
+        w.agents.energy[i] = if i == 0 { w.agents.cap[0] } else { 0.0 };
+    }
+    for a in 0..w.animals.len() {
+        w.animals.food[a] = 0.0;
+    }
+    (w.agents.x[0], w.agents.y[0]) = w.map.grid.centre(t);
+    w.agents.age[0] = ADULT + 1;
+    w.weather = [0, 0];
+    w.look_again();
+    Some((w, t))
+}
+
+fn burnt(w: &World) -> usize {
+    w.blazes.len()
+}
+
+#[test]
+fn dry_grass_carries_a_fire_and_wet_ground_and_rain_do_not() {
+    let spreads = |without: u32, moist: f64, storm: i32| {
+        let (mut w, t) = meadow(without);
+        w.tiles.moist.fill(moist);
+        w.weather[0] = storm;
+        w.set_ablaze(t);
+        (0..15).for_each(|_| w.burn_on());
+        burnt(&w)
+    };
+    assert!(spreads(0, 0.0, 0) > 1);
+    assert_eq!((spreads(0, 0.7, 0), spreads(0, 0.0, 10)), (0, 0));
+    // Without this part of the world no fire gets away from a hearth.
+    let (mut w, t) = meadow(STOCKS);
+    w.tiles.fire[t] = 400;
+    w.fires.push(t as u32);
+    (0..400).for_each(|_| w.burn_on());
+    assert_eq!(w.blazes.len(), 0);
+}
+
+#[test]
+fn a_pail_of_water_puts_out_one_tile_and_keeps_it_from_burning() {
+    let (mut w, t) = meadow(0);
+    w.set_ablaze(t);
+    (0..5).for_each(|_| w.burn_on());
+    assert!(w.tiles.blaze[t] > 0.3);
+    let others = w.blazes.len() - 1;
+    (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
+    assert!(w.possible(0)[POUR as usize]);
+    w.pour(0, t);
+    assert_eq!(w.agents.pail[0], 0.0);
+    (0..10).for_each(|_| w.burn_on());
+    assert_eq!(w.tiles.blaze[t], 0.0);
+    assert!(w.dryness(t) < 0.6 && w.dryness(t) < 0.7 * w.dryness(t + 2));
+    // It does nothing for the tiles beside it.
+    assert!(others == 0 || !w.blazes.is_empty());
+    assert!(!w.possible(0)[POUR as usize]);
+}
+
+#[test]
+fn a_fire_takes_grass_leaves_ash_and_burns_whoever_stands_in_it() {
+    let (mut w, t) = meadow(0);
+    let (grass, rich) = (w.tiles.grass[t], w.tiles.rich[t]);
+    w.set_ablaze(t);
+    while w.tiles.blaze[t] > 0.0 {
+        w.burn_on();
+    }
+    assert!(w.tiles.grass[t] < 0.4 * grass && w.tiles.rich[t] > rich);
+    assert!(w.agents.hurt[0] > 0.1);
+}
+
+#[test]
+fn a_home_burns_down_unless_somebody_pours() {
+    let left = |pails: usize| {
+        let (mut w, t) = meadow(0);
+        w.agents.home[0] = t as i32;
+        while w.roof(t) < HOUSE {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+            w.build(0, t);
+        }
+        w.set_ablaze(t);
+        for k in 0..200 {
+            if k % 10 == 5 && k / 10 < pails {
+                (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
+                w.pour(0, t);
+            }
+            w.burn_on();
+        }
+        w.roof(t)
+    };
+    assert!(left(0) < 0.1);
+    assert!(left(3) > 0.6 * HOUSE);
+}
+
+#[test]
+fn water_is_heavy_and_nobody_fills_a_pail_it_does_not_have() {
+    let (mut w, t) = meadow(0);
+    let can = w.possible(0);
+    assert!(!w.takes_else(0, t) && !can[POUR as usize] && !w.can_hollow(0));
+    let light = w.stride(0, GRASS);
+    (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
+    assert!(w.stride(0, GRASS) < 0.95 * light);
+    // It can be drunk far from any water.
+    w.agents.water[0] = 50.0;
+    assert!(w.possible(0)[DRINK_UP as usize]);
+    w.drink(0, t);
+    assert!(w.agents.water[0] > 50.0 && w.agents.pail[0] < 1.0);
+}
+
+#[test]
+fn water_over_a_wall_saves_its_wood_from_a_fire_outside() {
+    let left = |poured: bool| {
+        let (mut w, t) = meadow(0);
+        let (x, y) = w.map.grid.place(t);
+        let (wall, fire) = (w.map.grid.tile(x + 1, y).unwrap(), w.map.grid.tile(x + 2, y).unwrap());
+        w.pile_up(wall, 2.0, 0.0, false, None);
+        w.tiles.grass.fill(0.0);
+        w.tiles.fire[fire] = 400;
+        w.fires.push(fire as u32);
+        w.tick = 1; // no weather meanwhile
+        for k in 0..100 {
+            if poured && k == 0 {
+                (w.agents.bucket[0], w.agents.pail[0]) = (1.0, 1.0);
+                assert_eq!(w.pours_at(t), wall);
+                w.pour(0, t);
+            }
+            w.age_works();
+        }
+        w.works.wood[0]
+    };
+    assert!(left(false) < 1.1);
+    assert!(left(true) > 1.6);
+}
+
+/// The meadow with a full wood on the tile east of the middle and no wood anywhere else.
+fn grove() -> (World, usize, usize) {
+    let (mut w, t) = meadow(0);
+    for n in 0..w.map.kind.len() {
+        w.set_trees(n, 0.0);
+    }
+    let (x, y) = w.map.grid.place(t);
+    let n = w.map.grid.tile(x + 1, y).unwrap();
+    w.set_trees(n, 1.0);
+    (w, t, n)
+}
+
+#[test]
+fn wood_runs_out_where_it_is_cut_and_whoever_looks_for_some_finds_the_next() {
+    let (mut w, t, n) = grove();
+    assert_eq!((w.map.kind[n], w.map.wood_at(t)), (FOREST, true));
+    let mut loads = 0;
+    while w.map.wood_at(t) {
+        w.fell(t, 1.0);
+        loads += 1;
+        assert!(loads < 100);
+    }
+    assert!((3..=4).contains(&loads), "{loads}");
+    assert_eq!((w.map.kind[n], w.can_win(0, t, false)), (GRASS, false));
+    // What the whole map knows of the nearest wood is what a fresh look finds.
+    for k in [3, 700, 1500, 2500] {
+        w.set_trees(k, if w.map.kind[k] == GRASS { 1.0 } else { 0.0 });
+    }
+    let kept = w.map.wood.clone();
+    w.map.find_wood();
+    let far = |w: &World, to: &[i32], t: usize| {
+        usize::try_from(to[t]).ok().map(|n| {
+            let ((x, y), (a, b)) = (w.map.grid.place(t), w.map.grid.place(n));
+            (x - a).pow(2) + (y - b).pow(2)
+        })
+    };
+    for t in 0..kept.len() {
+        assert_eq!(far(&w, &kept, t), far(&w, &w.map.wood, t));
+    }
+}
+
+#[test]
+fn a_shoot_becomes_a_wood_and_sooner_with_care() {
+    let grown = |care: usize| {
+        let (mut w, t, n) = grove();
+        w.pull_shoot(0, t);
+        assert!(w.agents.shoot[0]);
+        w.set_trees(n, 0.0);
+        w.farm(0, t);
+        assert!(!w.agents.shoot[0] && w.tiles.trees[t] > 0.0);
+        let from = w.tick;
+        while w.map.kind[t] != FOREST {
+            for _ in 0..care {
+                w.farm(0, t);
+            }
+            for k in 0..w.tiles.moist.len() {
+                w.tiles.moist[k] = 0.5;
+            }
+            w.agents.energy[0] = w.agents.cap[0];
+            w.renew_soil();
+            w.tick += 1;
+            assert!(w.tick - from < 6 * YEAR);
+        }
+        w.tick - from
+    };
+    let (alone, tended) = (grown(0), grown(1));
+    assert!(alone > YEAR / 3, "{alone}");
+    assert!(tended < alone / 2, "{tended} {alone}");
+}
+
+#[test]
+fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
+    let (mut w, t) = meadow(0);
+    for _ in 0..5 {
+        w.till(t, 1.0);
+    }
+    assert!(w.tiles.tilled[t] == 1.0 && w.tiles.grass[t] < 1e-9);
+    // Bare ground stops a fire.
+    assert!(w.fuel(t) * w.dryness(t) < GOES_OUT);
+    let mut ticks = 0;
+    while w.tiles.tilled[t] > 0.3 {
+        w.tick = SOIL_EVERY;
+        w.renew_soil();
+        ticks += SOIL_EVERY;
+    }
+    assert!((YEAR..3 * YEAR).contains(&ticks), "{ticks}");
+    // What a plant takes comes from under it and from beside it, and all of it from somewhere.
+    let (mut w, t) = meadow(0);
+    let sum = |w: &World| w.tiles.rich.iter().sum::<f64>();
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    w.sprout(t, seed, 0.3, -2);
+    let (before, own) = (sum(&w), w.tiles.rich[t]);
+    let f = w.tiles.plant_at[t] as usize;
+    let had = w.plants.biomass[f];
+    w.grow(f, 20.0);
+    let took = HARVEST_NUTRIENT * (w.plants.biomass[f] - had);
+    assert!(took > 0.0 && (before - sum(&w) - took).abs() < 1e-9);
+    assert!(own - w.tiles.rich[t] < 0.6 * took);
+}
+
+#[test]
+fn whoever_holds_food_chooses_whether_to_eat_that_or_what_is_here() {
+    let (mut w, t) = meadow(0);
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    w.sprout(t, seed, 0.8, -2);
+    let f = w.tiles.plant_at[t] as usize;
+    (w.agents.held[0], w.agents.held_look[0], w.agents.gut[0]) = (1.0, 0, 0.0);
+    let can = w.possible(0);
+    assert!(can[EAT as usize] && can[EAT_HELD as usize]);
+    let leaves = w.plants.biomass[f];
+    w.eat(0, t);
+    assert!(w.agents.held[0] == 1.0 && w.plants.biomass[f] < leaves);
+    let leaves = w.plants.biomass[f];
+    w.eat_held(0);
+    assert!(w.agents.held[0] < 1.0 && w.plants.biomass[f] == leaves);
+    // With nothing here there is only the hand, and an armful goes down in one go.
+    w.uproot(f);
+    assert!(!w.possible(0)[EAT as usize] && w.possible(0)[EAT_HELD as usize]);
+    let held = w.agents.held[0];
+    w.store(0, t);
+    assert!(w.agents.held[0] == 0.0 && w.tiles.pile[t] == held);
+    w.take(0, t);
+    assert!((w.agents.held[0] - held).abs() < 1e-9 && w.tiles.pile[t] == 0.0);
+}
+
+#[test]
+fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
+    let (mut w, t) = meadow(0);
+    let seed = isosim_engine::world::plants::Seed { look: 0, toxin: 0.0, bitter: 0.0 };
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
+    w.sprout(t, seed, 0.6, -2);
+    let meat =
+        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 };
+    w.lay(t, meat);
+    w.agents.gut[0] = 0.0;
+    w.eat(0, t);
+    assert_eq!(w.agents.ate[0], MEAT as i8);
+    w.shrink_pile(t, 1.2);
+    w.eat(0, t);
+    assert_eq!(w.agents.ate[0], 0);
+}

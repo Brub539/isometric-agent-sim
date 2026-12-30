@@ -1,0 +1,273 @@
+//! Homes: building, wear, and who owns them. For what happens at the door, see doors.rs.
+
+use super::{Event, Kind};
+use crate::constants::*;
+use crate::simulation::World;
+
+impl World {
+    /// The home on tile t.
+    #[inline]
+    pub fn home_on(&self, t: usize) -> Option<usize> {
+        let h = self.tiles.home[t];
+        (h >= 0).then_some(h as usize)
+    }
+
+    /// How strong a roof there is over tile t.
+    #[inline]
+    pub fn roof(&self, t: usize) -> f64 {
+        self.home_on(t).map_or(0.0, |h| self.homes.strength[h])
+    }
+
+    /// Is there a roof over tile t that keeps the weather out?
+    pub fn sheltered(&self, t: usize) -> bool {
+        self.roof(t) >= 1.0
+    }
+
+    pub fn note(&mut self, kind: Kind, who: i32, whom: i32, t: usize) {
+        self.events.push(Event { kind, who, whom, tile: t as u32 });
+    }
+
+    /// Calls `f` with everyone alive in home h.
+    pub fn each_inside(&self, h: usize, mut f: impl FnMut(usize)) {
+        let t = self.homes.tile[h] as usize;
+        let (x, y) = self.map.grid.centre(t);
+        self.crowd.each(x, y, 1.0, |j| {
+            if self.agents.energy[j] > 0.0 && self.tile(j) == t {
+                f(j);
+            }
+        });
+    }
+
+    pub fn parent_of(&self, i: usize, j: usize) -> bool {
+        self.agents.mother[j] == self.agents.uid[i] || self.agents.father[j] == self.agents.uid[i]
+    }
+
+    /// Is this i's home? It is for the owner's family, for the owner's parents and children, and
+    /// for the partner.
+    /// With GROUPS relatives who don't live there have to be let in.
+    pub fn belongs(&self, i: usize, h: usize) -> bool {
+        let owner = self.homes.owner[h];
+        self.homes.family[h] == self.agents.line[i] && !self.set.has(GROUPS)
+            || owner >= 0 && (owner == self.agents.father[i] || owner == self.agents.mother[i])
+            || self.agents.home[i] == self.homes.tile[h] as i32
+    }
+
+    /// Whoever has a home can only work on that one, or move into a better one when no grown-up of
+    /// the household is in.
+    /// Others may begin one on bare ground, where there is a yard's room around it: a home on a plant
+    /// would only cost everybody that plant.
+    pub fn can_build(&self, i: usize, t: usize) -> bool {
+        let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
+        if !self.set.has(HOMES) || !dry {
+            return false;
+        }
+        let own = usize::try_from(self.agents.home[i]).ok().filter(|&own| own != t);
+        let housed = own.map_or(0.0, |own| self.roof(own));
+        match self.home_on(t) {
+            Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
+                housed <= 0.0 && self.needs_work(i, h)
+            }
+            Some(h) => {
+                let free = self.may_enter(i, t) && self.guards(h) == 0;
+                housed < self.homes.strength[h] && free
+            }
+            None => housed <= 0.0 && self.tiles.plant_at[t] < 0 && !self.home_within(t, YARD),
+        }
+    }
+
+    fn home_within(&self, t: usize, reach: i32) -> bool {
+        let (x, y) = self.map.grid.place(t);
+        let mut around = (-reach..=reach).flat_map(|dy| (-reach..=reach).map(move |dx| (dx, dy)));
+        around.any(|(dx, dy)| {
+            self.map.grid.tile(x + dx, y + dy).is_some_and(|n| self.tiles.home[n] >= 0)
+        })
+    }
+
+    /// Begins a home, or makes the one that stands here stronger. A windbreak goes up out of anything, a
+    /// hut takes wood, and a house one load after the other. A broken door comes first, and what is
+    /// left to do without a load is to bar it. One without anybody at home changes hands.
+    pub fn build(&mut self, i: usize, t: usize) -> f64 {
+        if !self.can_build(i, t) {
+            return 0.0;
+        }
+        let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
+        if !self.belongs(i, h) || self.homes.owner[h] < 0 {
+            self.move_into(i, h);
+        }
+        let pace = 1.0 + self.agents.tool[i];
+        let before = self.homes.strength[h];
+        let sound = self.sound_door(h);
+        if before >= HUT && self.homes.door[h] < sound {
+            let mends = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            self.homes.door[h] = (self.homes.door[h] + mends).min(sound);
+        } else if self.raided(h) && self.homes.wood[h] > 0.0 && before >= HUT {
+            self.bar(i, h, pace / HUT_WORK);
+        } else if before < WINDBREAK - SLIGHT {
+            self.raise_home(i, h, pace / WINDBREAK_WORK, WINDBREAK);
+        } else if before < SOUND_HUT - SLIGHT && !(before >= HUT && self.agents.load[i] > 0.0) {
+            let work = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
+        } else if self.agents.load[i] > 0.0 && before < HOUSE {
+            self.set_in(i, h, pace / SETTING);
+        } else if self.map.wood_at(t) && before < HOUSE {
+            // Trees at the door: one load is cut and set in without a way between.
+            let some = pace / (SETTING + 1.0 / WINNING[0]);
+            self.fell(t, some);
+            self.homes.cut[h] += some;
+            let done = self.homes.cut[h] >= 1.0;
+            self.add_to_walls(i, h, some, false);
+            if done {
+                (self.homes.cut[h], self.homes.done[h]) = (0.0, self.tick);
+            }
+        } else {
+            self.bar(i, h, pace / HUT_WORK);
+        }
+        self.agents.home[i] = t as i32;
+        self.mark(t);
+        self.agents.worked[i] = true;
+        WORK_COST
+    }
+
+    /// The share of its pace that a tick of work on a hut has: all of it with wood from the trees here,
+    /// or off its own shoulder.
+    fn wood_for_hut(&mut self, i: usize, t: usize, pace: f64) -> f64 {
+        let some = HUT_WOOD * pace / HUT_WORK;
+        if self.map.wood_at(t) {
+            self.fell(t, some);
+            1.0
+        } else if self.use_wood(i, some) {
+            1.0
+        } else {
+            NO_WOOD
+        }
+    }
+
+    fn raise_home(&mut self, i: usize, h: usize, work: f64, most: f64) {
+        let t = self.homes.tile[h] as usize;
+        let before = self.homes.strength[h];
+        let after = before + work;
+        let after = if after > most - SLIGHT && most < HOUSE { most } else { after.min(most) };
+        self.homes.strength[h] = after;
+        if after >= HUT && before < HUT {
+            self.homes.door[h] = self.sound_door(h);
+        }
+        if after.floor() > before.floor() {
+            self.note(Kind::Built, self.agents.uid[i], -1, t);
+        }
+        if after == most {
+            self.homes.done[h] = self.tick;
+        }
+    }
+
+    /// Sets some of the load on i's shoulder into the walls of home h.
+    fn set_in(&mut self, i: usize, h: usize, work: f64) {
+        let some = work.min(self.agents.load[i]);
+        self.agents.load[i] -= some;
+        self.add_to_walls(i, h, some, self.agents.rock[i]);
+        if self.agents.load[i] < 1e-6 {
+            self.agents.load[i] = 0.0;
+            self.homes.done[h] = self.tick;
+        }
+    }
+
+    /// The walls of house h grow by so much of a load, and better walls carry a better door.
+    fn add_to_walls(&mut self, i: usize, h: usize, some: f64, rock: bool) {
+        if rock {
+            self.homes.rock[h] += some;
+        } else {
+            self.homes.timber[h] += some;
+        }
+        self.raise_home(i, h, some * (HOUSE - SOUND_HUT) / HOUSE_LOADS, HOUSE);
+        self.homes.door[h] = self.homes.door[h].max(self.sound_door(h));
+    }
+
+    /// What the weather and fire took from a house is gone from its loads, and from both alike.
+    pub(super) fn count_loads(&mut self, h: usize) {
+        let house = (self.homes.strength[h] - SOUND_HUT).max(0.0) / (HOUSE - SOUND_HUT);
+        let had = self.homes.timber[h] + self.homes.rock[h];
+        if had > 0.0 {
+            let left = house * HOUSE_LOADS / had;
+            self.homes.timber[h] *= left;
+            self.homes.rock[h] *= left;
+        }
+    }
+
+    /// Has i just finished a step of its home, so that it is time to think again?
+    pub fn has_built(&self, i: usize) -> bool {
+        self.home_on(self.tile(i)).is_some_and(|h| self.homes.done[h] == self.tick - 1)
+    }
+
+    /// How much of a flame the walls of the home on tile t keep off.
+    pub fn fireproof(&self, t: usize) -> f64 {
+        self.home_on(t).map_or(0.0, |h| STONE_KEEPS_FIRE * self.homes.rock[h] / HOUSE_LOADS)
+    }
+
+    pub(super) fn found_home(&mut self, t: usize) -> usize {
+        if self.tiles.plant_at[t] >= 0 {
+            self.uproot(self.tiles.plant_at[t] as usize);
+        }
+        let empty = (0..self.homes.len()).find(|&h| self.homes.strength[h] <= 0.0);
+        let h = empty.unwrap_or_else(|| self.homes.push());
+        self.homes.clear(h);
+        self.homes.tile[h] = t as u32;
+        self.homes.since[h] = self.tick;
+        self.tiles.home[t] = h as i32;
+        h
+    }
+
+    /// Weather wears homes down, and an owner who died is followed by the next of the household.
+    pub fn age_homes(&mut self) {
+        let storm = if self.weather[0] > 0 { STORM_WEAR } else { 1.0 };
+        let flood = if self.wetness() > FLOODS_ABOVE { FLOOD_WEAR } else { 1.0 };
+        for h in 0..self.homes.len() {
+            if self.homes.strength[h] <= 0.0 {
+                continue;
+            }
+            let t = self.homes.tile[h] as usize;
+            let mut low = false;
+            self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH);
+            let mut burns = 0.0;
+            // Where fire can get away, it does that to a home instead of eating at it from outside.
+            if !self.fires.is_empty() && !self.set.has(STOCKS) {
+                self.map.grid.sides(t, |n| burns += (self.tiles.fire[n] > 0) as u8 as f64);
+            }
+            let step = (self.homes.strength[h].ceil() as usize).clamp(1, 3) - 1;
+            let lasts =
+                if self.homes.strength[h] > SOUND_HUT { LASTS[2] } else { LASTS[step.min(1)] };
+            let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
+            self.homes.strength[h] -= worn;
+            self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
+            self.count_loads(h);
+            self.wear_door(h);
+            if self.homes.strength[h] <= 0.0 {
+                self.homes.strength[h] = 0.0;
+                self.tiles.home[t] = -1;
+                self.note(Kind::Ruined, -1, self.homes.owner[h], t);
+                self.mark(t);
+            }
+        }
+    }
+
+    /// The home of someone who died or left stays with whoever else lives there, children first. If
+    /// nobody does, it stands open.
+    pub fn bequeath(&mut self, i: usize) {
+        let uid = self.agents.uid[i];
+        for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] > 0.0).collect::<Vec<_>>()
+        {
+            if self.homes.owner[h] != uid {
+                continue;
+            }
+            let rank = |j: usize| (self.parent_of(i, j), self.agents.age[j]);
+            let heirs = (0..self.agents.len()).filter(|&j| {
+                let lives_here = self.agents.home[j] == self.homes.tile[h] as i32;
+                j != i && self.agents.energy[j] > 0.0 && lives_here
+            });
+            let heir = heirs.max_by_key(|&j| rank(j));
+            self.homes.owner[h] = heir.map_or(-1, |j| self.agents.uid[j]);
+            if let Some(j) = heir {
+                self.homes.family[h] = self.agents.line[j];
+                self.note(Kind::Inherited, self.agents.uid[j], uid, self.homes.tile[h] as usize);
+            }
+        }
+    }
+}

@@ -1,0 +1,105 @@
+//! The network a brain is born with. The same hidden units look at each place in turn,
+//! so what is learned about one holds for all; memory feeds back into them.
+
+use super::genome::*;
+use super::math::{blend, dot, gather, squash};
+use super::packed::Packed;
+use crate::constants::*;
+use crate::rng::Rng;
+
+/// What went through the network in one tick.
+#[derive(Clone)]
+pub struct Thought {
+    /// Hidden units for each place.
+    pub hidden: [[f32; HIDDEN]; PLACES],
+    pub logits: [f32; CHOICES],
+    /// The same hidden units for each of the tiles near by.
+    pub near: Vec<[f32; HIDDEN]>,
+}
+
+impl Default for Thought {
+    fn default() -> Self {
+        Thought { hidden: [[0.0; HIDDEN]; PLACES], logits: [0.0; CHOICES], near: vec![] }
+    }
+}
+
+pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Thought) {
+    let mut shared = [0.0; HIDDEN];
+    let sense = &g[SENSE..ACT];
+    gather(&mut shared, &sense[PLACE * HIDDEN..], s.me());
+    blend(&mut shared, sense[(PLACE + SELF) * HIDDEN..].as_chunks().0, memory);
+    let look = |place: &[(u16, f32)]| {
+        let mut sum = shared;
+        gather(&mut sum, sense, place);
+        sum.map(squash)
+    };
+    for q in 0..PLACES {
+        out.hidden[q] = if s.offers(q) { look(s.place(q)) } else { [0.0; HIDDEN] };
+    }
+    out.near.clear();
+    out.near.extend((0..s.tiles()).map(|k| look(s.near(k))));
+    out.logits = [0.0; CHOICES];
+    for q in (1..PLACES).filter(|&q| s.offers(q)) {
+        out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
+    }
+    for (k, hidden) in out.near.iter().enumerate() {
+        for j in 0..JOBS {
+            let row = PUT + j * HIDDEN;
+            out.logits[job_choice(j, k)] = dot(hidden, &g[row..row + HIDDEN]) * SHARP - MANY;
+        }
+    }
+    let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();
+    blend(&mut acts, g[ACT..ACT_BIAS].as_chunks().0, &out.hidden[0]);
+    for (a, sum) in acts.iter().enumerate() {
+        out.logits[action(a)] = sum * SHARP;
+    }
+}
+
+/// How strongly the network holds to what it prefers.
+pub const SHARP: f32 = 2.0;
+
+/// There are many tiles and one is much like another, so together they weigh as much as one other
+/// choice at first: the logarithm of how many there are.
+pub const MANY: f32 = 3.2;
+
+/// The act that column a of the table of acts stands for.
+#[inline(always)]
+pub fn action(a: usize) -> usize {
+    if a == 0 {
+        0
+    } else {
+        a + WAYS
+    }
+}
+
+/// What memory holds after this tick: some of what it held, and some of what the hidden units say.
+pub fn store(g: &[f32; GENES], memory: &[f32; MEMORY], here: &[f32; HIDDEN]) -> [f32; MEMORY] {
+    let mut news = [0.0; MEMORY];
+    blend(&mut news, g[STORE..KEEP].as_chunks().0, here);
+    std::array::from_fn(|m| {
+        let keep = keep(g[KEEP + m]);
+        keep * memory[m] + (1.0 - keep) * squash(news[m])
+    })
+}
+
+/// The odds of each act that can be done.
+pub fn odds(logits: &[f32; CHOICES], can: &[bool; CHOICES]) -> [f32; CHOICES] {
+    let top = (0..CHOICES).filter(|&a| can[a]).fold(f32::MIN, |m, a| m.max(logits[a]));
+    let mut p = std::array::from_fn(|a| if can[a] { (logits[a] - top).exp() } else { 0.0 });
+    let sum: f32 = p.iter().sum();
+    p.iter_mut().for_each(|v| *v /= sum);
+    p
+}
+
+/// Draws an act, and says what its odds were.
+pub fn sample(logits: &[f32; CHOICES], can: &[bool; CHOICES], dice: &mut Rng) -> (u8, f32) {
+    let p = odds(logits, can);
+    let mut mark = dice.unit() as f32;
+    for (a, v) in p.iter().enumerate() {
+        mark -= v;
+        if mark < 0.0 {
+            return (a as u8, *v);
+        }
+    }
+    (REST, p[REST as usize])
+}

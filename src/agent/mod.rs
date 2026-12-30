@@ -1,0 +1,155 @@
+//! Foragers: their bodies, what they sense and what they can do.
+
+use crate::columns::table;
+use crate::constants::N_GENES;
+use genes::Genes;
+
+pub mod arrival;
+pub mod body;
+pub mod comfort;
+pub mod company;
+pub mod craft;
+pub mod crowd;
+pub mod dealings;
+pub mod eye_for_land;
+pub mod eye_for_walls;
+pub mod genes;
+pub mod hands;
+pub mod known;
+pub mod livestock;
+pub mod movement;
+pub mod pails;
+pub mod parents;
+pub mod places;
+pub mod senses;
+pub mod shots;
+pub mod views;
+pub mod weapons;
+
+table! {
+    /// Everyone, one row each. A row without energy is empty, and the next child may get it.
+    Agents {
+        x: f64 = 0.0,
+        y: f64 = 0.0,
+        energy: f64 = 0.0,
+        /// Most energy this body can store.
+        cap: f64 = 1.0,
+        mass: f64 = 0.0,
+        water: f64 = 0.0,
+        /// Core temperature, C.
+        core: f64 = 37.0,
+        gut: f64 = 0.0,
+        /// Energy in what the gut holds.
+        broth: f64 = 0.0,
+        /// Wounds: at 1 a body dies.
+        hurt: f64 = 0.0,
+        /// Wounds at the start of this tick.
+        felt: f64 = 0.0,
+        poison: f64 = 0.0,
+        tired: f64 = 0.0,
+        /// How wet its skin is, from 0 to 1.
+        soaked: f64 = 0.0,
+        /// Ticks until it surfaces from sleep, or 0 if it is awake.
+        asleep: i32 = 0,
+        /// Food in the hands: its look or -1, biomass, poison and bitterness.
+        held_look: i8 = -1,
+        held: f64 = 0.0,
+        held_toxin: f64 = 0.0,
+        held_bitter: f64 = 0.0,
+        /// Sharpness of its stone tool, from 0 to 1.
+        tool: f64 = 0.0,
+        /// How sound its spear, bow and shield are, from 0 for none to 1, and its arrows.
+        spear: f64 = 0.0,
+        bow: f64 = 0.0,
+        shield: f64 = 0.0,
+        arrows: f64 = 0.0,
+        /// The way it faces, as a compass step, and ticks until it can shoot again.
+        facing: u8 = 1,
+        nocks: i32 = 0,
+        /// It shot this tick, so its shield is down; it was shot this tick.
+        drawn: bool = false,
+        pierced: bool = false,
+        /// The tick in which it last struck back.
+        struck_back: i32 = -1,
+        /// How much of a load it carries, whether that is stone, how far it has come with a piece of
+        /// work, and the tile that the work is on, or -1.
+        load: f64 = 0.0,
+        rock: bool = false,
+        laid: f64 = 0.0,
+        aims: i32 = -1,
+        /// What it tastes this tick.
+        bitter: f64 = 0.0,
+        sweet: f64 = 0.0,
+        moved: f64 = 0.0,
+        /// From 0 to 1, how much its company calms and warms it.
+        company: f64 = 0.0,
+        /// Odds a tick of dying of old age.
+        frailty: f64 = 0.0,
+        /// Energy taken in over its life.
+        eaten: f64 = 0.0,
+        /// Biomass of plants taken in over its life, and the part of it that somebody had tended.
+        picked: f64 = 0.0,
+        crops: f64 = 0.0,
+        /// Biomass given away over its life.
+        gifts: f64 = 0.0,
+        /// What thinking burns, as a share of the resting rate.
+        thinking: f64 = 0.0,
+        genes: Genes = [0.0; N_GENES],
+        unborn: Genes = [0.0; N_GENES],
+        age: i32 = 0,
+        female: bool = false,
+        uid: i32 = -1,
+        /// The founder at the start of the mother's line.
+        line: i32 = -1,
+        mother: i32 = -1,
+        father: i32 = -1,
+        mother_row: i32 = -1,
+        father_row: i32 = -1,
+        /// The tile of its home, or -1.
+        home: i32 = -1,
+        sire: i32 = -1,
+        sire_row: i32 = -1,
+        /// Counted along the mother's line.
+        generation: i32 = 0,
+        children: i32 = 0,
+        rest: i32 = 0,
+        pregnant: i32 = 0,
+        ready: bool = false,
+        /// Ticks for which it still wants a child.
+        wants: i32 = 0,
+        /// The nearest possible partner, or -1.
+        mate: i32 = -1,
+        sick: i32 = 0,
+        immune: i32 = 0,
+        carried: bool = false,
+        /// The uid of whoever it last chose to walk up to, or -1.
+        meets: i32 = -1,
+        /// The uid of the animal it last went after, or -1, and the energy it has had from milk.
+        stalks: i32 = -1,
+        milked: f64 = 0.0,
+        /// Dung that it carries, as nutrients.
+        dung: f64 = 0.0,
+        /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
+        bucket: f64 = 0.0,
+        pail: f64 = 0.0,
+        /// It carries a shoot to plant.
+        shoot: bool = false,
+        /// Who gave to it, and who struck it, this tick: a uid or -1.
+        helped: i32 = -1,
+        harmed: i32 = -1,
+        last_action: u8 = 0,
+        /// It did what it tried to do.
+        worked: bool = false,
+        blocked: bool = false,
+        /// Ticks for which it has been climbing what is in its way.
+        climbed: f64 = 0.0,
+        /// Why it died this tick, or LIVING.
+        died: u8 = 0,
+        /// 1 + the mother's row for a child of this tick.
+        born: i32 = 0,
+        /// 1 + the father's row for whoever conceived this tick.
+        conceived: i32 = 0,
+        /// The look of what it ate this tick, or -1.
+        ate: i8 = -1,
+    }
+}

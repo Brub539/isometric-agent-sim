@@ -1,0 +1,222 @@
+// The little that the island needs of WebGL 2: programs, solids drawn many at a time, pictures of numbers.
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+`;
+
+/** The context of a canvas, or null where there is no WebGL 2. */
+export function connect(canvas) {
+  const wishes = { alpha: false, antialias: true, powerPreference: "high-performance" };
+  return canvas.getContext("webgl2", wishes);
+}
+
+function compile(gl, kind, text) {
+  const shader = gl.createShader(kind);
+  gl.shaderSource(shader, HEAD + text);
+  gl.compileShader(shader);
+  if (gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return shader;
+  throw new Error(`${gl.getShaderInfoLog(shader)}\n${text}`);
+}
+
+/** How a uniform of each type is set. */
+const SET = {
+  FLOAT: (gl, at, v) => gl.uniform1f(at, v),
+  FLOAT_VEC2: (gl, at, v) => gl.uniform2fv(at, v),
+  FLOAT_VEC3: (gl, at, v) => gl.uniform3fv(at, v),
+  FLOAT_VEC4: (gl, at, v) => gl.uniform4fv(at, v),
+  FLOAT_MAT4: (gl, at, v) => gl.uniformMatrix4fv(at, false, v),
+};
+
+export class Program {
+  constructor(gl, vertex, fragment) {
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex));
+    gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program));
+    }
+    Object.assign(this, { gl, program, uniforms: [] });
+    const count = gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS);
+    const type = (code) => Object.keys(SET).find((name) => gl[name] === code);
+    for (let k = 0; k < count; k++) {
+      const { name, type: code } = gl.getActiveUniform(program, k);
+      const at = gl.getUniformLocation(program, name);
+      this.uniforms.push({ name, at, set: SET[type(code)] });
+    }
+  }
+
+  /** Makes this the program in use. `values`, by name, may hold more than it asks for. */
+  use(values) {
+    const { gl } = this;
+    gl.useProgram(this.program);
+    for (const { name, at, set } of this.uniforms) {
+      const value = values[name];
+      if (value === undefined) throw new Error(`nobody said what ${name} is`);
+      if (set) set(gl, at, value);
+      else gl.uniform1i(at, value.unit); // a picture
+    }
+  }
+}
+
+/** A list of numbers in rows, that grows as rows are added and is used again for the next frame. */
+export class Rows {
+  constructor(wide) {
+    this.wide = wide;
+    this.numbers = new Float32Array(wide * 64);
+    this.length = 0;
+  }
+
+  clear() {
+    this.length = 0;
+  }
+
+  add(...row) {
+    const at = this.length * this.wide;
+    if (at + this.wide > this.numbers.length) {
+      const more = new Float32Array(this.numbers.length * 2);
+      more.set(this.numbers);
+      this.numbers = more;
+    }
+    this.numbers.set(row, at);
+    this.length++;
+  }
+
+  get filled() {
+    return this.numbers.subarray(0, this.length * this.wide);
+  }
+}
+
+const POINT = [3, 3, 4, 1]; // numbers for the place, normal, paint and part of each corner
+const FIRST = POINT.length; // where the numbers of each copy begin
+
+/** One solid, drawn as many times as there are rows, in a single call. */
+export class Model {
+  /** `solid`: a Solid of solids.js. `wide`: numbers in a row, read as lists of four. */
+  constructor(gl, solid, wide) {
+    this.gl = gl;
+    this.count = solid.points.length / POINT.reduce((a, b) => a + b);
+    this.shapes = gl.createVertexArray();
+    this.rows = gl.createBuffer();
+    this.copies = 0;
+    gl.bindVertexArray(this.shapes);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(solid.points), gl.STATIC_DRAW);
+    attributes(gl, 0, POINT, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.rows);
+    attributes(gl, FIRST, Array(Math.ceil(wide / 4)).fill(4), 1);
+    gl.bindVertexArray(null);
+  }
+
+  load(rows) {
+    const { gl } = this;
+    this.copies = rows.length;
+    if (!rows.length) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.rows);
+    gl.bufferData(gl.ARRAY_BUFFER, rows.filled, gl.DYNAMIC_DRAW);
+  }
+
+  draw() {
+    if (!this.copies) return;
+    this.gl.bindVertexArray(this.shapes);
+    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, this.count, this.copies);
+  }
+}
+
+/** Names the numbers that lie one after another in the buffer in use, each `every` copy a new row. */
+function attributes(gl, first, sizes, every) {
+  const stride = sizes.reduce((a, b) => a + b) * 4;
+  let at = 0;
+  sizes.forEach((size, k) => {
+    gl.enableVertexAttribArray(first + k);
+    gl.vertexAttribPointer(first + k, size, gl.FLOAT, false, stride, at);
+    gl.vertexAttribDivisor(first + k, every);
+    at += size * 4;
+  });
+}
+
+/** A surface that stays where it is: corners with `sizes` numbers each, and three corners a triangle. */
+export class Surface {
+  constructor(gl, sizes, corners, triangles) {
+    this.gl = gl;
+    this.count = triangles.length;
+    this.shape = gl.createVertexArray();
+    gl.bindVertexArray(this.shape);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW);
+    attributes(gl, 0, sizes, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(triangles), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+
+  /** Draws the triangles from corner `first` of the list on. */
+  draw(first = 0, count = this.count) {
+    this.gl.bindVertexArray(this.shape);
+    this.gl.drawElements(this.gl.TRIANGLES, count, this.gl.UNSIGNED_INT, first * 4);
+  }
+}
+
+/** A picture whose pixels are numbers: colours of tiles, or heights. Each keeps a texture unit of its own. */
+export class Picture {
+  constructor(gl, unit, wide, high, { heights = false } = {}) {
+    Object.assign(this, { gl, unit, wide, high });
+    this.format = heights ? [gl.RED, gl.FLOAT] : [gl.RGBA, gl.UNSIGNED_BYTE];
+    this.texture = gl.createTexture();
+    this.bind();
+    const inside = heights ? gl.R32F : gl.RGBA8;
+    gl.texImage2D(gl.TEXTURE_2D, 0, inside, wide, high, 0, ...this.format, null);
+    smooth(gl, heights ? gl.NEAREST : gl.LINEAR);
+  }
+
+  bind() {
+    this.gl.activeTexture(this.gl.TEXTURE0 + this.unit);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, this.texture);
+  }
+
+  load(numbers) {
+    const { gl } = this;
+    this.bind();
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.wide, this.high, ...this.format, numbers);
+  }
+
+  drop() {
+    this.gl.deleteTexture(this.texture);
+  }
+}
+
+function smooth(gl, filter) {
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+}
+
+/** How far the sun sees: whatever lies deeper is in the shade. */
+export class Shade {
+  constructor(gl, unit, size) {
+    Object.assign(this, { gl, unit, size, texture: gl.createTexture() });
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
+    const kind = [gl.DEPTH_COMPONENT, gl.UNSIGNED_INT];
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, size, size, 0, ...kind, null);
+    smooth(gl, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    this.frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+    const [target, depth] = [gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT];
+    gl.framebufferTexture2D(target, depth, gl.TEXTURE_2D, this.texture, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
+  /** Draws into the shade instead of onto the screen. */
+  within(draw) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.frame);
+    gl.viewport(0, 0, this.size, this.size);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    draw();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+}
