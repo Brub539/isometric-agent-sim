@@ -4,6 +4,9 @@ use crate::constants::*;
 use crate::simulation::World;
 use crate::world::Kind;
 
+/// Only for tests: how hard anybody who is awake strikes back without having chosen to.
+static REFLEX: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| crate::world::pits::knob("REFLEX", STRUCK_BACK));
+
 impl World {
     /// Whom the hands of i would touch: whoever it last walked up to if that one is still within
     /// reach, or else the nearest.
@@ -147,7 +150,7 @@ impl World {
         self.turn_to(i, there);
         if !out_of_door && awake && free && apart2 < self.blow_reach(j).powi(2) {
             self.agents.struck_back[j] = self.tick;
-            let back = STRUCK_BACK * BLOW * self.power(j);
+            let back = *REFLEX * BLOW * self.power(j);
             self.agents.hurt[i] += self.parry(i, back, there, whom);
         }
         let wound = self.parry(j, BLOW * power, here, me);

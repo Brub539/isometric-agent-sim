@@ -94,6 +94,8 @@ fn main() {
         println!("{:<44}{}", "for 1000 waking ticks beside one", WHO.map(|w| format!("{w:>12}")).concat());
         println!("{:<44}{}", "time beside one, share", (0..5).map(|r| format!("{:>12.3}", sum(&|s| s.near[r]) / sum(&|s| s.near.iter().sum()))).collect::<String>());
         for d in 0..7 { println!("{:<44}{}", DEEDS[d], (0..5).map(|r| { let n = sum(&|s| s.by[r][d][1]); if n < 300.0 { format!("{:>12}", "-") } else { format!("{:>12.2}", 1000.0 * sum(&|s| s.by[r][d][0]) / n) } }).collect::<String>()); }
+        let all_of = |d: usize| 1000.0 * (0..5).map(|r| sum(&|s| s.by[r][d][0])).sum::<f64>() / (0..5).map(|r| sum(&|s| s.by[r][d][1])).sum::<f64>();
+        println!("whoever it is: hungry {:.1}, full {:.1}", all_of(1), all_of(2));
         println!("{:<14}{} | {:>7}{:>7}{:>7}{:>7}{:>8}", "awake: ", JOBS[1..].iter().map(|j| format!("{j:>8}")).collect::<String>(), "asleep", "eats", "water", "air", "too hot");
         for d in 0..6 {
             let awake = sum(&|s| s.day[d][1..].iter().sum()); let b = |q: usize| sum(&|s| s.body[d][q]) / sum(&|s| s.body[d][0]);

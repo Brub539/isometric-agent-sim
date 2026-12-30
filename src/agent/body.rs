@@ -16,6 +16,9 @@ static SHIVERS: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("SHI
 static ASLEEP: std::sync::LazyLock<f64> = std::sync::LazyLock::new(|| knob("ASLEEP", ASLEEP_COST));
 static THROUGH: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("THROUGH", 0.0) > 0.0);
 
+/// Only for tests: 0 when the heat of one's own work counts only on warm days.
+static THAWS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| knob("THAWS", 1.0) > 0.0);
+
 impl World {
     /// Mass and room for fat, by age and genes.
     pub fn resize(&mut self, i: usize) {
@@ -52,7 +55,7 @@ impl World {
         let walls = gives(&HOME_WARMTH, self.roof(t));
         let walls = if *HOURS { walls.min((20.0 - air).max(0.0)) } else { walls };
         let busy = self.agents.asleep[i] <= 0 && !matches!(self.agents.last_action[i], REST | SLEEP);
-        self.sunshine(t) + if busy { *WORKS } else { 0.0 } + air
+        self.sunshine(t) + if busy && (*THAWS || air > 20.0) { *WORKS } else { 0.0 } + air
             + if air < 20.0 { self.agents.cloak[i] } else { 0.0 }
             + walls
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
