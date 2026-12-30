@@ -7,7 +7,7 @@ export const OUT = 18; // acts done on the spot, rest among them
 const JOBS = 1; // and to put a load down on a tile near by
 export const PLACE = 69; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 69; // numbers it gets about its own body
+export const SELF = 70; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */

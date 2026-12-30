@@ -91,6 +91,8 @@ export const MOMENTS = [
   ["When a stranger is armed", "strike"],
   ["When there is prey, with a spear", "hunt"],
   ["When winter is coming", "gather food or store it"],
+  ["When night falls in the cold", "build a home"],
+  ["When tired, away from home", "go home"],
   ["When badly hurt", "rest or sleep"],
 ];
 
