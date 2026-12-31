@@ -134,7 +134,7 @@ export class WorldView {
       this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`)])));
       now.wet = this.engine.get("tiles.wet");
       now.ice = this.engine.get("tiles.ice");
-      this.built = null; // homes have to level their ground again
+      this.built = null;
     }
     // Woods that people cut become grass, and grass where trees were planted becomes a wood.
     if (!last) this.land.kind.set(this.engine.get("map.kind"));
@@ -160,7 +160,6 @@ export class WorldView {
     const homes = plots.map(({ corner, wide, deep }) => `${corner} ${wide} ${deep}`).join();
     if (homes === this.built) return;
     this.built = homes;
-    this.land.build(plots);
   }
 
   /** Other buildings than homes. The list is the same one until something about them changes. */

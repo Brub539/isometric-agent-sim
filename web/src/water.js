@@ -1,177 +1,146 @@
-// The sea, and rivers and ponds as full as they are. The surface sinks into its bed as a pool dries up.
+// The sea, and rivers and ponds as full as they are. Water lies flat on every tile, and where the next one lies
+// lower it falls. The surface sinks into its bed as a pool dries up.
 
 import { DROP } from "./ground.js";
-import { FINE, SEA_LEVEL } from "./land.js";
+import { BANK, SEA_LEVEL } from "./land.js";
 import { LIT } from "./light.js";
 import { FRESH, SEA } from "./names.js";
-import { PIECE, Program, Surface } from "./gl.js";
-import { HEIGHTS } from "./terrain.js";
+import { Patches, Program } from "./gl.js";
 
-const OPEN = 2; // tiles from the coast from which on the sea is drawn in whole tiles
 const BEYOND = 260; // tiles that the sea goes on past the map
-const AROUND = 2; // tiles from one that has turned to the farthest whose waters look different, see `reshape` in land.js
-const WIDE = 6; // numbers of a corner
+const DEEP = 3; // tiles that open water counts as deep
+const SIDES = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+const CORNERS = [[0, 0], [0, 1], [1, 1], [1, 0]];
 
 const VERTEX = `
-layout(location = 0) in vec4 place; // x, y, height, and how fresh it is
-layout(location = 1) in vec2 flows;
+layout(location = 0) in vec4 place; // x, y, height, and the kind of water: 0 the sea, 1 fresh, 2 one that falls
+layout(location = 1) in vec3 flows; // which way, and how deep it is
+layout(location = 2) in vec3 cell; // the tile that it belongs to, and on which of its sides there is land
 uniform mat4 view;
 uniform vec2 size;
 uniform sampler2D state;
 out vec3 at;
-out vec2 flow;
-out float deep, fresh, ice;
-${HEIGHTS}
+out vec3 flow;
+flat out vec3 lies;
+out float ice;
+flat out int kind;
 void main() {
-  vec4 here = vec4(0);
-  for (int k = 0; k < 4; k++) here += 0.25 * texture(state, (place.xy + vec2(k & 1, k >> 1) - 0.5) / size);
-  at = vec3(place.x, place.z - here.g * ${DROP} * place.w, place.y);
-  bool inside = all(greaterThanEqual(place.xy, vec2(0))) && all(lessThanEqual(place.xy, size));
-  deep = inside ? at.y - height(ivec2(round(place.xy * ${FINE}.0))) : 3.0;
+  vec4 here = place.w > 0.0 ? texelFetch(state, ivec2(cell.xy), 0) : vec4(0);
+  at = vec3(place.x, place.z - here.g * ${DROP}, place.y);
   flow = flows;
-  fresh = place.w;
-  ice = here.b * place.w;
+  lies = cell;
+  ice = here.b;
+  kind = int(place.w);
   gl_Position = view * vec4(at, 1);
 }`;
 
 const FRAGMENT = `
 in vec3 at;
-in vec2 flow;
-in float deep, fresh, ice;
+in vec3 flow;
+flat in vec3 lies;
+in float ice;
+flat in int kind;
 out vec4 colour;
 ${LIT}
 const vec3 SHALLOW = vec3(0.44, 0.73, 0.75), DEEP = vec3(0.13, 0.44, 0.555);
-const vec3 RIVER = vec3(0.42, 0.75, 0.83), FROZEN = vec3(0.87, 0.93, 0.955);
+const vec3 RIVER = vec3(0.42, 0.75, 0.83), FROZEN = vec3(0.87, 0.93, 0.955), FOAM = vec3(0.95, 0.98, 0.98);
+float is(int bit) { return float((int(lies.z) >> bit) & 1); }
 void main() {
-  if (deep < 0.0) discard;
-  vec3 salt = mix(SHALLOW, DEEP, smoothstep(0.05, 1.05, deep));
+  float fresh = kind > 0 ? 1.0 : 0.0, speed = length(flow.xy);
+  float calm = (1.0 - ice) * (1.0 - smoothstep(0.6, 1.2, distance(at, eye) / far));
+  if (kind == 2) {
+    float along = at.x + at.z;
+    float streaks = noise(vec2(along * 9.0, at.y * 3.0 + time * 3.2)) * 0.6 + noise(vec2(along * 21.0, at.y * 5.0 + time * 4.5)) * 0.4;
+    vec3 falls = mix(RIVER, FOAM, 0.25 + 0.6 * streaks);
+    colour = vec4(shine(mix(falls, FROZEN, ice), at, normalize(vec3(0.3, 1, 0.3)), 1.0), 0.93);
+    return;
+  }
+  vec3 salt = mix(SHALLOW, DEEP, smoothstep(0.05, 1.05, flow.z));
   vec3 seen = mix(salt, RIVER, fresh);
-  float speed = length(flow);
-  vec2 way = speed > 0.01 ? flow / speed : vec2(0.8, 0.6);
+  vec2 way = speed > 0.01 ? flow.xy / speed : vec2(0.8, 0.6);
   vec2 along = vec2(dot(at.xz, way), dot(at.xz, vec2(-way.y, way.x)));
   float hurry = mix(0.35, 1.3, min(1.0, speed));
   float waves = noise(vec2(along.x * mix(1.5, 1.1, fresh) - time * hurry, along.y * mix(2.0, 5.0, fresh)));
   waves += 0.5 * noise(at.xz * 4.0 + time * 0.3) - 0.75;
-  float calm = (1.0 - ice) * (1.0 - smoothstep(0.6, 1.2, distance(at, eye) / far));
   seen += waves * mix(0.05, 0.1, fresh * min(1.0, speed)) * calm;
   seen = mix(seen, FROZEN, ice);
   vec3 up = normalize(vec3(waves * 0.06 * calm, 1, waves * 0.04 * calm));
-  float foam = (1.0 - smoothstep(0.03, 0.075, deep + 0.03 * waves)) * (1.0 - ice) * mix(0.55, 0.25, fresh);
-  seen = shine(mix(seen, vec3(0.95, 0.98, 0.98), foam), at, up, 1.0);
-  float cover = mix(smoothstep(-0.02, 0.5, deep) * 0.5 + 0.5, 0.96, ice);
-  colour = vec4(seen, cover * smoothstep(0.0, 0.025, deep));
+  // Foam along whatever stands in it.
+  vec2 u = clamp(at.xz - lies.xy, 0.0, 1.0);
+  vec4 off = vec4(1.0 - u.x, 1.0 - u.y, u.x, u.y);
+  vec4 shores = vec4(is(0), is(1), is(2), is(3)) * (1.0 - smoothstep(0.03, 0.075 + 0.05 * waves, off));
+  float foam = max(max(shores.x, shores.y), max(shores.z, shores.w)) * (1.0 - ice) * mix(0.6, 0.3, fresh);
+  seen = shine(mix(seen, FOAM, foam), at, up, 1.0);
+  colour = vec4(seen, mix(smoothstep(-0.02, 0.5, flow.z) * 0.5 + 0.5, 0.96, ice));
 }`;
 
 export class Water {
   constructor(gl) {
     this.gl = gl;
     this.program = new Program(gl, VERTEX, FRAGMENT);
+    this.patches = new Patches(gl, [4, 3, 3], (net, t, x, y) => this.lay(net, t, x, y));
   }
 
   begin(land) {
-    this.surface?.drop();
-    this.surface = new Surface(this.gl, [4, 2], [], []);
-    const far = { corners: [], triangles: [] }; // the open sea around the map, which is always drawn
+    this.land = land;
     const { width: w, height: h } = land;
     const long = w + 2 * BEYOND;
-    for (const strip of [
-      [-BEYOND, -BEYOND, long, BEYOND],
-      [-BEYOND, h, long, BEYOND],
-      [-BEYOND, 0, BEYOND, h],
-      [w, 0, BEYOND, h],
-    ])
-      sheet(far, strip, 1, () => [SEA_LEVEL, 0, 0, 0]);
-    this.parts = new Map([[-1, packed(far)]]);
-    for (let y = 0; y < h; y += PIECE) for (let x = 0; x < w; x += PIECE) this.lay(land, x, y);
-    this.join();
+    const strips = [[-BEYOND, -BEYOND, long, BEYOND], [-BEYOND, h, long, BEYOND], [-BEYOND, 0, BEYOND, h], [w, 0, BEYOND, h]];
+    this.patches.begin(land, ({ corners }) => {
+      for (const [x, y, wide, high] of strips) for (const [i, j] of CORNERS) corners.push(x + i * wide, y + j * high, SEA_LEVEL, 0, 0, 0, DEEP, x, y, 0);
+    });
   }
 
-  /** Lays the waters anew around the tiles where the land says that they have turned. */
-  turn(land) {
-    const { width: w, height: h, turned } = land;
-    const pieces = new Set();
-    const first = (at) => at - (at % PIECE);
-    for (const t of turned) {
-      const [x, y] = [t % w, (t / w) | 0];
-      for (const v of [Math.max(0, y - AROUND), Math.min(h - 1, y + AROUND)])
-        for (const u of [Math.max(0, x - AROUND), Math.min(w - 1, x + AROUND)]) pieces.add(first(v) * w + first(u));
-    }
-    turned.clear();
-    for (const t of pieces) this.lay(land, t % w, (t / w) | 0);
-    this.join();
+  /** Lays the waters anew around tiles where the ground or the water has changed. */
+  renew(tiles) {
+    this.patches.renew(this.land, tiles);
   }
 
-  /** The waters of the piece of land that begins at a tile. */
-  lay(land, x0, y0) {
-    const { width: w, height: h } = land;
-    const net = { corners: [], triangles: [] };
-    for (let y = y0; y < Math.min(h, y0 + PIECE); y++)
-      for (let x = x0; x < Math.min(w, x0 + PIECE); x++) {
-        if (land.offshore[y * w + x] >= OPEN) sheet(net, [x, y, 1, 1], 1, () => [SEA_LEVEL, 0, 0, 0]);
-        else if (wetNear(land, x, y)) sheet(net, [x, y, 1, 1], FINE, (u, v) => full(land, u, v));
+  /** The water on a tile, and where it falls to a lower one. */
+  lay({ corners }, t, x, y) {
+    const { width: w, height: h, kind, waters, tops } = this.land;
+    if (kind[t] !== SEA && kind[t] !== FRESH) return;
+    const fresh = kind[t] === FRESH ? 1 : 0;
+    const beside = (i, j) => (x + i < 0 || y + j < 0 || x + i >= w || y + j >= h ? -1 : t + j * w + i);
+    const wet = (n) => n >= 0 && (kind[n] === SEA || kind[n] === FRESH);
+    let shores = 0;
+    SIDES.forEach(([i, j], k) => {
+      const n = beside(i, j);
+      if (n >= 0 && (!wet(n) || waters[n] > waters[t] + BANK)) shores |= 1 << k;
+    });
+    for (const [i, j] of CORNERS) {
+      // What the waters that meet at a corner have in common, so that colours and waves go on from tile to tile.
+      let [n, flowx, flowy, deep] = [0, 0, 0, 0];
+      for (const [a, b] of CORNERS) {
+        const m = beside(i - a, j - b);
+        if (m >= 0 && kind[m] !== kind[t]) {
+          if (!fresh && !wet(m)) n++; // the sea grows shallow towards the land
+          continue;
+        }
+        n++;
+        if (m < 0) deep += DEEP;
+        else [flowx, flowy, deep] = [flowx + this.land.flowx[m], flowy + this.land.flowy[m], deep + waters[m] - tops[m]];
       }
-    this.parts.set(y0 * w + x0, { x: x0 + PIECE / 2, y: y0 + PIECE / 2, ...packed(net) });
-  }
-
-  /** Makes one surface of all pieces, with the sea beyond the map last. */
-  join() {
-    const parts = [...this.parts.values()];
-    parts.push(parts.shift());
-    const long = (name) => parts.reduce((n, part) => n + part[name].length, 0);
-    const [corners, triangles] = [new Float32Array(long("corners")), new Uint32Array(long("triangles"))];
-    let [corner, first] = [0, 0];
-    this.pieces = [];
-    for (const part of parts) {
-      corners.set(part.corners, corner * WIDE);
-      for (let k = 0; k < part.triangles.length; k++) triangles[first + k] = part.triangles[k] + corner;
-      this.pieces.push({ x: part.x, y: part.y, first, count: part.triangles.length });
-      corner += part.corners.length / WIDE;
-      first += part.triangles.length;
+      corners.push(x + i, y + j, waters[t], fresh, flowx / n, flowy / n, deep / n, x, y, shores);
     }
-    this.beyond = this.pieces.pop().first;
-    this.pieces = this.pieces.filter(({ count }) => count);
-    this.surface.load(corners, triangles);
+    if (!fresh) return;
+    SIDES.forEach(([i, j], k) => {
+      const n = beside(i, j);
+      if (!wet(n) || waters[n] > waters[t] - 1e-3) return;
+      const ends = [[(1 + i - j) / 2, (1 + j + i) / 2], [(1 + i + j) / 2, (1 + j - i) / 2]];
+      const [a, b] = ends.map(([u, v]) => [x + u + 0.012 * i, y + v + 0.012 * j]);
+      const [mine, theirs] = [[x, y], kind[n] === FRESH ? [x + i, y + j] : [x, y]];
+      for (const [[u, v], high, own] of [[a, waters[t], mine], [a, waters[n], theirs], [b, waters[n], theirs], [b, waters[t], mine]]) corners.push(u, v, high, 2, 0, 0, 1, ...own, 0);
+    });
   }
 
   /** `sees` says whether a round piece of land is in sight. */
   draw(scene, sees) {
-    const { gl, surface } = this;
+    const { gl } = this;
     this.program.use(scene);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    surface.drawPieces(this.pieces, sees);
-    surface.draw(this.beyond, surface.count - this.beyond);
+    this.patches.draw(sees);
     gl.disable(gl.BLEND);
   }
-}
-
-const packed = ({ corners, triangles }) => ({ corners: new Float32Array(corners), triangles: new Uint32Array(triangles) });
-
-/** Whether there is water on a tile or on one that touches it. */
-function wetNear({ width, height, kind }, x, y) {
-  for (let v = Math.max(0, y - 1); v <= Math.min(height - 1, y + 1); v++)
-    for (let u = Math.max(0, x - 1); u <= Math.min(width - 1, x + 1); u++)
-      if ([SEA, FRESH].includes(kind[v * width + u])) return true;
-  return false;
-}
-
-/** Height, freshness and flow of the water at a point, when there is as much as there can be. */
-function full(land, x, y) {
-  const at = (y * FINE * land.side + x * FINE) * 4;
-  return land.water.subarray(at, at + 4);
-}
-
-/** Adds a piece of water, cut into `n` parts along each side. */
-function sheet({ corners, triangles }, [x, y, wide, high], n, at) {
-  const first = corners.length / WIDE;
-  for (let j = 0; j <= n; j++)
-    for (let i = 0; i <= n; i++) {
-      const [u, v] = [x + (i * wide) / n, y + (j * high) / n];
-      corners.push(u, v, ...at(u, v));
-    }
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const a = first + j * (n + 1) + i;
-      triangles.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2);
-    }
 }

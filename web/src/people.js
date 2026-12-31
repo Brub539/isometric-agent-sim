@@ -1,5 +1,6 @@
 // The people: rounded bodies with eyes, feet and hands, in the colour of their group.
 
+import { tread } from "./tread.js";
 import { Model, Rows } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
 import { stature } from "./moves.js";
@@ -154,7 +155,7 @@ export class People {
     this.rows = new Rows(WIDE);
   }
 
-  gather(view) {
+  gather(view, dt) {
     const { now, moves } = view;
     this.rows.clear();
     for (let i = 0; i < now.px.length; i++) {
@@ -166,7 +167,7 @@ export class People {
       const group = rgb(view.groups.of(now, i, view.selected));
       const colour = mix(soak(group, now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
-      const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
+      const spot = [x, tread(body, view.land, x, y, this.feet(view, x, y, tall, now.carried[i]), now.carried[i] ? 0 : body.walks, dt) + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
       this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i));
     }

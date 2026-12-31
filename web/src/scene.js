@@ -34,7 +34,7 @@ const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
 const NEAR_BY = 0.5; // and how much of it shows from close by
-const CALM = 0.3; // seconds at least between two times that turned waters are drawn anew
+const CALM = 0.3; // seconds at least between two times that changed ground and turned waters are laid anew
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -64,6 +64,7 @@ export class Scene {
     this.ruled = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
+    land.changed.clear();
     this.calm = CALM;
     this.built = this.seen = undefined;
   }
@@ -81,12 +82,13 @@ export class Scene {
     const { gl } = this;
     if (this.built !== view.built || this.moved !== view.land.moved) {
       Object.assign(this, { built: view.built, moved: view.land.moved });
-      this.terrain.level();
       this.ground.stale();
     }
     this.calm += dt;
-    if (view.land.turned.size && this.calm > CALM) {
-      this.water.turn(view.land);
+    const { changed } = view.land;
+    if (changed.size && this.calm > CALM) {
+      for (const drawn of [this.terrain, this.water]) drawn.renew(changed);
+      changed.clear();
       this.calm = 0;
     }
     this.ground.look(view.now, view.mean);
@@ -161,7 +163,6 @@ export class Scene {
       claiming: NEAR_BY + (1 - NEAR_BY) * clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])),
       squares: this.squares,
       gridding: view.grid?.on && view.grid.picture ? 1 : 0,
-      heights: this.terrain.heights,
       shade: this.shade,
     };
   }
