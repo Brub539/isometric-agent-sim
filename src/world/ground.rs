@@ -131,6 +131,7 @@ impl World {
         if self.map.floored(n) {
             self.map.props[n] = BED;
             (self.tiles.moist[n], self.tiles.rich[n]) = (BED_MOIST, 0.5);
+            self.turns += 1;
             self.mark(n);
         } else {
             self.heap_up(n, 1);
@@ -160,6 +161,7 @@ impl World {
             self.map.warmth[t] -= LAPSE * rises as f64;
             self.ground_moved(t);
         }
+        self.turns += 1;
         self.stir(t);
     }
 
@@ -171,10 +173,8 @@ impl World {
             return false;
         }
         let holds = matches!(self.ware_of(i), Some(Ware::Wood | Ware::Stone));
-        let mut near = map.kind[n] != SEA;
-        map.grid.sides(n, |s| near |= map.kind[s] > FRESH || map.floored(s));
         holds
-            && near
+            && self.takes_pillars(n)
             && self.tiles.work[n] < 0
             && self.tiles.fire[n] <= 0
             && self.firm(n) < PATCHES
@@ -204,7 +204,93 @@ impl World {
             }
             self.ground_moved(n);
         }
+        self.turns += 1;
         self.mark(n);
+    }
+
+    /// Changes tile t from outside, as one who watches the island may: 0 a wall of two loads more, 1 and 2 two
+    /// loads of earth away or on top, 3 a floor on pillars, 4 all of that cleared away, and 5 the best home that
+    /// the ground carries, open to whoever comes first. The rules for people
+    /// hold here as well, but for the hands it takes, and water finds its way at once. Returns whether
+    /// anything changed.
+    pub fn shape_by_hand(&mut self, what: usize, t: usize) -> bool {
+        let (kind, work) = (self.map.kind[t], self.work_on(t));
+        let taken = self.tiles.home[t] >= 0 || self.tiles.fire[t] > 0;
+        let (loads, dug) = (EARTH_LEVEL, self.map.dug[t]);
+        let earth = !taken && work.is_none() && self.map.props[t] == 0 && kind != SEA;
+        match what {
+            0 if !taken && kind != SEA && !self.map.floored(t) => {
+                let high = work.map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
+                if high + 2.0 > MOST_LOADS || work.is_some_and(|k| self.works.gate[k]) {
+                    return false;
+                }
+                self.set_trees(t, 0.0);
+                self.pile_up(t, 0.0, 2.0, false, None);
+            }
+            1 if earth
+                && !matches!(kind, FRESH | ROCK | SNOW)
+                && self.map.mines[t] == NONE
+                && dug - loads >= -MOST_EARTH
+                && self.map.level[t] > 1 =>
+            {
+                self.heap_up(t, -loads)
+            }
+            2 if earth && dug + loads <= MOST_EARTH && self.leaves_way(t, 1) => {
+                self.heap_up(t, loads)
+            }
+            3 if !taken && work.is_none() && self.takes_pillars(t) => {
+                while !self.map.floored(t) {
+                    self.set_pillar(t);
+                }
+            }
+            5 if !taken && work.is_none() && self.carries_home(t) >= WINDBREAK => {
+                let dry = self.map.floored(t) || !matches!(kind, SEA | FRESH | SNOW);
+                if !dry {
+                    return false;
+                }
+                self.set_trees(t, 0.0);
+                let (h, strength) = (self.found_home(t), self.carries_home(t));
+                self.homes.strength[h] = strength;
+                self.homes.door[h] = self.sound_door(h);
+                self.homes.timber[h] = if strength > SOUND_HUT { HOUSE_LOADS } else { 0.0 };
+                self.mark(t);
+            }
+            4 if self.home_on(t).is_some_and(|h| self.homes.owner[h] < 0) => {
+                let h = self.home_on(t).unwrap();
+                (self.homes.strength[h], self.tiles.home[t]) = (0.0, -1);
+                self.mark(t);
+            }
+            4 if !taken && (work.is_some() || self.map.props[t] > 0 || dug != 0) => {
+                if let Some(k) = work {
+                    let (wood, stone) = (self.works.wood[k], self.works.stone[k]);
+                    self.pile_up(t, -wood, -stone, false, None);
+                }
+                if self.map.props[t] > 0 {
+                    if self.tiles.plant_at[t] >= 0 {
+                        self.uproot(self.tiles.plant_at[t] as usize);
+                    }
+                    self.map.props[t] = 0;
+                    self.ground_moved(t);
+                    self.turns += 1;
+                }
+                if dug != 0 {
+                    self.heap_up(t, -dug);
+                }
+            }
+            _ => return false,
+        }
+        if self.stirred {
+            self.turn_rivers();
+        }
+        true
+    }
+
+    /// Is tile n open for pillars: without a floor, and in the sea only where firm ground is beside it?
+    fn takes_pillars(&self, n: usize) -> bool {
+        let map = &self.map;
+        let mut near = map.kind[n] != SEA;
+        map.grid.sides(n, |s| near |= map.kind[s] > FRESH || map.floored(s));
+        near && !map.floored(n)
     }
 
     /// Rain and feet level what was dug and heaped up, unless something stands on it.

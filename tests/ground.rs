@@ -324,3 +324,43 @@ fn kept_ways_and_views_follow_the_ground() {
         }
     }
 }
+
+/// The tools on the page follow the rules for people, and what they made can be taken away again.
+#[test]
+fn whoever_shapes_the_land_by_hand_keeps_to_its_rules() {
+    let mut w = island(1, 0, WEATHER);
+    let t = (0..w.map.kind.len()).find(|&t| runs(&w, t) && w.firm(t) == 0).unwrap();
+    assert!(!w.shape_by_hand(5, t), "no house on open water");
+    assert!(w.shape_by_hand(3, t) && w.shape_by_hand(5, t));
+    assert!(w.roof(t) == HOUSE && !w.shape_by_hand(0, t), "a house on pillars, and no wall in it");
+    assert!(w.shape_by_hand(4, t) && w.shape_by_hand(4, t) && !w.shape_by_hand(4, t));
+    assert!(w.roof(t) == 0.0 && w.map.props[t] == 0 && w.map.kind[t] == FRESH);
+    let bank = |w: &World| {
+        (0..w.map.kind.len()).find(|&t| (12..16).contains(&w.firm(t)) && w.map.kind[t] == GRASS)
+    };
+    let t = bank(&w).unwrap();
+    assert!(w.shape_by_hand(5, t) && w.roof(t) == SOUND_HUT, "a hut is all that a shore carries");
+}
+
+/// A ditch beside a river holds the same water: it fills from it, wherever it leads.
+#[test]
+fn a_ditch_rises_and_falls_with_its_river() {
+    let mut led = 0;
+    for seed in 0..4 {
+        let mut w = island(seed, 0, WEATHER);
+        let river: Vec<usize> = (0..w.map.kind.len()).filter(|&t| runs(&w, t)).collect();
+        for t in river {
+            let Some(n) = beside(&w, t).into_iter().find(|&n| w.map.kind[n] == GRASS) else { continue };
+            while w.map.kind[n] == GRASS && w.shape_by_hand(1, n) {}
+            if w.map.kind[n] == FRESH {
+                let pool = &w.map.pools[w.map.pool[n] as usize];
+                assert!(pool.rain > 1.0 && !pool.left, "water from more than its own tile");
+                led += 1;
+            }
+            if led % 5 == 4 {
+                break;
+            }
+        }
+    }
+    assert!(led > 8, "only {led} ditches filled");
+}

@@ -82,6 +82,7 @@ export class Water {
       [w, 0, BEYOND, h],
     ])
       sheet(net, strip, 1, () => [SEA_LEVEL, 0, 0, 0]);
+    this.surface?.drop();
     this.surface = new Surface(this.gl, [4, 2], net.corners, net.triangles);
   }
 

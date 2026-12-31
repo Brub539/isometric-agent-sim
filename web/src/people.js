@@ -62,9 +62,9 @@ void main() {
   }
   // A load rests on the shoulder.
   if (part == ${TIMBER}.0) p = load.z > 0.0 ? vec3(p.x, p.y, p.z * (0.35 + 0.65 * load.z)) + vec3(0.2, 0.86, 0) : vec3(0);
-  // Ore comes as 2 and more, and blocks as 4 and more.
+  // Ore comes as 2 and more, blocks as 4 and more, and earth as 6 and more.
   float stone = load.w > 0.0 ? mod(load.w, 2.0) : 0.0;
-  if (part == ${ROCK}.0) p = stone > 0.0 ? p * (0.45 + 0.55 * stone) * (load.w > 4.0 ? vec3(1.15, 0.85, 1.0) : vec3(1)) + vec3(0, 0.4, 0.42) : vec3(0);
+  if (part == ${ROCK}.0) p = stone > 0.0 ? p * (0.45 + 0.55 * stone) * (load.w > 6.0 ? vec3(1.2, 0.75, 1.15) : load.w > 4.0 ? vec3(1.15, 0.85, 1.0) : vec3(1)) + vec3(0, 0.4, 0.42) : vec3(0);
   if (part == ${SHOOT}.0) p = load.w < 0.0 ? p + vec3(-0.31, hands.y, hands.x) : vec3(0);
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
@@ -92,7 +92,7 @@ void main() {
   p.y += 0.26 * pose.w;
   settle(p, n, size);
   if (part == ${FOOD_HELD}.0) tone = held.rgb;
-  if (part == ${ROCK}.0 && load.w > 2.0) tone = load.w > 4.0 ? vec3(0.86, 0.84, 0.78) : vec3(0.62, 0.33, 0.2);
+  if (part == ${ROCK}.0 && load.w > 2.0) tone = load.w > 6.0 ? vec3(0.45, 0.33, 0.22) : load.w > 4.0 ? vec3(0.86, 0.84, 0.78) : vec3(0.62, 0.33, 0.2);
   if (part == ${TOOL}.0 && held.w < -1.5) tone = vec3(0.86, 0.9, 0.96); // iron
   if (part == ${EYE}.0) tone = mix(dress.rgb * 0.35, tone, smoothstep(0.4, 0.6, awake)); // shut
 }`;
@@ -187,7 +187,7 @@ export class People {
     const ground = land.at(x, y) + layout.deck(land.tile(x, y));
     if (carried) return ground + 0.24;
     const t = land.tile(x, y);
-    const swims = land.kind[t] === SEA || (land.kind[t] === FRESH && now.wet[t]);
+    const swims = !land.floors.has(t) && (land.kind[t] === SEA || (land.kind[t] === FRESH && now.wet[t]));
     return swims ? Math.max(ground, land.surface(x, y) - tall * 0.62) : ground;
   }
 
@@ -201,11 +201,11 @@ export class People {
 const gear = (now, i, body) => [now.spear?.[i] ?? 0, now.bow?.[i] ?? 0, now.shield?.[i] ?? 0, body.aims];
 
 /** What somebody carries that is no food: a bucket and its water, and a load of wood or stone. */
-const burden = ({ bucket, pail, load, rock, shoot, ore, cut }, i) => [
+const burden = ({ bucket, pail, load, rock, shoot, ore, cut, earth }, i) => [
   bucket?.[i] ?? 0,
   pail?.[i] ?? 0,
   rock?.[i] ? 0 : (load?.[i] ?? 0),
-  rock?.[i] && load[i] > 0 ? Math.min(load[i], 0.99) + (ore?.[i] ? 2 : cut?.[i] >= 1 ? 4 : 0) : shoot?.[i] ? -1 : 0,
+  rock?.[i] && load[i] > 0 ? Math.min(load[i], 0.99) + (earth?.[i] ? 6 : ore?.[i] ? 2 : cut?.[i] >= 1 ? 4 : 0) : shoot?.[i] ? -1 : 0,
 ];
 
 /** What is in someone's hands: food in its colour, or else a tool. */

@@ -167,12 +167,18 @@ export class Surface {
     this.count = triangles.length;
     this.shape = gl.createVertexArray();
     gl.bindVertexArray(this.shape);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    this.buffers = [gl.createBuffer(), gl.createBuffer()];
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW);
     attributes(gl, 0, sizes, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(triangles), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+  }
+
+  drop() {
+    this.gl.deleteVertexArray(this.shape);
+    this.buffers.forEach((buffer) => this.gl.deleteBuffer(buffer));
   }
 
   /** Draws the triangles from corner `first` of the list on. */

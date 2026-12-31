@@ -1,7 +1,7 @@
 //! Water finds its way to the sea, cuts valleys and fills lakes.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::BinaryHeap;
+use std::collections::{BinaryHeap, VecDeque};
 
 use super::terrain::Grid;
 
@@ -80,6 +80,8 @@ pub struct Course<'a> {
     pub enough: Option<f64>,
     pub lakes: &'a [bool],
     pub dams: &'a [(u32, i8)],
+    /// Where people have dug.
+    pub ditches: &'a [bool],
 }
 
 #[derive(Clone)]
@@ -92,13 +94,16 @@ pub struct Rivers {
     pub order: Vec<usize>,
     pub flowx: Vec<f64>,
     pub flowy: Vec<f64>,
+    /// The tiles of ditches that water ran into, with the tile of the river or lake that it came from.
+    pub led: Vec<(u32, u32)>,
 }
 
 /// How much deeper than its rim a hollow has to be to hold water.
 const HOLLOW: f64 = 0.012;
 
 /// Lakes in the hollows, rivers where enough water comes together. Levels are changed so that no
-/// river runs uphill. A hollow that people made fills only from a river that runs into it or past it.
+/// river runs uphill. A hollow that people made fills only from water that runs into it or past it, and
+/// what is dug lower than the water beside it leads that away, as far as it goes on.
 pub fn rivers(
     g: Grid,
     f: &[f64],
@@ -117,7 +122,8 @@ pub fn rivers(
     course.dams.iter().for_each(|&(t, high)| dam[t as usize] = Some(high));
     for &t in &d.order {
         let down = d.down[t];
-        if dam[t].is_some() {
+        let ditch = course.ditches.get(t) == Some(&true) && flow[t] < enough;
+        if dam[t].is_some() || ditch {
             continue;
         }
         if d.filled[t] > f[t] + HOLLOW {
@@ -140,7 +146,23 @@ pub fn rivers(
             level[down] = level[down].min(level[t]);
         }
     }
-    Rivers { enough, fresh, flow, down: d.down, order: d.order, flowx, flowy }
+    let mut led: Vec<(u32, u32)> = vec![];
+    if course.ditches.contains(&true) {
+        let mut runs: VecDeque<(usize, usize)> =
+            d.order.iter().filter(|&&t| fresh[t]).map(|&t| (t, t)).collect();
+        while let Some((t, from)) = runs.pop_front() {
+            g.sides(t, |n| {
+                let ditch = course.ditches[n] && dam[n].is_none() && f[n] > sea;
+                if ditch && !fresh[n] && f[n] <= d.filled[from] {
+                    fresh[n] = true;
+                    level[n] = level[from];
+                    led.push((n as u32, from as u32));
+                    runs.push_back((n, from));
+                }
+            });
+        }
+    }
+    Rivers { led, enough, fresh, flow, down: d.down, order: d.order, flowx, flowy }
 }
 
 /// Fresh water that rises and falls as one.
@@ -162,9 +184,14 @@ pub struct Pool {
 /// `left`: tiles of old beds with some water in them, which make pools of their own.
 pub fn pools(g: Grid, r: &Rivers, left: &[bool]) -> (Vec<Pool>, Vec<i32>) {
     let left = |t: usize| left.get(t) == Some(&true);
-    let block = |t: usize| ((t % g.w) / 8, (t / g.w) / 8);
-    let mut rank = vec![0; r.fresh.len()];
-    r.order.iter().enumerate().for_each(|(k, &t)| rank[t] = k);
+    let mut block: Vec<_> = (0..r.fresh.len()).map(|t| ((t % g.w) / 8, (t / g.w) / 8)).collect();
+    let mut rank = vec![(0, 0); r.fresh.len()];
+    r.order.iter().enumerate().for_each(|(k, &t)| rank[t] = (k, 0));
+    // The water in a ditch is that of the river beside it.
+    for (k, &(t, from)) in r.led.iter().enumerate() {
+        block[t as usize] = block[from as usize];
+        rank[t as usize] = (rank[from as usize].0, k + 1);
+    }
     let mut found: Vec<Vec<u32>> = vec![];
     let mut seen = vec![false; r.fresh.len()];
     for &s in &r.order {
@@ -177,7 +204,7 @@ pub fn pools(g: Grid, r: &Rivers, left: &[bool]) -> (Vec<Pool>, Vec<i32>) {
             tiles.push(t as u32);
             g.sides(t, |n| {
                 let alike = left(n) == left(s) && (r.fresh[n] || left(n));
-                if block(n) == block(t) && alike && !seen[n] {
+                if block[n] == block[t] && alike && !seen[n] {
                     seen[n] = true;
                     stack.push(n);
                 }

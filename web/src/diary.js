@@ -1,12 +1,12 @@
 // What somebody does through the day, in words: one line for each new thing, with the hour.
 
-import { DAWN_TO_DUSK, DAY, FOREST, MARSH, act } from "./names.js";
+import { DAWN_TO_DUSK, DAY, FOREST, MARSH, PROP, act } from "./names.js";
 
 const KEPT = 6; // lines
 const IDLE = 10; // ticks from which on a walk or a rest is worth a line
 const DAWN = 6; // the hour at which a day begins
 const SHARP = 1; // of the cut of a stone: blocks from here on
-const names = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Hew", "Pour", "Put down"];
+const names = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Hew", "Pour", "Dig", "Put down"];
 const ACT = Object.fromEntries(names.map((name) => [name, act(name)]));
 
 /** The hour of a tick as people read it. The light goes at eight in the evening. */
@@ -24,8 +24,9 @@ export function untilTurn(tick) {
 }
 
 /** What i has on its shoulder, or null. */
-export function carries({ load, rock, ore, cut }, i) {
+export function carries({ load, rock, ore, cut, earth }, i) {
   if (!(load?.[i] > 0)) return null;
+  if (earth?.[i]) return "earth";
   if (!rock[i]) return "wood";
   return ore?.[i] ? "iron ore" : cut?.[i] >= SHARP ? "stone blocks" : "stone";
 }
@@ -50,7 +51,7 @@ export function doing(now, i, tile, kind) {
   const said = {
     [ACT.Eat]: "Eats", [ACT.Drink]: "Drinks", [ACT.Take]: "Picks up food", [ACT.Give]: "Gives food away", [ACT.Hit]: "Strikes somebody",
     [ACT.Fire]: "Feeds a fire", [ACT.Farm]: "Works in a field", [ACT.Child]: "Is with a partner", [ACT.Store]: "Stores food",
-    [ACT.Hunt]: "Hunts", [ACT["Break in"]]: "Breaks a door or wall", [ACT.Pour]: "Pours water", [ACT["Put down"]]: "Puts up a fence or wall",
+    [ACT.Hunt]: "Hunts", [ACT["Break in"]]: "Breaks a door or wall", [ACT.Pour]: "Pours water", [ACT["Put down"]]: "Puts up a fence or wall", [ACT.Dig]: "Digs", [PROP]: "Sets a pillar",
   };
   return said[last] ? [said[last], false] : ["Rests", true];
 }

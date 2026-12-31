@@ -89,6 +89,31 @@ button[aria-pressed="true"]:not(#play) {
 #speeds {
   display: flex;
 }
+/* Tools to shape the land, over the other buttons while they are open. */
+#shaping {
+  flex: 1 1 100%;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+#shaping div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+#shaping button {
+  padding: 0 4px;
+}
+#shaping p {
+  min-height: 40px;
+  padding: 6px 8px 0;
+  font-size: 13px;
+  white-space: normal;
+}
+#controls:has(#shaping:not([hidden])) {
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(600px, calc(100vw - 16px));
+}
 #play {
   width: 46px;
   padding: 0;

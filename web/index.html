@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Isosim: a living day</title>
+    <title>Isosim: water and land</title>
     <meta name="claude:search" content="A 3D island seen from above where people live, fetch wood, break stone, dig iron ore, build huts, light fires, hunt, rob, have children and learn by trial and error through reinforcement learning. The day has its own hours: animals come to the water at dawn, people go out in the morning and come back in the evening, and huts with somebody inside glow at night. Fights and blows on doors wake sleepers nearby. Tap someone to read what they do through the day and to see their neural network running, compare brains from untrained to trained with a slider, and train one in the browser. A simulation of artificial life.">
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -22,8 +22,10 @@
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
       <div id="controls">
+        <div id="shaping" hidden></div>
         <button id="play" aria-label="Pause"></button>
         <div id="speeds" role="group" aria-label="Speed"></div>
+        <button id="shape">Shape</button>
         <button id="new">New island</button>
         <label id="training"><input type="range" min="0" step="1" /><output></output></label>
         <button id="train">Train</button>

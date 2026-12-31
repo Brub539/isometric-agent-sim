@@ -23,6 +23,7 @@ const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
 const WORN = [0.85, 0.5]; // how trodden it is, by how many tiles away the home is
 const TILLED = rgb("#8a6a4a"); // and of a plot
+const EARTH = rgb("#8f6b49"); // where it was dug or heaped up
 const CHAR = rgb("#3a332e"); // where a fire went through
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
 const [BARE, ALIVE] = [Object.values(COLOURS).map(rgb), Object.keys(COLOURS).map((kind) => LIVING.includes(+kind))]; // by kind
@@ -83,6 +84,7 @@ export class Ground {
         c += (LUSH[k] - c) * lush;
         base[t * 4 + k] = c + (TRODDEN[k] - c) * worn[t];
       }
+      if (land.dug) for (let t = 0; t < own.length; t++) if (land.dug[t] && kind[t] > FRESH) base[t * 4 + k] += (EARTH[k] - base[t * 4 + k]) * 0.7;
       for (const [t, left] of now.beds) base[t * 4 + k] += (TILLED[k] - base[t * 4 + k]) * 0.75 * left;
     }
     for (let t = 0; t < kind.length; t++) base[t * 4 + 3] = kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) : 0;

@@ -126,15 +126,22 @@ export class Camera {
     return far > 0 && Math.abs(a) < 1 + margin / this.wide && Math.abs(b) < 1 + margin / this.high;
   }
 
-  /** The point of the world under a point of the screen, on the level of the one in the middle. */
-  under(sx, sy) {
+  /** The tile whose ground shows at a point of the screen. */
+  tileAt(sx, sy) {
+    let [x, y] = this.under(sx, sy);
+    for (let k = 0; k < 8; k++) [x, y] = this.under(sx, sy, this.land.at(x, y));
+    return this.land.tile(x, y);
+  }
+
+  /** The point of the world under a point of the screen, on a level: that of the one in the middle, if none is given. */
+  under(sx, sy, level = this.level) {
     const { turn, tilt } = this.now;
     const across = (sx - this.wide / 2) * this.pixel;
     const up = (this.high / 2 - sy) * this.pixel;
     const flat = -Math.cos(tilt) - up * Math.sin(tilt);
     const down = Math.max(0.05, Math.sin(tilt) - up * Math.cos(tilt));
     const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-    const far = (this.eye[1] - this.level) / down;
+    const far = (this.eye[1] - level) / down;
     const x = this.eye[0] + (sin * flat + cos * across) * far;
     return [x, this.eye[2] + (cos * flat - sin * across) * far];
   }

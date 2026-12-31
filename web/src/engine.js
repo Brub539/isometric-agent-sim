@@ -3,11 +3,11 @@
 export const HIDDEN = 64;
 export const MEMORY = 16;
 export const WAYS = 14; // places it can choose to go to
-export const OUT = 18; // acts done on the spot, rest among them
-const JOBS = 1; // and to put a load down on a tile near by
-export const PLACE = 76; // numbers a brain gets about one place
+export const OUT = 19; // acts done on the spot, rest among them
+const JOBS = 2; // and to put a load down on a tile near by, or to set it in as a pillar
+export const PLACE = 82; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 77; // numbers it gets about its own body
+export const SELF = 78; // numbers it gets about its own body
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
@@ -120,6 +120,16 @@ export class Engine {
     const people = 1 + all[0];
     const blocks = (all.length - people) / 2;
     return { people: all.subarray(1, people), blocks: all.subarray(people, people + blocks), fresh: all.subarray(people + blocks) };
+  }
+
+  /** Shapes tile t from outside: see SHAPES in shaping.js. False if the rules of the island forbid it. */
+  shape(what, t) {
+    return this.calls.shape(what, t) > 0;
+  }
+
+  /** How many of the 4 by 4 patches of tile t are firm. */
+  firm(t) {
+    return this.calls.firm(t);
   }
 
   /** The tile each forager is walking to, or -1. */

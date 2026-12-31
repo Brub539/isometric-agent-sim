@@ -67,7 +67,16 @@ impl World {
                 dams.push((t as u32, level[t] + rise as i8));
             }
         }
-        let course = Course { enough: Some(first.enough), lakes: &first.lakes, dams: &dams };
+        let mut ditches = vec![false; heights.len()];
+        for &t in self.map.shaped.iter().filter(|&&t| self.map.dug[t as usize] < 0) {
+            ditches[t as usize] = true;
+        }
+        let course = Course {
+            enough: Some(first.enough),
+            lakes: &first.lakes,
+            dams: &dams,
+            ditches: &ditches,
+        };
         let water = rivers(grid, &heights, first.sea, &first.rain, &mut level, course);
         let mut stood = self.stands_everywhere();
         for &(t, _) in &dams {

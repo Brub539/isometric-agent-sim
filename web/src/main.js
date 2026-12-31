@@ -12,6 +12,7 @@ import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
+import { Shaping } from "./shaping.js";
 import { gestures } from "./gestures.js";
 import { outdoors } from "./settlements.js";
 import { Training } from "./training.js";
@@ -28,7 +29,7 @@ const CROWDED = 480; // pixels of height below which the small map would cover t
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 8, seed: 15, thoughts: [], focus: null, map: null };
-let engine, view, scene, training;
+let engine, view, scene, training, shaping;
 const pace = new Pace();
 const pulse = new Pulse();
 
@@ -115,9 +116,15 @@ function visit(t) {
 
 /** What a tap on the island opens: a person, or else a home, or nothing. */
 function tap(x, y) {
+  if (shaping.tool) return shape(view.camera.tileAt(x, y));
   const i = view.at(x, y);
   visit(i >= 0 ? -1 : view.homeAt(x, y));
   follow(i);
+}
+
+/** Uses the tool that was picked on tile t, and shows at once what comes of it. */
+function shape(t) {
+  if (shaping.use(t, view.land)) view.look();
 }
 
 function think() {
@@ -233,6 +240,7 @@ function tip(lines, x, y) {
 }
 
 function wire() {
+  shaping = new Shaping($("shaping"), $("shape"), engine);
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);

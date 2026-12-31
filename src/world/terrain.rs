@@ -138,7 +138,7 @@ impl Land {
         }
         let mut level = terraces(&f, sea);
         let plain = level.clone();
-        let course = Course { enough: None, lakes: &[], dams: &[] };
+        let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[] };
         let water = rivers(grid, &f, sea, &rain, &mut level, course);
         let still = |t: usize| water.fresh[t] && water.flowx[t] == 0.0 && water.flowy[t] == 0.0;
         let first = First {
