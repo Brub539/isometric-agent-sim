@@ -763,14 +763,14 @@ fn hunters_and_grazers_last_beside_each_other() {
         all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
     };
     let mut lasting = 0;
-    for seed in 0..10 {
+    for seed in 0..20 {
         let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
         for _ in 0..6 * YEAR {
             w.step(&[]);
         }
         lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
     }
-    assert!(lasting >= 7, "six years on, hunters and grazers live on {lasting} of 10 islands");
+    assert!(lasting >= 14, "six years on, hunters and grazers live on {lasting} of 20 islands");
 }
 
 /// Whatever a child brought its parents by being conceived and born, its death takes back, however

@@ -86,9 +86,6 @@ pub struct World {
     /// The rows of hunters, while the animals move.
     pub(crate) hunters: Vec<u32>,
     pub crowd: Crowd,
-    /// Trials of a harder world: how much plants rest in winter (0 not at all, 1 altogether), the share of its
-    /// leaves that a resting plant loses in a tick, and what a tick of use takes off a stone edge.
-    pub trial: [f64; 3],
     /// Who heard whom in this tick, and how loud. Kept only so that it need not be made anew.
     pub(crate) heard_now: Vec<(u32, u32, f64)>,
     /// Where the animals are.
@@ -101,9 +98,6 @@ pub struct World {
 
 impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
-        let given = |name: &str, usual: f64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
-        let (winter, wear) = (given("WINTER", 0.0), given("WEAR", 1.0));
-        let trial = [winter, given("WITHERS", 0.004), TOOL_WEAR * wear];
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
         let map = Land::generate(grid, &mut rng);
@@ -156,7 +150,6 @@ impl World {
             set,
             map,
             rng,
-            trial,
         };
         world.begin_trees();
         world.cover_ground();
