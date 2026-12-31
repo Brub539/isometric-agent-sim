@@ -70,6 +70,10 @@ pub struct Land {
     pub woodland: Vec<bool>,
     /// The same for stones to break: rock, and the banks of fresh water.
     pub stones: Vec<i32>,
+    /// What can be broken out of the rock on each tile, see mines.rs, and the nearest place for each kind.
+    pub mines: Vec<u8>,
+    pub quarry: Vec<i32>,
+    pub vein: Vec<i32>,
     /// Next to the sea; next to fresh water on the same level.
     coast: Vec<bool>,
     shore: Vec<bool>,
@@ -126,6 +130,7 @@ impl Land {
         map.woodland = map.kind.iter().map(|&k| k == FOREST).collect();
         map.find_isles();
         map.find_wood();
+        map.strew_mines(rng);
         map
     }
 
@@ -158,7 +163,8 @@ impl Land {
 
     /// Are there stones on a tile, or fresh water beside it that laid them bare?
     pub fn stones_at(&self, t: usize) -> bool {
-        let mut found = self.kind[t] == ROCK || self.kind[t] == FRESH;
+        let boulders = self.mines.get(t) == Some(&super::mines::BOULDERS);
+        let mut found = self.kind[t] == ROCK || self.kind[t] == FRESH || boulders;
         self.grid.sides(t, |n| found |= self.kind[n] == FRESH);
         found
     }

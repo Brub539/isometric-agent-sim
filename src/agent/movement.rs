@@ -36,9 +36,10 @@ impl World {
             - self.burden(i, LOAD_SLOWS)
             - dung
             - PAIL_SLOWS * self.agents.pail[i];
+        let path = 1.0 + PATHS_HELP * self.tiles.worn[self.tile(i)];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
+        BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
     }
 
     /// What the slope ahead does to the cost of a step.
@@ -74,6 +75,9 @@ impl World {
             }
         }
         self.agents.moved[i] = far;
+        if self.tile(i) != t {
+            self.tread(i, self.tile(i));
+        }
         self.agents.worked[i] = true;
         self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
         let load = self.agents.mass[i]

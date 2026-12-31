@@ -35,6 +35,7 @@ impl World {
             if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += ticks * RENEWAL * (1.0 - self.tiles.rich[t]);
                 self.rot_dung(t);
+                self.grow_over(t, ticks);
                 if self.set.has(STOCKS) {
                     self.dry_off(t);
                     self.wear_plot(t);
@@ -52,6 +53,7 @@ impl World {
         }
         let g = self.tiles.grass[t].max(0.02);
         let rate = (1.0 - self.tiles.tilled[t])
+            * (1.0 - self.tiles.worn[t])
             * self.grass_rate(t)
             * self.every(SOIL_EVERY) as f64
             * self.tiles.moist[t]
@@ -104,7 +106,8 @@ impl World {
 
     /// Share of the rot that is kept away from food on t.
     fn keeps(&self, t: usize) -> f64 {
-        gives(&KEEPS, self.roof(t))
+        let (kept, barrels) = (gives(&KEEPS, self.roof(t)), self.in_barrels(t));
+        kept + (BARREL_KEEPS - kept).max(0.0) * barrels
     }
 
     pub fn rot_piles(&mut self) {

@@ -14,6 +14,16 @@ pub const WORK_COST: f64 = 0.08;
 /// away.
 pub const SHARPEN: f64 = 0.1;
 pub const TOOL_WEAR: f64 = 0.004;
+/// How much more an edge of iron does than one of stone, and the share of the wear it is spared.
+pub const IRON_EDGE: f64 = 1.0;
+pub const IRON_LASTS: f64 = 0.9;
+/// Ticks at a fire in which a load of ore becomes iron, and ticks of the fire that each of them takes;
+/// and the ticks in which a sharp tool cuts a rough stone into blocks.
+pub const SMELTING: f64 = 24.0;
+pub const SMELT_BURNS: i32 = 4;
+pub const DRESSING: f64 = 12.0;
+/// Sharpness of the tool that breaks ore out of the rock.
+pub const PICK: f64 = 0.3;
 /// What a perfect tool adds to the energy in plants, by cracking and grinding [real: pounding and
 /// slicing saves some 17% of chewing, and opens foods that teeth cannot, Zink & Lieberman 2016],
 /// and to a blow.

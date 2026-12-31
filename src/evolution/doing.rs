@@ -9,6 +9,8 @@ use crate::simulation::World;
 /// Ticks for which one goes on with what was chosen before thinking again, be it a walk, a meal or
 /// a rest.
 const STINT: u8 = 8;
+/// The same for a walk to a place, or until one is there, and for work on something that takes a while.
+const WALK: u8 = 24;
 /// Ticks for which one runs after an animal in sight: prey is faster, but tires sooner.
 const CHASE: u8 = 40;
 /// Ticks for which one goes on building: about what a hut takes. It ends when there is no more to do.
@@ -79,6 +81,8 @@ fn lasts(world: &World, i: usize, brain: &Brain, act: u8) -> u8 {
         _ if brain.job != REST => JOB,
         HEW => HAUL,
         BUILD => WALLS_UP,
+        MAKE => WALK,
+        _ if brain.goal >= 0 => WALK,
         _ => STINT,
     }
 }

@@ -142,6 +142,7 @@ impl World {
         self.tiles.plant_at[t] < 0
             && GROWTH[self.map.kind[t] as usize] > 0.0
             && self.tiles.fire[t] <= 0
+            && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
     }

@@ -1,10 +1,11 @@
 //! What a mind is told of walls, and of the ground near by when it has something to put down.
 
-use super::places::{BUILD_AT, STONES_AT};
+use super::places::{BUILD_AT, IRON_AT, STONES_AT};
 use super::senses::{Near, Senses};
 use super::views::{shown, NOTHING};
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::mines::IRON;
 use crate::world::terrain::SIDES;
 
 /// Height that is told as 1, in levels, and warmth, C.
@@ -54,8 +55,23 @@ impl World {
             let near = self.offer(out, BUILD_AT, (i, here), t, true);
             out.places[BUILD_AT][P_WOOD] = near;
         }
-        if let Some(t) = at(&self.map.stones) {
+        // Whoever has a sharp tool looks for stone to build with, and others for stones to make one.
+        let sharp = self.agents.tool[i] >= PICK;
+        let quarry = at(&self.map.quarry).filter(|_| sharp);
+        if let Some(t) = quarry.or(at(&self.map.stones)).or(at(&self.map.quarry)) {
             self.offer(out, STONES_AT, (i, here), t, true);
+        }
+        if let Some(t) = at(&self.map.vein).filter(|_| sharp) {
+            self.offer(out, IRON_AT, (i, here), t, true);
+        }
+    }
+
+    /// Ore in the rock of a tile, how bare it is trodden, and barrels in the home there.
+    pub(super) fn see_mine(&self, t: usize, near: f32, place: &mut [f32; PLACE]) {
+        place[P_ORE] = near * (self.map.mines[t] == IRON) as u8 as f32;
+        place[P_WORN] = near * self.tiles.worn[t] as f32;
+        if let Some(h) = self.home_on(t) {
+            place[P_BARRELS] = near * (self.homes.barrels[h] / BARRELS) as f32;
         }
     }
 

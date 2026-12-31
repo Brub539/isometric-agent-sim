@@ -107,13 +107,16 @@ impl World {
         }
     }
 
-    /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks everything.
-    pub fn swallow(&mut self, i: usize, food: Food) {
-        let cooked = self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
+    /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks what somebody brought
+    /// to it, but not what one eats off the ground.
+    pub fn swallow(&mut self, i: usize, food: Food, brought: bool) {
+        let cooked = brought
+            && self.set.has(FIRE)
+            && self.fire_near(self.agents.x[i], self.agents.y[i]);
         let mut worth = if food.look == MEAT { MEAT_ENERGY } else { 1.0 };
         if food.look != MEAT && self.agents.tool[i] > 0.0 {
             worth *= 1.0 + TOOL_FOOD * self.agents.tool[i];
-            self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+            self.blunt(i, TOOL_WEAR);
         }
         let mut toxin = food.toxin * food.toxin * TOXICITY;
         if cooked {
@@ -174,7 +177,7 @@ impl World {
             self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
         }
         self.remove(i, t, from, bite);
-        self.swallow(i, food.portion(bite));
+        self.swallow(i, food.portion(bite), matches!(from, Source::Pile | Source::Hands));
         self.agents.worked[i] = true;
     }
 

@@ -74,6 +74,14 @@ table! {
         /// work, and the tile that the work is on, or -1.
         load: f64 = 0.0,
         rock: bool = false,
+        /// The stone is ore; and how far it is smelted, or the stone cut into blocks, from 0 to 1.
+        ore: bool = false,
+        cut: f64 = 0.0,
+        /// How much of the edge of its tool is iron, from 0 to 1. Points for arrows, and the share of them,
+        /// and of the arrows, that are iron.
+        iron: f64 = 0.0,
+        points: f64 = 0.0,
+        tips: f64 = 0.0,
         laid: f64 = 0.0,
         aims: i32 = -1,
         /// What it tastes this tick.

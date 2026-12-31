@@ -155,7 +155,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => level kind flowx flowy land isle rain warmth horizon pool)
+                find!(name; self.map => mines level kind flowx flowy land isle rain warmth horizon pool)
             }
             _ => None,
         }
@@ -354,7 +354,7 @@ impl World {
             WOO => self.woo(i),
             LAY_BY => self.store(i, t),
             SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
-            HEW => return self.win(i, t, !self.map.wood_at(t)),
+            HEW => return self.win(i, t),
             LAY => return self.work_near(i),
             _ => {}
         }
@@ -410,7 +410,7 @@ impl World {
                 let garden = self.tiles.plant_at[t] >= 0 || seeds && self.vacant(t);
                 self.set.has(FARMING) && (garden || self.raises_trees(i, t))
             }
-            HEW => self.can_win(i, t, !self.map.wood_at(t)),
+            HEW => self.can_win(i, t),
             _ => true,
         }
     }

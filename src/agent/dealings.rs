@@ -96,7 +96,7 @@ impl World {
         let amount = HANDFUL.min(food.amount).min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
         self.use_held(i, amount);
-        self.swallow(j, food.portion(amount));
+        self.swallow(j, food.portion(amount), true);
         self.agents.helped[j] = self.agents.uid[i];
         self.agents.gifts[i] += amount;
         self.agents.worked[i] = true;
@@ -118,7 +118,7 @@ impl World {
     /// How hard j strikes with a stone, next to a rested reference body with bare hands.
     pub(crate) fn pounds(&self, j: usize) -> f64 {
         let a = &self.agents;
-        let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
+        let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * self.edge(j) } else { 1.0 };
         a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
     }
 
@@ -193,7 +193,7 @@ impl World {
     }
 
     pub(crate) fn wear_tool(&mut self, i: usize) -> f64 {
-        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         STRIKE_COST
     }

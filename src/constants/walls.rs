@@ -20,11 +20,10 @@ pub const LEAP: f64 = 2.0;
 pub const PARAPET: f64 = 0.5;
 
 /// Share of a load that a tick of work wins from the forest or from rock with bare hands, and what a
-/// perfect tool adds: 4 ticks and 2 for wood, 8 and 4 for stone [scaled: a hut is four sides, a door
-/// and a roof in 40 ticks, so one side of two loads may cost 10 to 15 with the way there. At three
-/// times that no wall paid for itself in the trials].
-pub const WINNING: [f64; 2] = [0.25, 0.125];
-pub const TOOL_WINNING: [f64; 2] = [0.25, 0.125];
+/// perfect tool adds: 16 ticks and 6 for wood, 33 and 10 for stone [chosen: felling and quarrying are work
+/// that one sees somebody do].
+pub const WINNING: [f64; 2] = [0.06, 0.03];
+pub const TOOL_WINNING: [f64; 2] = [0.10, 0.07];
 /// Share of its pace that a load takes from whoever carries it, and its weight next to a body.
 pub const LOAD_SLOWS: [f64; 2] = [0.2, 0.4];
 pub const LOAD_WEIGHT: [f64; 2] = [0.3, 0.6];
@@ -57,7 +56,7 @@ pub const YARD_MOST: usize = 100;
 /// steps away.
 pub const NEAR_TILES: usize = 25;
 /// Ticks for which one goes on with a piece of work on a chosen tile, the way there included.
-pub const JOB: u8 = 16;
+pub const JOB: u8 = 24;
 /// Ticks for which one goes on hewing or quarrying, unless the load is full before: half a load is
 /// good for nothing.
-pub const HAUL: u8 = 9;
+pub const HAUL: u8 = 34;

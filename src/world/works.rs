@@ -1,5 +1,6 @@
 //! Raising walls, doors and towers, and bringing them down.
 
+use super::mines::Ware;
 use super::passage::Who;
 use super::terrain::SIDES;
 use super::Kind;
@@ -180,30 +181,27 @@ impl World {
         self.agents.load[i] * of[self.agents.rock[i] as usize]
     }
 
-    /// Can i win wood, or stone, where it stands? Its hands must hold nothing else.
-    pub fn can_win(&self, i: usize, t: usize, rock: bool) -> bool {
+    /// Can i win a load where it stands? Its hands must hold nothing else.
+    pub fn can_win(&self, i: usize, t: usize) -> bool {
         let a = &self.agents;
-        self.set.has(WALLS)
-            && a.held[i] <= 0.0
-            && a.load[i] < 1.0
-            && a.pail[i] <= 0.0
-            && (a.load[i] <= 0.0 || a.rock[i] == rock)
-            && if rock { self.stones_at(t) } else { self.map.wood_at(t) }
+        let free = a.held[i] <= 0.0 && a.load[i] < 1.0 && a.pail[i] <= 0.0;
+        let ware = self.ware_at(i, t);
+        self.set.has(WALLS) && free && ware.is_some() && (a.load[i] <= 0.0 || self.ware_of(i) == ware)
     }
 
     /// Wins some of a load.
-    pub fn win(&mut self, i: usize, t: usize, rock: bool) -> f64 {
-        if !self.can_win(i, t, rock) {
-            return 0.0;
-        }
+    pub fn win(&mut self, i: usize, t: usize) -> f64 {
+        let Some(ware) = self.ware_at(i, t).filter(|_| self.can_win(i, t)) else { return 0.0 };
+        let rock = ware != Ware::Wood;
         let kind = rock as usize;
-        let some = self.agents.mass[i] * (WINNING[kind] + TOOL_WINNING[kind] * self.agents.tool[i]);
+        let some = self.agents.mass[i] * (WINNING[kind] + TOOL_WINNING[kind] * self.edge(i));
         if !rock {
             self.fell(t, some);
         }
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
-        self.agents.rock[i] = rock;
-        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
+        self.agents.cut[i] = 0.0;
+        self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         WORK_COST
     }
@@ -228,7 +226,7 @@ impl World {
     /// Can i put its load down on tile n from where it stands, or could it from beside it?
     pub fn fits(&self, i: usize, n: usize) -> bool {
         let a = &self.agents;
-        if !self.set.has(WALLS) || a.load[i] < 1.0 {
+        if !self.set.has(WALLS) || a.load[i] < 1.0 || a.ore[i] {
             return false;
         }
         let (wood, stone) =
@@ -289,7 +287,7 @@ impl World {
         if self.agents.laid[i] < 1.0 {
             return WORK_COST;
         }
-        (self.agents.laid[i], self.agents.load[i]) = (0.0, 0.0);
+        (self.agents.laid[i], self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0, 0.0);
         let old = self.work_on(n);
         let around = n == here || self.tiles.plant_at[n] >= 0;
         let door = old.map_or(around, |k| self.works.gate[k]);
@@ -338,7 +336,7 @@ impl World {
                 && (self.agents.load[i] <= 0.0
                     || self.agents.rock[i] == rock && self.agents.load[i] < 1.0);
             if free {
-                self.agents.rock[i] = rock;
+                (self.agents.rock[i], self.agents.ore[i]) = (rock, false);
                 self.agents.load[i] = (self.agents.load[i] + UNTIES).min(1.0);
             }
             let (wood, stone) = if rock { (0.0, UNTIES) } else { (UNTIES, 0.0) };

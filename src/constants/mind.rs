@@ -71,7 +71,7 @@ pub fn job_choice(j: usize, k: usize) -> usize {
 pub const AROUND: usize = 9;
 /// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
 /// to do one of the acts after the eight steps.
-pub const WAYS: usize = 13;
+pub const WAYS: usize = 14;
 /// The choices that stand on their own. After them come the jobs, one for each tile near by.
 pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
 pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;
@@ -102,7 +102,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 73;
+pub const PLACE: usize = 76;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -182,6 +182,12 @@ pub const P_WRONGS: usize = 71;
 /// How loud a hungry child of mine cries there.
 pub const P_CRIES: usize = 72;
 
+/// Whether iron can be broken out of the rock there, how bare the ground is trodden, and how many barrels
+/// stand there.
+pub const P_ORE: usize = 73;
+pub const P_WORN: usize = 74;
+pub const P_BARRELS: usize = 75;
+
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
 pub const P_CALM: usize = 55;
@@ -200,7 +206,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 73;
+pub const SELF: usize = 77;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -297,6 +303,13 @@ pub const S_PREY_BLEEDS: usize = 70;
 pub const S_CRIES: usize = 71;
 /// Whether the sun climbs, 1 at dawn, or sinks, -1 at dusk.
 pub const S_SUN: usize = 72;
+
+/// How much of a load of ore it carries, how far that is smelted or its stone cut, whether the edge of
+/// its tool is iron, and how many points for arrows it has.
+pub const S_ORE: usize = 73;
+pub const S_CUT: usize = 74;
+pub const S_IRON: usize = 75;
+pub const S_POINTS: usize = 76;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

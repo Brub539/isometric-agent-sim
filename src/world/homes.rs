@@ -86,7 +86,7 @@ impl World {
         if !self.belongs(i, h) || self.homes.owner[h] < 0 {
             self.move_into(i, h);
         }
-        let pace = 1.0 + self.agents.tool[i];
+        let pace = 1.0 + self.edge(i);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
         if before >= HUT && self.homes.door[h] < sound {
@@ -96,10 +96,12 @@ impl World {
             self.bar(i, h, pace / HUT_WORK);
         } else if before < WINDBREAK - SLIGHT {
             self.raise_home(i, h, pace / WINDBREAK_WORK, WINDBREAK);
-        } else if before < SOUND_HUT - SLIGHT && !(before >= HUT && self.agents.load[i] > 0.0) {
+        } else if before < SOUND_HUT - SLIGHT
+            && !(before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)))
+        {
             let work = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
-        } else if self.agents.load[i] > 0.0 && before < HOUSE {
+        } else if before < HOUSE && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
             self.set_in(i, h, pace / SETTING);
         } else if self.map.wood_at(t) && before < HOUSE {
             // Trees at the door: one load is cut and set in without a way between.
@@ -121,7 +123,7 @@ impl World {
     }
 
     /// The share of its pace that a tick of work on a hut has: all of it with wood from the trees here,
-    /// or off its own shoulder.
+    /// or off its own shoulder, and none without.
     fn wood_for_hut(&mut self, i: usize, t: usize, pace: f64) -> f64 {
         let some = HUT_WOOD * pace / HUT_WORK;
         if self.map.wood_at(t) {
@@ -130,7 +132,7 @@ impl World {
         } else if self.use_wood(i, some) {
             1.0
         } else {
-            NO_WOOD
+            0.0
         }
     }
 
@@ -157,7 +159,7 @@ impl World {
         self.agents.load[i] -= some;
         self.add_to_walls(i, h, some, self.agents.rock[i]);
         if self.agents.load[i] < 1e-6 {
-            self.agents.load[i] = 0.0;
+            (self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0);
             self.homes.done[h] = self.tick;
         }
     }
@@ -193,6 +195,12 @@ impl World {
             let goes_on = wood && self.homes.strength[h] < HUT;
             self.homes.done[h] == self.tick - 1 && !goes_on
         })
+    }
+
+    /// Has i a stone on its shoulder that is cut into blocks? Only those fit into the walls of a house.
+    pub fn has_blocks(&self, i: usize) -> bool {
+        let a = &self.agents;
+        a.load[i] > 0.0 && a.rock[i] && !a.ore[i] && a.cut[i] >= 1.0
     }
 
     /// How much of a flame the walls of the home on tile t keep off.

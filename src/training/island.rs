@@ -15,7 +15,7 @@ use crate::simulation::World;
 pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// Ticks after which a people that still lives is left alone: two years.
-pub const LASTS: i32 = 2 * YEAR;
+pub const LASTS: i32 = 3 * YEAR / 2;
 /// Ticks of the new year that are still lived where only a winter is.
 const SPRING: i32 = DAY / 4;
 

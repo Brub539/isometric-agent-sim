@@ -55,7 +55,14 @@ pub struct Paths {
     raised: Vec<bool>,
     walls: Vec<u16>,
     past_walls: RefCell<HashMap<Trip, Box<Known>>>,
+    /// Ways from anywhere to a tile further off than `REACH`, for each such goal: cost and step.
+    far: RefCell<HashMap<u32, FarWays>>,
 }
+
+/// What the way to a goal costs from every tile, and the first step of it.
+type FarWays = Box<[(u16, u8)]>;
+/// Most such goals that are kept.
+const FAR_KEPT: usize = 600;
 
 /// Ways past walls, and where the doors stand that open to whoever they are for.
 struct Known {
@@ -75,6 +82,7 @@ impl Clone for Paths {
             raised: self.raised.clone(),
             walls: self.walls.clone(),
             past_walls: RefCell::default(),
+            far: RefCell::default(),
         }
     }
 }
@@ -197,6 +205,7 @@ impl Paths {
             raised: vec![false; tiles],
             walls: vec![0; tiles],
             past_walls: RefCell::default(),
+            far: RefCell::default(),
         }
     }
 
@@ -320,12 +329,51 @@ impl Paths {
         ways
     }
 
+    /// The way to a tile far off, as the land lies. Walls count only when one comes near.
+    fn far_way(&self, land: &Land, here: usize, there: usize) -> Option<(f64, u8)> {
+        let mut kept = self.far.borrow_mut();
+        if kept.len() > FAR_KEPT {
+            kept.clear();
+        }
+        let ways = kept.entry(there as u32).or_insert_with(|| self.spread_far(land, there));
+        Some(ways[here]).filter(|w| w.0 != NO_WAY).map(in_tiles)
+    }
+
+    fn spread_far(&self, land: &Land, goal: usize) -> FarWays {
+        let mut ways = vec![(NO_WAY, 0); land.kind.len()].into_boxed_slice();
+        let mut next = std::collections::BinaryHeap::from([std::cmp::Reverse((0u16, goal as u32))]);
+        ways[goal].0 = 0;
+        while let Some(std::cmp::Reverse((cost, t))) = next.pop() {
+            if cost > ways[t as usize].0 {
+                continue;
+            }
+            let (x, y) = land.grid.place(t as usize);
+            for a in 1..AROUND {
+                // From the tile that step a leads out of.
+                let Some(from) = land.grid.tile(x - STEP_X[a], y - STEP_Y[a]) else { continue };
+                let step = self.steps[from][a];
+                if step == NO_WAY || cost as u32 + step as u32 >= NO_WAY as u32 {
+                    continue;
+                }
+                let all = cost + step;
+                if (all, a as u8) < ways[from] {
+                    let better = all < ways[from].0;
+                    ways[from] = (all, a as u8);
+                    if better {
+                        next.push(std::cmp::Reverse((all, from as u32)));
+                    }
+                }
+            }
+        }
+        ways
+    }
+
     /// What the way from here to there costs, in tiles of level grass, and the first step of it.
-    /// None when there is no way, or when it is too far to tell.
+    /// None when there is no way.
     pub fn way(&self, land: &Land, here: usize, there: usize) -> Option<(f64, u8)> {
         let ((x, y), (gx, gy)) = (land.grid.place(here), land.grid.place(there));
         if (x - gx).abs() > REACH || (y - gy).abs() > REACH {
-            return None;
+            return self.far_way(land, here, there);
         }
         let mut kept = self.to.borrow_mut();
         let here = cell(x - gx, y - gy);
@@ -399,7 +447,7 @@ impl World {
         }
         let ((x, y), (gx, gy)) = (map.grid.place(here), map.grid.place(there));
         if (x - gx).abs() > REACH || (y - gy).abs() > REACH {
-            return None;
+            return paths.far_way(map, here, there);
         }
         let mut kept = paths.past_walls.borrow_mut();
         if kept.len() > KEPT {

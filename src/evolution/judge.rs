@@ -66,7 +66,7 @@ pub const DEEDS: [Deed; 11] = [
 pub type Chosen = [[f64; 3]; 2];
 
 /// Years that an island is watched.
-pub const YEARS: usize = 4;
+pub const YEARS: usize = 1;
 
 /// Who lives on an island.
 #[derive(Clone)]

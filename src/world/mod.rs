@@ -9,6 +9,7 @@ pub mod doors;
 pub mod herds;
 pub mod homes;
 pub mod hunting;
+pub mod mines;
 pub mod passage;
 pub mod paths;
 pub mod pits;
@@ -62,6 +63,8 @@ table! {
         trees: f64 = 0.0,
         /// How loose people have worked the ground, from 0 to 1.
         tilled: f64 = 0.0,
+        /// How bare feet have trodden the ground, from 0 to 1.
+        worn: f64 = 0.0,
         /// Nutrients in the dung that lies here, in the measure of `rich`.
         dung: f64 = 0.0,
         /// The row of the weapons that lie here, or -1.
@@ -96,6 +99,8 @@ table! {
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,
+        /// Barrels, whole ones and what is done of the next.
+        barrels: f64 = 0.0,
         /// Firewood by the wall, in loads.
         wood: f64 = 0.0,
         /// Loads of wood and of stone in the walls of a house, HOUSE_LOADS together when it is done.
@@ -200,6 +205,8 @@ pub enum Kind {
     /// Someone took food out of the hands of a sleeper, or worked softly at the door of others.
     Lifted,
     Sneaked,
+    /// Somebody made iron out of a load of ore.
+    Forged,
 }
 
 table! {

@@ -1,7 +1,7 @@
 //! Bodies: energy, water, warmth, genes and illness.
 
 /// Ticks of body time [scaled].
-pub const LIFE_YEAR: i32 = 60;
+pub const LIFE_YEAR: i32 = 120;
 /// Nobody gets older than 130 years. Almost nobody gets near: see the odds of dying below.
 pub const MAX_AGE: i32 = 130 * LIFE_YEAR;
 /// 14 years.
@@ -27,12 +27,12 @@ pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
 /// The odds of dying stop rising near 105 years, at one in two each year [real: Barbi et al. 2018].
 pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
 /// Tiredness gained walking, and lost resting if nobody needs sleep, per tick [chosen].
-pub const TIRING: f64 = 1.0 / 400.0;
+pub const TIRING: f64 = 1.0 / 1200.0;
 pub const RESTING: f64 = 1.0 / 150.0;
 /// Tiredness gained awake and lost in good sleep, per tick: with half a day's walking that makes
 /// about six hours of sleep a day [real: 5.7 to 7.1 among foragers, Yetish et al. 2015].
-pub const WEARYING: f64 = 1.0 / 800.0;
-pub const SLEEPS_OFF: f64 = 1.0 / 130.0;
+pub const WEARYING: f64 = 1.0 / 1200.0;
+pub const SLEEPS_OFF: f64 = 1.0 / 260.0;
 /// Of a fatal wound, per tick [chosen], and how many times that asleep and awake.
 pub const HEALING: f64 = 1.0 / 500.0;
 pub const HEALS_ASLEEP: f64 = 2.0;
@@ -42,7 +42,7 @@ pub const DROWSY: f64 = 0.35;
 /// The same in the dark, which makes one sleepy [real: foragers sleep by night; the size is chosen].
 pub const DROWSY_IN_THE_DARK: f64 = 0.0;
 /// Ticks of a cycle of sleep [real: about 90 minutes]. Whoever sleeps through one lives there.
-pub const SLEEP_CYCLE: i32 = 25;
+pub const SLEEP_CYCLE: i32 = 40;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
 pub const WET_SLEEP: f64 = 0.4;
 pub const COLD_SLEEP: f64 = 0.5;

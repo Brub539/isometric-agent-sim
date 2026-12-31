@@ -17,7 +17,11 @@ const STORED: f64 = 6.0;
 const FENCES_ODDS: f64 = 0.5;
 const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
-const LADEN_ODDS: f64 = 0.3;
+const LADEN_ODDS: f64 = 0.4;
+/// Odds that whoever carries something has a tool of iron, that a home has barrels, and wood by the wall.
+const IRON_ODDS: f64 = 0.25;
+const BARRELS_ODDS: f64 = 0.3;
+const WOODPILE_ODDS: f64 = 0.5;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -45,6 +49,12 @@ impl World {
                 if (self.agents.x[j], self.agents.y[j]) == here && self.agents.home[j] < 0 {
                     self.agents.home[j] = t as i32;
                 }
+            }
+            if self.rng.unit() < BARRELS_ODDS {
+                self.homes.barrels[h] = (1 + self.rng.below(BARRELS as usize)) as f64;
+            }
+            if self.rng.unit() < WOODPILE_ODDS {
+                self.homes.wood[h] = (WOODPILE * self.rng.unit()).floor();
             }
             if self.rng.unit() < STORES_ODDS {
                 let amount = STORED * self.rng.unit();
@@ -80,7 +90,7 @@ impl World {
         for i in 0..self.agents.len() {
             let grown = self.agents.age[i] >= ADULT;
             if grown && self.rng.unit() < LADEN_ODDS {
-                (self.agents.load[i], self.agents.rock[i]) = (1.0, false);
+                self.begin_laden(i);
             }
             if !grown || !self.agents.female[i] || self.rng.unit() >= FENCES_ODDS {
                 continue;
@@ -90,6 +100,18 @@ impl World {
             for t in self.plants_near(i, some) {
                 self.pile_up(t, loads, 0.0, true, Some(i));
             }
+        }
+    }
+
+    /// Somebody has a load with it, of any kind, or has been at a forge before.
+    fn begin_laden(&mut self, i: usize) {
+        let what = self.rng.below(6);
+        let a = &mut self.agents;
+        a.tool[i] = a.tool[i].max(0.8 * self.rng.unit());
+        (a.load[i], a.rock[i], a.ore[i]) = (1.0, what >= 3, what == 5);
+        a.cut[i] = if what == 4 { 1.0 } else { 0.0 };
+        if self.rng.unit() < IRON_ODDS {
+            (a.tool[i], a.iron[i], a.points[i], a.tips[i]) = (1.0, 1.0, QUIVER * self.rng.unit(), 1.0);
         }
     }
 

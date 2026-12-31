@@ -11,11 +11,17 @@ use crate::world::Kind;
 pub enum Craft {
     /// Out of stones that lie here.
     Tool,
-    /// Out of a load of wood that one carries.
+    /// Out of reeds.
     Bucket,
+    /// Out of a load of ore, at a fire.
+    Iron,
+    /// Out of a rough stone that one carries.
+    Blocks,
+    /// Out of a load of wood that one carries, at home.
+    Barrel,
     /// Out of a branch, where trees stand.
     Spear,
-    /// With its arrows, where reeds grow.
+    /// With its arrows, out of a load of wood that one carries, and points of stone or iron.
     Bow,
     /// Out of a hide, from a kill that lies here or is in the hands.
     Shield,
@@ -96,22 +102,35 @@ impl World {
         let a = &self.agents;
         let sharp = a.tool[i] >= CARVES;
         let armed = self.set.has(WEAPONS) && sharp;
-        let log = a.load[i] >= 1.0 && !a.rock[i];
+        let log = self.has_wood(i, BOW_WOOD);
         let hide = |look: i8| look == MEAT as i8;
         let shield = armed && a.shield[i] < 1.0;
         let found = [
             (hide(a.held_look[i]) && shield, Craft::Shield),
-            (log && self.can_hollow(i), Craft::Bucket),
-            (a.tool[i] < 1.0 && self.stones_at(t), Craft::Tool),
+            (self.can_smelt(i, t), Craft::Iron),
+            (self.can_dress(i), Craft::Blocks),
+            (self.can_cooper(i, t), Craft::Barrel),
+            (armed && log && self.lacks_arrows(i), Craft::Bow),
+            (self.can_knap(i, t), Craft::Tool),
             (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
-            (armed && self.map.reeds_at(t) && self.lacks_arrows(i), Craft::Bow),
+            (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
         ];
         found.into_iter().find(|(can, _)| *can).map(|(_, what)| what)
     }
 
     fn lacks_arrows(&self, i: usize) -> bool {
-        self.agents.bow[i] < 1.0 || self.agents.arrows[i] + FLETCHED <= QUIVER
+        let a = &self.agents;
+        a.bow[i] < 1.0 || a.points[i] >= FLETCHED && a.arrows[i] + FLETCHED <= QUIVER
+    }
+
+    /// Are there stones here that i has a use for: to sharpen its tool, or for the points of arrows? An
+    /// iron edge needs none.
+    fn can_knap(&self, i: usize, t: usize) -> bool {
+        let a = &self.agents;
+        let blunt = a.tool[i] < 1.0 && (a.iron[i] <= 0.0 || a.tool[i] < CARVES);
+        let points = self.set.has(WEAPONS) && a.points[i] + a.arrows[i] + KNAPPED <= QUIVER;
+        self.stones_at(t) && (blunt || points && a.iron[i] <= 0.0)
     }
 
     /// Works on what the material at hand makes. Returns the energy it took.
@@ -120,6 +139,9 @@ impl World {
         match what {
             Craft::Tool => return self.make_tool(i, t),
             Craft::Bucket => return self.hollow(i),
+            Craft::Iron => return self.smelt(i, t),
+            Craft::Blocks => return self.dress(i),
+            Craft::Barrel => return self.cooper(i, t),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }
@@ -127,13 +149,19 @@ impl World {
         match what {
             Craft::Bow => {
                 a.bow[i] = (a.bow[i] + BOW_WORK).min(1.0);
-                a.arrows[i] = (a.arrows[i] + FLETCHED).min(QUIVER);
+                if a.points[i] >= FLETCHED && a.arrows[i] + FLETCHED <= QUIVER {
+                    a.arrows[i] += FLETCHED;
+                    a.points[i] -= FLETCHED;
+                }
             }
             Craft::Shield => a.shield[i] = (a.shield[i] + SHIELD_WORK).min(1.0),
             _ => a.spear[i] = (a.spear[i] + SPEAR_WORK).min(1.0),
         }
-        a.tool[i] = (a.tool[i] - CARVING).max(0.0);
         a.worked[i] = true;
+        if what == Craft::Bow {
+            self.use_wood(i, BOW_WOOD);
+        }
+        self.blunt(i, CARVING);
         WORK_COST
     }
 

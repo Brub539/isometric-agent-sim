@@ -170,7 +170,8 @@ impl World {
             self.note(Kind::Missed, me, whom, t);
             return SHOT_COST;
         }
-        let wound = self.parry(j, ARROW * well, from, me);
+        let iron = 1.0 + IRON_POINTS * self.agents.tips[i];
+        let wound = self.parry(j, ARROW * well * iron, from, me);
         self.agents.harmed[j] = me;
         self.agents.hit_at[j] = self.tick;
         (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
@@ -195,7 +196,8 @@ impl World {
         let kind = if hit { Kind::Pierced } else { Kind::Missed };
         self.note(kind, self.agents.uid[i], -2 - a as i32, self.animal_tile(a));
         if hit {
-            self.wound_animal(i, a, ARROW_IN_ANIMAL * well);
+            let iron = 1.0 + IRON_POINTS * self.agents.tips[i];
+            self.wound_animal(i, a, ARROW_IN_ANIMAL * well * iron);
         }
         SHOT_COST
     }

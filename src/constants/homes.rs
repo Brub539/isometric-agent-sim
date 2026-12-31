@@ -10,22 +10,21 @@ pub const SOUND_HUT: f64 = 2.25;
 pub const HOUSE: f64 = 3.0;
 /// Ticks of work with bare hands that a windbreak takes, and a hut on top of that. A good tool halves
 /// them [chosen].
-pub const WINDBREAK_WORK: f64 = 6.0;
-pub const HUT_WORK: f64 = 18.0;
+pub const WINDBREAK_WORK: f64 = 16.0;
+pub const HUT_WORK: f64 = 60.0;
 /// Loads of wood or stone that make a house out of a hut, and ticks it takes to set one in. With
 /// cutting and carrying some 250 ticks for one person [chosen: ten times a hut].
 pub const HOUSE_LOADS: f64 = 12.0;
 pub const SETTING: f64 = 8.0;
 /// So much may be missing from a windbreak or a hut before there is anything to mend.
 pub const SLIGHT: f64 = 0.05;
-/// The share of its pace that work on a hut has without wood at hand, and the loads that a hut takes
-/// out of the trees around it.
-pub const NO_WOOD: f64 = 0.3;
-pub const HUT_WOOD: f64 = 1.5;
+/// The loads of wood that a hut takes: off the shoulder of whoever builds, or out of the trees beside it.
+/// Without wood nothing goes up.
+pub const HUT_WOOD: f64 = 3.0;
 /// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So the door of
 /// a hut shuts for a year without storms, which is what lies between SOUND_HUT and HUT, and a house
 /// wants three or four loads a year.
-pub const LASTS: [f64; 3] = [400.0, 4800.0, 5000.0];
+pub const LASTS: [f64; 3] = [1200.0, 14_400.0, 30_000.0];
 /// How many times that wear a storm brings, and water beside it in a wet season.
 pub const STORM_WEAR: f64 = 8.0;
 pub const FLOOD_WEAR: f64 = 6.0;
@@ -68,5 +67,12 @@ pub const EARSHOT: f64 = 20.0;
 pub const WOODPILE: f64 = 10.0;
 /// Strength that a fire beside it burns off a home in a tick.
 pub const WALLS_BURN: f64 = 0.02;
+/// Barrels that fit into a home, the biomass that each holds, and the share of the rot that it keeps
+/// away: staves and a lid keep out the damp and the mice.
+pub const BARRELS: f64 = 4.0;
+pub const BARREL: f64 = 3.0;
+pub const BARREL_KEEPS: f64 = 0.95;
+/// Ticks of work with a sharp tool that a barrel takes, out of one load of wood.
+pub const COOPERING: f64 = 16.0;
 /// Biomass that is enough for a winter.
 pub const LARDER: f64 = 10.0;

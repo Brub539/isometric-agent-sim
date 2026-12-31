@@ -1,4 +1,4 @@
-//! Where one could go. The eyes and the notebook offer up to thirteen places, each described in the
+//! Where one could go. The eyes and the notebook offer up to fourteen places, each described in the
 //! same words and with what the way there costs. The mind weighs them and picks; the legs find the
 //! way.
 
@@ -18,9 +18,12 @@ pub const ANIMAL: usize = 8;
 pub const WARM_AT: usize = 9;
 pub(super) const BUILD_AT: usize = 10;
 const ONWARD: usize = 11;
+/// Stones for a tool, or boulders to cut for whoever has one.
 pub(super) const STONES_AT: usize = 12;
 /// The hungriest of its own children that it hears.
 pub const CHILD_AT: usize = 13;
+/// The nearest vein of iron.
+pub(super) const IRON_AT: usize = 14;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
@@ -94,6 +97,7 @@ impl World {
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(there) as u8 as f32;
         place[P_STONE] = near * self.stones_at(there) as u8 as f32;
+        self.see_mine(there, near, place);
         self.describe_ground(there, near, place);
         self.see_walls(here, there, near, place);
         near

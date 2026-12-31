@@ -11,8 +11,13 @@ impl World {
     }
 
     pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
-        if !self.stones_at(t) || self.agents.tool[i] >= 1.0 {
+        if !self.stones_at(t) || self.agents.iron[i] > 0.0 && self.agents.tool[i] >= CARVES {
             return 0.0;
+        }
+        if self.agents.tool[i] >= 1.0 {
+            self.add_points(i, KNAPPED, false);
+            self.agents.worked[i] = true;
+            return WORK_COST;
         }
         self.agents.tool[i] = (self.agents.tool[i] + SHARPEN).min(1.0);
         self.agents.worked[i] = true;
@@ -73,7 +78,7 @@ impl World {
     /// Plants a seed out of the hand, or weeds what grows here, and waters it where there is water at hand.
     pub fn farm(&mut self, i: usize, t: usize) -> f64 {
         if self.tiles.plant_at[t] >= 0 {
-            self.till(t, self.agents.tool[i]);
+            self.till(t, self.edge(i));
             if let Some(pool) = self.drinks_from(i, t).filter(|_| self.tiles.moist[t] < 1.0) {
                 self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
                 self.draw(pool, BUCKET);
@@ -88,7 +93,7 @@ impl World {
             let Some(food) = seeds.filter(|_| self.vacant(t)) else {
                 return self.raise_trees(i, t);
             };
-            self.till(t, self.agents.tool[i]);
+            self.till(t, self.edge(i));
             self.use_held(i, SEEDLING);
             self.sprout(
                 t,
