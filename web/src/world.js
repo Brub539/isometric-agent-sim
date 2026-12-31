@@ -31,23 +31,23 @@ const FOLLOWED = Object.entries({
   sown: "plants.from",
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
-  ...table("homes", "strength owner door wood"),
+  ...table("homes", "strength owner door wood barrels"),
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
-  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock aims shoot"),
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot"),
   ...table("agents", "milked"),
-  ...table("tiles", "blaze doused trees tilled rich dung"),
+  ...table("tiles", "blaze doused trees tilled rich dung worn"),
   ajar: "homes.ajar",
   beams: "homes.timber",
   blocks: "homes.rock",
 });
 /** What changes so slowly that a look now and then is enough. */
-const SLOW = new Set("moist wet ice trees tilled rich dung".split(" "));
+const SLOW = new Set("moist wet ice trees tilled rich dung worn".split(" "));
 const SELDOM = 8; // ticks between two such looks
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");
-const LAND = "level kind warmth flowx flowy pool".split(" ");
+const LAND = "level kind warmth flowx flowy pool mines".split(" ");
 
 function table(name, columns) {
   return Object.fromEntries(columns.split(" ").map((column) => [column, `${name}.${column}`]));

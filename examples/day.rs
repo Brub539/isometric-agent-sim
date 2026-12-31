@@ -37,9 +37,10 @@ fn main() {
             p.tick();
             let w = &p.world;
             if w.alive() == 0 { break; }
-            if tick < from - DAY { continue; }
+            if tick < from - DAY && std::env::var("DEATHS").is_err() { continue; }
             let live = tick >= from;
             let a = &w.agents;
+            if std::env::var("DEATHS").is_ok() { for i in (0..a.len()).filter(|&i| a.died[i] != LIVING) { let c = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire"][a.died[i] as usize]; *o.num.entry(Box::leak(format!("~{} {} day {}", if a.age[i] < ADULT { "child" } else { "grown" }, c, w.tick / DAY).into_boxed_str())).or_default() += 1.0; } }
             if live { for e in &w.events { *o.num.entry(match e.kind { Kind::Built => "homes built", Kind::Ruined => "homes lost", Kind::Forged => "ore smelted", Kind::Hunted => "animals killed", Kind::Struck => "blows", Kind::Gave => "gifts", Kind::Raised => "wall loads", _ => continue }).or_default() += 1.0; } }
             let at = (w.tick % DAY) as usize * HOURS / DAY as usize;
             let lit = ((w.tick % DAY) as f64) < DAYLIGHT * DAY as f64;
@@ -82,6 +83,7 @@ fn main() {
         o.people.push(w.alive() as f64);
         o
     }).collect();
+    if std::env::var("QUICK").is_ok() { let t = |k: usize| runs.iter().map(|r| r.people[k.min(r.people.len()-1)]).sum::<f64>(); println!("{:.0} of 100", 100.0 * t(1) / t(0)); return; }
     let sum = |f: &dyn Fn(&All) -> f64| runs.iter().map(f).sum::<f64>();
     let grown = sum(&|r| r.num.get("=grown").copied().unwrap_or(0.0)).max(1.0);
     println!("people for every 100 that landed: {:.0}, islands with people {}/{}", 100.0 * sum(&|r| *r.people.last().unwrap()) / sum(&|r| r.people[0]), runs.iter().filter(|r| *r.people.last().unwrap() > 0.0).count(), n);
@@ -93,7 +95,8 @@ fn main() {
     }
     let mut names: Vec<&str> = runs.iter().flat_map(|r| r.num.keys().copied()).collect(); names.sort(); names.dedup();
     let per_day = days as f64;
-    println!("for 100 grown people, in a day: {}", names.iter().filter(|n| !n.starts_with('=')).map(|n| format!("{n} {:.1}", 100.0 * sum(&|r| r.num.get(n).copied().unwrap_or(0.0)) / grown / per_day)).collect::<Vec<_>>().join(", "));
+    println!("for 100 grown people, in a day: {}", names.iter().filter(|n| !n.starts_with('=') && !n.starts_with('~')).map(|n| format!("{n} {:.1}", 100.0 * sum(&|r| r.num.get(n).copied().unwrap_or(0.0)) / grown / per_day)).collect::<Vec<_>>().join(", "));
+    for n in names.iter().filter(|n| n.starts_with('~')) { println!("{n}: {:.0}", sum(&|r| r.num.get(n).copied().unwrap_or(0.0))); }
     println!("for 100 grown people, at the end: {}", names.iter().filter(|n| n.starts_with('=')).map(|n| format!("{} {:.1}", &n[1..], 100.0 * sum(&|r| r.num.get(n).copied().unwrap_or(0.0)) / grown)).collect::<Vec<_>>().join(", "));
     println!("{:16}{}   all", "% of the hour", (0..HOURS).map(|h| format!("{:4}", (6 + 2 * h) % 24)).collect::<String>());
     let hour = |h: usize| sum(&|r| r.hours[h].iter().sum::<f64>()).max(1.0);

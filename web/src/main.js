@@ -16,7 +16,7 @@ import { Training } from "./training.js";
 import { WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
-const SPEEDS = { "1×": 5, "4×": 20, "16×": 80 }; // ticks a second
+const SPEEDS = { "1×": 8, "4×": 32, "16×": 128 }; // ticks a second
 const ISLAND = { size: 128, people: 182 };
 const FRAME = 10; // milliseconds a frame may spend on the simulation
 const HASTE = 28; // and while a story is told again
@@ -26,7 +26,7 @@ const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by 
 const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
 const MAP = 140; // pixels along the side of the small map
 
-const page = { playing: true, speed: 20, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
+const page = { playing: true, speed: 8, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
 let engine, view, scene, training;
 const pace = new Pace();
 
@@ -239,7 +239,7 @@ function wire() {
   $("speeds").replaceChildren(
     ...Object.keys(SPEEDS).map((name) => el("button", { onclick: () => choose(name) }, name)),
   );
-  choose("4×");
+  choose("1×");
   gestures($("world"), {
     pan: (from, to) => ((view.follow = false), view.camera.pan(from, to)),
     turn: (around, over) => view.camera.turn(around, over),

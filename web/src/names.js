@@ -1,16 +1,16 @@
 // Names and measures shared with the engine.
 
 export const [SEA, FRESH, SAND, GRASS, FOREST, MARSH, ROCK, SNOW] = Array(8).keys();
-export const DAY = 400; // ticks
+export const DAY = 800; // ticks
 export const DAWN_TO_DUSK = 0.6; // of a day
-export const LIFE_YEAR = 60; // ticks
-export const ADULT = 840; // ticks
+export const LIFE_YEAR = 120; // ticks
+export const ADULT = 1680; // ticks
 
-export const YEAR = 1200; // ticks
+export const YEAR = 4800; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged"];
 
 /** What people die of, in the order of the engine. */
 export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire"];
@@ -23,9 +23,9 @@ export const SENSES = {
   Struck: [70, 71],
   Crying: [72],
   Animals: [19, 20, 55, 56, 57, 58, 69],
-  Homes: [25, 26, 27, 38, 39],
+  Homes: [25, 26, 27, 38, 39, 75],
   Fire: [22, 62],
-  Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64],
+  Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64, 73, 74],
   Weapons: [41, 42, 43, 44, 45, 46],
   Walls: [47, 48, 49, 50, 51, 52, 53, 54],
   Territory: [66, 67, 68],
@@ -43,30 +43,31 @@ export const ACTS = {
   "To animal": [8],
   "To fire": [9],
   "To stone": [12],
+  "To iron": [14],
   Onward: [11],
   Rest: [0],
-  Eat: [14, 30],
-  Drink: [15],
-  Take: [16],
-  Give: [17],
-  Hit: [18],
-  Make: [19],
-  Fire: [20],
-  Farm: [21],
-  Build: [22],
-  Child: [23],
-  Store: [24],
-  Hunt: [25],
-  "Break in": [26],
-  Sleep: [27],
-  Hew: [28],
-  Pour: [29],
-  "Put down": [31], // a load, on a tile near by: an act after all others
+  Eat: [15, 31],
+  Drink: [16],
+  Take: [17],
+  Give: [18],
+  Hit: [19],
+  Make: [20],
+  Fire: [21],
+  Farm: [22],
+  Build: [23],
+  Child: [24],
+  Store: [25],
+  Hunt: [26],
+  "Break in": [27],
+  Sleep: [28],
+  Hew: [29],
+  Pour: [30],
+  "Put down": [32], // a load, on a tile near by: an act after all others
 };
 
 /** The same in fewer rows, for a small screen. The act that is chosen shows by its own name. */
 export const ACTS_SHORT = {
-  Go: Object.keys(ACTS).filter((name) => ACTS[name].every((n) => n >= 1 && n <= 13)).flatMap((name) => ACTS[name]),
+  Go: Object.keys(ACTS).filter((name) => ACTS[name].every((n) => n >= 1 && n <= 14)).flatMap((name) => ACTS[name]),
   Rest: [...ACTS.Rest, ...ACTS.Sleep],
   Eat: ACTS.Eat,
   Drink: ACTS.Drink,

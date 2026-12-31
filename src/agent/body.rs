@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::sunlight::brightness;
 
 impl World {
     /// Mass and room for fat, by age and genes.
@@ -201,7 +202,9 @@ impl World {
         self.get_wet(i, t);
         let extra = self.keep_warm(i, t, lit);
         self.sleep(i, t, extra);
-        let still = if self.agents.asleep[i] > 0 { ASLEEP_COST } else { 1.0 };
+        let night = 1.0 - brightness(self.tick);
+        let asleep = NAP_COST + (ASLEEP_COST - NAP_COST) * night;
+        let still = if self.agents.asleep[i] > 0 { asleep } else { 1.0 };
         let mut cost = rate * (still + extra);
         if self.agents.pregnant[i] > 0 {
             cost += MOTHER_COST / PREGNANCY as f64;

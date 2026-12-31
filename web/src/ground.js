@@ -21,7 +21,7 @@ export const COLOURS = {
 const DRY = rgb("#d6cb93");
 const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
-const WORN = [0.85, 0.75, 0.45, 0.15]; // how trodden it is, by how many tiles away the home is
+const WORN = [0.85, 0.5]; // how trodden it is, by how many tiles away the home is
 const TILLED = rgb("#8a6a4a"); // and of a plot
 const CHAR = rgb("#3a332e"); // where a fire went through
 const LIVING = [GRASS, FOREST, MARSH]; // turn yellow in a drought
@@ -100,7 +100,7 @@ export class Ground {
     this.colours.load(pixels);
   }
 
-  /** The earth around homes, where everybody walks: it makes a clearing of a camp. */
+  /** Bare earth: around homes, and wherever many have walked. */
   worn(now) {
     const { width, kind } = this.land;
     const worn = new Float32Array(kind.length);
@@ -113,6 +113,8 @@ export class Ground {
           if (far <= reach && kind[t] > FRESH) worn[t] = Math.max(worn[t], WORN[far]);
         }
     });
+    // And the paths that feet have trodden.
+    for (let t = 0; t < kind.length; t++) if (now.worn[t] > 0.05 && kind[t] > FRESH) worn[t] = Math.max(worn[t], 0.95 * Math.min(1, now.worn[t] * 1.5));
     return worn;
   }
 

@@ -23,7 +23,7 @@ pub const CURRENT: f64 = 0.04;
 /// start, growing 8.6% a year, which doubles it every 8.1 years.
 pub const GOMPERTZ_START: f64 = 1.47e-4 / LIFE_YEAR as f64;
 /// The exponential of 0.086 / LIFE_YEAR.
-pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
+pub const GOMPERTZ_GROWTH: f64 = 1.000716923533581;
 /// The odds of dying stop rising near 105 years, at one in two each year [real: Barbi et al. 2018].
 pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
 /// Tiredness gained walking, and lost resting if nobody needs sleep, per tick [chosen].
@@ -46,10 +46,11 @@ pub const SLEEP_CYCLE: i32 = 40;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
 pub const WET_SLEEP: f64 = 0.4;
 pub const COLD_SLEEP: f64 = 0.5;
-/// What a sleeping body burns next to one that is awake and still [chosen; real: about 0.8]. A year has
-/// only three nights here, so each stands for more than a hundred real ones. At 0.8 a night's sleep would cost up to
+/// What a sleeping body burns next to one that is awake and still, by day [real: about 0.8] and by
+/// night [chosen]. A year has only six nights here, so each stands for more than a hundred real ones. At 0.8 a night's sleep would cost up to
 /// half of all reserves. Now it costs a few hundredths, and a real one about one. Shivering comes on
 /// top in full, so a cold bed is still dear.
+pub const NAP_COST: f64 = 0.8;
 pub const ASLEEP_COST: f64 = 0.1;
 /// Poison cleared a tick, and the harm and the energy that one unit of it costs a tick.
 pub const POISON_OUT: f64 = 0.01;
