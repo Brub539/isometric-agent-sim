@@ -41,7 +41,7 @@ export class Sizes {
     this.scene = new Scene(gl);
     this.lay(new Float32Array(BUILDINGS.length * 2).fill(1));
     this.table = table(this.engine.ask("sizes"));
-    this.sizes = this.kept() ?? this.table.map(({ proposed }) => proposed);
+    this.sizes = this.kept() ?? this.table.map(({ chosen }) => chosen);
     this.write();
     this.build();
     gestures(this.canvas, {
@@ -151,10 +151,10 @@ export class Sizes {
   write() {
     this.lines = this.table.map((building, k) => this.line(building, k));
     this.said = el("p", { role: "status" });
-    this.lists = [["Proposed", ({ proposed }) => proposed], ["As today", ({ today }, k) => today ?? this.sizes[k]]];
+    this.lists = [["Chosen", ({ chosen }) => chosen], ["As before", ({ before }, k) => before ?? this.sizes[k]]];
     this.presets = this.lists.map(([name, from]) => el("button", { onclick: () => this.all(from) }, name));
     this.list.replaceChildren(
-      el("header", {}, el("h1", {}, "How large should each building be?"), el("div", { class: "row", role: "group", "aria-label": "All sizes at once" }, ...this.presets)),
+      el("header", {}, el("h1", {}, "How large each building is"), el("div", { class: "row", role: "group", "aria-label": "All sizes at once" }, ...this.presets)),
       el("h2", {}, "Built today"),
       ...this.lines.slice(0, PLANNED).map(({ line }) => line),
       el("h2", {}, "Planned, nobody builds these yet"),
@@ -164,10 +164,10 @@ export class Sizes {
     this.pressAll();
   }
 
-  line({ name, use, sizes, today, proposed }, what) {
+  line({ name, use, sizes, before, chosen }, what) {
     const one = sizes.length === 1; // a piece of wall, or a well
-    const offered = [...sizes, proposed, today].filter((size, k, all) => size && all.findIndex((other) => same(size, other)) === k);
-    const label = (size) => (same(size, proposed) ? "proposed" : same(size, today) ? "today" : "");
+    const offered = [...sizes, chosen, before].filter((size, k, all) => size && all.findIndex((other) => same(size, other)) === k);
+    const label = (size) => (same(size, chosen) ? "chosen" : same(size, before) ? "before" : "");
     const chips = offered.map((size) => ({ size, button: el("button", { onclick: () => this.choose(what, [...size]) }, plan(size), el("b", {}, by(size)), label(size) && el("small", {}, label(size))) }));
     const step = (k, by) => el("button", { "aria-label": `${by > 0 ? "More" : "Fewer"} squares ${k ? "deep" : "across"}`, onclick: () => this.choose(what, this.sizes[what].map((n, j) => (j === k ? Math.min(MOST, Math.max(1, n + by)) : n))) }, by > 0 ? "+" : "−");
     const counts = [0, 1].map(() => el("output", {}));
@@ -199,7 +199,7 @@ export class Sizes {
 
   /** The choice as text, to send. */
   text() {
-    return `My building sizes, across by deep:\n${this.table.map(({ name, proposed }, k) => `${name} ${by(this.sizes[k])}${same(this.sizes[k], proposed) ? "" : ` (proposed ${by(proposed)})`}`).join("\n")}`;
+    return `My building sizes, across by deep:\n${this.table.map(({ name, chosen }, k) => `${name} ${by(this.sizes[k])}${same(this.sizes[k], chosen) ? "" : ` (chosen ${by(chosen)})`}`).join("\n")}`;
   }
 
   async copy() {

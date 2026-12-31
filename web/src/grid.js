@@ -1,7 +1,7 @@
 // The grid as the page speaks of it: the buildings by their numbers in the engine's table of sizes (constants/sizes.rs),
 // and why one cannot stand somewhere, in words. What is free and what is not is up to the engine.
 
-/** Names in the order of the table, what each is for, and the sizes offered besides today's and the proposed one. */
+/** Names in the order of the table, what each is for, and the sizes offered besides what it took before and the chosen one. */
 export const BUILDINGS = [
   ["Windbreak", "A screen of branches for the first nights", [[1, 1], [2, 1]]],
   ["Hut", "Where most families live today", [[1, 1], [2, 1], [2, 2]]],
@@ -30,7 +30,7 @@ const WORDY = 9; // numbers for each building in what the engine tells of the ta
 export function table(numbers) {
   return BUILDINGS.map((building, k) => {
     const [a, b, c, d, across, deep, firm, door, apart] = numbers.slice(k * WORDY, (k + 1) * WORDY);
-    return { ...building, today: a ? [a, b] : null, proposed: [c, d], size: [across, deep], firm, door: door > 0, apart };
+    return { ...building, before: a ? [a, b] : null, chosen: [c, d], size: [across, deep], firm, door: door > 0, apart };
   });
 }
 

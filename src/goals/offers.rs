@@ -142,7 +142,7 @@ impl World {
                 use crate::agent::weapons::Craft::{Blocks, Bucket, Shield};
                 self.set.has(TOOLS) && matches!(self.craft(i, t), Some(Blocks | Bucket | Shield))
             }
-            PLANT_TREES => worker && has_wood() && self.takes_trees(t),
+            PLANT_TREES => worker && has_wood() && self.wants_trees(t),
             JOIN => worker && who().is_some_and(|j| self.may_join(i, j)),
             UNDO => self.set.has(RAIDS) && self.piece_at_hand(i).is_some(),
             _ => false,

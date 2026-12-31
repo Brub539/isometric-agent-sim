@@ -55,11 +55,21 @@ impl World {
 
     /// Sets young trees on a tile, out of the wood that it brings, as long as there is room.
     pub(super) fn plant_trees(&mut self, i: usize, at: usize) -> Do {
-        if !self.takes_trees(at) {
-            return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };
+        // One load is enough for a tile. Nobody cuts down again what they have just set.
+        let begun = self.tiles.trees[at] > self.agents.goal_had[i] + 1e-6;
+        if begun && !self.has_wood(i, CUTTINGS) {
+            return Do::Done;
         }
-        if let Some(next) = self.fetch(i, Ware::Wood, CUTTINGS) {
-            return next;
+        if begun && !self.takes_trees(at) {
+            return Do::Done;
+        }
+        if !begun {
+            if !self.wants_trees(at) {
+                return Do::Stuck;
+            }
+            if let Some(next) = self.fetch(i, Ware::Wood, 1.0) {
+                return next;
+            }
         }
         self.now_does(i, CARRIES);
         if let Some(next) = self.go(i, at) {

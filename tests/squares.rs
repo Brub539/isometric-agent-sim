@@ -20,7 +20,7 @@ fn board(sizes: impl Fn(&Size) -> [u8; 2]) -> (World, Vec<(usize, Plot)>) {
 
 /// The same clearing, empty. Its middle and the tiles around that are level and firm.
 fn clearing() -> (World, usize) {
-    let (mut w, laid) = board(|s| s.proposed);
+    let (mut w, laid) = board(|s| s.chosen);
     for (_, plot) in laid {
         for (x, y) in plot.squares() {
             let t = w.map.grid.tile(x, y).unwrap();
@@ -28,7 +28,7 @@ fn clearing() -> (World, usize) {
             w.tiles.tilled[t] = 0.0;
         }
     }
-    w.sizes = std::array::from_fn(|k| SIZES[k].proposed);
+    w.sizes = std::array::from_fn(|k| SIZES[k].chosen);
     let t = w.map.grid.tile(BOARD.1 + 12, BOARD.2 + 16).unwrap();
     assert!(w.home_on(t).is_none() && w.site_on(t).is_none());
     (w, t)
@@ -50,17 +50,17 @@ fn the_page_knows_the_buildings_in_the_order_of_the_table() {
     for size in &SIZES {
         let at = page[from..].find(&format!("[\"{}\"", size.name));
         from += at.unwrap_or_else(|| panic!("{} is missing, or not in its place", size.name));
-        for [across, deep] in size.today.into_iter().chain([size.proposed]) {
+        for [across, deep] in size.before.into_iter().chain([size.chosen]) {
             assert!((1..=LONGEST).contains(&across) && (1..=LONGEST).contains(&deep), "{}", size.name);
         }
     }
     let w = World::new(Settings { w: 32, h: 32, founders: 0, parts: PARTS_ALL }, 1);
-    assert_eq!(w.sizes[A_HOUSE], SIZES[A_HOUSE].today.unwrap(), "until sizes are chosen, today's hold");
+    assert_eq!(w.sizes[A_HOUSE], SIZES[A_HOUSE].chosen, "what was chosen is in force");
 }
 
 #[test]
 fn everything_in_a_village_has_its_own_squares_and_a_way_to_its_door() {
-    for sizes in [|s: &Size| s.proposed, |s: &Size| s.today.unwrap_or(s.proposed)] {
+    for sizes in [|s: &Size| s.chosen, |s: &Size| s.before.unwrap_or(s.chosen)] {
         let (w, laid) = board(sizes);
         for (a, &(what, plot)) in laid.iter().enumerate() {
             let name = SIZES[what].name;

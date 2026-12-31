@@ -5,10 +5,10 @@
 
 pub struct Size {
     pub name: &'static str,
-    /// Squares across and deep: those in force today, and those proposed on 31 December 2026. What nobody
-    /// can build yet has only a proposal.
-    pub today: Option<[u8; 2]>,
-    pub proposed: [u8; 2],
+    /// Squares across and deep, as Bruno chose them on 31 December 2026, and what those that people build took
+    /// before.
+    pub before: Option<[u8; 2]>,
+    pub chosen: [u8; 2],
     /// Patches of each of its squares, out of 16, that have to be firm.
     pub firm: u32,
     /// It has a door, and the row of squares before that stays free.
@@ -19,23 +19,23 @@ pub struct Size {
     pub open: bool,
 }
 
-const fn now(name: &'static str, today: [u8; 2], proposed: [u8; 2], firm: u32, door: bool) -> Size {
-    Size { name, today: Some(today), proposed, firm, door, apart: 0, open: true }
+const fn now(name: &'static str, before: [u8; 2], chosen: [u8; 2], firm: u32, door: bool) -> Size {
+    Size { name, before: Some(before), chosen, firm, door, apart: 0, open: true }
 }
 
-const fn plan(name: &'static str, proposed: [u8; 2], firm: u32, door: bool, apart: i32, open: bool) -> Size {
-    Size { name, today: None, proposed, firm, door, apart, open }
+const fn plan(name: &'static str, chosen: [u8; 2], firm: u32, door: bool, apart: i32, open: bool) -> Size {
+    Size { name, before: None, chosen, firm, door, apart, open }
 }
 
 pub const SIZES: [Size; BUILDINGS] = [
-    //   name           today   proposed firm door
+    //   name           before  chosen  firm door
     now("Windbreak", [1, 1], [1, 1], 8, true),
     now("Hut", [1, 1], [1, 1], 12, true),
     now("House", [1, 1], [2, 2], 16, true),
     now("Wall", [1, 1], [1, 1], 0, false),
     now("Tower", [1, 1], [1, 1], 12, false),
     now("Field", [1, 1], [3, 2], 8, false),
-    //    name          proposed firm door apart open
+    //    name          chosen  firm door apart open
     plan("Meeting fire", [3, 3], 8, false, 1, true),
     plan("Granary", [2, 2], 16, true, 1, false),
     plan("Workshop", [3, 2], 12, true, 0, false),

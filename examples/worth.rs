@@ -8,7 +8,7 @@ use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
 type Give = fn(&mut World, usize);
-const GIFTS: [(&str, Give); 13] = [
+const GIFTS: [(&str, Give); 16] = [
     ("nothing", |_, _| {}),
     ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
     ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
@@ -22,6 +22,9 @@ const GIFTS: [(&str, Give); 13] = [
     ("told to gather food", |w, i| told(w, i, GATHER)),
     ("told to build a home", |w, i| told(w, i, SETTLE)),
     ("a windbreak", |w, i| home(w, i, 0.5, 0.0)),
+    ("sent to sleep every night", |_, _| {}),
+    ("a hut, and sent home every night", |w, i| home(w, i, SOUND_HUT, 0.0)),
+    ("a house, and sent home every night", |w, i| home(w, i, HOUSE, 0.0)),
 ];
 /// They have to do it themselves, with all that it costs.
 fn told(w: &mut World, i: usize, goal: u8) {
@@ -46,19 +49,35 @@ fn main() {
     let size: usize = std::env::var("SIZE").map_or(96, |v| v.parse().unwrap());
     let last = std::env::var("DAYS").map_or(2, |v| v.parse::<i32>().unwrap()) * DAY;
     let runs: Vec<Vec<Vec<f64>>> = (0..n).into_par_iter().map(|seed| {
-        GIFTS.iter().enumerate().filter(|(g, _)| only.contains(g)).map(|(_, (_, give))| {
+        GIFTS.iter().enumerate().filter(|(g, _)| only.contains(g)).map(|(g, (_, give))| {
             let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
             let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
             for _ in 0..at { p.tick(); }
             let who: Vec<(usize, i32)> = (0..p.world.agents.len()).filter(|&i| p.world.agents.energy[i] > 0.0 && p.world.agents.age[i] >= ADULT && p.world.agents.age[i] < 5 * ADULT / 2).step_by(4).map(|i| (i, p.world.agents.uid[i])).collect();
+            // FAMILY: how their children fare counts too, as it does for them.
+            let family = std::env::var("FAMILY").is_ok();
+            let young: Vec<Vec<(usize, i32)>> = who.iter().map(|&(i, _)| (0..p.world.agents.len()).filter(|&j| p.world.agents.energy[j] > 0.0 && p.world.agents.age[j] < ADULT && p.world.parent_of(i, j)).map(|j| (j, p.world.agents.uid[j])).collect()).collect();
             for &(i, _) in &who { give(&mut p.world, i); }
             let mut out = vec![];
             let mut sum = vec![0.0; who.len()];
             for t in 1..=last {
-                p.tick();
+                p.think();
+                // Those who are sent to bed are sent again until day breaks.
+                if g >= 13 && isosim_engine::world::sunlight::brightness(p.world.tick) < 0.1 {
+                    for &(i, uid) in &who {
+                        let a = &p.world.agents;
+                        if a.uid[i] != uid || a.energy[i] <= 0.0 || a.asleep[i] > 0 || a.goal[i] == NAP { continue }
+                        let at = usize::try_from(a.home[i]).ok().filter(|_| g > 13).unwrap_or(p.world.tile(i));
+                        p.world.begin_goal(i, NAP, at, None);
+                        p.world.settle_mind(i, DONE);
+                    }
+                }
+                p.act();
                 for (k, &(i, uid)) in who.iter().enumerate() {
                     let a = &p.world.agents;
-                    sum[k] += if a.uid[i] == uid && a.energy[i] > 0.0 { 1.0 + p.world.comfort(i) } else { 0.0 };
+                    let well = |i: usize, uid: i32| if a.uid[i] == uid && a.energy[i] > 0.0 { 1.0 + p.world.comfort(i) } else { 0.0 };
+                    sum[k] += well(i, uid);
+                    if family { sum[k] += 0.5 * young[k].iter().map(|&(j, uid)| well(j, uid)).sum::<f64>(); }
                 }
                 if [DAY / 2, DAY, last].contains(&t) { out.push(100.0 * sum.iter().sum::<f64>() / t as f64 / who.len().max(1) as f64); }
             }

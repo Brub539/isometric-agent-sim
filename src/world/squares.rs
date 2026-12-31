@@ -51,9 +51,9 @@ pub struct Plot {
 }
 
 /// The size in force from the start.
-pub fn usual_size(what: usize, proposed: bool) -> [u8; 2] {
+pub fn usual_size(what: usize, before: bool) -> [u8; 2] {
     let size = &SIZES[what];
-    size.today.filter(|_| !proposed).unwrap_or(size.proposed)
+    size.before.filter(|_| before).unwrap_or(size.chosen)
 }
 
 /// What a home of this strength counts as.

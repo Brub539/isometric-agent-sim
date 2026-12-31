@@ -118,7 +118,7 @@ fn whoever_lends_a_hand_builds_for_the_other_and_they_get_to_know_each_other_fas
     w.tiles.plant_at[t] = -1;
     w.begin_goal(0, SETTLE, t, None);
     w.agents.load[0] = 1.0;
-    w.join_in(1, 0);
+    w.order(1, JOIN, t, Some(0));
     assert_eq!((w.agents.goal[1], w.agents.goal_at[1], w.helped(1)), (SETTLE, t as i32, Some(0)));
     let mut stands = 0.0;
     let was = [w.knows(0, 1), w.knows(0, 2)];
@@ -166,4 +166,16 @@ fn some_islands_begin_with_a_store_and_work_to_be_had() {
         work += (0..w.agents.len()).any(open) as i32;
     }
     assert!(stores * 3 >= islands && work * 2 >= stores, "{stores} stores, {work} with work, on {islands} islands");
+}
+
+#[test]
+fn whoever_watches_can_fill_a_store_and_ask_for_work() {
+    let (mut w, t, _) = around_a_hut(FOUNDERS);
+    assert!(!w.ask(16, t), "it is no store yet");
+    go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; FOUNDERS]);
+    let was = w.stored(0);
+    assert!(w.ask(16, t) && (w.stored(0) - was - GIFT).abs() < 1e-9);
+    assert!(w.ask(11, t) && w.jobs.goal.contains(&COOPER));
+    assert!(w.ask(14, t) && !w.ask(14, t), "all are taken back, and then there are none");
+    assert!(w.ask(20, t) && w.pays == 0.0);
 }

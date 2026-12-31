@@ -35,6 +35,8 @@ pub const OFFERS_FIRST: f64 = 0.4;
 pub const OFFERS_RISE: f64 = 400.0;
 pub const OFFERS_FALL: f64 = 0.95;
 pub const JOBS_EVERY: i32 = 10;
+/// Food that whoever watches puts into a store at a time, in biomass: eight days for one grown person.
+pub const GIFT: f64 = 20.0;
 /// Ticks between two looks of the planner at what is missing.
 pub const COUNCIL_EVERY: i32 = 25;
 /// Tiles around the store in which the planner counts trees, and full woods there below which some are set.

@@ -122,6 +122,11 @@ impl World {
         self.set.has(STOCKS) && free && open && wet
     }
 
+    /// Is it such ground, and bare?
+    pub fn wants_trees(&self, t: usize) -> bool {
+        self.takes_trees(t) && !self.map.woody[t] && self.tiles.trees[t] < TWIGS
+    }
+
     /// i sets cuttings of the wood it carries into the ground. Returns the energy it took.
     pub(crate) fn set_tree(&mut self, i: usize, t: usize) -> f64 {
         if !self.takes_trees(t) || !self.has_wood(i, CUTTINGS) {

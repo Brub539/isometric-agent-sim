@@ -390,7 +390,7 @@ pub extern "C" fn firm(t: usize) -> u32 {
     on(|p| p.island.as_ref().map_or(0, |i| i.world.firm(t)))
 }
 
-/// The table of sizes: for each building the squares across and deep today or 0 0, those proposed and those in
+/// The table of sizes: for each building the squares across and deep before there was a choice or 0 0, those chosen and those in
 /// force, the patches that must be firm, whether it has a door, and the squares it keeps from any roof.
 #[no_mangle]
 pub extern "C" fn sizes() -> bool {
@@ -398,7 +398,7 @@ pub extern "C" fn sizes() -> bool {
         let Some(island) = &p.island else { return false };
         p.numbers.clear();
         for (size, now) in TAKES.iter().zip(&island.world.sizes) {
-            let both = [size.today.unwrap_or([0, 0]), size.proposed, *now];
+            let both = [size.before.unwrap_or([0, 0]), size.chosen, *now];
             p.numbers.extend(both.as_flattened().iter().map(|&n| n as f32));
             p.numbers.extend([size.firm as f32, size.door as u8 as f32, size.apart as f32]);
         }
