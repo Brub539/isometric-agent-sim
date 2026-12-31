@@ -47,6 +47,10 @@ pub const LETS_GO: f32 = 0.00043;
 /// since it knows where to stand [chosen; residents mostly win against intruders in animals, Kokko 2006].
 pub const KNOWS_GROUND: f64 = 0.4;
 pub const STANDS_GROUND: f64 = 0.4;
+/// The land of a village is that of its families together: so many others count as its own, and ticks between
+/// two looks at who they are.
+pub const ALLIES: usize = 4;
+pub const ALLIES_EVERY: i32 = 64;
 /// Somebody sees to it when strangers walk on land of which its family has at least so much.
 pub const OWN_LAND: f32 = 0.3;
 /// A notched post says whose land it is while nobody is there: ticks of work with a sharp edge, and the share

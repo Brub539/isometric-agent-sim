@@ -25,10 +25,43 @@ impl World {
         Some(&self.posts[self.block_of(t)]).filter(|p| p.family >= 0)
     }
 
-    /// How much of the land of tile t the family of i has.
+    /// Is that the own family of i, or one that it lives with?
+    pub fn is_ours(&self, i: usize, family: i32) -> bool {
+        let own = || family == self.household_of(i) || self.agents.allies[i].contains(&family);
+        family >= 0 && own()
+    }
+
+    /// How much of the land of tile t is that of i's family and those it lives with.
     pub fn own_hold(&self, i: usize, t: usize) -> f32 {
-        let family = self.household_of(i);
-        self.holds_at(t).iter().find(|h| h.family == family).map_or(0.0, |h| h.how)
+        self.holds_at(t).iter().filter(|h| self.is_ours(i, h.family)).map(|h| h.how).sum()
+    }
+
+    /// Finds the families whose people i knows and has around it. One that it has lived with is not dropped for
+    /// another that it sees as much of.
+    pub(super) fn find_allies(&mut self, i: usize) {
+        let own = self.household_of(i);
+        let mut much: Vec<(i32, f32)> = vec![];
+        self.each_near(i, SIGHT as f64, |j| {
+            let (family, how) = (self.household_of(j), self.knows(i, j));
+            if family == own || how < KNOWN {
+                return;
+            }
+            match much.iter_mut().find(|m| m.0 == family) {
+                Some(m) => m.1 += how,
+                None => much.push((family, how)),
+            }
+        });
+        if much.is_empty() {
+            return;
+        }
+        for old in self.agents.allies[i].into_iter().filter(|&f| f >= 0 && f != own) {
+            match much.iter_mut().find(|m| m.0 == old) {
+                Some(m) => m.1 += 1.0,
+                None => much.push((old, 0.5)),
+            }
+        }
+        much.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        self.agents.allies[i] = std::array::from_fn(|k| much.get(k).map_or(-1, |m| m.0));
     }
 
     /// How much better i does something where it stands than on strange land.
@@ -45,32 +78,28 @@ impl World {
         if !self.set.has(LAND) {
             return;
         }
-        let family = self.household_of(i);
         for h in self.holds_at(t).iter().filter(|h| h.family >= 0) {
-            let q = if h.family == family { P_OWN_LAND } else { P_THEIR_LAND };
-            place[q] = place[q].max(near * h.how);
+            let q = if self.is_ours(i, h.family) { P_OWN_LAND } else { P_THEIR_LAND };
+            place[q] += near * h.how;
         }
         if let Some(post) = self.post_at(t) {
-            place[if post.family == family { P_OWN_POST } else { P_THEIR_POST }] =
-                near * post.sound;
+            let q = if self.is_ours(i, post.family) { P_OWN_POST } else { P_THEIR_POST };
+            place[q] = near * post.sound;
         }
     }
 
     /// Could a post of i stand on tile t, and is there none that will do for a while?
     pub fn may_post(&self, i: usize, t: usize) -> bool {
         let free = self.map.kind[t] > FRESH && self.home_on(t).is_none() && self.tiles.work[t] < 0;
-        let family = self.household_of(i);
-        self.set.has(LAND)
-            && free
-            && self.post_at(t).is_none_or(|p| p.family != family || p.sound < 0.6)
+        let lacks = self.post_at(t).is_none_or(|p| !self.is_ours(i, p.family) || p.sound < 0.6);
+        self.set.has(LAND) && free && lacks
     }
 
     /// Can i work on a post here now?
     pub fn can_post(&self, i: usize, t: usize) -> bool {
-        let family = self.household_of(i);
         let stands = self.post_at(t);
-        let lacks = stands.is_none_or(|p| p.family != family || p.sound < 1.0);
-        let strange = stands.is_some_and(|p| p.family != family);
+        let strange = stands.is_some_and(|p| !self.is_ours(i, p.family));
+        let lacks = strange || stands.is_none_or(|p| p.sound < 1.0);
         self.set.has(LAND) && lacks && (strange || self.has_wood(i, 1e-6))
     }
 
@@ -81,7 +110,8 @@ impl World {
         let (b, family, uid) = (self.block_of(t), self.household_of(i), self.agents.uid[i]);
         let some = (pace / POST_WORK) as f32;
         self.agents.worked[i] = true;
-        if self.posts[b].family >= 0 && self.posts[b].family != family {
+        let stands = self.posts[b].family;
+        if stands >= 0 && !self.is_ours(i, stands) {
             self.posts[b].sound -= some;
             if self.posts[b].sound <= 0.0 {
                 let whose = std::mem::replace(&mut self.posts[b], NO_POST).family;
@@ -94,7 +124,7 @@ impl World {
         self.blunt(i, CARVING / 2.0);
         let post = &mut self.posts[b];
         let was = post.sound;
-        let tile = if post.family < 0 { t as i32 } else { post.tile };
+        let (tile, family) = if stands < 0 { (t as i32, family) } else { (post.tile, stands) };
         *post = Post { tile, family, sound: (was + some).min(1.0) };
         if was < POST_DONE && self.posts[b].sound >= POST_DONE {
             self.note(Kind::Posted, uid, -1, t);
@@ -138,17 +168,13 @@ impl World {
         if !self.set.has(LAND) || self.agents.age[i] < ADULT {
             return false;
         }
-        let family = self.household_of(i);
         let mut there = false;
         self.crowd.each(self.agents.x[i], self.agents.y[i], self.sight(), |j| {
             there |= j != i
                 && self.agents.age[j] >= ADULT
                 && self.known.get(i, j) < KNOWN
-                && self
-                    .holds_at(self.tile(j))
-                    .iter()
-                    .any(|h| h.family == family && h.how >= OWN_LAND)
-                && self.household_of(j) != family;
+                && !self.is_ours(i, self.household_of(j))
+                && self.own_hold(i, self.tile(j)) >= OWN_LAND;
         });
         there
     }

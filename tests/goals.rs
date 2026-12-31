@@ -232,3 +232,16 @@ fn whoever_knows_the_ground_works_and_picks_faster_there() {
     assert_eq!(strange.1, 1.0);
     assert!(own.0 > 1.3 * strange.0 && own.1 > 1.3, "{strange:?} and {own:?}");
 }
+
+#[test]
+fn the_families_one_lives_with_count_as_ones_own() {
+    let (mut w, some) = morning(44);
+    let lives_with = |w: &World, i: usize| {
+        let near = |&&j: &&usize| j != i && w.apart2(i, j) < 9.0 && w.knows(i, j) >= KNOWN;
+        some.iter().find(near).copied().filter(|&j| w.household_of(j) != w.household_of(i))
+    };
+    let (i, j) = some.iter().find_map(|&i| lives_with(&w, i).map(|j| (i, j))).unwrap();
+    (0..2 * ALLIES_EVERY).for_each(|_| w.step(&vec![REST; w.agents.len()]));
+    assert!(w.is_ours(i, w.household_of(j)) && w.is_ours(i, w.household_of(i)));
+    assert!(!w.is_ours(i, 9999) && !w.is_ours(i, -1));
+}

@@ -74,11 +74,9 @@ impl World {
         }
     }
 
-    /// One act on what is here, so many times.
     /// Fetches a stake, takes down what others put up there, and sets up or renews its own.
     fn mark_land(&mut self, i: usize, at: usize) -> Do {
-        let family = self.household_of(i);
-        if self.post_at(at).is_some_and(|p| p.family == family && p.sound >= POST_DONE) {
+        if self.post_at(at).is_some_and(|p| self.is_ours(i, p.family) && p.sound >= POST_DONE) {
             return Do::Done;
         }
         if let Some(next) = self.fetch(i, Ware::Wood, POST_WOOD) {
@@ -98,6 +96,7 @@ impl World {
         }
     }
 
+    /// One act on what is here, so many times.
     fn by_hand(&mut self, i: usize, act: u8, times: i32) -> Do {
         let did = self.agents.goal_did[i];
         if did >= times || did > 0 && !self.can(i, act) {

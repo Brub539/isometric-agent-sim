@@ -74,6 +74,9 @@ pub extern "C" fn answer() -> *const usize {
     on(|p| p.answer.as_ptr())
 }
 
+/// How much plants rest in winter on the island of the page, as in the training of its people.
+const PLANTS_REST: f64 = 0.5;
+
 /// A new island. Its people all have one brain, each with some changes of its own, and pass them on.
 ///
 /// # Safety
@@ -86,7 +89,9 @@ pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *co
     let customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
     let stock = stock::varied(brain, 48, mutation, seed as u64);
     on(|p| {
-        p.island = Some(Population::new(set, seed as u64, stock, customs));
+        let mut island = Population::new(set, seed as u64, stock, customs);
+        island.world.trial[0] = PLANTS_REST;
+        p.island = Some(island);
         p.tale = None;
         p.watcher = Watcher::default();
     })

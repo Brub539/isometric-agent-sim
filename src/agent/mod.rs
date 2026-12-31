@@ -1,7 +1,7 @@
 //! Foragers: their bodies, what they sense and what they can do.
 
 use crate::columns::table;
-use crate::constants::{KNOWN_PITS, N_GENES, SORTS, TRADES};
+use crate::constants::{ALLIES, KNOWN_PITS, N_GENES, SORTS, TRADES};
 use genes::Genes;
 
 pub mod arrival;
@@ -205,6 +205,8 @@ table! {
         bent: [f64; SORTS] = [0.0; SORTS],
         /// How practised it is in each trade, from 0 to 1.
         practice: [f64; TRADES] = [0.0; TRADES],
+        /// The families it lives with beside its own, or -1.
+        allies: [i32; ALLIES] = [-1; ALLIES],
         /// It did what it tried to do.
         worked: bool = false,
         blocked: bool = false,

@@ -86,6 +86,10 @@ impl World {
                 let much = every as f64 * LIVES_THERE * does * arm;
                 let (b, family) = (self.block_of(t), self.household_of(i));
                 self.holds.use_land(b, family, much as f32);
+                let turn = (self.tick / every + self.agents.uid[i]) % (ALLIES_EVERY / MEET_EVERY);
+                if turn == 0 && self.set.has(LAND) {
+                    self.find_allies(i);
+                }
             }
             self.posts_speak(every);
         }
