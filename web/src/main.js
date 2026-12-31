@@ -5,6 +5,7 @@ import { Beside } from "./beside.js";
 import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
+import { DEDICATE, FOUND, OFFERS, SAYS, WAGES, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
 import { HUT } from "./house.js";
@@ -103,6 +104,7 @@ function follow(i) {
 /** Flies to the home on tile t and lifts its roof, or closes it with -1. */
 function visit(t) {
   view.home = t;
+  $("reply").textContent = "";
   if (t < 0) return;
   const { camera, land } = view;
   const [x, y] = land.centre(t);
@@ -261,7 +263,7 @@ function tell() {
   tellHome();
   if (selected < 0) return;
   $("who").textContent = `${fullName(now, selected)}, ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
-  $("kin").textContent = aboutPerson(now, selected);
+  $("kin").textContent = [aboutPerson(now, selected), ...forVillage(now, selected)].join(", ");
   $("aim").textContent = aim(now, selected);
   $("ask").hidden = now.age[selected] < ADULT / 2; // children can't be asked yet
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
@@ -275,7 +277,7 @@ function aim(now, i) {
 }
 
 /** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */
-const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants"];
+const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants", "Plant trees", "Go along"];
 
 const NEEDS_HOME = new Set(["Barrel", "Set stone", "Firewood", "Put things by"]);
 
@@ -294,11 +296,52 @@ function tellHome() {
   const { now, home, selected } = view;
   $("house").hidden = home < 0 || selected >= 0;
   if ($("house").hidden) return;
-  const { name, lines } = aboutHome(now, now.home[home], clock);
+  const h = now.home[home];
+  const store = storeAt(now, home);
+  const { name, lines } = store >= 0 ? aboutStore(now, store) : aboutHome(now, h, clock);
   $("house").firstElementChild.textContent = name;
   $("house").firstElementChild.style.setProperty("--group", view.groups.colour(view.groups.homes.get(home) ?? -1));
-  $("theirs").hidden = view.family < 0;
+  $("theirs").hidden = view.family < 0 || store >= 0;
+  $("dedicate").hidden = store >= 0 || !canGive(now, h, HUT);
+  $("village").hidden = store < 0;
   $("house").querySelector("dl").replaceChildren(...lines.flatMap(([label, text]) => [el("dt", {}, label), el("dd", {}, text)]));
+}
+
+/** Asks something of the home or the village whose panel is open, and says what came of it. */
+async function askVillage(what, says) {
+  const came = await engine.shape(what, view.home, about());
+  if (!came) return;
+  look();
+  $("reply").textContent = says?.[came.done ? 0 : 1] ?? "";
+  tellHome();
+}
+
+/** Goes from store to store. Where there is none yet, the best hut on the island becomes one. */
+async function meet() {
+  let all = stores(view.now);
+  const founds = !all.length;
+  if (founds) {
+    if (!(await engine.shape(FOUND, 0, about()))) return;
+    look();
+    all = stores(view.now);
+  }
+  if (!all.length) {
+    const { left, top } = $("meet").getBoundingClientRect();
+    tip([SAYS.Found[1]], left, top);
+    clearTimeout(page.tellingLand);
+    page.tellingLand = setTimeout(() => tip(null), 2 * READING);
+    return;
+  }
+  follow(-1);
+  visit(all[(all.indexOf(view.home) + 1) % all.length]);
+  if (founds) $("reply").textContent = SAYS.Found[0];
+  tellHome();
+}
+
+/** The planner's own offers: what it pays at most. */
+function setWage(name) {
+  for (const b of $("wages").children) b.setAttribute("aria-pressed", String(b.textContent === name));
+  if (view.home >= 0) askVillage(WAGES[name], [name === "Nothing" ? "The planner offers nothing of its own any more." : `The planner offers work for ${name.toLowerCase()} at most.`]);
 }
 
 function tip(lines, x, y) {
@@ -329,6 +372,10 @@ function wire() {
     const { x, y, reach } = spread(view.now, view.land, view.family);
     view.camera.fly({ x, y, far: view.camera.span(Math.max(NEAR, 2.6 * reach)) });
   };
+  $("meet").onclick = meet;
+  $("dedicate").onclick = () => askVillage(DEDICATE, SAYS.Dedicate);
+  $("offers").replaceChildren(...Object.keys(OFFERS).map((name) => el("button", { onclick: () => askVillage(OFFERS[name], SAYS[name]) }, name)));
+  $("wages").replaceChildren(...Object.keys(WAGES).map((name) => el("button", { "aria-pressed": String(name === "Usual pay"), onclick: () => setWage(name) }, name)));
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (speed) => {
     page.speed = speed;

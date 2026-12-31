@@ -51,7 +51,7 @@ export function doing(now, i, tile, kind) {
   const said = {
     [ACT.Eat]: "Eats", [ACT["Eat held"]]: "Eats", [ACT["Set down"]]: "Puts its load down", [ACT.Drink]: "Drinks", [ACT.Take]: "Picks up food", [ACT.Give]: "Gives food away", [ACT.Hit]: "Strikes somebody",
     [ACT.Fire]: "Feeds a fire", [ACT.Farm]: "Works in a field", [ACT.Child]: "Is with a partner", [ACT.Store]: "Stores food",
-    [ACT.Hunt]: "Hunts", [ACT["Break in"]]: "Breaks a door or wall", [ACT.Pour]: "Pours water", [ACT["Put down"]]: "Puts up a fence or wall", [ACT.Dig]: "Digs", [PROP]: "Sets a pillar",
+    [ACT.Hunt]: "Hunts", [ACT["Break in"]]: "Breaks a door or wall", [ACT.Pour]: "Pours water", [ACT["Put down"]]: "Puts up a fence or wall", [ACT.Dig]: "Digs", [PROP]: "Sets a pillar", [ACT.Plant]: "Sets young trees",
   };
   return said[last] ? [said[last], false] : ["Rests", true];
 }

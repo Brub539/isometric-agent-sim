@@ -7,5 +7,7 @@ const END = "a en is o ma ne ra vi lo ka".split(" ");
 
 /** The name of a person, by uid. */
 export const person = (uid) => FIRST[(uid * 37 + 11) % FIRST.length];
+/** The name of a village, by its number. */
+export const village = (n) => START[(n * 5 + 3) % START.length] + "ford holm wick stead by dale ton".split(" ")[(n * 3) % 7];
 /** The name of a family, by its number. Two among a few hundred may share one, as families do. */
 export const family = (house) => START[(house * 7) % START.length] + END[Math.floor(house / START.length + house * 3) % END.length];

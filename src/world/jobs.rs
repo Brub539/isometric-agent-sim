@@ -183,8 +183,8 @@ impl World {
         if self.villages.tile.is_empty() {
             return;
         }
-        if self.set.has(VILLAGES) && self.tick % COUNCIL_EVERY == 0 {
-            (0..self.villages.len()).for_each(|v| self.see_to_village(v, 1.0));
+        if self.set.has(VILLAGES) && self.pays > 0.0 && self.tick % COUNCIL_EVERY == 0 {
+            (0..self.villages.len()).for_each(|v| self.see_to_village(v, self.pays));
         }
         for i in 0..self.agents.len() {
             let Some(k) = self.job_of(i).filter(|_| self.agents.energy[i] > 0.0 && self.agents.asleep[i] <= 0) else { continue };

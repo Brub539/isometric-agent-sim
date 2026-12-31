@@ -84,8 +84,7 @@ impl World {
         }
     }
 
-    /// Where trees could be set, if there are fewer around the store than people use up. The nearest of the
-    /// barest ground, but not at the door.
+    /// Where trees could be set, if there are fewer around the store than people use up.
     fn lacks_trees(&self, at: usize) -> Option<usize> {
         let (x, y) = self.map.grid.place(at);
         let near = || (-WOODS_NEAR..=WOODS_NEAR).flat_map(|b| (-WOODS_NEAR..=WOODS_NEAR).map(move |a| (a, b)));
@@ -94,9 +93,54 @@ impl World {
         if trees >= WOODS_WANTED {
             return None;
         }
+        self.bare_ground(at)
+    }
+
+    /// The nearest ground around the store where trees would grow and there are none, but not at the door.
+    fn bare_ground(&self, at: usize) -> Option<usize> {
+        let (x, y) = self.map.grid.place(at);
+        let near = || (-WOODS_NEAR..=WOODS_NEAR).flat_map(|b| (-WOODS_NEAR..=WOODS_NEAR).map(move |a| (a, b)));
+        let tile = |(a, b): (i32, i32)| self.map.grid.tile(x + a, y + b);
         let outside = near().filter(|(a, b)| a.abs().max(b.abs()) >= 3);
         let fit = outside.filter_map(|d| tile(d).filter(|&t| self.takes_trees(t) && self.tiles.plant_at[t] < 0).map(|t| (d.0.abs().max(d.1.abs()), t)));
         fit.min().map(|f| f.1)
+    }
+
+    /// Whoever watches asks something of the village whose store stands on tile t. 6: the hut there becomes a store,
+    /// if enough people would belong to it. 7: so does the hut on the island that most would belong to.
+    /// 10 to 13: its planner offers work, a hut for a family without one, a barrel, better walls for the store, or
+    /// a guard; 14: all offers are taken back; 15: it offers to have trees set. 20 to 23: the planners offer nothing
+    /// of their own accord any more, or work for half, the usual or double pay. False if that can't be.
+    pub fn ask(&mut self, what: usize, t: usize) -> bool {
+        if what == 6 || what == 7 {
+            let best = || (0..self.homes.len()).map(|h| self.homes.tile[h] as usize).max_by_key(|&t| (self.would_join(t), t));
+            let place = if what == 7 { best() } else { Some(t) };
+            return place.is_some_and(|t| self.would_join(t) >= A_VILLAGE && self.dedicate_by_hand(t));
+        }
+        let Some(v) = self.home_on(t).and_then(|h| self.store_of(h)) else { return false };
+        let Some(i) = self.row_of(self.villages.planner[v]) else { return false };
+        let board: Vec<usize> = (0..self.jobs.len()).filter(|&k| self.jobs.village[k] == v as i32 && self.jobs.number[k] >= 0).collect();
+        let much = if self.pays > 0.0 { self.pays } else { 1.0 };
+        let pay = |goal: u8| much * usual(goal).1;
+        match what {
+            10 => {
+                let found = self.homeless(v, &board).zip(plot(self, v, &board));
+                found.is_some_and(|(j, t)| self.offer_work(i, SETTLE, t, Some(j), pay(SETTLE), false, 1).is_some())
+            }
+            11 => self.offer_work(i, COOPER, t, None, pay(COOPER), false, 1).is_some(),
+            12 => self.offer_work(i, SETTLE, t, None, pay(FIREWOOD), false, 2).is_some(),
+            13 => self.offer_work(i, GUARD, t, None, pay(GUARD), true, 1).is_some(),
+            15 => self.bare_ground(t).is_some_and(|n| self.offer_work(i, PLANT_TREES, n, None, pay(PLANT_TREES), false, 1).is_some()),
+            14 => {
+                board.iter().for_each(|&k| self.withdraw(k));
+                !board.is_empty()
+            }
+            20..=23 => {
+                self.pays = [0.0, 0.5, 1.0, 2.0][what - 20];
+                true
+            }
+            _ => false,
+        }
     }
 
     /// A grown member of village v whose family has no hut, and for whom nobody is building yet.

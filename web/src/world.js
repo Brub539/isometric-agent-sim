@@ -44,6 +44,8 @@ const PERHAPS = Object.entries({
   housed: "homes.house",
   kept: "homes.kept",
   loot: "agents.held_whose",
+  ...table("agents", "village job owed wage"),
+  stores: "homes.village",
   pile_whose: "tiles.pile_whose",
   beams: "homes.timber",
   blocks: "homes.rock",
@@ -54,6 +56,8 @@ const SELDOM = 8; // ticks between two such looks
 const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
 const ARMS = "tile spear bow shield arrows whose".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck house".split(" ");
+const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed".split(" ");
+const JOBS = "number village goal tile person by_day pay offers parts taken done failed".split(" ");
 const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
 /** The engine's names of what changes slowly, or of all the rest. */
 const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ours) === slow).map(([, theirs]) => theirs);
@@ -61,7 +65,7 @@ const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ou
 /** All that a look asks of the engine: lists and calls, and after how many ticks it asks for them again, or
  * which number of the engine has to change before it does. */
 export const WANTS = [
-  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS)], calls: ["goals", "events"] },
+  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("villages", VILLAGES), ...columns("jobs", JOBS)], calls: ["goals", "events"] },
   { every: SELDOM, lists: [...named(true), "map.kind"], calls: [] },
   { every: BELONGS, lists: [], calls: ["territory"] },
   { when: "turns", lists: [...columns("map", LAND), "tiles.wet", "tiles.ice"], calls: [] }, // the ground has changed
@@ -117,7 +121,7 @@ export class WorldView {
     for (const [ours, theirs] of PERHAPS) now[ours] = read(ours, theirs);
     // The tiles with a fire, with one that got away and with food on them. Most have none.
     now.places = { fire: filled(now.fire), blaze: filled(now.blaze), pile: filled(now.pile) };
-    for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
+    for (const [name, columns] of [["works", WORKS], ["arms", ARMS], ["villages", VILLAGES], ["jobs", JOBS]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
@@ -147,7 +151,7 @@ export class WorldView {
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const h = this.home >= 0 ? now.home[this.home] : -1;
-    this.family = h >= 0 && now.owner[h] >= 0 ? now.housed[h] : -1;
+    this.family = h >= 0 && now.owner[h] >= 0 && !(now.stores?.[h] >= 0) ? now.housed[h] : -1;
     const s = this.selected;
     if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();

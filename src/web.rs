@@ -371,10 +371,15 @@ pub unsafe extern "C" fn column(name: *const u8, n: usize) -> bool {
 
 /// Somebody shapes tile t from outside, by the rules that hold for people: puts two loads of stone on a wall
 /// (0), digs two loads of earth away (1) or heaps two up (2), sets the pillars of a floor (3), clears
-/// away all of that (4), puts up a home (5), or has a family give its home to the village (6). False if the island does not allow it.
+/// away all of that (4), puts up a home (5), or asks something of a village
+/// (6, 7, and from 10 on: see `World::ask`). False if the island does not allow it.
 #[no_mangle]
 pub extern "C" fn shape(what: usize, t: usize) -> bool {
-    on(|p| p.island.as_mut().is_some_and(|i| i.world.shape_by_hand(what, t)))
+    on(|p| match &mut p.island {
+        Some(i) if matches!(what, 6 | 7) || what >= 10 => i.world.ask(what, t),
+        Some(i) => i.world.shape_by_hand(what, t),
+        _ => false,
+    })
 }
 
 /// How many of the 4 by 4 patches of tile t are firm.

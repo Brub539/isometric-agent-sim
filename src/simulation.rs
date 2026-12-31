@@ -44,6 +44,8 @@ pub struct World {
     pub next_house: i32,
     pub next_village: i32,
     pub next_job: i32,
+    /// What the planners of villages offer of the usual pay; at 0 they offer nothing of their own accord.
+    pub pays: f64,
     /// Ticks left of a storm, and of a drought.
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
@@ -121,6 +123,7 @@ impl World {
             next_house: 0,
             next_village: 0,
             next_job: 0,
+            pays: 1.0,
             weather: [0, 0],
             climate: lies,
             lies,

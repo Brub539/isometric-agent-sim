@@ -55,6 +55,8 @@ pub const STAYS_OWN: f64 = 0.8;
 /// Grown people without a village who live within half of VILLAGE_REACH of an empty hut, and the families they
 /// have to be of, for the hut to become their store.
 pub const FOUNDERS: usize = 8;
+/// Grown people who have to know each other well enough before whoever watches can have them found a village.
+pub const A_VILLAGE: usize = 6;
 pub const FOUNDING_FAMILIES: usize = 3;
 /// Age from which one can be hired, ticks.
 pub const HIRED_FROM: i32 = 720;

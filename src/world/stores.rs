@@ -131,19 +131,52 @@ impl World {
         }
     }
 
-    /// Begins with those who belonged to it before, or whoever founded it, and goes on from each family to
-    /// those that live near the store and trust somebody in it. Who knows nobody there any more is out.
-    fn count_village(&mut self, v: usize) {
-        let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
-        let a = &self.agents;
-        let grown: Vec<usize> = (0..a.len())
-            .filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT)
-            .filter(|&i| a.village[i] < 0 || a.village[i] == v as i32)
+    /// Grown people who live near enough to a store on tile t, among those that `may`.
+    fn living_near(&self, t: usize, may: impl Fn(usize) -> bool) -> Vec<usize> {
+        let ((x, y), a) = (self.map.grid.centre(t), &self.agents);
+        (0..a.len())
+            .filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT && may(i))
             .filter(|&i| {
                 let (hx, hy) = self.lives_at(i);
                 (hx - x).hypot(hy - y) <= VILLAGE_REACH
             })
-            .collect();
+            .collect()
+    }
+
+    /// The families among `grown` that hang together by trust, beginning with the first. Members of village v
+    /// stay in with less of it.
+    fn who_trust(&self, first: i32, grown: &[usize], v: i32) -> Vec<i32> {
+        let a = &self.agents;
+        let mut houses = vec![first];
+        let mut at = 0;
+        while at < houses.len() {
+            let from: Vec<usize> = grown.iter().copied().filter(|&i| a.house[i] == houses[at]).collect();
+            for &j in grown {
+                let trust = if v >= 0 && a.village[j] == v { KNOWN * STILL_TRUSTS } else { KNOWN };
+                if !houses.contains(&a.house[j]) && from.iter().any(|&i| self.knows(i, j) >= trust) {
+                    houses.push(a.house[j]);
+                }
+            }
+            at += 1;
+        }
+        houses
+    }
+
+    /// How many grown people would belong to a village whose store were the hut on tile t; nobody if its family
+    /// can't give it.
+    pub fn would_join(&self, t: usize) -> usize {
+        let Some(h) = self.home_on(t) else { return 0 };
+        let Some(i) = self.row_of(self.homes.owner[h]).filter(|&i| self.may_give(i, h)) else { return 0 };
+        let grown = self.living_near(t, |j| self.agents.village[j] < 0);
+        let houses = self.who_trust(self.agents.house[i], &grown, -1);
+        grown.iter().filter(|&&j| houses.contains(&self.agents.house[j])).count()
+    }
+
+    /// Begins with those who belonged to it before, or whoever founded it, and goes on from each family to
+    /// those that live near the store and trust somebody in it. Who knows nobody there any more is out.
+    fn count_village(&mut self, v: usize) {
+        let a = &self.agents;
+        let grown = self.living_near(self.villages.tile[v] as usize, |i| a.village[i] < 0 || a.village[i] == v as i32);
         // The family with the most members of late stands for the village, so that it goes on when others go.
         let mut votes: Vec<(usize, i32)> = vec![];
         for &i in &grown {
@@ -155,19 +188,7 @@ impl World {
             }
         }
         let first = votes.iter().filter(|vote| vote.0 > 0).max_by_key(|vote| (vote.0, -vote.1));
-        let mut houses: Vec<i32> = first.map(|vote| vote.1).into_iter().collect();
-        let mut at = 0;
-        while at < houses.len() {
-            let from: Vec<usize> = grown.iter().copied().filter(|&i| a.house[i] == houses[at]).collect();
-            for &j in &grown {
-                let was = a.village[j] == v as i32;
-                let trust = if was { KNOWN * STILL_TRUSTS } else { KNOWN };
-                if !houses.contains(&a.house[j]) && from.iter().any(|&i| self.knows(i, j) >= trust) {
-                    houses.push(a.house[j]);
-                }
-            }
-            at += 1;
-        }
+        let houses = first.map_or(vec![], |vote| self.who_trust(vote.1, &grown, v as i32));
         let (mut people, mut adults) = (0, 0);
         for i in 0..self.agents.len() {
             let member = self.agents.energy[i] > 0.0 && houses.contains(&self.agents.house[i]);
