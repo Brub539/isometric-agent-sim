@@ -8,7 +8,7 @@ use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
 type Give = fn(&mut World, usize);
-const GIFTS: [(&str, Give); 8] = [
+const GIFTS: [(&str, Give); 11] = [
     ("nothing", |_, _| {}),
     ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
     ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
@@ -17,7 +17,14 @@ const GIFTS: [(&str, Give); 8] = [
     ("a sound hut", |w, i| home(w, i, SOUND_HUT, 0.0)),
     ("a house of stone", |w, i| home(w, i, HOUSE, 0.0)),
     ("a hut with four barrels and 6 of food", |w, i| { home(w, i, SOUND_HUT, 4.0); let t = w.agents.home[i]; if t >= 0 { let look = w.plants.look[0]; w.lay(t as usize, isosim_engine::agent::hands::Food { look, amount: 6.0, toxin: 0.0, bitter: 0.0 }); } }),
+    ("told to make an iron edge", |w, i| told(w, i, SMITH)),
+    ("told to make a barrel", |w, i| told(w, i, COOPER)),
+    ("told to gather food", |w, i| told(w, i, GATHER)),
 ];
+/// They have to do it themselves, with all that it costs.
+fn told(w: &mut World, i: usize, goal: u8) {
+    if let Some((at, who)) = w.place_for(i, goal) { w.order(i, goal, at, who); }
+}
 fn home(w: &mut World, i: usize, strength: f64, barrels: f64) {
     if w.agents.home[i] < 0 { let t = w.tile(i); w.build(i, t); }
     let Ok(t) = usize::try_from(w.agents.home[i]) else { return };
@@ -33,8 +40,8 @@ fn main() {
     let all = stock::load(args[0].as_ref()).unwrap();
     let n = std::env::var("N").map_or(24, |v| v.parse::<u64>().unwrap());
     let only: Vec<usize> = std::env::var("ONLY").map_or((0..GIFTS.len()).collect(), |v| v.split(',').map(|k| k.parse().unwrap()).collect());
-    let at = DAY + DAY * 3 / 10;
-    let last = 2 * DAY;
+    let at = std::env::var("FROM").map_or(DAY + DAY * 3 / 10, |v| v.parse().unwrap());
+    let last = std::env::var("DAYS").map_or(2, |v| v.parse::<i32>().unwrap()) * DAY;
     let runs: Vec<Vec<Vec<f64>>> = (0..n).into_par_iter().map(|seed| {
         GIFTS.iter().enumerate().filter(|(g, _)| only.contains(g)).map(|(_, (_, give))| {
             let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
@@ -50,7 +57,7 @@ fn main() {
                     let a = &p.world.agents;
                     sum[k] += if a.uid[i] == uid && a.energy[i] > 0.0 { 1.0 + p.world.comfort(i) } else { 0.0 };
                 }
-                if [DAY / 2, DAY, 2 * DAY].contains(&t) { out.push(100.0 * sum.iter().sum::<f64>() / t as f64 / who.len().max(1) as f64); }
+                if [DAY / 2, DAY, last].contains(&t) { out.push(100.0 * sum.iter().sum::<f64>() / t as f64 / who.len().max(1) as f64); }
             }
             out
         }).collect()

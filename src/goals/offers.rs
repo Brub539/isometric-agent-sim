@@ -7,7 +7,7 @@ use crate::agent::senses::{Near, Senses};
 use crate::world::mines::Ware;
 
 /// From this age on children take part in heavy work, and before it they play, eat and follow.
-const WORKS_FROM: i32 = 6 * LIFE_YEAR;
+pub const WORKS_FROM: i32 = 6 * LIFE_YEAR;
 
 impl World {
     /// Which of all choices i has.

@@ -427,7 +427,7 @@ pub extern "C" fn order(i: usize, goal: usize) -> bool {
     on(|p| {
         let Some(island) = &mut p.island else { return false };
         let a = &island.world.agents;
-        let there = i < a.len() && a.energy[i] > 0.0 && goal < GOALS;
+        let there = i < a.len() && a.energy[i] > 0.0 && a.age[i] >= ADULT / 2 && goal < GOALS;
         let place = if there { island.world.place_for(i, goal as u8) } else { None };
         if let Some((at, who)) = place {
             island.world.agents.asleep[i] = 0;

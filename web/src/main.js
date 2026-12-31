@@ -273,12 +273,12 @@ function aim(now, i) {
 const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants"];
 
 async function askFor(name) {
-  const { selected, uid } = view;
+  const { now, selected, uid } = view;
   if (selected < 0) return;
   const call = ["order", selected, goal(name)];
   const came = (await engine.more(call)) && engine.ask(...call)?.[0] > 0;
   if (view.uid !== uid) return;
-  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : "There is nowhere near to do that";
+  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : now.age[selected] < ADULT / 2 ? "They are too young for that" : "There is nowhere near to do that";
   told = performance.now() + 1500; // let that be read
 }
 
@@ -291,10 +291,15 @@ function tip(lines, x, y) {
   box.style.top = `${Math.max(6, y - box.offsetHeight - 14)}px`;
 }
 
+const tells = (what) => parent !== window && parent.postMessage(what, "*");
+
 function wire() {
   shaping = new Shaping($("shaping"), $("shape"), () => (view.marked = -1));
-  $("play").onclick = () => play(!page.playing);
-  $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
+  $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
+  $("new").onclick = () => {
+    begin(Math.floor(Math.random() * 1e6));
+    tells({ seed: page.seed });
+  };
   $("close").onclick = () => follow(-1);
   $("ask").replaceChildren(el("option", { value: "" }, "Ask them to…"), ...ASKS.map((name) => el("option", { value: name }, name)));
   $("ask").onchange = () => {
@@ -307,8 +312,15 @@ function wire() {
     for (const b of $("speeds").children) b.setAttribute("aria-pressed", String(b.textContent === `${speed}×`));
   };
   $("speeds").replaceChildren(
-    ...SPEEDS.map((speed) => el("button", { onclick: () => choose(speed) }, `${speed}×`)),
+    ...SPEEDS.map((speed) => el("button", { onclick: () => (choose(speed), tells({ speed })) }, `${speed}×`)),
   );
+  // Beside another island, in a page that shows both, what is pressed here holds there too.
+  addEventListener("message", ({ source, data }) => {
+    if (parent === window || source !== parent || !data) return;
+    if (SPEEDS.includes(data.speed)) choose(data.speed);
+    if (typeof data.playing === "boolean") play(data.playing);
+    if (Number.isInteger(data.seed)) begin(data.seed);
+  });
   choose(1);
   gestures($("world"), {
     pan: (from, to) => ((view.follow = false), view.camera.pan(from, to)),

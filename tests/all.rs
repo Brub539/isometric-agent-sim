@@ -4,6 +4,7 @@ mod clock;
 mod family;
 mod gradient;
 mod ground;
+mod goals;
 mod groups;
 mod herds;
 mod kin;

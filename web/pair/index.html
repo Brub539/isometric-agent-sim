@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Isosim: people with goals</title>
+    <meta name="claude:search" content="Two 3D islands seen from above, side by side on a wide screen and one at a time on a phone. On one, people choose a goal, such as making a barrel, building a home or feeding a child, and work it through. On the other, people choose every step. Tap somebody to see what they set out to do, or ask them to do something. A simulation of artificial life, like a colony game without a player." />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root { color-scheme: light dark; --bg: light-dark(#e9f1ee, #10201f); --ink: light-dark(#14242b, #eef5f5); --on: light-dark(#14242b, #eef5f5); --off: light-dark(#ffffff, #1b3230); }
+      :root[data-theme="light"] { color-scheme: light; }
+      :root[data-theme="dark"] { color-scheme: dark; }
+      * { box-sizing: border-box; min-width: 0; }
+      body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--bg); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; }
+      nav { display: flex; gap: 6px; padding: 8px; justify-content: center; }
+      button { flex: 0 1 190px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: var(--off); color: var(--ink); font: 600 15px/1.2 system-ui, sans-serif; cursor: pointer; }
+      button[aria-pressed="true"] { background: var(--on); color: var(--bg); }
+      button:focus-visible { outline: 3px solid #1f8f7a; outline-offset: 2px; }
+      main { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; }
+      iframe { width: 100%; height: 100%; border: 0; background: var(--bg); }
+      body[data-shows="goals"] #today, body[data-shows="today"] #goals { display: none; }
+      @media (max-width: 899px) { button[value="both"] { display: none; } }
+    </style>
+  </head>
+  <body data-shows="both">
+    <nav aria-label="Which people to watch">
+      <button value="goals">People with goals</button>
+      <button value="today">Today's people</button>
+      <button value="both">Side by side</button>
+    </nav>
+    <main>
+      <iframe id="goals" title="People who choose goals" src="goals.html" sandbox="allow-scripts"></iframe>
+      <iframe id="today" title="Today's people, who choose every step" src="today.html" sandbox="allow-scripts"></iframe>
+    </main>
+    <script>
+      {
+        const wide = matchMedia("(min-width: 900px)");
+        const panes = ["goals", "today"].map((id) => document.getElementById(id));
+        const show = (what) => {
+          document.body.dataset.shows = what;
+          for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-pressed", String(b.value === what));
+        };
+        for (const b of document.querySelectorAll("nav button")) b.onclick = () => show(b.value);
+        const fit = () => (wide.matches ? show("both") : document.body.dataset.shows === "both" && show("goals"));
+        wide.addEventListener("change", fit);
+        fit();
+        // Speed, pause and a new island hold for both.
+        addEventListener("message", ({ source, data }) => {
+          const from = panes.findIndex((pane) => pane.contentWindow === source);
+          if (from >= 0) panes[1 - from].contentWindow.postMessage(data, "*");
+        });
+      }
+    </script>
+  </body>
+</html>
