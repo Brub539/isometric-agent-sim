@@ -167,3 +167,15 @@ fn some_islands_begin_with_a_store_and_work_to_be_had() {
     }
     assert!(stores * 3 >= islands && work * 2 >= stores, "{stores} stores, {work} with work, on {islands} islands");
 }
+
+#[test]
+fn whoever_watches_can_fill_a_store_and_ask_for_work() {
+    let (mut w, t, _) = around_a_hut(FOUNDERS);
+    assert!(!w.ask(16, t), "it is no store yet");
+    go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; FOUNDERS]);
+    let was = w.stored(0);
+    assert!(w.ask(16, t) && (w.stored(0) - was - GIFT).abs() < 1e-9);
+    assert!(w.ask(11, t) && w.jobs.goal.contains(&COOPER));
+    assert!(w.ask(14, t) && !w.ask(14, t), "all are taken back, and then there are none");
+    assert!(w.ask(20, t) && w.pays == 0.0);
+}

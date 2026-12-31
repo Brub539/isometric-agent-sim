@@ -2,6 +2,7 @@
 //! whoever they trust most looks at what is missing and offers work for it. Nobody has to take any, and nobody
 //! has to bring anything. This much is written; whether it is of use to them people find out by themselves.
 
+use crate::agent::hands::Food;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -109,7 +110,8 @@ impl World {
     /// Whoever watches asks something of the village whose store stands on tile t. 6: the hut there becomes a store,
     /// if enough people would belong to it. 7: so does the hut on the island that most would belong to.
     /// 10 to 13: its planner offers work, a hut for a family without one, a barrel, better walls for the store, or
-    /// a guard; 14: all offers are taken back; 15: it offers to have trees set. 20 to 23: the planners offer nothing
+    /// a guard; 14: all offers are taken back; 15: it offers to have trees set; 16: food falls
+    /// into the store from outside. 20 to 23: the planners offer nothing
     /// of their own accord any more, or work for half, the usual or double pay. False if that can't be.
     pub fn ask(&mut self, what: usize, t: usize) -> bool {
         if what == 6 || what == 7 {
@@ -131,6 +133,11 @@ impl World {
             12 => self.offer_work(i, SETTLE, t, None, pay(FIREWOOD), false, 2).is_some(),
             13 => self.offer_work(i, GUARD, t, None, pay(GUARD), true, 1).is_some(),
             15 => self.bare_ground(t).is_some_and(|n| self.offer_work(i, PLANT_TREES, n, None, pay(PLANT_TREES), false, 1).is_some()),
+            16 => {
+                let (look, whose) = (self.common_food(), self.whose_store(v));
+                self.lay_for(t, Food { look, amount: GIFT, toxin: 0.0, bitter: 0.0 }, whose);
+                true
+            }
             14 => {
                 board.iter().for_each(|&k| self.withdraw(k));
                 !board.is_empty()

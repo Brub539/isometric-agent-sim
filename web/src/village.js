@@ -12,7 +12,7 @@ const SETTLE = 16;
 const JOBS = { 16: ["A hut", "builds a hut"], 17: ["Stone walls", "sets stone"], 18: ["A wall", "raises a wall"], 14: ["Firewood", "fetches firewood"], 21: ["A barrel", "makes a barrel"], 28: ["A guard", "stands guard"], 29: ["Wood", "brings wood"], 30: ["Stone", "brings stone"], 31: ["Ore", "brings ore"], 33: ["Young trees", "plants trees"] };
 
 /** What can be asked of a village, and what the engine calls it: see `World::ask`. */
-export const OFFERS = { Hut: 10, Barrel: 11, Walls: 12, Guard: 13, Trees: 15, "Stop all": 14 };
+export const OFFERS = { Hut: 10, Barrel: 11, Walls: 12, Guard: 13, Trees: 15, "Stop all": 14, "Give food": 16 };
 export const WAGES = { Nothing: 20, "Half pay": 21, "Usual pay": 22, "Double pay": 23 };
 export const DEDICATE = 6;
 export const FOUND = 7;
@@ -25,6 +25,7 @@ export const SAYS = {
   Walls: ["Offered: better walls for the store.", "The planner can't offer that now."],
   Guard: ["Offered: a guard for the store, paid by the hour until you stop it.", "The planner can't offer that now."],
   Trees: ["Offered: young trees for bare ground near the store.", "There is no good ground for trees near the store."],
+  "Give food": ["You put food for 8 days of one person into the store. While it lasts, the planner can pay for work.", "There is no store here."],
   "Stop all": ["All offers are taken back. Whoever is at a piece may finish it. Choose Nothing below to keep the planner from making new ones.", "There are no offers."],
 };
 

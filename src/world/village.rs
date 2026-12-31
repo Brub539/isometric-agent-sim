@@ -286,7 +286,7 @@ impl World {
     }
 
     /// The look of some plant that grows here.
-    fn common_food(&mut self) -> u8 {
+    pub(super) fn common_food(&mut self) -> u8 {
         let there: Vec<usize> =
             (0..self.plants.len()).filter(|&f| self.plants.biomass[f] > 0.0).collect();
         if there.is_empty() {
