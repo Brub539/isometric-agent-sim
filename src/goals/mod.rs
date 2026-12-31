@@ -158,7 +158,7 @@ impl World {
             let near = near.min_by(|&p, &q| self.apart2(i, p).total_cmp(&self.apart2(i, q)));
             near.map(|j| (self.tile(j), Some(j)))
         };
-        let leaves = |n: usize| usize::try_from(self.tiles.plant_at[n]).is_ok_and(|f| self.leaves(f) > 0.3);
+        let leaves = |n: usize| usize::try_from(self.tiles.plant_at[n]).is_ok_and(|f| self.food_on(f) > 0.3);
         let stood = |n: usize| self.home_on(n).is_none_or(|h| self.belongs(i, h));
         match goal {
             WATER => nearest(&|n| self.tiles.wet[n]),

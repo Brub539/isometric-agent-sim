@@ -202,7 +202,7 @@ impl World {
     }
 
     /// Does somebody work the ground of tile t?
-    pub(crate) fn is_field(&self, t: usize) -> bool {
+    pub fn is_field(&self, t: usize) -> bool {
         self.tiles.tilled[t] > WORKED
     }
 

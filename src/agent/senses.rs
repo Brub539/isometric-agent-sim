@@ -207,6 +207,7 @@ impl World {
         self.describe_ground(here, 1.0, spot);
         self.see_walls(here, here, 1.0, spot);
         self.see_ground(i, here, here, 1.0, spot);
+        self.see_grain(here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;

@@ -12,6 +12,8 @@ pub struct Food {
     pub amount: f64,
     pub toxin: f64,
     pub bitter: f64,
+    /// The share of it that is dry grain, which keeps.
+    pub dry: f64,
 }
 
 impl Food {
@@ -24,7 +26,7 @@ impl Food {
         let amount = self.amount + o.amount;
         let blend = |a: f64, b: f64| (a * self.amount + b * o.amount) / amount;
         let (toxin, bitter) = (blend(self.toxin, o.toxin), blend(self.bitter, o.bitter));
-        Food { look: self.look, amount, toxin, bitter }
+        Food { look: self.look, amount, toxin, bitter, dry: blend(self.dry, o.dry) }
     }
 }
 
@@ -56,11 +58,11 @@ impl World {
         let sees = self.sees_to_pick() > 0.0;
         let f = if sees { self.tiles.plant_at[t] } else { -1 };
         // A plant doesn't hide the larger heap that lies under it, such as an animal brought down.
-        let grows = f >= 0 && self.leaves(f as usize) > lies.map_or(0.0, |food| food.amount);
+        let grows = f >= 0 && self.food_on(f as usize) > lies.map_or(0.0, |food| food.amount);
         if grows {
             let (f, seed) = (f as usize, self.seed_of(f as usize));
             let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
-            return Some((Source::Plant(f), Food { look, amount: self.leaves(f), toxin, bitter }));
+            return Some((Source::Plant(f), Food { look, amount: self.food_on(f), toxin, bitter, dry: self.grain_share(f) }));
         }
         if sees && self.knows_pit(i, t) && self.tiles.pit[t] > lies.map_or(0.0, |food| food.amount)
         {
@@ -78,6 +80,7 @@ impl World {
             amount: self.agents.held[i],
             toxin: self.agents.held_toxin[i],
             bitter: self.agents.held_bitter[i],
+            dry: self.agents.held_dry[i],
         })
     }
 
@@ -86,6 +89,7 @@ impl World {
         self.agents.held[i] = food.amount;
         self.agents.held_toxin[i] = food.toxin;
         self.agents.held_bitter[i] = food.bitter;
+        self.agents.held_dry[i] = food.dry;
     }
 
     pub fn use_held(&mut self, i: usize, amount: f64) {
@@ -100,7 +104,7 @@ impl World {
     fn remove(&mut self, i: usize, t: usize, from: Source, amount: f64) {
         match from {
             Source::Plant(f) => {
-                self.plants.biomass[f] -= amount;
+                self.pick(f, amount);
                 self.mark(t);
             }
             Source::Pile => {

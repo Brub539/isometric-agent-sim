@@ -35,6 +35,7 @@ export const SENSES = {
   Begun: [82, 83, 95],
   Village: [96, 97, 98, 99, 100],
   Pay: [101, 102, 103],
+  Harvest: [107, 108],
 };
 
 /** What people can set out to do, by the numbers of the engine: its name, and what it reads like for somebody

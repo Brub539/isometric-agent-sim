@@ -116,3 +116,17 @@ pub const PIT_KEEPS: f64 = 0.8;
 pub const PIT_SEEN: f64 = 3.0;
 pub const LOOSE_EARTH: i32 = 60;
 pub const KNOWN_PITS: usize = 4;
+
+/// Parts of the year from which and until which grain stands ripe: the last days of summer and the first of autumn, about
+/// two months of a real year. And the share of what still stands after that which falls in a tick.
+pub const RIPE_FROM: f64 = 0.42;
+pub const RIPE_TO: f64 = 0.58;
+pub const SHEDS: f64 = 0.01;
+/// The most grain that a plant bears which is fully cared for in fully worked ground, and how fast its ears fill, next to
+/// PLANT_RATE [chosen: so that a well kept tile gives in a year what CROP_FOOD says, see there].
+pub const EARS: f64 = 12.0;
+pub const EARS_FILL: f64 = 0.002;
+/// How fast dry grain goes bad next to leaves, under a roof and in the rain [real: grain loses 10 to 25% in a year of
+/// storing; ears that lie in the wet sprout or mould within weeks].
+pub const DRY_ROTS: f64 = 0.05;
+pub const DAMP_ROTS: f64 = 0.6;

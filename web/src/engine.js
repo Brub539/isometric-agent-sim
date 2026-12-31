@@ -3,7 +3,7 @@
 export const HIDDEN = 64;
 export const MEMORY = 16;
 const PLACES = 19; // the tile underfoot, seventeen where it could go, and what it is at already
-export const PLACE = 104; // numbers a brain gets about one place
+export const PLACE = 109; // numbers a brain gets about one place
 export const SELF = 94; // numbers it gets about its own body
 export const GOALS = 35; // what it can set out to do
 const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land

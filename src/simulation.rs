@@ -36,6 +36,8 @@ pub struct World {
     /// force: without it people build as they did before there was one.
     pub sizes: [[u8; 2]; BUILDINGS],
     pub on_grid: bool,
+    /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year.
+    pub harvests: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -123,6 +125,7 @@ impl World {
             sites: Sites::new(0),
             sizes: std::array::from_fn(|k| usual_size(k, told("BEFORE", "1"))),
             on_grid: !told("GRID", "0"),
+            harvests: !told("HARVEST", "0"),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],
@@ -252,7 +255,7 @@ impl World {
     #[inline]
     pub fn mark(&mut self, t: usize) {
         let plant = self.tiles.plant_at[t];
-        let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
+        let leaves = if plant >= 0 { self.food_on(plant as usize) } else { 0.0 };
         let pile = self.tiles.pile_look[t];
         let thing = Thing {
             leaves: leaves as f32,

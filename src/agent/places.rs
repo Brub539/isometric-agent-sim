@@ -103,6 +103,7 @@ impl World {
         self.describe_ground(there, near, place);
         self.see_walls(here, there, near, place);
         self.see_ground(i, here, there, near, place);
+        self.see_grain(there, near, place);
         near
     }
 

@@ -59,6 +59,8 @@ table! {
         held_bitter: f64 = 0.0,
         /// Whose that is, see `Whose::code`: 0 for its own, or else whoever it was taken from.
         held_whose: i32 = 0,
+        /// The share of what it holds that is dry grain.
+        held_dry: f64 = 0.0,
         /// Sharpness of its stone tool, from 0 to 1.
         tool: f64 = 0.0,
         /// How sound its spear, bow and shield are, from 0 for none to 1, and its arrows.

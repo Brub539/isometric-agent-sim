@@ -40,7 +40,7 @@ impl Planner {
                 f if f >= 0 => {
                     let (f, seed) = (f as usize, w.seed_of(f as usize));
                     let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
-                    Food { look, amount: w.leaves(f), toxin, bitter }
+                    Food { look, amount: w.food_on(f), toxin, bitter, dry: 0.0 }
                 }
                 _ if w.tiles.pile_look[t] >= 0 => w.pile_on(t),
                 _ => return,
