@@ -98,6 +98,10 @@ pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
 }
 
 pub fn mutate(g: &mut Genome, m: Mutation, dice: &mut Rng) {
+    // With no odds at all the skips below are none, so every gene would change by nothing.
+    if m.odds <= 0.0 {
+        return;
+    }
     let g = Arc::make_mut(g);
     // Skips from one change to the next instead of tossing a coin for every gene.
     let skip = |dice: &mut Rng| ((1.0 - dice.unit()).ln() / (1.0 - m.odds).ln()) as usize;

@@ -427,7 +427,8 @@ impl Population {
     fn births(&mut self) {
         for i in 0..self.brains.len() {
             let (born, conceived) = (self.world.agents.born[i], self.world.agents.conceived[i]);
-            if born == 0 && conceived > 0 {
+            // Where evolution stands still a child gets its brain from the stock.
+            if born == 0 && conceived > 0 && !self.customs.frozen {
                 self.unborn[i] = self.child_of(i, conceived as usize - 1);
             }
         }
