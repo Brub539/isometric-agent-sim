@@ -16,11 +16,11 @@ export class Placing {
     Object.assign(this, { box, button, act, closed, on: false, what: 2, way: ANY, place: null, tick: -Infinity, version: 0 });
     const option = (k) => el("option", { value: k }, BUILDINGS[k].name);
     const all = [...BUILDINGS.keys()];
-    this.choose = el("select", { "aria-label": "Building", onchange: () => this.pick(+this.choose.value) });
+    this.choose = el("select", { "aria-label": "Building", onchange: () => this.pick(+this.choose.value, ANY) });
     this.choose.append(el("optgroup", { label: "Built today" }), el("optgroup", { label: "Planned" }));
     all.forEach((k) => this.choose.children[k < PLANNED ? 0 : 1].append(option(k)));
     this.choose.value = this.what;
-    this.turn = el("button", { onclick: () => this.pick(this.what, (this.way + 1) % 5) });
+    this.turn = el("button", { onclick: () => this.pick(this.what, ((this.place?.way ?? 3) + 1) % 4) }, "Turn");
     this.put = el("button", { class: "act", onclick: () => this.does() });
     this.word = el("p", { role: "status" });
     const key = [["fits", "It fits here"], ["room", "Free, too little room"], ["taken", "Taken"], ["unfit", "Won't carry it"]];
@@ -52,8 +52,7 @@ export class Placing {
   /** Another building, or the same turned. */
   async pick(what, way = this.way) {
     Object.assign(this, { what, way });
-    this.turn.textContent = way === ANY ? "Turn" : `Door ${WAYS[way + 1]}`;
-    this.turn.setAttribute("aria-label", `Door to ${WAYS[(way + 1) % 5]}. Tap to turn`);
+    this.turn.setAttribute("aria-label", `Turn the door. Now to ${WAYS[(way + 1) % 5]}`);
     const { t } = this.place ?? {};
     await this.look(true);
     if (t !== undefined) return this.judge(t);

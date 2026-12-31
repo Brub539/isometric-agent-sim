@@ -82,6 +82,7 @@ impl World {
         let at = match goal {
             SETTLE => self.home_place(i, self.heart(at)),
             WALL => self.wall_place(i, at),
+            TEND => self.field_place(at),
             _ => self.heart(at),
         };
         let had = self.stands_at(i, goal, at);

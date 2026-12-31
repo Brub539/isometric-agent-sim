@@ -213,7 +213,7 @@ impl World {
             Why::Snow
         } else if self.set.has(EARTHWORKS) && self.firm(t) < SIZES[what].firm {
             Why::Soft
-        } else if self.on_grid && what != A_FIELD && what != A_WALL && self.is_field(t) {
+        } else if self.on_grid && what != A_WALL && self.is_field(t) {
             Why::Field
         } else if what > A_HOUSE && self.tiles.fire[t] > 0 {
             Why::Fire
@@ -300,7 +300,7 @@ impl World {
         Ok(())
     }
 
-    fn beside_a_stream(&self, plot: Plot) -> bool {
+    pub fn beside_a_stream(&self, plot: Plot) -> bool {
         let runs = |t: usize| self.map.flowx[t] != 0.0 || self.map.flowy[t] != 0.0;
         self.tiles_of(plot).any(|t| {
             let mut found = false;
@@ -435,6 +435,57 @@ impl World {
 
     /// And the tile for the next piece of a wall: where it goes on with a piece that stands there, rather than
     /// beside it or across a corner from it.
+    /// The next square of the field on tile t that i could sow, if it has seed left.
+    pub fn next_to_sow(&self, i: usize, t: usize) -> Option<usize> {
+        let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
+        let seed = self.in_hands(i).is_some_and(|f| f.look != MEAT && f.amount >= 2.0 * SEEDLING);
+        if !self.on_grid || !seed || !self.is_field(t) {
+            return None;
+        }
+        let (x, y) = self.map.grid.place(t);
+        let (x0, y0) = (x / wide * wide, y / deep * deep);
+        let block = (0..deep).flat_map(|b| (0..wide).map(move |a| (x0 + a, y0 + b)));
+        let free = block.filter_map(|(x, y)| self.map.grid.tile(x, y)).filter(|&n| {
+            self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n)
+        });
+        free.min_by_key(|&n| {
+            let (u, v) = self.map.grid.place(n);
+            (u - x).abs() + (v - y).abs()
+        })
+    }
+
+    /// Where somebody sows who would sow on tile t: there, or on the free square next to it that fits a field better.
+    /// Fields fill up blocks of their size, that lie side by side all over the island.
+    pub fn field_place(&self, t: usize) -> usize {
+        if !self.on_grid || self.tiles.plant_at[t] >= 0 {
+            return t;
+        }
+        let (x, y) = self.map.grid.place(t);
+        let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
+        let block = |x: i32, y: i32| (x / wide, y / deep);
+        let mut best = (f64::INFINITY, t);
+        for a in 0..AROUND {
+            let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
+            let Some(n) = self.map.grid.tile(nx, ny) else { continue };
+            let level = self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH;
+            if a > 0 && !(level && self.vacant(n) && self.carries_plant(n)) {
+                continue;
+            }
+            let mut cost = if a == 0 { 0.0 } else { 0.5 };
+            for b in 1..AROUND {
+                let (mx, my) = (nx + STEP_X[b], ny + STEP_Y[b]);
+                if self.map.grid.tile(mx, my).is_some_and(|m| self.is_field(m)) {
+                    let side = STEP_X[b] == 0 || STEP_Y[b] == 0;
+                    cost -= if side { 0.5 } else { 0.1 } + if block(nx, ny) == block(mx, my) { 0.4 } else { 0.0 };
+                }
+            }
+            if cost < best.0 {
+                best = (cost, n);
+            }
+        }
+        best.1
+    }
+
     pub fn wall_place(&self, i: usize, t: usize) -> usize {
         if !self.on_grid || self.work_on(t).is_some() || self.tiles.plant_at[t] >= 0 {
             return t;

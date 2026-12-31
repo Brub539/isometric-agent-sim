@@ -72,7 +72,7 @@ export function say(building, place) {
   const { name, size } = building;
   if (!place.fits) return `No ${name.toLowerCase()} here. ${REASONS[place.why](building, place.firm)}`;
   const held = place.family >= 0 ? " A family holds this land." : "";
-  return `A ${name.toLowerCase()} fits: ${large(size)}, all free${building.firm ? " and firm" : ""}.${held}`;
+  return `A ${name.toLowerCase()} fits: ${large(size)}, all free${building.firm ? " and firm" : ""}.${building.door ? " Dots mark the way to its door." : ""}${held}`;
 }
 
 /** What the picture of the squares holds for each: its state, two bytes for its soft patches, and a mark. */

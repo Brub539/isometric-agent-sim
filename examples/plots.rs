@@ -74,12 +74,16 @@ fn look(w: &World) -> Vec<f64> {
     n[32] = w.fires.len() as f64;
     n[33] = w.fires.iter().filter(|&&t| w.tiles.home[t as usize] >= 0).count() as f64;
     n[34] = w.tiles.tilled.iter().filter(|&&v| v > 0.1).count() as f64;
+    let bed = |x: i32, y: i32| g.tile(x, y).is_some_and(|t| w.tiles.tilled[t] > 0.1);
+    let sides = |t: usize| { let (x, y) = g.place(t); SIDES.iter().filter(|s| bed(x + s.0, y + s.1)).count() };
+    n[37] = (0..w.tiles.tilled.len()).filter(|&t| w.tiles.tilled[t] > 0.1 && sides(t) >= 2).count() as f64;
+    n[38] = (0..w.tiles.tilled.len()).filter(|&t| w.tiles.tilled[t] > 0.1 && sides(t) == 0).count() as f64;
     n[35] = w.map.props.iter().filter(|&&v| v > 0).count() as f64;
     n
 }
-const NAMES: [&str; 37] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
+const NAMES: [&str; 39] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
   "door blocked", "  by a home", "  by a wall", "  by water", "  by a cliff", "plant on the same tile", "no way out on any side", "room for 2x2", "room for 2x1", "tiles to nearest home (sum)",
-  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped", "homes in line with another"];
+  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped", "homes in line with another", "beds with two beside", "beds alone"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

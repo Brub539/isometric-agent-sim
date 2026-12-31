@@ -863,6 +863,8 @@ body[data-view="train"] #views,
     grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr);
   }
   .watching :is(#training, #shape, #grid),
+  .placing #shape,
+  .shaping #grid,
   :is(.shaping, .placing) :is(#new, #training, #train) {
     display: none;
   }

@@ -10,6 +10,7 @@ mod herds;
 mod kin;
 mod page;
 mod rules;
+mod squares;
 mod stocks;
 mod walls;
 mod weapons;
