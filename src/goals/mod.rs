@@ -7,6 +7,7 @@
 pub mod breaks;
 pub mod doing;
 pub mod errands;
+pub mod hired;
 pub mod nature;
 pub mod offers;
 

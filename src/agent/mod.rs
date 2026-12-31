@@ -123,6 +123,11 @@ table! {
         owed_by: i32 = -1,
         drew: f64 = 0.0,
         given: f64 = 0.0,
+        /// What it gets for a piece or a shift of the job that it is at, what it has earned over its life, and the
+        /// tick in which it last earned anything.
+        wage: f64 = 0.0,
+        earned: f64 = 0.0,
+        earned_at: i32 = -1000,
         mother: i32 = -1,
         father: i32 = -1,
         mother_row: i32 = -1,

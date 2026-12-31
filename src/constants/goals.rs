@@ -34,8 +34,15 @@ pub const PICK_UP: u8 = 24;
 pub const EMPTY_PAIL: u8 = 25;
 pub const HANDIWORK: u8 = 26;
 pub const UNDO: u8 = 27;
+/// Those that one does for others or for pay: see world/jobs.rs. No option has them, only offers do.
+pub const GUARD: u8 = 28;
+pub const HAUL_WOOD: u8 = 29;
+pub const HAUL_STONE: u8 = 30;
+pub const HAUL_ORE: u8 = 31;
+/// Takes what is one's due out of the store of a village: pay, or a ration.
+pub const COLLECT: u8 = 32;
 /// What each is called, and what sort of thing it is, for whoever watches.
-pub const GOAL_KINDS: [(&str, u8); 28] = [
+pub const GOAL_KINDS: [(&str, u8); 33] = [
     ("rest", CALM),
     ("sleep", CALM),
     ("drink", CALM),
@@ -64,6 +71,11 @@ pub const GOAL_KINDS: [(&str, u8); 28] = [
     ("pour water", BUILDS),
     ("work by hand", CRAFTS),
     ("take a wall apart", FIGHT),
+    ("stand guard", FIGHT),
+    ("bring wood", BUILDS),
+    ("bring stone", BUILDS),
+    ("bring ore", BUILDS),
+    ("fetch its due", FOOD),
 ];
 pub const GOALS: usize = GOAL_KINDS.len();
 

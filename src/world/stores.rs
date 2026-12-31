@@ -117,6 +117,7 @@ impl World {
         for of in self.agents.village.iter_mut().filter(|of| **of == v as i32) {
             *of = -1;
         }
+        self.close_board(v);
         self.villages.clear(v);
     }
 
@@ -177,16 +178,21 @@ impl World {
             }
         }
         (self.villages.people[v], self.villages.grown[v]) = (people, adults);
+        self.count_trust(v);
     }
 
-    /// Food that is kept back for the winter, in the measure of `keep` for each of its people: all of it until
-    /// the frost comes, and then less with every day of the winter that is over.
+    /// Food that is kept back for the winter, in the measure of `keep` for each of its people: more with every day
+    /// that it comes nearer, all of it when the frost comes, and then less with every day that is over. But never
+    /// more than half of what there is, so that a young store can feed and pay somebody from the first day on.
     pub fn kept_back(&self, v: usize) -> f64 {
         let year = (self.tick % YEAR) as f64 / YEAR as f64;
         // The year begins in the middle of spring; winter is its third quarter, centred on three quarters.
-        let left = ((WINTER_ENDS - year) / (WINTER_ENDS - WINTER_BEGINS)).clamp(0.0, 1.0);
-        let grows_again = if year > WINTER_ENDS { 0.0 } else { left };
-        self.villages.keep[v] * self.villages.people[v] as f64 * grows_again
+        let share = if year < WINTER_BEGINS {
+            year / WINTER_BEGINS
+        } else {
+            ((WINTER_ENDS - year) / (WINTER_ENDS - WINTER_BEGINS)).max(0.0)
+        };
+        (self.villages.keep[v] * self.villages.people[v] as f64 * share).min(0.5 * self.stored(v))
     }
 
     /// How much i may take from the store of its village right now, by what everybody there holds to be right:
@@ -199,7 +205,7 @@ impl World {
         let owed = if a.owed_by[i] == v as i32 { a.owed[i] } else { 0.0 };
         let full = (a.energy[i] + a.broth[i]) / a.cap[i];
         let there = self.stored(v);
-        let free = if full < STARVING { there } else { there - self.kept_back(v) };
+        let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
         let ration = if full < NEEDY { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
         (owed + ration).min(there)
     }
@@ -210,6 +216,7 @@ impl World {
         let pay = some.min(owed);
         self.agents.owed[i] -= pay;
         self.villages.paid[v] += pay;
+        self.villages.debts[v] = (self.villages.debts[v] - pay).max(0.0);
         let rest = some - pay;
         let fair = rest.min((self.allowance(i, v) - (owed - pay)).max(0.0));
         self.agents.drew[i] += fair;

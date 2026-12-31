@@ -7,6 +7,7 @@ mod ground;
 mod goals;
 mod groups;
 mod herds;
+mod jobs;
 mod kin;
 mod owners;
 mod page;

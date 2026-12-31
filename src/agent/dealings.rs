@@ -52,18 +52,6 @@ impl World {
                 .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
     }
 
-    /// Is i in the store of its village with stone or ore on its shoulder, and is there room for it?
-    pub fn may_stock(&self, i: usize, t: usize) -> bool {
-        let a = &self.agents;
-        let store = self.home_on(t).filter(|&h| self.homes.village[h] >= 0 && self.belongs(i, h));
-        a.load[i] > 0.0
-            && a.rock[i]
-            && store.is_some_and(|h| {
-                let full = if a.ore[i] { self.homes.ore[h] } else { self.homes.stone[h] };
-                full + a.load[i] <= STOCKYARD
-            })
-    }
-
     /// Is i at home with weapons, and with no food in its hands?
     pub fn may_lay_arms(&self, i: usize, t: usize) -> bool {
         self.is_armed(i) && self.in_hands(i).is_none() && self.may_store(i, t)
@@ -71,15 +59,6 @@ impl World {
 
     /// Puts all it holds by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
-        if self.may_stock(i, t) {
-            let h = self.tiles.home[t] as usize;
-            let some = self.agents.load[i];
-            let kind = if self.agents.ore[i] { &mut self.homes.ore } else { &mut self.homes.stone };
-            kind[h] += some;
-            (self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0);
-            self.agents.worked[i] = true;
-            return;
-        }
         if self.may_stack(i, t) {
             // Wood brought along goes on the pile in one go, as far as there is room.
             let h = self.tiles.home[t] as usize;
