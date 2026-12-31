@@ -110,7 +110,9 @@ impl World {
         let person = self.jobs.person[k];
         match self.jobs.goal[k] {
             WALL => self.work_on(t).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]) + 1.0 <= MOST_WOOD,
-            SETTLE => home.map_or(person >= 0 && self.row_of(person).is_some(), |h| self.homes.strength[h] < SOUND_HUT - SLIGHT || self.homes.village[h] >= 0 && self.homes.strength[h] < HOUSE),
+            // A home for somebody is done when the hut stands; to mend it is theirs. The store can become a house.
+            SETTLE if person >= 0 => self.row_of(person).is_some() && home.is_none_or(|h| self.homes.strength[h] < HUT),
+            SETTLE => home.is_some_and(|h| self.homes.strength[h] < HOUSE - SLIGHT),
             MASON => home.is_some_and(|h| (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h])),
             FIREWOOD => home.is_some_and(|h| self.homes.wood[h] + 2.0 <= WOODPILE),
             COOPER => home.is_some_and(|h| self.homes.barrels[h] + 1.0 <= BARRELS && self.homes.strength[h] >= HUT),

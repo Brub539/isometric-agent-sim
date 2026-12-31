@@ -114,12 +114,12 @@ fn a_guard_earns_by_the_tick_until_the_planner_stops_it() {
 
 #[test]
 fn no_work_is_offered_that_the_store_cannot_pay() {
-    let (mut w, t, v, planner, hand) = board(3.0);
+    let (mut w, t, v, planner, hand) = board(0.7);
     let k = w.offer_work(planner, HAUL_WOOD, t + 1, None, 1.0, false, 4).unwrap();
     assert!(w.can_be_hired(hand, k));
     w.villages.keep[v] = 1.0;
     w.tick = YEAR / 3;
-    assert!(!w.can_be_hired(hand, k), "all of it is kept for the winter");
+    assert!(!w.can_be_hired(hand, k), "half of it is kept for the winter");
 }
 
 #[test]

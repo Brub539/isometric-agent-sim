@@ -16,8 +16,8 @@ pub const VILLAGE_EVERY: i32 = 40;
 pub const VILLAGE_REACH: f64 = 24.0;
 pub const STILL_TRUSTS: f32 = 0.7;
 /// Biomass that is kept back for the winter for each of a village's people, unless they settle on something
-/// else, and the parts of the year between which it may be used up [chosen: food for about a day].
-pub const KEEP_EACH: f64 = 2.0;
+/// else, and the parts of the year between which it may be used up [chosen: food for half a day].
+pub const KEEP_EACH: f64 = 1.0;
 pub const WINTER_BEGINS: f64 = 0.6;
 pub const WINTER_ENDS: f64 = 0.95;
 /// Biomass that anybody hungry may take in a day, half of what a grown person eats; and how full, from 0 to

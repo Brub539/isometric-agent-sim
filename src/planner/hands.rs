@@ -3,6 +3,7 @@
 //! village can work at all, before anybody has learned it.
 
 use super::Planner;
+use crate::agent::hands::Source;
 use crate::constants::*;
 use crate::goals::Do;
 use crate::simulation::World;
@@ -21,13 +22,15 @@ pub struct Customs {
     pub unpaid: bool,
     /// Of the time in which somebody has enough of everything, the share in which it gathers for the store.
     pub gives: f64,
+    /// Do its own people take no more than their due?
+    pub honest: bool,
     /// So much is handed out for nothing to each grown member at the start of a day.
     pub handout: f64,
 }
 
 impl Default for Customs {
     fn default() -> Self {
-        Customs { jobs: true, pay: 1.0, unpaid: false, gives: 0.3, handout: 0.0 }
+        Customs { jobs: true, pay: 1.0, unpaid: false, gives: 0.3, honest: true, handout: 0.0 }
     }
 }
 
@@ -57,7 +60,14 @@ impl Planner {
     /// One action for every row, for people who live in a village by these customs.
     pub fn live(&mut self, w: &mut World, how: &Customs, out: &mut Vec<u8>) {
         self.decide(w, out);
+        self.oversee(w, how, out);
+    }
+
+    /// The village life of people who otherwise do as in `out`, whoever decided that: only who has time leaves
+    /// that for the store and for work.
+    pub fn oversee(&mut self, w: &mut World, how: &Customs, out: &mut [u8]) {
         self.yields.resize(w.agents.len(), GUESS);
+        self.notes.resize(w.agents.len(), super::NEWBORN);
         if how.jobs && w.tick % 25 == 0 {
             (0..w.villages.len()).for_each(|v| self.see_to_village(w, v, how));
         }
@@ -74,6 +84,11 @@ impl Planner {
                 continue;
             }
             self.count_finds(w, i, out[i]);
+            let has_had = |v: usize| w.village_of(i) == Some(v) && w.allowance(i, v) < 0.05;
+            let of_the_store = w.within_reach(i, w.tile(i)).is_some_and(|(from, _)| from == Source::Pile);
+            if how.honest && matches!(out[i], EAT | TAKE) && of_the_store && w.at_store(i).is_some_and(has_had) {
+                out[i] = self.wander(w, i);
+            }
             if w.agents.asleep[i] <= 0 {
                 self.work(w, i, how, out);
             }
@@ -93,7 +108,8 @@ impl Planner {
 
     /// Food that a tick of looking for it brings i, as far as it knows.
     pub fn finds(&self, i: usize) -> f64 {
-        self.yields[i].found / self.yields[i].ticks
+        let y = self.yields.get(i).unwrap_or(&GUESS);
+        y.found / y.ticks
     }
 
     fn work(&mut self, w: &mut World, i: usize, how: &Customs, out: &mut [u8]) {
@@ -113,7 +129,7 @@ impl Planner {
                 }
             } else {
                 w.job_ends(i, false);
-                w.agents.goal_at[i] = -1;
+                (w.agents.goal_at[i], w.agents.seeks[i], w.agents.makes[i]) = (-1, 0, 0);
             }
         }
         let a = &w.agents;
@@ -140,7 +156,13 @@ impl Planner {
             if next == Do::Stuck {
                 w.fails(i);
             }
-            w.agents.goal_at[i] = -1;
+            let gathered = w.agents.goal[i] == GATHER && w.agents.held[i] > 0.5 * w.arms_full(i);
+            (w.agents.goal_at[i], w.agents.seeks[i], w.agents.makes[i]) = (-1, 0, 0);
+            // What was gathered for the store goes there.
+            if let Some(v) = w.village_of(i).filter(|_| gathered) {
+                w.begin_goal(i, PUT_BY, w.villages.tile[v] as usize, None);
+                return w.pursue(i);
+            }
         }
         next
     }
@@ -155,7 +177,7 @@ impl Planner {
             }
         }
         let own = self.finds(i);
-        let idle = act == REST && full > 0.85;
+        let idle = act <= 8 && full > 0.8;
         // Whoever has enough doesn't need the pay today, and takes less for its time.
         let least = if idle { 0.5 * own } else { own };
         let mut best = None;
@@ -190,8 +212,9 @@ impl Planner {
             return w.begin_goal(i, EXPLORE, at, None);
         }
         if idle && self.rng.unit() < how.gives {
-            let there = w.tile(i);
-            w.begin_goal(i, GATHER, there, None);
+            if let Some(there) = w.food_near(i, SIGHT as f64) {
+                w.begin_goal(i, GATHER, there, None);
+            }
         }
     }
 

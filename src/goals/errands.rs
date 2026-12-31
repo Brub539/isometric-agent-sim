@@ -272,7 +272,7 @@ impl World {
     }
 
     /// The best food that i sees or has at home, for its size and how far that is.
-    pub(super) fn food_near(&self, i: usize, reach: f64) -> Option<usize> {
+    pub(crate) fn food_near(&self, i: usize, reach: f64) -> Option<usize> {
         let here = self.tile(i);
         let (x, y) = self.map.grid.place(here);
         let looks = self.agents.held_look[i];

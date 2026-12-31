@@ -233,11 +233,11 @@ fn whoever_is_hungry_may_draw_a_ration_a_day_and_more_than_that_is_theft() {
 #[test]
 fn what_is_kept_for_the_winter_is_for_the_starving_until_the_frost_comes() {
     let (mut w, t, v) = village(2);
-    w.lay(t, Food { amount: 3.0, ..FOOD });
+    w.lay(t, Food { amount: 2.0, ..FOOD });
     w.villages.keep[v] = 2.0;
     (w.agents.energy[1], w.agents.broth[1]) = (0.4 * w.agents.cap[1], 0.0);
     w.tick = (0.4 * YEAR as f64) as i32;
-    assert_eq!(w.allowance(1, v), 0.0, "in summer all of it is kept back");
+    assert_eq!(w.allowance(1, v), 1.0, "in summer half of a small store is kept back");
     w.agents.energy[1] = 0.1 * w.agents.cap[1];
     assert_eq!(w.allowance(1, v), RATION, "but nobody has to starve beside it");
     w.agents.energy[1] = 0.4 * w.agents.cap[1];
