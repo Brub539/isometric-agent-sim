@@ -522,8 +522,8 @@ impl World {
         let kept = &mut to[there];
         // The way that a stranger would take, which holds for all.
         let here = cell(x - gx, y - gy);
+        let before = kept.len();
         let open = self.known(kept, (there, 0), here, &[], None).from(here);
-        *count += (kept.len() == 1) as usize;
         let who = Who::Kin(self.agents.line[i], self.agents.home[i]);
         let (mut keys, mut mine, mut shorter) = (0, vec![], false);
         for &(k, dx, dy) in &paths.doors {
@@ -540,9 +540,9 @@ impl World {
             shorter |= open.is_none_or(|(cost, _)| through <= cost as u32);
         }
         if !shorter {
+            *count += kept.len() - before;
             return open.map(in_tiles);
         }
-        let before = kept.len();
         let way = self.known(kept, (there, keys), here, &mine, Some(who)).from(here);
         *count += kept.len() - before;
         way.map(in_tiles)
