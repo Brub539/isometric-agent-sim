@@ -1,12 +1,15 @@
 //! Proximal policy optimisation (Schulman et al. 2017) on living islands, where everyone shares one
 //! network. Here is what is learned, and how it is weighed; who lives and learns when, see `school`.
 
+use std::sync::Arc;
+
 use super::adam::Adam;
 use super::critic;
 use super::even::Even;
-use super::usual::Usual;
 use super::island::{Credit, Horizon, Moment, Stage};
+use super::usual::Usual;
 use crate::brain::genome::*;
+use crate::brain::math::Turned;
 use crate::rng::Rng;
 
 #[derive(Clone, Copy)]
@@ -74,10 +77,16 @@ pub const STRETCH: usize = 32;
 pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 2;
 
 /// Adds the gradient of the critic for one stretch.
-pub(super) fn judge(critic: &[f32], stretch: &[Moment], r: &Recipe, share: f32, c: &mut [f32]) {
+pub(super) fn judge(
+    critic: &[f32],
+    (stretch, turned): (&[Moment], &Turned),
+    r: &Recipe,
+    share: f32,
+    c: &mut [f32],
+) {
     let views: Vec<_> = stretch.iter().map(|m| &m.scene.view[..]).collect();
     let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
-    critic::learn(critic, &views, &aims, (share, r.credit.far > 0.0), c);
+    critic::learn(critic, (&views, turned), &aims, (share, r.credit.far > 0.0), c);
 }
 
 pub struct Trainer {
@@ -105,8 +114,9 @@ impl Trainer {
     pub fn untrained(seed: u64, recipe: Recipe, parts: u32, mind: u32) -> Self {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
-        genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
-        genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
+        let first = Arc::make_mut(&mut genome);
+        first[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        first[PUT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),
@@ -126,8 +136,16 @@ impl Trainer {
 
     /// Goes on from a brain whose critic is lost.
     pub fn go_on_from(&mut self, brain: &[f32]) {
-        self.genome.copy_from_slice(brain);
+        self.genome = of(brain);
         self.listening = 1;
+    }
+
+    /// Everything that another one has learned and that belongs to learning. Its dice stay its own.
+    pub(super) fn learn_from(&mut self, other: &Trainer) {
+        self.genome = other.genome.clone();
+        self.critic.copy_from_slice(&other.critic);
+        self.policy_steps.clone_from(&other.policy_steps);
+        self.critic_steps.clone_from(&other.critic_steps);
     }
 
     /// All that has been learned so far, to go on from later or elsewhere. The islands are not in
@@ -148,7 +166,7 @@ impl Trainer {
         let (critic, rest) = rest.split_at(critic::SIZE);
         let (policy_steps, rest) = rest.split_at(Adam::saved(GENES));
         let (critic_steps, rest) = rest.split_at(Adam::saved(critic::SIZE));
-        self.genome.copy_from_slice(genome);
+        self.genome = of(genome);
         self.critic.copy_from_slice(critic);
         self.policy_steps.load(policy_steps);
         self.critic_steps.load(critic_steps);

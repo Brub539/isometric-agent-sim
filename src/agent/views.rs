@@ -9,26 +9,25 @@ const REACH: usize = SIGHT as usize;
 /// Tiles across what one can see.
 pub const SPAN: usize = 2 * REACH + 1;
 
-/// A tile in sight if no hill is in the way: how far off it is, and the tiles on the line to it.
-#[derive(Clone)]
-struct Line {
-    far: (i32, i32),
-    between: Vec<(i32, i32)>,
-}
-
-impl Line {
-    fn to(far: (i32, i32)) -> Self {
-        let n = far.0.abs().max(far.1.abs());
-        Line { far, between: (1..n).map(|k| between((0, 0), far, n, k)).collect() }
-    }
-
-    /// Is it free of hills, seen from (x, y)? Eyes are one level above the ground.
-    fn free(&self, g: Grid, level: &[i8], (x, y): (i32, i32)) -> bool {
-        let at = |(dx, dy): (i32, i32)| level[(y + dy) as usize * g.w + (x + dx) as usize] as i32;
-        let mine = at((0, 0));
-        let drop = 2 * (at(self.far) - mine) - 1;
-        let n = self.between.len() as i32 + 1;
-        (1..).zip(&self.between).all(|(k, &on)| 2 * n * (at(on) - mine - 1) <= drop * k)
+/// Which of the tiles from `first` on in row y see the one that lies `far` off, because no hill is in the
+/// way? Eyes are one level above the ground. All of a row are asked at once, since for all of them the
+/// same tiles lie between.
+fn see_past_hills(g: Grid, level: &[i8], (first, y): (usize, i32), far: (i32, i32), see: &mut [i16]) {
+    let row = |(dx, dy): (i32, i32)| {
+        let at = (y + dy) as usize * g.w + (first as i32 + dx) as usize;
+        &level[at..at + see.len()]
+    };
+    let (mine, there) = (row((0, 0)), row(far));
+    let n = far.0.abs().max(far.1.abs());
+    let ways = (1..n).map(|k| (k as i16, row(between((0, 0), far, n, k)))).collect::<Vec<_>>();
+    see.fill(-1);
+    for (k, on) in ways {
+        let twice = 2 * n as i16;
+        for (((see, &on), &mine), &there) in see.iter_mut().zip(on).zip(mine).zip(there) {
+            let (on, mine, there) = (on as i16, mine as i16, there as i16);
+            let free = twice * (on - mine - 1) <= (2 * (there - mine) - 1) * k;
+            *see &= -(free as i16);
+        }
     }
 }
 
@@ -92,19 +91,25 @@ pub struct Views {
 
 impl Views {
     pub fn new(g: Grid, level: &[i8]) -> Self {
-        let lines: Vec<Line> = all_around().filter(|&far| in_sight(far)).map(Line::to).collect();
-        let around = |t: usize| {
-            let (x, y) = g.place(t);
-            let mut rows = [0u32; SPAN];
-            for line in &lines {
-                let (dx, dy) = line.far;
-                if g.tile(x + dx, y + dy).is_some() && line.free(g, level, (x, y)) {
-                    rows[(dy + SIGHT) as usize] |= 1 << (dx + SIGHT);
+        let mut rows = vec![[0u32; SPAN]; g.w * g.h];
+        let (mut see, mut bits) = (vec![0i16; g.w], vec![0u32; g.w]);
+        for (y, rows) in rows.chunks_exact_mut(g.w).enumerate() {
+            for dy in (-SIGHT..=SIGHT).filter(|dy| (0..g.h as i32).contains(&(y as i32 + dy))) {
+                bits.fill(0);
+                for dx in (-SIGHT..=SIGHT).filter(|&dx| in_sight((dx, dy))) {
+                    // From those columns the tile is still on the map.
+                    let first = ((-dx).max(0) as usize).min(g.w);
+                    let end = (g.w - (dx.max(0) as usize).min(g.w)).max(first);
+                    let see = &mut see[first..end];
+                    see_past_hills(g, level, (first, y as i32), (dx, dy), see);
+                    for (bits, &see) in bits[first..end].iter_mut().zip(&*see) {
+                        *bits |= (see & 1) as u32 * (1 << (dx + SIGHT));
+                    }
                 }
+                rows.iter_mut().zip(&bits).for_each(|(row, &b)| row[(dy + SIGHT) as usize] = b);
             }
-            rows
-        };
-        Views { rows: (0..g.w * g.h).map(around).collect() }
+        }
+        Views { rows }
     }
 
     /// Works out anew whatever is seen past tile t, or from it, after it was raised or lowered.
@@ -213,5 +218,29 @@ impl Marks {
         let (k, b) = (y * self.stride + x / 64, x % 64);
         let both = self.bits[k] as u128 | (self.bits[k + 1] as u128) << 64;
         (both >> b) as u32 & ((1 << SPAN) - 1)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rng::Rng;
+
+    #[test]
+    fn many_at_once_see_what_each_would_see() {
+        let mut dice = Rng::from_seed(5);
+        for g in [Grid { w: 40, h: 26 }, Grid { w: 9, h: 14 }] {
+            let level: Vec<i8> = (0..g.w * g.h).map(|_| (dice.unit() * dice.unit() * 6.0) as i8).collect();
+            let views = Views::new(g, &level);
+            for here in 0..g.w * g.h {
+                let (x, y) = g.place(here);
+                for (dx, dy) in all_around() {
+                    let there = g.tile(x + dx, y + dy).filter(|_| in_sight((dx, dy)));
+                    let to = (x + dx, y + dy);
+                    let sees = there.is_some() && can_see_over(g, &level, (x, y), to, &|_| 0, &|_| 0);
+                    assert_eq!(views.clear(here, dx, dy), sees, "{x} {y} {dx} {dy}");
+                }
+            }
+        }
     }
 }

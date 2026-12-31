@@ -23,12 +23,12 @@ impl World {
         if people == 0 {
             return;
         }
-        let mut camps: Vec<usize> = vec![];
+        let (mut camps, mut near): (Vec<usize>, _) = (vec![], vec![]);
         for k in 0..people.div_ceil(FAMILY) {
             if k % BAND == 0 {
                 camps.push(self.landing_place(&camps));
+                near = self.close_to(camps[camps.len() - 1]);
             }
-            let near = self.close_to(camps[camps.len() - 1]);
             self.land_family(near[(3 * (k % BAND)).min(near.len() - 1)]);
         }
     }
