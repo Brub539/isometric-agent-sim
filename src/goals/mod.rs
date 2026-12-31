@@ -48,10 +48,36 @@ pub const STEPS: [&str; 11] = [
     "carries it there",
 ];
 
+/// The end of a job that somebody had posted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct JobEnd {
+    pub job: i32,
+    /// The row of whoever did it, or didn't, and of nobody else: rows are given to others in time.
+    pub who: usize,
+    pub uid: i32,
+    /// Is what was asked for there? Otherwise it was given up, and what was done of it stays in the world.
+    pub done: bool,
+}
+
 impl World {
+    /// Says how the job of i ended, if it was at one. Whoever posts jobs reads `job_ends` and clears it.
+    pub fn job_ends(&mut self, i: usize, done: bool) {
+        let job = std::mem::replace(&mut self.agents.job[i], -1);
+        if job >= 0 {
+            self.job_ends.push(JobEnd { job, who: i, uid: self.agents.uid[i], done });
+        }
+    }
+
+    /// Begins a goal for a job that somebody posted, by its number there.
+    pub fn begin_job(&mut self, i: usize, job: i32, goal: u8, at: usize, who: Option<usize>) {
+        self.begin_goal(i, goal, at, who);
+        self.agents.job[i] = job;
+    }
+
     /// From now on i is at this. `at` is the tile that it is about, and `who` the row of a person or, for a
     /// hunt, of an animal.
     pub fn begin_goal(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
+        self.job_ends(i, false);
         let had = self.stands_at(i, goal, at);
         let uid = who.map_or(-1, |j| if goal == CHASE { self.animals.uid[j] } else { self.agents.uid[j] });
         let tick = self.tick;

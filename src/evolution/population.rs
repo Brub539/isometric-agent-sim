@@ -402,6 +402,9 @@ impl Population {
                 }
             });
             let Some(why) = why else { continue };
+            if matches!(why, DONE | STUCK) {
+                world.job_ends(i, why == DONE);
+            }
             world.settle_mind(i, why);
             sense(world, i, brain, customs.mind, kin);
             let mut can = world.on_offer(i, &brain.senses);

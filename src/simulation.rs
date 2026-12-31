@@ -63,6 +63,8 @@ pub struct World {
     /// How many people are at something on each tile, and the tiles where anybody is.
     pub aimed: Vec<u16>,
     aimed_at: Vec<u32>,
+    /// The posted jobs that ended, until whoever posts them has read it.
+    pub job_ends: Vec<crate::goals::JobEnd>,
     pub(crate) free_plants: Vec<u32>,
     pub(crate) arms_free: Vec<u32>,
     /// What there is to see on each tile, kept up to date by `mark`.
@@ -112,6 +114,7 @@ impl World {
             heaps: vec![],
             aimed: vec![0; set.w * set.h],
             aimed_at: vec![],
+            job_ends: vec![],
             free_plants: vec![],
             arms_free: vec![],
             things: vec![Thing::default(); set.w * set.h],
