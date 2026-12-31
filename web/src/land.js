@@ -66,46 +66,65 @@ export class Land {
     return far;
   }
 
-  /** Works out every height. Each comes from the nine tiles around it, the nearest above all. */
+  /** Works out every height. Each comes from the nine tiles around it, the nearest above all. There are a
+   * quarter of a million, so nothing is made anew for any of them. */
   shape() {
-    const tiles = Array.from(this.level, (level, t) => {
-      const sea = this.kind[t] === SEA;
-      return {
-        ground: sea ? (1 - this.offshore[t]) * FLOOR : level,
-        surface: sea ? SEA_LEVEL : level * RISE - BANK,
-        wet: sea || this.kind[t] === FRESH,
-        fresh: this.kind[t] === FRESH,
-        flow: [this.flowx[t], this.flowy[t]],
-      };
-    });
-    for (let v = 0; v < this.rows; v++)
-      for (let u = 0; u < this.side; u++) {
+    const { width: w, height: h, side, rows, level, kind, flowx, flowy } = this;
+    const all = level.length;
+    const [ground, surface] = [new Float64Array(all), new Float64Array(all)];
+    const [wet, fresh] = [new Uint8Array(all), new Uint8Array(all)];
+    for (let t = 0; t < all; t++) {
+      const sea = kind[t] === SEA;
+      fresh[t] = kind[t] === FRESH;
+      wet[t] = sea || fresh[t];
+      ground[t] = sea ? (1 - this.offshore[t]) * FLOOR : level[t];
+      surface[t] = wet[t] ? (sea ? SEA_LEVEL : level[t] * RISE - BANK) : 0;
+    }
+    const table = { ground, surface, wet, fresh, flowx, flowy };
+    const strays = [strayed(side, rows, 1), strayed(side, rows, 2)];
+    const [tiles, much] = [new Int32Array(9), new Float64Array(9)];
+    for (let v = 0; v < rows; v++)
+      for (let u = 0; u < side; u++) {
         // Points stray a little, or all coasts and rivers would run along the edges of tiles.
-        const [x, y] = [u / FINE + stray(u, v, 1), v / FINE + stray(u, v, 2)];
-        const across = shares(x, this.width);
-        const down = shares(y, this.height);
-        const around = down.flatMap(([row, b]) =>
-          across.map(([column, a]) => [a * b, tiles[row * this.width + column]]),
-        );
-        this.point(v * this.side + u, around);
+        const at = v * side + u;
+        const [x, y] = [u / FINE + strays[0][at], v / FINE + strays[1][at]];
+        const [column, row] = [Math.round(x - 0.5), Math.round(y - 0.5)];
+        const [across, down] = [x - 0.5 - column, y - 0.5 - row];
+        for (let k = 0; k < 9; k++) {
+          const [i, j] = [k % 3, (k / 3) | 0];
+          tiles[k] = clamp(row + j - 1, 0, h - 1) * w + clamp(column + i - 1, 0, w - 1);
+          much[k] = share(across, i) * share(down, j);
+        }
+        this.point(at, tiles, much, table);
       }
   }
 
-  /** One height. `around`: how much it leans on each of the tiles near it. */
-  point(at, around) {
-    const sum = (value) => around.reduce((all, [k, tile]) => all + k * value(tile), 0);
-    const height = terraced(sum((tile) => tile.ground));
+  /** One height. `much`: how much it leans on each of the nine tiles near it. */
+  point(at, tiles, much, table) {
+    let [ground, wet, fresh, surface, flowx, flowy] = [0, 0, 0, 0, 0, 0];
+    for (let k = 0; k < 9; k++) {
+      const [t, a] = [tiles[k], much[k]];
+      ground += a * table.ground[t];
+      if (!table.wet[t]) continue;
+      wet += a;
+      surface += a * table.surface[t];
+      if (!table.fresh[t]) continue;
+      fresh += a;
+      flowx += a * table.flowx[t];
+      flowy += a * table.flowy[t];
+    }
+    const height = terraced(ground);
     this.wild[at] = height;
-    const wet = sum((tile) => tile.wet);
     if (!wet) return;
-    const fresh = sum((tile) => tile.fresh);
     // It falls away under dry land, or it would come out again on the far side of low banks.
-    const surface = sum((tile) => tile.wet && tile.surface) / wet - 0.5 * (1 - ease(0, 0.15, wet));
-    const flow = [0, 1].map((k) => sum((tile) => tile.fresh && tile.flow[k]) / (fresh || 1));
-    this.water.set([surface, fresh / wet, ...flow], at * 4);
+    const top = surface / wet - 0.5 * (1 - ease(0, 0.15, wet));
+    this.water[at * 4] = top;
+    this.water[at * 4 + 1] = fresh / wet;
+    this.water[at * 4 + 2] = flowx / (fresh || 1);
+    this.water[at * 4 + 3] = flowy / (fresh || 1);
     if (!fresh) return;
-    const bank = height + (Math.max(height, surface + 0.05) - height) * ease(0, 0.12, fresh);
-    this.wild[at] = bank + (surface - BED - bank) * ease(0.12, 0.62, fresh);
+    const bank = height + (Math.max(height, top + 0.05) - height) * ease(0, 0.12, fresh);
+    this.wild[at] = bank + (top - BED - bank) * ease(0.12, 0.62, fresh);
   }
 
   /** Calls `use` with every height within reach of a point: its number, and how far off it is. */
@@ -131,13 +150,24 @@ export class Land {
     return Math.round(v) * this.side + Math.round(u);
   }
 
-  /** Levels the ground under every home, given by its tile, and lets it grow wild again elsewhere. */
+  /** Levels the ground under every home, given by its tile, and lets it grow wild again elsewhere. Only
+   * around homes that are new or gone does anything change. */
   build(tiles) {
-    this.heights.set(this.wild);
+    const before = this.homes ?? [];
+    const [had, has] = [new Set(before), new Set(tiles)];
+    const changed = [...before.filter((t) => !has.has(t)), ...tiles.filter((t) => !had.has(t))];
+    this.homes = tiles;
+    const anew = new Set();
+    for (const [x, y] of changed.map((t) => this.centre(t)))
+      this.near(x, y, YARD[1], (at) => {
+        anew.add(at);
+        this.heights[at] = this.wild[at];
+      });
     for (const [x, y] of tiles.map((t) => this.centre(t))) {
+      if (!changed.some((t) => Math.abs((t % this.width) + 0.5 - x) < 2 * YARD[1] && Math.abs(((t / this.width) | 0) + 0.5 - y) < 2 * YARD[1])) continue;
       const floor = this.wild[this.nearest(x, y)];
       this.near(x, y, YARD[1], (at, dx, dy, far) => {
-        this.heights[at] = floor + (this.heights[at] - floor) * ease(...YARD, far);
+        if (anew.has(at)) this.heights[at] = floor + (this.heights[at] - floor) * ease(...YARD, far);
       });
     }
   }
@@ -201,21 +231,24 @@ export class Land {
   }
 }
 
-/** The three tiles along a side of the map that a point leans on, and how much on each. */
-function shares(place, tiles) {
-  const near = Math.round(place - 0.5);
-  const off = place - 0.5 - near;
-  const each = [(0.5 - off) ** 2 / 2, 0.75 - off ** 2, (0.5 + off) ** 2 / 2];
-  return each.map((share, k) => [clamp(near + k - 1, 0, tiles - 1), share]);
+/** How much a point leans on the k-th of three tiles in a row, when it is so far off the middle one. */
+function share(off, k) {
+  return k === 1 ? 0.75 - off * off : ((k ? 0.5 + off : 0.5 - off) * (k ? 0.5 + off : 0.5 - off)) / 2;
 }
 
-/** How far a point is moved along one axis, in tiles: smoothly from place to place. */
-function stray(u, v, axis) {
-  const [x, y] = [u / WAVE, v / WAVE];
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const [a, b] = [ease(0, 1, x - i), ease(0, 1, y - j)];
-  const at = (dx, dy) => chance(i + dx, (j + dy) * 4 + axis);
-  const near = at(0, 0) + (at(1, 0) - at(0, 0)) * a;
-  const far = at(0, 1) + (at(1, 1) - at(0, 1)) * a;
-  return (near + (far - near) * b - 0.5) * STRAYS;
+/** How far each point is moved along one axis, in tiles: smoothly from place to place. */
+function strayed(side, rows, axis) {
+  const wide = Math.ceil(side / WAVE) + 1;
+  const knots = Float64Array.from({ length: wide * (Math.ceil(rows / WAVE) + 1) }, (_, k) => chance(k % wide, ((k / wide) | 0) * 4 + axis));
+  const part = Float64Array.from({ length: WAVE }, (_, k) => ease(0, 1, k / WAVE));
+  const all = new Float64Array(side * rows);
+  for (let v = 0; v < rows; v++)
+    for (let u = 0; u < side; u++) {
+      const at = ((v / WAVE) | 0) * wide + ((u / WAVE) | 0);
+      const [a, b] = [part[u % WAVE], part[v % WAVE]];
+      const near = knots[at] + (knots[at + 1] - knots[at]) * a;
+      const far = knots[at + wide] + (knots[at + wide + 1] - knots[at + wide]) * a;
+      all[v * side + u] = (near + (far - near) * b - 0.5) * STRAYS;
+    }
+  return all;
 }

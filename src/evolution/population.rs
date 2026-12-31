@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::doing::{carry_on, set_out};
-use super::kin::Kin;
+use super::kin::{Kin, Rows};
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
@@ -108,7 +108,7 @@ pub struct Population {
     unborn: Vec<Option<Genome>>,
     kin: Kin,
     /// The row of everyone alive.
-    rows: std::collections::HashMap<i32, usize>,
+    rows: Rows,
     dice: Rng,
 }
 
@@ -212,7 +212,7 @@ impl Population {
     pub fn teach(&mut self, genome: &Genome) {
         self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
         for brain in self.brains.iter_mut().flatten() {
-            brain.genome.copy_from_slice(&genome[..]);
+            brain.genome = genome.clone();
         }
     }
 
@@ -263,9 +263,7 @@ impl Population {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
-        self.rows.clear();
-        let a = &self.world.agents;
-        self.rows.extend((0..a.len()).filter(|&i| a.energy[i] > 0.0).map(|i| (a.uid[i], i)));
+        self.rows.note(&self.world);
         self.care();
         self.kinsfolk();
         self.births();
@@ -317,19 +315,20 @@ impl Population {
         }
     }
 
-    /// For the judge of a training: how many relatives everyone has, by how much they count, how well
-    /// they are together, and how badly off the worst is.
-    pub fn family(&self) -> Vec<[f32; 3]> {
-        let mut all = vec![[0.0f32; 3]; self.brains.len()];
-        let a = &self.world.agents;
-        for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0) {
+    /// For the judge of a training: how many relatives i has, by how much they count, how well they are
+    /// together, and how badly off the worst is.
+    pub fn family_of(&self, i: usize, them: &mut Vec<(usize, f32)>) -> [f32; 3] {
+        self.kin.cares_for(&self.world, i, &self.rows, them);
+        them.iter().fold([0.0f32; 3], |t, &(j, weight)| {
             let well = self.world.comfort(j) as f32;
-            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
-                let t = &mut all[i];
-                *t = [t[0] + weight / 2.0, t[1] + weight * well / 2.0, t[2].max(1.0 - well)];
-            }
-        }
-        all
+            [t[0] + weight / 2.0, t[1] + weight * well / 2.0, t[2].max(1.0 - well)]
+        })
+    }
+
+    /// The same for everyone.
+    pub fn family(&self) -> Vec<[f32; 3]> {
+        let mut them = vec![];
+        (0..self.brains.len()).map(|i| self.family_of(i, &mut them)).collect()
     }
 
     /// Whoever is born brings its parents all the wellbeing it has, just as it takes that away when
@@ -389,7 +388,7 @@ impl Population {
     pub fn viewed(&self, world: &World, i: usize) -> Option<Vec<(u16, f32)>> {
         let mut brain = self.brains[i].clone()?;
         sense(world, i, &mut brain, self.customs.mind, &self.kin);
-        let truth = crate::training::truth::tell(world)[i];
+        let truth = crate::training::truth::tell(world, |j| j == i)[i];
         Some(crate::training::critic::view(&brain.senses, &brain.memory, &truth))
     }
 
@@ -427,7 +426,8 @@ impl Population {
     fn births(&mut self) {
         for i in 0..self.brains.len() {
             let (born, conceived) = (self.world.agents.born[i], self.world.agents.conceived[i]);
-            if born == 0 && conceived > 0 {
+            // Where evolution stands still a child gets its brain from the stock.
+            if born == 0 && conceived > 0 && !self.customs.frozen {
                 self.unborn[i] = self.child_of(i, conceived as usize - 1);
             }
         }

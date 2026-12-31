@@ -178,7 +178,7 @@ impl Island {
 
     /// Everything that was decided since this was last asked, with what each decision was worth.
     pub fn weigh(&mut self, critic: &[f32], credit: &Credit, truth: bool) -> Vec<Vec<Moment>> {
-        let truths = truths(&self.people, truth);
+        let truths = truths(&self.people, truth, |i| self.people.brains[i].is_some());
         for (i, row) in self.rows.iter_mut().enumerate() {
             let brain = self.people.senses(i);
             let after = brain.map_or([0.0; critic::VIEWS], |b| {
@@ -191,7 +191,7 @@ impl Island {
 
     pub fn tick(&mut self, critic: &[f32], terms: Terms) {
         self.people.think();
-        let truths = truths(&self.people, terms.truth);
+        let truths = truths(&self.people, terms.truth, |i| self.people.thought[i]);
         let n = self.people.brains.len();
         self.rows.resize_with(n, Vec::new);
         for i in (0..n).filter(|&i| self.people.thought[i]) {
@@ -219,13 +219,16 @@ impl Island {
     }
 }
 
-fn truths(p: &Population, told: bool) -> Vec<Truth> {
+/// What the critic is told about those who are asked for.
+fn truths(p: &Population, told: bool, asked: impl Fn(usize) -> bool) -> Vec<Truth> {
     let w = &p.world;
     if !told {
         return vec![[0.0; TRUTH]; w.agents.len()];
     }
-    let mut all = truth::tell(w);
-    all.iter_mut().zip(p.family()).for_each(|(t, f)| t[truth::FAMILY..].copy_from_slice(&f));
+    let (mut all, mut them) = (truth::tell(w, &asked), vec![]);
+    for (i, t) in all.iter_mut().enumerate().filter(|(i, _)| asked(*i)) {
+        t[truth::FAMILY..].copy_from_slice(&p.family_of(i, &mut them));
+    }
     all
 }
 

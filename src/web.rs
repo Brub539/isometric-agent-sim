@@ -4,7 +4,7 @@
 
 use std::cell::RefCell;
 
-use crate::brain::genome::{Mutation, GENES};
+use crate::brain::genome::{of, Mutation, GENES};
 use crate::brain::network::odds;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
@@ -98,11 +98,11 @@ pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *co
 /// `brain` must point at GENES numbers.
 #[no_mangle]
 pub unsafe extern "C" fn examine(seed: f64, brain: *const f32) {
-    let brain = std::slice::from_raw_parts(brain, GENES).to_vec().into_boxed_slice();
+    let brain = of(std::slice::from_raw_parts(brain, GENES));
     let [w, h] = [SIZES[0]; 2];
     let set = Settings { w, h, founders: w * h / ROOM_FOR_ONE, parts: ALL };
     let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
-    let stock = vec![stock::one(&brain.try_into().unwrap())];
+    let stock = vec![stock::one(&brain)];
     on(|p| {
         p.island = Some(Population::new(set, seed as u64, stock, customs));
         p.tale = None;
@@ -223,8 +223,7 @@ pub extern "C" fn learned() -> bool {
 #[no_mangle]
 pub unsafe extern "C" fn answers(brains: *const f32) -> bool {
     let brains = std::slice::from_raw_parts(brains, 2 * GENES);
-    let brain = |k: usize| brains[k * GENES..][..GENES].to_vec().into_boxed_slice();
-    let both = [0, 1].map(|k| brain(k).try_into().unwrap());
+    let both = [0, 1].map(|k| of(&brains[k * GENES..][..GENES]));
     on(|p| {
         let Some(t) = &p.teacher else { return false };
         p.numbers = t.answers(&both).as_flattened().iter().map(|&v| v as f32).collect();
@@ -330,8 +329,7 @@ pub unsafe extern "C" fn open_story(
     let story = std::slice::from_raw_parts(story, n);
     let brains = std::slice::from_raw_parts(brains, m);
     let Some((story, until)) = Story::read(story) else { return -1 };
-    let brain = |b: &[f32]| b.to_vec().into_boxed_slice().try_into().unwrap();
-    let brains = story.rounds().into_iter().zip(brains.chunks_exact(GENES).map(brain)).collect();
+    let brains = story.rounds().into_iter().zip(brains.chunks_exact(GENES).map(of)).collect();
     on(|p| {
         let mut tale = Tale::new(story, brains);
         p.island = Some(tale.begin(WHOLE));

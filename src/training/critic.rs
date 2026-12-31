@@ -5,7 +5,7 @@ use super::ppo::STRETCH;
 use super::truth::{Truth, TRUTH};
 use crate::agent::senses::Senses;
 use crate::brain::genome::MEMORY;
-use crate::brain::math::{add_scaled, blend, dot, gather, squash};
+use crate::brain::math::{add_scaled, blend, dot, dots, gather, pick, squash, Turned};
 use crate::constants::*;
 use crate::rng::Rng;
 
@@ -35,8 +35,11 @@ pub fn view(s: &Senses, memory: &[f32; MEMORY], truth: &Truth) -> Vec<(u16, f32)
     v[2 * PLACE..2 * PLACE + SELF].copy_from_slice(&s.me);
     v[2 * PLACE + SELF..KNOWN].copy_from_slice(memory);
     v[KNOWN..].copy_from_slice(truth);
-    let there = v.iter().enumerate().filter(|(_, &x)| x != 0.0);
-    there.map(|(k, &x)| (k as u16, x)).collect()
+    // As much room as it takes and no more, since many are kept.
+    let there = v.iter().map(|&x| (x != 0.0) as u32).sum::<u32>();
+    let mut found = Vec::with_capacity(there as usize);
+    pick(&v, 0, &mut found);
+    found
 }
 
 pub fn begin(dice: &mut Rng) -> Vec<f32> {
@@ -82,10 +85,10 @@ pub fn value(w: &[f32], x: &Packed) -> [f32; VIEWS] {
 
 /// Adds the gradient of half the squared error of so many answers to `grad`. All of them go through
 /// one row of weights before the next, so that a row is fetched and put back once. `far` says
-/// whether the far answer counts too.
+/// whether the far answer counts too, and `turned` holds the same views turned around.
 pub fn learn(
     w: &[f32],
-    views: &[&Packed],
+    (views, turned): (&[&Packed], &Turned),
     aims: &[[f32; VIEWS]],
     (share, far): (f32, bool),
     grad: &mut [f32],
@@ -108,18 +111,21 @@ pub fn learn(
         for k in 0..UNITS {
             d_second[t][k] *= (1.0 - second[t][k].abs()).powi(2);
         }
+        dots(&mut d_first[t], &w[SECOND..SECOND + UNITS * UNITS], &d_second[t]);
         for j in 0..UNITS {
-            let row = &w[SECOND + j * UNITS..SECOND + (j + 1) * UNITS];
-            d_first[t][j] = dot(row, &d_second[t]) * (1.0 - first[t][j].abs()).powi(2);
+            d_first[t][j] *= (1.0 - first[t][j].abs()).powi(2);
         }
     }
     dense(&mut grad[SECOND..LAST], &first, &d_second);
-    for t in 0..n {
-        let mut credit =
-            |k: usize, x: f32| add_scaled(&mut grad[k * UNITS..(k + 1) * UNITS], x, &d_first[t]);
-        views[t].iter().for_each(|&(k, x)| credit(k as usize, x));
-        credit(VIEW, 1.0);
-    }
+    turned.add(&mut grad[..VIEW * UNITS], &d_first);
+    let bias: &mut [f32; UNITS] = (&mut grad[VIEW * UNITS..SECOND]).try_into().unwrap();
+    blend(bias, &d_first, &[1.0; STRETCH]);
+}
+
+/// So many views turned around, as `learn` wants them.
+pub fn turn(views: &[&Packed]) -> Turned {
+    let lists = || views.iter().enumerate().map(|(t, view)| (t as u16, 0, *view));
+    Turned::of(VIEW, lists)
 }
 
 /// Adds every input times every d to the rows of the second layer, a row at a time, so that each is

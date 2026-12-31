@@ -9,6 +9,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
@@ -167,6 +168,7 @@ pub fn run(args: &[String]) -> Done {
         // evens out.
         let share = (round.lived / 1e6 / knob("CALM", 3.0) as f64).min(1.0) as f32;
         let now = &teachers[0].trainer.genome;
+        let slow = Arc::make_mut(&mut slow);
         slow.iter_mut().zip(now.iter()).for_each(|(s, g)| *s += share * (g - *s));
         (story.lives, story.islands) = (story.lives + round.deaths, story.islands + round.ended);
     }

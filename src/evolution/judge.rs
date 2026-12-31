@@ -7,7 +7,7 @@ use rayon::prelude::*;
 use super::population::{Creature, Customs, Population};
 use super::stock;
 use crate::agent::places::{ANIMAL, DRINK_AT, EAT_AT, WARM_AT};
-use crate::brain::genome::GENES;
+use crate::brain::genome::{of, GENES};
 use crate::brain::network::odds;
 use crate::planner::{Planner, SKILLS};
 use crate::settings::*;
@@ -137,7 +137,7 @@ pub fn watch(who: &People, size: usize, seed: u64, parts: u32) -> Island {
         // A brain of nothing but zeros has no wishes, so everything possible is as likely.
         let (brain, mind) = match who {
             People::Brain(brain, mind) => (brain.clone(), *mind),
-            _ => (stock::one(&vec![0.0; GENES].into_boxed_slice().try_into().unwrap()), 0),
+            _ => (stock::one(&of(&[0.0; GENES])), 0),
         };
         let customs = Customs { mind, frozen: true, ..Customs::default() };
         let mut p = Population::new(set, seed, vec![brain], customs);
