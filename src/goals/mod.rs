@@ -7,6 +7,7 @@
 pub mod breaks;
 pub mod doing;
 pub mod errands;
+pub mod hired;
 pub mod nature;
 pub mod offers;
 
@@ -90,9 +91,10 @@ impl World {
         (a.mine[i], a.makes[i]) = (mine, 0);
         (a.goal[i], a.goal_at[i], a.goal_who[i]) = (goal, at as i32, uid);
         a.goal_row[i] = who.map_or(-1, |j| j as i32);
-        (a.goal_since[i], a.goal_asked[i]) = (tick, tick);
+        (a.goal_since[i], a.goal_asked[i], a.got_on[i]) = (tick, tick, tick);
         (a.goal_had[i], a.goal_to[i], a.goal_step[i], a.goal_did[i]) = (had, -1, SETS_OUT, 0);
         (a.ordered[i], a.seeks[i], a.bumps[i], a.detour[i], a.job[i]) = (false, 0, 0, -1, -1);
+        a.helps[i] = -1;
         if who.is_some() {
             if goal == CHASE {
                 a.stalks[i] = uid;
@@ -100,6 +102,26 @@ impl World {
                 a.meets[i] = uid;
             }
         }
+    }
+
+    /// i does what j is at, for j and at the same place, or stays with it where that is no more.
+    pub fn join_in(&mut self, i: usize, j: usize) {
+        if !self.may_join(i, j) {
+            return self.begin_goal(i, VISIT, self.tile(j), Some(j));
+        }
+        let a = &self.agents;
+        let (goal, at, uid) = (a.goal[j], a.goal_at[j] as usize, a.uid[j]);
+        let who = if goal == CHASE { usize::try_from(a.goal_row[j]).ok() } else { self.goal_person(j) };
+        self.begin_goal(i, goal, at, who);
+        self.agents.helps[i] = uid;
+    }
+
+    /// Is j at something that i could lend a hand with?
+    pub fn may_join(&self, i: usize, j: usize) -> bool {
+        let a = &self.agents;
+        let same = a.goal[i] == a.goal[j] && a.goal_at[i] == a.goal_at[j];
+        let prey = a.goal[j] != CHASE || usize::try_from(a.goal_row[j]).is_ok_and(|k| k < self.animals.len() && self.animals.food[k] > 0.0);
+        a.goal_at[j] >= 0 && a.asleep[j] <= 0 && !same && prey && SHARED.contains(&a.goal[j])
     }
 
     /// Somebody from outside tells i to do this. It goes at it like anybody else, and gives up only when it
@@ -132,6 +154,8 @@ impl World {
             WATER => nearest(&|n| self.tiles.wet[n]),
             MEAL | GATHER | TEND => nearest(&|n| leaves(n) && stood(n)),
             FEED => person(&|j| a.gut[j] < 0.5 * a.mass[j]),
+            JOIN => person(&|j| self.may_join(i, j)),
+            PLANT_TREES => nearest(&|n| self.takes_trees(n) && stood(n)),
             ATTACK | VISIT => person(&|_| true),
             CHASE => {
                 let game = (0..self.animals.len()).filter(|&k| self.animals.food[k] > 0.0 && self.animals.kind[k] == GRAZER);

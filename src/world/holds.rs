@@ -8,7 +8,7 @@ use super::posts::Post;
 use crate::constants::*;
 use crate::simulation::World;
 
-/// What one family has of a block. Family is a line, see `Agents::line`.
+/// What one family has of a block. Family is a house, see world/owners.rs.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Hold {
     pub family: i32,
@@ -61,10 +61,9 @@ impl Holds {
 }
 
 impl World {
-    /// The family for whose land i lives and works: that of the home it lives in, or else its own.
+    /// The family for whose land i lives and works: those it lives with.
     pub fn household_of(&self, i: usize) -> i32 {
-        let home = usize::try_from(self.agents.home[i]).ok().and_then(|t| self.home_on(t));
-        home.map_or(self.agents.line[i], |h| self.homes.family[h])
+        self.agents.house[i]
     }
 
     /// Living somewhere counts, working there counts for more, and either for less the farther it is

@@ -6,7 +6,7 @@ use isosim_engine::simulation::World;
 use isosim_engine::world::plants::{Seed, FIRST};
 
 /// People are all alike here, unless a test is about how they differ.
-const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 fn world(without: u32, seed: u64) -> World {
     let set = Settings { w: 64, h: 64, founders: 8, parts: EVERYTHING & !without };

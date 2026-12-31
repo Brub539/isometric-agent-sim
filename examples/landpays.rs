@@ -6,7 +6,7 @@ fn main() {
     let get = |k: &str, or: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(or);
     let (n, days, reach) = (get("N", 48) as u64, get("DAYS", 4), get("REACH", 1));
     let rows: Vec<[f64; 12]> = (0..n).into_par_iter().map(|seed| {
-        let set = Settings { w: 64, h: 64, founders: 46, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 64, h: 64, founders: 46, parts: EVERY_PART };
         let mut p = Population::new(set, 500 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
         p.world.begin_lived_in(YEAR / 8, YEAR / 4);
         let w = &p.world; let g = w.map.grid; let mut dice = isosim_engine::rng::Rng::from_seed(seed);

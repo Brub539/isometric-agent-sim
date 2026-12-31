@@ -11,7 +11,7 @@ use isosim_engine::simulation::World;
 use isosim_engine::web;
 
 /// People are all alike here, unless a test is about how they differ.
-const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// What an island without people adds up to in two years: leaves, wet and rich ground, grass, trees,
 /// fresh water, grazers and hunters.

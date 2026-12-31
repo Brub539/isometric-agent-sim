@@ -17,7 +17,7 @@ fn main() {
     for path in std::env::args().skip(1) {
         let f = stock::load(std::path::Path::new(&path)).unwrap();
         let all: Vec<Sums> = (0..n).into_par_iter().with_max_len(1).map(|k| {
-            let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: size, h: size, founders: size * size / 90, parts: EVERY_PART };
             let mut p = Population::new(set, 545_000 + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
             let (mut s, mut watch, mut robbed) = (Sums::new(), Vec::<Watch>::new(), Vec::<Robbed>::new());
             let mut last: HashMap<u32, i32> = HashMap::new();

@@ -18,7 +18,7 @@ use crate::world::holds::Holds;
 use crate::world::posts::{Post, NO_POST};
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
+use crate::world::{Animals, Arms, Event, Homes, Jobs, Plants, Tiles, Villages, Works};
 
 /// A copy goes on just as the world itself would.
 #[derive(Clone)]
@@ -31,6 +31,10 @@ pub struct World {
     pub homes: Homes,
     pub arms: Arms,
     pub works: Works,
+    pub villages: Villages,
+    pub jobs: Jobs,
+    /// Who has worked how long at each job since its last piece was done, and for what wage.
+    pub job_work: Vec<crate::world::jobs::Stint>,
     /// How many tiles the closed ground has that each tile belongs to, or 0. Empty without walls.
     pub yards: Vec<u16>,
     pub agents: Agents,
@@ -38,6 +42,11 @@ pub struct World {
     pub events: Vec<Event>,
     pub tick: i32,
     pub next_uid: i32,
+    pub next_house: i32,
+    pub next_village: i32,
+    pub next_job: i32,
+    /// What the planners of villages offer of the usual pay; at 0 they offer nothing of their own accord.
+    pub pays: f64,
     /// Ticks left of a storm, and of a drought.
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
@@ -81,9 +90,6 @@ pub struct World {
     /// The rows of hunters, while the animals move.
     pub(crate) hunters: Vec<u32>,
     pub crowd: Crowd,
-    /// Trials of a harder world: how much plants rest in winter (0 not at all, 1 altogether), the share of its
-    /// leaves that a resting plant loses in a tick, and what a tick of use takes off a stone edge.
-    pub trial: [f64; 3],
     /// Who heard whom in this tick, and how loud. Kept only so that it need not be made anew.
     pub(crate) heard_now: Vec<(u32, u32, f64)>,
     /// Where the animals are.
@@ -98,9 +104,6 @@ pub struct World {
 
 impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
-        let given = |name: &str, usual: f64| std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual);
-        let (winter, wear) = (given("WINTER", 0.0), given("WEAR", 1.0));
-        let trial = [winter, given("WITHERS", 0.004), TOOL_WEAR * wear];
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
         let map = Land::generate(grid, &mut rng);
@@ -112,11 +115,18 @@ impl World {
             homes: Homes::new(0),
             arms: Arms::new(0),
             works: Works::new(0),
+            villages: Villages::new(0),
+            jobs: Jobs::new(0),
+            job_work: vec![],
             yards: vec![],
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
             next_uid: 0,
+            next_house: 0,
+            next_village: 0,
+            next_job: 0,
+            pays: 1.0,
             weather: [0, 0],
             climate: lies,
             lies,
@@ -151,7 +161,6 @@ impl World {
             set,
             map,
             rng,
-            trial,
         };
         world.begin_trees();
         world.cover_ground();
@@ -188,6 +197,8 @@ impl World {
             "homes" => self.homes.column(name),
             "arms" => self.arms.column(name),
             "works" => self.works.column(name),
+            "villages" => self.villages.column(name),
+            "jobs" => self.jobs.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -289,6 +300,11 @@ impl World {
         self.get_acquainted();
         self.leave_signs();
         self.settle_land();
+        self.settle_estates();
+        self.found_villages();
+        self.count_villages();
+        self.run_jobs();
+        self.begin_rations();
         self.move_animals();
         self.spread_illness();
         self.conceive();
@@ -411,6 +427,7 @@ impl World {
             LAY => return self.work_near(i),
             DIG => return self.dig(i, t),
             PROP => return self.prop_near(i),
+            SET_TREE => return self.set_tree(i, t),
             _ => {}
         }
         0.0
@@ -476,7 +493,9 @@ impl World {
     pub fn die(&mut self, i: usize, why: u8) {
         self.drop_held(i);
         self.lay_down(i);
+        self.leave_arms(i);
         self.bequeath(i);
+        self.leave_wages(i);
         self.feed_soil(self.tile(i), 0.3);
         self.agents.energy[i] = 0.0;
         self.agents.died[i] = why;

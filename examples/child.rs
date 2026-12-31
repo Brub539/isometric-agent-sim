@@ -14,7 +14,7 @@ fn main() {
     let (from, days): (i32, i32) = (a[1].parse().unwrap(), a[2].parse().unwrap());
     let n = std::env::var("N").map_or(12u64, |v| v.parse().unwrap());
     let runs: Vec<Vec<Life>> = (0..n).into_par_iter().map(|seed| {
-        let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 96, h: 96, founders: 102, parts: EVERY_PART };
         let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
         for _ in 0..from { p.tick(); }
         let mut lives: BTreeMap<i32, Life> = BTreeMap::new();

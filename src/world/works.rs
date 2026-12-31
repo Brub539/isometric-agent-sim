@@ -24,6 +24,8 @@ impl World {
             self.works.owner[k] = self.agents.uid[i];
             self.works.family[k] = self.agents.line[i];
             self.works.household[k] = self.agents.home[i];
+            self.works.house[k] = self.agents.house[i];
+            self.works.village[k] = self.works_for(i).map_or(-1, |v| v as i32);
         }
         if self.works.wood[k] + self.works.stone[k] < 1e-6 {
             self.works.clear(k);
@@ -217,7 +219,7 @@ impl World {
     pub fn win(&mut self, i: usize, t: usize) -> f64 {
         let Some(ware) = self.ware_at(i, t).filter(|_| self.can_win(i, t)) else { return 0.0 };
         let rock = ware != Ware::Wood;
-        if self.heap_of(ware, t) > 0.0 {
+        if self.heap_of(ware, t) > 0.0 && self.may_use_heap(i, t) {
             // It is shouldered in one go.
             let room = 1.0 - self.agents.load[i];
             let (some, cut) = self.off_the_heap(ware, t, room);
@@ -240,7 +242,7 @@ impl World {
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
         (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
         (self.agents.earth[i], self.agents.cut[i]) = (false, 0.0);
-        self.blunt(i, self.trial[2]);
+        self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         WORK_COST
     }

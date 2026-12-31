@@ -6,7 +6,7 @@ use isosim_engine::settings::*;
 /// The account of everyone's relatives, kept by hand, has to change by what they are paid.
 #[test]
 fn relatives_count() {
-    let set = Settings { w: 48, h: 48, founders: 40, parts: (1u32 << PARTS.len()) - 1 };
+    let set = Settings { w: 48, h: 48, founders: 40, parts: EVERY_PART };
     let mut p = Population::new(set, 5, vec![], Customs { mind: WHOLE, ..Customs::default() });
     // For each: who it is, how well it is, how much its relatives count, and whether to pass over it:
     // the parents of small children are paid for how those are as well.

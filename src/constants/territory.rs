@@ -6,6 +6,8 @@ pub const TALKING: f64 = 4.0;
 /// Two who are together know each other half after 150 ticks, two and a half years of a body's life
 /// [scaled: about 50 hours make an acquaintance and 200 a friend, Hall 2018].
 pub const GETS_TO_KNOW: f32 = 0.0056;
+/// How much faster those who do something together get to know each other [chosen].
+pub const ALONGSIDE: f32 = 3.0;
 /// Ticks between two rounds of forgetting, and what a tick of it takes: half after 600 ticks apart,
 /// ten years of a body's life [chosen].
 pub const FORGET_EVERY: i32 = 64;
@@ -30,7 +32,7 @@ pub const TRACKS_FADE: f32 = 0.0033;
 pub const TRACKS_IN_RAIN: f32 = 0.0094;
 
 /// How many families can have a part of a block at once.
-pub const HOLDERS: usize = 3;
+pub const HOLDERS: usize = 6;
 /// How much of the land in a block that is still free somebody makes the family's by a tick there,
 /// how many times as much when at work, and how much slower that goes with land others have [chosen: a
 /// family has half of the block it lives in after a day and most of it after three].
@@ -49,7 +51,7 @@ pub const KNOWS_GROUND: f64 = 0.4;
 pub const STANDS_GROUND: f64 = 0.4;
 /// The land of a village is that of its families together: so many others count as its own, and ticks between
 /// two looks at who they are.
-pub const ALLIES: usize = 4;
+pub const ALLIES: usize = 8;
 pub const ALLIES_EVERY: i32 = 64;
 /// Somebody sees to it when strangers walk on land of which its family has at least so much.
 pub const OWN_LAND: f32 = 0.3;

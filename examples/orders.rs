@@ -13,7 +13,7 @@ fn main() {
         if !asked.is_empty() && !asked.contains(&goal) { continue }
         let (mut done, mut stuck, mut broke, mut late, mut none, mut ticks, mut whys) = (0, 0, 0, 0, 0, vec![], BTreeMap::new());
         for seed in 0..n {
-            let mut w = World::new(Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 }, 40 + seed);
+            let mut w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART }, 40 + seed);
             w.begin_lived_in(YEAR / 4, YEAR / 4 + DAY); w.tick = YEAR / 4 / DAY * DAY + 60; w.look_around();
             let who: Vec<usize> = (0..w.agents.len()).filter(|&i| w.agents.age[i] >= ADULT).step_by(5).collect();
             for i in who {

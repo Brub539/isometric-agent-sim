@@ -243,6 +243,7 @@ impl World {
                     self.set_pillar(t);
                 }
             }
+            6 => return self.dedicate_by_hand(t),
             5 if !taken && work.is_none() && self.carries_home(t) >= WINDBREAK => {
                 let dry = self.map.floored(t) || !matches!(kind, SEA | FRESH | SNOW);
                 if !dry {

@@ -6,8 +6,9 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 
 const WHY: usize = 8;
-#[derive(Default, Clone)]
+#[derive(Clone)]
 struct One { ticks: [f64; GOALS], thought: f64, n: f64 }
+impl Default for One { fn default() -> Self { One { ticks: [0.0; GOALS], thought: 0.0, n: 0.0 } } }
 struct All { began: [f64; GOALS], ended: [[f64; WHY]; GOALS], days: Vec<HashMap<i32, One>>, orders: f64 }
 
 fn apart(a: &One, b: &One) -> f64 {
@@ -21,7 +22,7 @@ fn main() {
     let get = |k: usize, or: i32| args.get(k).map_or(or, |v| v.parse().unwrap());
     let (from, days, n) = (get(1, 4 * DAY), get(2, 3), std::env::var("N").map_or(8, |v| v.parse::<u64>().unwrap()));
     let runs: Vec<All> = (0..n).into_par_iter().map(|seed| {
-        let set = Settings { w: 64, h: 64, founders: 45, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
         let mut p = Population::new(set, 97_000 + seed, all.clone(), Customs { frozen: true, ..Customs::default() });
         let mut o = All { began: [0.0; GOALS], ended: [[0.0; WHY]; GOALS], days: vec![HashMap::new(); days as usize], orders: 0.0 };
         while p.world.tick < from { p.tick(); }

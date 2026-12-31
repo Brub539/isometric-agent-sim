@@ -56,16 +56,25 @@ impl World {
             EMPTY_PAIL => self.by_hand(i, POUR, 1),
             HANDIWORK => self.by_hand(i, MAKE, 12),
             UNDO => self.by_hand(i, BREAK, 4),
+            GUARD => self.stand_guard(i, at),
+            HAUL_WOOD => self.haul(i, at, Ware::Wood),
+            HAUL_STONE => self.haul(i, at, Ware::Stone),
+            HAUL_ORE => self.haul(i, at, Ware::Ore),
+            COLLECT => self.collect(i, at),
+            PLANT_TREES => self.plant_trees(i, at),
             MARK_LAND => self.mark_land(i, at),
             _ => Do::Done,
         };
         if let Do::Act(9..) = next {
             self.agents.goal_did[i] += 1;
+            if matches!(GOAL_KINDS[self.agents.goal[i] as usize].1, BUILDS | CRAFTS) {
+                self.agents.got_on[i] = self.tick;
+            }
         }
         next
     }
 
-    fn work(&mut self, i: usize, act: u8) -> Do {
+    pub(super) fn work(&mut self, i: usize, act: u8) -> Do {
         self.now_does(i, WORKS);
         if self.can(i, act) {
             Do::Act(act)
@@ -153,7 +162,7 @@ impl World {
             return next;
         }
         let lies = self.within_reach(i, at).is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.02);
-        if lies {
+        if lies && !self.has_had_its_share(i) {
             return self.work(i, EAT);
         }
         if self.agents.held[i] > 0.0 {

@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn a_teacher_steps_the_same_world_as_anyone_else() {
         let recipe = Recipe { epochs: 0, mild: 1.0, ..RECIPE };
-        let parts = (1 << PARTS.len()) - 1;
+        let parts = EVERY_PART;
         let mut ends = vec![];
         for (enough, slice) in [(300, 1), (2_000, 25), (900, 7)] {
             // With nothing learned the brain stays, and only how ticks and rounds are cut differs.
@@ -863,7 +863,7 @@ mod tests {
     /// would have found, and a second training from the same seeds is the same to the last bit.
     #[test]
     fn together_they_find_what_each_would_alone() {
-        let parts = (1 << PARTS.len()) - 1;
+        let parts = EVERY_PART;
         let first = Trainer::untrained(1, RECIPE, parts, WHOLE);
         let new = |k| {
             let mut trainer = Trainer::untrained(k, RECIPE, parts, WHOLE);
@@ -900,7 +900,7 @@ mod tests {
     #[test]
     fn a_story_can_be_told_again_to_the_last_bit() {
         let recipe = Recipe { look: 1000, epochs: 1, ..RECIPE };
-        let parts = (1 << PARTS.len()) - 1;
+        let parts = EVERY_PART;
         let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
         for _ in 0..60 {

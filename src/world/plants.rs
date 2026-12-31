@@ -65,7 +65,7 @@ impl World {
         let lit = self.light();
         let every = self.every(PLANT_EVERY) as usize;
         let ticks = every as f64;
-        let rests = self.trial[0] * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
+        let rests = WINTER_REST * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
         let last = self.plants.len();
         for f in (self.tick as usize % every..last).step_by(every) {
             let b = self.plants.biomass[f];
@@ -86,7 +86,7 @@ impl World {
             self.plants.biomass[f] -= bites * leaves;
             if rests > 0.0 {
                 let left = (self.plants.biomass[f] - ROOTS).max(0.0);
-                self.plants.biomass[f] -= (self.trial[1] * ticks * rests).min(1.0) * left;
+                self.plants.biomass[f] -= (WITHERS * ticks * rests).min(1.0) * left;
                 self.mark(t);
             }
             self.plants.care[f] *= 1.0 - ticks / CARE_LASTS;

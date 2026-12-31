@@ -1,7 +1,7 @@
 //! ditch: how far a ditch leads water from a river, by how deep it is, and what a wall across a river does.
 use isosim_engine::settings::*; use isosim_engine::simulation::World;
 fn main() {
-    let parts = (1u32 << PARTS.len()) - 1;
+    let parts = EVERY_PART;
     let set = Settings { w: 128, h: 128, founders: 0, parts };
     let mut far = [[0; 7]; 4]; let mut n_all = 0; let mut slow = std::time::Duration::ZERO; let mut turns = 0;
     let mut dams = [0usize; 6];

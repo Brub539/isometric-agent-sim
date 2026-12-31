@@ -8,7 +8,7 @@ use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
 type Give = fn(&mut World, usize);
-const GIFTS: [(&str, Give); 11] = [
+const GIFTS: [(&str, Give); 13] = [
     ("nothing", |_, _| {}),
     ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
     ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
@@ -20,10 +20,12 @@ const GIFTS: [(&str, Give); 11] = [
     ("told to make an iron edge", |w, i| told(w, i, SMITH)),
     ("told to make a barrel", |w, i| told(w, i, COOPER)),
     ("told to gather food", |w, i| told(w, i, GATHER)),
+    ("told to build a home", |w, i| told(w, i, SETTLE)),
+    ("a windbreak", |w, i| home(w, i, 0.5, 0.0)),
 ];
 /// They have to do it themselves, with all that it costs.
 fn told(w: &mut World, i: usize, goal: u8) {
-    if let Some((at, who)) = w.place_for(i, goal) { w.order(i, goal, at, who); }
+    if let Some((at, who)) = w.place_for(i, goal) { w.begin_goal(i, goal, at, who); w.settle_mind(i, DONE); }
 }
 fn home(w: &mut World, i: usize, strength: f64, barrels: f64) {
     if w.agents.home[i] < 0 { let t = w.tile(i); w.build(i, t); }
@@ -41,10 +43,11 @@ fn main() {
     let n = std::env::var("N").map_or(24, |v| v.parse::<u64>().unwrap());
     let only: Vec<usize> = std::env::var("ONLY").map_or((0..GIFTS.len()).collect(), |v| v.split(',').map(|k| k.parse().unwrap()).collect());
     let at = std::env::var("FROM").map_or(DAY + DAY * 3 / 10, |v| v.parse().unwrap());
+    let size: usize = std::env::var("SIZE").map_or(96, |v| v.parse().unwrap());
     let last = std::env::var("DAYS").map_or(2, |v| v.parse::<i32>().unwrap()) * DAY;
     let runs: Vec<Vec<Vec<f64>>> = (0..n).into_par_iter().map(|seed| {
         GIFTS.iter().enumerate().filter(|(g, _)| only.contains(g)).map(|(_, (_, give))| {
-            let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: size, h: size, founders: size * size / 90, parts: EVERY_PART };
             let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
             for _ in 0..at { p.tick(); }
             let who: Vec<(usize, i32)> = (0..p.world.agents.len()).filter(|&i| p.world.agents.energy[i] > 0.0 && p.world.agents.age[i] >= ADULT && p.world.agents.age[i] < 5 * ADULT / 2).step_by(4).map(|i| (i, p.world.agents.uid[i])).collect();

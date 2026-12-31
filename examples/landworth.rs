@@ -6,7 +6,7 @@ fn main() {
     let n = std::env::var("N").map_or(12, |v| v.parse::<u64>().unwrap());
     for how in 0..3 {
         let runs: Vec<Vec<[f64; 9]>> = (0..n).into_par_iter().map(|seed| {
-            let whole = (1u32 << PARTS.len()) - 1; let set = Settings { w: 96, h: 96, founders: 100, parts: if how == 0 { whole & !LAND } else { whole } };
+            let whole = EVERY_PART; let set = Settings { w: 96, h: 96, founders: 100, parts: if how == 0 { whole & !LAND } else { whole } };
             let mut p = Population::new(set, 72_000 + seed, all.clone(), Customs { frozen: true, ..Customs::default() });
             let mut was: Vec<i32> = vec![-1; p.world.holds.0.len()]; let mut out = vec![]; let mut dice = isosim_engine::rng::Rng::from_seed(seed);
             for _ in 0..days { let (mut turned, mut own, mut samples, mut told) = (0.0, 0.0, 0.0, 0.0);

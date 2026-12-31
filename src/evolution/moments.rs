@@ -217,7 +217,7 @@ const ASKED: usize = 2;
 /// what each of the brains would do. One list of answers for each brain and moment.
 pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
     let live = |k: usize| {
-        let set = Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 };
+        let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
         let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
         let mut p = Population::new(set, seed + k as u64, vec![stock::one(&brains[0])], customs);
         let mut sums = vec![[[0.0; 4]; MOMENTS.len()]; brains.len()];

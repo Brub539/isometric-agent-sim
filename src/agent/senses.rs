@@ -44,6 +44,14 @@ pub struct Near {
     pub can: [bool; ON_GROUND.len()],
 }
 
+/// A piece of work that others offer: the row of the job, its goal, and the place in the same words as any.
+#[derive(Clone)]
+pub struct Offer {
+    pub job: u32,
+    pub goal: u8,
+    pub place: [f32; PLACE],
+}
+
 /// The numbers a mind receives, and the row of the nearest forager in each place.
 #[derive(Clone)]
 pub struct Senses {
@@ -58,6 +66,8 @@ pub struct Senses {
     /// The tiles near by that something could be done to, described like places. Empty for whoever
     /// carries nothing and stands beside no wall.
     pub near: Vec<Near>,
+    /// Work that somebody offers.
+    pub work: Vec<Offer>,
     /// The row of the animal that one could run after, or -1.
     pub prey: i32,
     /// The goal that one is at.
@@ -74,6 +84,7 @@ impl Default for Senses {
             faces: -1,
             goals: [-1; PLACES],
             near: vec![],
+            work: vec![],
             prey: -1,
             at: IDLE,
         }

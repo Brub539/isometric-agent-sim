@@ -37,7 +37,7 @@ fn main() {
     let n = std::env::var("N").map_or(8, |v| v.parse::<u64>().unwrap());
     for (name, put) in LINKS {
         let sums: Vec<[f64; 6]> = (0..n).into_par_iter().map(|seed| {
-            let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: 96, h: 96, founders: 102, parts: EVERY_PART };
             let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
             for _ in 0..2 * DAY + DAY / 10 { p.tick(); }
             let who: Vec<(usize, i32)> = (0..p.world.agents.len()).filter(|&i| p.world.agents.energy[i] > 0.0 && p.world.agents.age[i] >= ADULT).step_by(10).map(|i| (i, p.world.agents.uid[i])).collect();

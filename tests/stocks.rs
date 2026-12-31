@@ -13,7 +13,7 @@ macro_rules! build {
 }
 
 /// People are all alike here, unless a test is about how they differ.
-const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// Dry level grass, five by five, with somebody in the middle and nobody else anywhere.
 fn meadow(without: u32) -> (World, usize) {

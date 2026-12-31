@@ -9,7 +9,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let (seed, from, days, many): (u64, i32, i32, usize) = (a[1].parse().unwrap(), a[2].parse().unwrap(), a[3].parse().unwrap(), a[4].parse().unwrap());
     let begin = || {
-        let set = Settings { w: 128, h: 128, founders: 182, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 128, h: 128, founders: 182, parts: EVERY_PART };
         let mut p = Population::new(set, seed, stock::load(a[0].as_ref()).unwrap(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
         for _ in 0..from { p.tick(); }
         p

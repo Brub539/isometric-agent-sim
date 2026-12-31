@@ -27,7 +27,7 @@ fn main() {
     let (from, days, n) = (get(1, 2 * DAY), get(2, 3), std::env::var("N").map_or(8, |v| v.parse::<u64>().unwrap()));
     let size: usize = std::env::var("SIZE").map_or(96, |v| v.parse().unwrap());
     let runs: Vec<All> = (0..n).into_par_iter().map(|seed| {
-        let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: size, h: size, founders: size * size / 90, parts: EVERY_PART };
         let mut p = Population::new(set, 100 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
         let mut o = All { hours: vec![[0.0; 17]; HOURS], ..Default::default() };
         o.people.push(p.world.alive() as f64);

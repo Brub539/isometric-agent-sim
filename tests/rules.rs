@@ -20,7 +20,7 @@ macro_rules! build {
 }
 
 /// People are all alike here, unless a test is about how they differ.
-const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 fn world(founders: usize, without: u32) -> World {
     let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
@@ -413,6 +413,8 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
     break_in(&mut w, h);
     w.agents.x[0] += 5.0;
     let before = w.comfort(1);
+    assert_eq!(build!(w, 1, t), 0.0, "its family may come back");
+    w.homes.kept[h] = w.tick - GIVEN_UP - 1;
     assert!(build!(w, 1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
     assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");
@@ -763,14 +765,14 @@ fn hunters_and_grazers_last_beside_each_other() {
         all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
     };
     let mut lasting = 0;
-    for seed in 0..10 {
+    for seed in 0..20 {
         let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
         for _ in 0..6 * YEAR {
             w.step(&[]);
         }
         lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
     }
-    assert!(lasting >= 7, "six years on, hunters and grazers live on {lasting} of 10 islands");
+    assert!(lasting >= 14, "six years on, hunters and grazers live on {lasting} of 20 islands");
 }
 
 /// Whatever a child brought its parents by being conceived and born, its death takes back, however
@@ -778,7 +780,7 @@ fn hunters_and_grazers_last_beside_each_other() {
 #[test]
 fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     use isosim_engine::evolution::population::{Customs, Population};
-    let parts = (1 << PARTS.len()) - 1;
+    let parts = EVERY_PART;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
     for seed in 1..65 {
@@ -818,14 +820,15 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
 /// some neither. Some have a fence around plants, and some wood on their shoulders.
 #[test]
 fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
-    let set = Settings { w: 48, h: 48, founders: 60, parts: (1 << PARTS.len()) - 1 };
+    let set = Settings { w: 48, h: 48, founders: 60, parts: EVERY_PART };
     let (mut full, mut empty, mut homeless, mut fenced, mut laden) = (0, 0, 0, 0, 0);
     for seed in 0..6 {
         let mut w = World::new(set, seed);
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] > 0.0 && w.agents.home.contains(&(t as i32)));
+            let lived_in = w.agents.home.contains(&(t as i32)) || w.store_of(h).is_some();
+            assert!(w.homes.strength[h] > 0.0 && lived_in);
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {

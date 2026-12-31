@@ -52,6 +52,11 @@ pub const SCORCHES: f64 = 0.05;
 /// and what there is of them where all are gone.
 pub const TREES_GROW: f64 = 0.0025;
 pub const SEED_TREES: f64 = 0.03;
+/// Loads of green wood that go into the ground in a tick of planting, how many trees come of a load, and how
+/// many one sets on a tile: a fifth of a wood [chosen, so that no wood is won by setting it alone].
+pub const CUTTINGS: f64 = 0.1;
+pub const TREES_SET: f64 = 0.2;
+pub const YOUNG_WOOD: f64 = 0.2;
 /// Tiles that seeds of grown trees get to.
 pub const SEEDS_FLY: i32 = 2;
 /// How much of a load young trees give, at the least, next to grown ones.

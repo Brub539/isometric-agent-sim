@@ -21,7 +21,7 @@ fn main() {
     for path in std::env::args().skip(1) {
         let f = stock::load(std::path::Path::new(&path)).unwrap();
         let all: Vec<Sum> = (0..n).into_par_iter().with_max_len(1).map(|k| {
-            let set = Settings { w: size, h: size, founders: size * size / 90, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: size, h: size, founders: size * size / 90, parts: EVERY_PART };
             let mut p = Population::new(set, 540_000 + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
             let mut s = Sum { by: [[[0.0; 2]; 7]; 5], near: [0.0; 5], day: [[0.0; 11]; 6], body: [[0.0; 6]; 6], years: 0.0, warm: [[0.0; 7]; 6], kinds: vec![[0.0; 12]; years as usize], lives: vec![0.0; years as usize] };
             let mut up: HashMap<i32, [i32; 2]> = HashMap::new();

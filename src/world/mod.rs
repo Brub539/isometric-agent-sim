@@ -5,6 +5,7 @@ use crate::columns::table;
 pub mod animals;
 pub mod blaze;
 pub mod climate;
+pub mod council;
 pub mod doors;
 pub mod heaps;
 pub mod ground;
@@ -12,7 +13,9 @@ pub mod herds;
 pub mod holds;
 pub mod homes;
 pub mod hunting;
+pub mod jobs;
 pub mod mines;
+pub mod owners;
 pub mod passage;
 pub mod paths;
 pub mod pits;
@@ -23,6 +26,7 @@ pub mod relief;
 pub mod rivers;
 pub mod signs;
 pub mod soil;
+pub mod stores;
 pub mod sunlight;
 pub mod terrain;
 pub mod trees;
@@ -47,6 +51,8 @@ table! {
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        /// Whose it is, see `Whose::code`.
+        pile_whose: i32 = 0,
         /// Food buried here, who buried it, and until when the earth is loose enough to see.
         pit_look: i8 = -1,
         pit: f64 = 0.0,
@@ -112,6 +118,12 @@ table! {
         /// The uid of the owner, or -1, and the family it belongs to.
         owner: i32 = -1,
         family: i32 = -1,
+        /// The people who live here together, see `Agents::house`.
+        house: i32 = -1,
+        /// The tick in which one of them was last seen here.
+        kept: i32 = 0,
+        /// The row of the village whose store it is, or -1.
+        village: i32 = -1,
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,
@@ -141,6 +153,9 @@ table! {
         bow: f64 = 0.0,
         shield: f64 = 0.0,
         arrows: f64 = 0.0,
+        /// Whose they are, see `Whose::code`, and since when they have lain here.
+        whose: i32 = 0,
+        since: i32 = 0,
     }
 }
 
@@ -159,9 +174,64 @@ table! {
         owner: i32 = -1,
         family: i32 = -1,
         household: i32 = -1,
+        /// The family that raised it, see `Agents::house`, and the row of the village that had it raised, or -1.
+        house: i32 = -1,
+        village: i32 = -1,
         /// The tick of the last blow on it.
         struck: i32 = -1000,
         since: i32 = 0,
+    }
+}
+
+table! {
+    /// One row for every village that has a store. One without a number is an empty row.
+    Villages {
+        number: i32 = -1,
+        /// The tile of its store, who gave that, and when.
+        tile: u32 = 0,
+        by: i32 = -1,
+        since: i32 = 0,
+        /// The uid of the planner, whom its people trust the most: this one says what work the store pays for.
+        planner: i32 = -1,
+        /// Biomass that it owes for work that is done or under way.
+        debts: f64 = 0.0,
+        /// How many live there, and how many of those are grown up.
+        people: i32 = 0,
+        grown: i32 = 0,
+        /// Biomass to be kept back for the winter for each of them.
+        keep: f64 = 0.0,
+        /// Biomass over time: brought by its people, taken as rations, paid for work, and stolen.
+        brought: f64 = 0.0,
+        shared: f64 = 0.0,
+        paid: f64 = 0.0,
+        robbed: f64 = 0.0,
+    }
+}
+
+table! {
+    /// Work that a village offers and pays for out of its store. One without a number is an empty row.
+    Jobs {
+        number: i32 = -1,
+        /// The row of the village, and the uid of whoever offered it.
+        village: i32 = -1,
+        by: i32 = -1,
+        /// What there is to do (see constants/goals.rs), on which tile, and for whom: a uid, or -1 for all.
+        goal: u8 = 0,
+        tile: u32 = 0,
+        person: i32 = -1,
+        /// Work without an end is paid by the time, SHIFT ticks of it with the full wage; else each piece is.
+        by_day: bool = false,
+        /// The most that is paid for a piece or a shift, and what is offered now: more the longer nobody comes.
+        pay: f64 = 0.0,
+        offers: f64 = 0.0,
+        /// Pieces left to do, or how many are wanted at a time; how many are at it; and pieces, or shifts, done.
+        parts: i32 = 0,
+        taken: i32 = 0,
+        done: f64 = 0.0,
+        /// Biomass earned with it so far, since when it is offered, and how often in a row somebody gave it up.
+        spent: f64 = 0.0,
+        since: i32 = 0,
+        failed: i32 = 0,
     }
 }
 
@@ -227,6 +297,13 @@ pub enum Kind {
     Dug,
     Heaped,
     Propped,
+    /// Somebody took what belongs to others from where it lay.
+    Pilfered,
+    /// A family gave its hut to the village as a store.
+    Dedicated,
+    /// Work was offered, and a piece of it was done and is paid for.
+    Offered,
+    Earned,
     /// A post was put up that says whose land it is, or one of others was taken down.
     Posted,
     Unposted,

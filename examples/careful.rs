@@ -4,7 +4,7 @@ use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 fn main() {
     for seed in [1u64, 2, 3] {
-        let w0 = World::new(Settings { w: 64, h: 64, founders: 0, parts: (1u32 << PARTS.len()) - 1 }, seed);
+        let w0 = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERY_PART }, seed);
         // The largest wood by 100 tiles around its middle.
         let woods: Vec<usize> = (0..64 * 64).filter(|&t| w0.map.woodland[t]).collect();
         let far = |a: usize, b: usize| { let ((x, y), (u, v)) = (w0.map.grid.place(a), w0.map.grid.place(b)); (x - u).pow(2) + (y - v).pow(2) };

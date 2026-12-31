@@ -85,6 +85,7 @@ impl World {
     pub fn settle_mind(&mut self, i: usize, why: u8) {
         self.agents.minds[i] = self.minds_now(i) | self.alarms_now(i) << ALARMS;
         (self.agents.goal_asked[i], self.agents.goal_why[i]) = (self.tick, why);
+        self.agents.got_on[i] = self.tick;
     }
 
     /// Why i looks up from what it is at in this tick, if it does.
@@ -125,7 +126,8 @@ impl World {
             return Some(CALLED);
         }
         let a = &self.agents;
-        (self.tick - a.goal_asked[i] >= self.sticks_to(i)).then_some(RESTLESS)
+        // Nobody is restless who sees the work grow under their hands.
+        (self.tick - a.got_on[i] >= self.sticks_to(i)).then_some(RESTLESS)
     }
 
     /// Did somebody just give to i, or does somebody court it who was not courting before?

@@ -2,7 +2,7 @@
 use isosim_engine::settings::*; use isosim_engine::simulation::World;
 fn main() {
     let side: usize = std::env::args().nth(1).map_or(128, |v| v.parse().unwrap());
-    let parts = (1u32 << PARTS.len()) - 1;
+    let parts = EVERY_PART;
     let mut open = vec![]; 
     for seed in 0..6 {
         let mut w = World::new(Settings { w: side, h: side, founders: 0, parts }, seed);

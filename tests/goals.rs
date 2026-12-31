@@ -7,7 +7,7 @@ use isosim_engine::simulation::World;
 use isosim_engine::world::posts::Post;
 use isosim_engine::world::Kind;
 
-const ALL: u32 = (1 << PARTS.len()) - 1;
+const ALL: u32 = EVERY_PART;
 
 /// A spring morning on an island where people have homes, and some grown people who live in one.
 fn morning(seed: u64) -> (World, Vec<usize>) {

@@ -19,7 +19,7 @@ macro_rules! build {
 }
 
 /// People are all alike here, unless a test is about how they differ.
-const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// n grown strangers, rested and well, each in the middle of a tile of grass; two blocks apart if
 /// `apart`, else all on one tile. The first of the tiles comes back.
@@ -40,6 +40,8 @@ fn people(n: usize, apart: usize, without: u32) -> (World, usize) {
     for i in 0..w.agents.len() {
         let a = &mut w.agents;
         (a.line[i], a.mother[i], a.father[i]) = (a.uid[i], -1, -1);
+        a.house[i] = w.next_house;
+        w.next_house += 1;
         (a.mother_row[i], a.father_row[i], a.age[i]) = (-1, -1, 25 * LIFE_YEAR);
         (a.x[i], a.y[i]) = w.map.grid.centre(t + apart * i.min(n));
         (a.genes[i], a.frailty[i], a.energy[i]) = ([0.5; N_GENES], 0.0, 0.0);

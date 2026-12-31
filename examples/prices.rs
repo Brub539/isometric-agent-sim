@@ -11,7 +11,7 @@ fn main() {
     for path in std::env::args().skip(1) {
         let f = stock::load(std::path::Path::new(&path)).unwrap();
         let all: Vec<[[[f64; 12]; 8]; 3]> = (0..n).into_par_iter().with_max_len(1).map(|k| {
-            let set = Settings { w: 64, h: 64, founders: 45, parts: (1u32 << PARTS.len()) - 1 };
+            let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
             let mut p = Population::new(set, 550_000 + k as u64, f.clone(), Customs { mind: WHOLE, frozen: true, ..Customs::default() });
             let mut s = [[[0.0; 12]; 8]; 3];
             for _ in 0..2 * YEAR {

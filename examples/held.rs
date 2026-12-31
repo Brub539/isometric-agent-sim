@@ -4,7 +4,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect(); let all = stock::load(args[0].as_ref()).unwrap();
     let (days, n) = (args.get(1).map_or(8, |v| v.parse().unwrap()), std::env::var("N").map_or(8, |v| v.parse::<u64>().unwrap()));
     let runs: Vec<Vec<[f64; 8]>> = (0..n).into_par_iter().map(|seed| {
-        let set = Settings { w: 96, h: 96, founders: 100, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 96, h: 96, founders: 100, parts: EVERY_PART };
         let mut p = Population::new(set, 71_000 + seed, all.clone(), Customs { frozen: true, ..Customs::default() });
         let mut was: Vec<i32> = vec![-1; p.world.holds.0.len()]; let mut out = vec![];
         for _ in 0..days { let mut turned = 0.0;

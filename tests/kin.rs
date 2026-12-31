@@ -6,7 +6,7 @@ use isosim_engine::settings::*;
 /// People tell their father's relatives from strangers by how near of kin they are.
 #[test]
 fn kin_is_felt_by_how_near_it_is() {
-    let set = Settings { w: 48, h: 48, founders: 60, parts: (1 << PARTS.len()) - 1 };
+    let set = Settings { w: 48, h: 48, founders: 60, parts: EVERY_PART };
     let (mut fathers_side, mut nobody) = (0, 0);
     for seed in 1..5 {
         let customs = Customs { mind: 7, ..Customs::default() };

@@ -67,7 +67,7 @@ const CASES: usize = GOALS * CIRCUMSTANCES.len();
 const ENOUGH: f64 = 40.0;
 
 fn live(stock: &[Creature], seed: u64) -> Tally {
-    let set = Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 };
+    let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
     let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
     let mut p = Population::new(set, seed, stock.to_vec(), customs);
     let mut tally = vec![[[0.0; 2]; 2]; CASES];
@@ -78,7 +78,7 @@ fn live(stock: &[Creature], seed: u64) -> Tally {
             let odds = odds(&b.thought.logits, &b.choice.can);
             for (w, (_, when)) in CIRCUMSTANCES.iter().enumerate() {
                 let side = when(b) as usize;
-                let mut goals = [None; GOALS];
+                let mut goals = [None; GOALS + 1];
                 for c in (0..CHOICES).filter(|&c| b.choice.can[c]) {
                     *goals[goal_of(c, b.told.at) as usize].get_or_insert(0.0) += odds[c] as f64;
                 }

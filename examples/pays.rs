@@ -11,7 +11,7 @@ fn main() {
     let all = stock::load(path.as_ref()).unwrap();
     let n = std::env::var("N").map_or(48u64, |v| v.parse().unwrap());
     let runs: Vec<Vec<[f64; 3]>> = (0..n).into_par_iter().map(|seed| (0..4).map(|how| {
-        let set = Settings { w: 64, h: 64, founders: 80, parts: (1u32 << PARTS.len()) - 1 };
+        let set = Settings { w: 64, h: 64, founders: 80, parts: EVERY_PART };
         let mut p = Population::new(set, 700 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
         Stage::Midst.set(&mut p.world);
         let who: Vec<(usize, i32)> = { let a = &p.world.agents; (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.ore[i] && a.load[i] >= 1.0).map(|i| (i, a.uid[i])).collect() };

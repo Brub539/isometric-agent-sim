@@ -3,7 +3,7 @@
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+const EVERYTHING: u32 = EVERY_PART;
 
 fn island(seed: u64, founders: usize, without: u32) -> World {
     World::new(Settings { w: 64, h: 64, founders, parts: EVERYTHING & !without }, seed)

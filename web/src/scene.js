@@ -15,6 +15,7 @@ import { Mines } from "./mines.js";
 import { Pillars } from "./pillars.js";
 import { Posts } from "./posts.js";
 import { People } from "./people.js";
+import { Pins } from "./pins.js";
 import { Plants } from "./plants.js";
 import { Plots } from "./plots.js";
 import { Rain } from "./rain.js";
@@ -43,7 +44,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts, Pins].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
