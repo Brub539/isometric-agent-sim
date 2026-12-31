@@ -19,7 +19,7 @@ pub const IRON_EDGE: f64 = 1.0;
 pub const IRON_LASTS: f64 = 0.9;
 /// Ticks at a fire in which a load of ore becomes iron, and ticks of the fire that each of them takes;
 /// and the ticks in which a sharp tool cuts a rough stone into blocks.
-pub const SMELTING: f64 = 24.0;
+pub const SMELTING: f64 = 20.0;
 pub const SMELT_BURNS: i32 = 4;
 pub const DRESSING: f64 = 12.0;
 /// Sharpness of the tool that breaks ore out of the rock.

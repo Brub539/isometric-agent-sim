@@ -126,7 +126,7 @@ impl World {
     /// Cuts a rough stone into blocks that fit.
     pub fn dress(&mut self, i: usize) -> f64 {
         let pace = 0.5 + 0.5 * self.edge(i);
-        self.agents.cut[i] = (self.agents.cut[i] + pace / DRESSING).min(1.0);
+        self.agents.cut[i] = (self.agents.cut[i] + pace / DRESSING + 1e-9).min(1.0);
         self.blunt(i, CARVING / 2.0);
         self.agents.worked[i] = true;
         WORK_COST
@@ -144,7 +144,7 @@ impl World {
         let Some(fire) = self.forge(t) else { return 0.0 };
         self.tiles.fire[fire] = (self.tiles.fire[fire] - SMELT_BURNS).max(1);
         let a = &mut self.agents;
-        a.cut[i] += 1.0 / SMELTING;
+        a.cut[i] += 1.0 / SMELTING + 1e-9;
         a.worked[i] = true;
         if a.cut[i] >= 1.0 {
             (a.load[i], a.cut[i], a.ore[i]) = (0.0, 0.0, false);
