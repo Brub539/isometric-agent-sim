@@ -4,6 +4,7 @@ import { KEPT, memory, network } from "./brain.js";
 import { Beside } from "./beside.js";
 import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
+import { aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
 import { HUT } from "./house.js";
@@ -117,16 +118,17 @@ function tap(x, y) {
   const closes = view.selected >= 0 || view.home >= 0;
   visit(home);
   follow(i);
+  tellHome();
   tellLand(i < 0 && home < 0 && !closes ? [x, y] : null);
 }
 
-/** Whose the land under a point of the screen is, for a while. */
+/** What lies under a point of the screen, or else the land there, and whose it is, for a while. */
 function tellLand(at) {
   clearTimeout(page.tellingLand);
   const { land, groups, camera } = view;
   const t = at && land.tile(...camera.under(...at));
   if (!groups.land || t === null || land.offshore[t] !== 0) return tip(null);
-  tip(groups.tell(t, land.width), ...at);
+  tip(aboutTile(view.now, t) ?? groups.tell(t, land.width), ...at);
   page.tellingLand = setTimeout(() => tip(null), READING);
 }
 
@@ -256,8 +258,10 @@ function tell() {
   $("hour").firstChild.textContent = clock(now.tick);
   $("hour").lastChild.textContent = untilTurn(now.tick);
   $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
+  tellHome();
   if (selected < 0) return;
-  $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  $("who").textContent = `${fullName(now, selected)}, ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  $("kin").textContent = aboutPerson(now, selected);
   $("aim").textContent = aim(now, selected);
   $("ask").hidden = now.age[selected] < ADULT / 2; // children can't be asked yet
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
@@ -285,6 +289,18 @@ async function askFor(name) {
   told = performance.now() + 1500; // let that be read
 }
 
+/** Whose the open home is, and what they have. */
+function tellHome() {
+  const { now, home, selected } = view;
+  $("house").hidden = home < 0 || selected >= 0;
+  if ($("house").hidden) return;
+  const { name, lines } = aboutHome(now, now.home[home], clock);
+  $("house").firstElementChild.textContent = name;
+  $("house").firstElementChild.style.setProperty("--group", view.groups.colour(view.groups.homes.get(home) ?? -1));
+  $("theirs").hidden = view.family < 0;
+  $("house").querySelector("dl").replaceChildren(...lines.flatMap(([label, text]) => [el("dt", {}, label), el("dd", {}, text)]));
+}
+
 function tip(lines, x, y) {
   const box = $("tip");
   box.hidden = !lines;
@@ -308,6 +324,10 @@ function wire() {
   $("ask").onchange = () => {
     if ($("ask").value) askFor($("ask").value);
     $("ask").value = "";
+  };
+  $("theirs").onclick = () => {
+    const { x, y, reach } = spread(view.now, view.land, view.family);
+    view.camera.fly({ x, y, far: view.camera.span(Math.max(NEAR, 2.6 * reach)) });
   };
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (speed) => {

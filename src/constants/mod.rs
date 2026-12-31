@@ -24,6 +24,7 @@ mod mind;
 mod plants;
 mod stocks;
 mod territory;
+mod village;
 mod walls;
 mod weapons;
 
@@ -40,5 +41,6 @@ pub use mind::*;
 pub use plants::*;
 pub use stocks::*;
 pub use territory::*;
+pub use village::*;
 pub use walls::*;
 pub use weapons::*;

@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Isosim: water and land</title>
-    <meta name="claude:search" content="A 3D island seen from above where people live, build huts, farm, hunt and learn by trial and error. Tap Shape to change the land yourself: wall off a river and watch the water find another way, dig a ditch that fills, raise the ground, set floors on pillars over water and put a house on them. Each tap says how many of a plot's 16 patches are firm and what it can carry. Tap someone to see their day and their neural network. A simulation of artificial life.">
+    <title>Isosim: owners and paid work</title>
+    <meta name="claude:search" content="A 3D island seen from above, an artificial life simulation. Families fetch wood, break stone, build huts, farm, hunt, rob and raise children, and learn by reinforcement learning. Tap a home to see which family owns it, who lives there, what it holds and who stole from it. Tap food, weapons or a wall to see whose they are. Tap a person to follow their day and see their neural network running. There is a clock with day and night, and brains can be trained in the browser.">
     <link rel="stylesheet" href="style.css" />
   </head>
   <body data-view="island">
@@ -21,6 +21,11 @@
       </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
+      <section id="house" hidden aria-label="Whose home this is">
+        <h1></h1>
+        <dl></dl>
+        <button id="theirs">Show all that is theirs</button>
+      </section>
       <div id="controls">
         <div id="shaping" hidden></div>
         <button id="play" aria-label="Pause"></button>
@@ -36,6 +41,7 @@
         <h1 id="who"></h1>
         <button id="close" aria-label="Close">✕</button>
       </header>
+      <p id="kin"></p>
       <p id="aim"></p>
       <select id="ask" aria-label="Ask them to do something"></select>
       <ol id="diary" aria-label="What they have done since you tapped them"></ol>

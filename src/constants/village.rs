@@ -1,0 +1,29 @@
+//! Who owns what, the store of a village, and work that is paid for.
+
+/// Ticks between two rounds in which estates are settled, and those after which a claim on weapons that
+/// lie in the open lapses: two days [chosen].
+pub const ESTATES_EVERY: i32 = 64;
+pub const CLAIM_LASTS: i32 = 1600;
+/// Ticks for which a family has to stay away before its home is anybody's: a day [chosen].
+pub const GIVEN_UP: i32 = 800;
+/// What is left of knowing each other, as one's own, after every tick in which somebody is seen to help
+/// itself to what is not its own.
+pub const AFTER_THEFT: f32 = 0.8;
+
+/// Ticks between two rounds of counting who belongs to a village, tiles from its store within which one has
+/// to live, and how much less of trust keeps somebody in than lets somebody in.
+pub const VILLAGE_EVERY: i32 = 40;
+pub const VILLAGE_REACH: f64 = 24.0;
+pub const STILL_TRUSTS: f32 = 0.7;
+/// Biomass that is kept back for the winter for each of a village's people, unless they settle on something
+/// else, and the parts of the year between which it may be used up [chosen: food for about a day].
+pub const KEEP_EACH: f64 = 2.0;
+pub const WINTER_BEGINS: f64 = 0.6;
+pub const WINTER_ENDS: f64 = 0.95;
+/// Biomass that anybody hungry may take in a day, half of what a grown person eats; and how full, from 0 to
+/// 1, one is at most to count as hungry and as starving.
+pub const RATION: f64 = 1.2;
+pub const NEEDY: f64 = 0.5;
+pub const STARVING: f64 = 0.2;
+/// Loads of stone and of ore that fit into a store.
+pub const STOCKYARD: f64 = 30.0;

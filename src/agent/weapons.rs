@@ -4,6 +4,7 @@
 use super::senses::direction;
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 /// What can be made.
@@ -215,6 +216,7 @@ impl World {
             trade(&mut a.shield[i], &mut g.shield[k]);
         }
         a.worked[i] = true;
+        self.watch_goods(i, t, Whose::from(self.arms.whose[k]));
     }
 
     pub fn is_armed(&self, i: usize) -> bool {
@@ -235,6 +237,12 @@ impl World {
             self.tiles.arms[t] = k as i32;
             k
         });
+        let a = &self.agents;
+        let better = a.spear[i].max(a.bow[i]).max(a.shield[i]);
+        let there = self.arms.spear[k].max(self.arms.bow[k]).max(self.arms.shield[k]);
+        if better > there || self.arms.whose[k] == 0 {
+            (self.arms.whose[k], self.arms.since[k]) = (Whose::Person(a.uid[i]).code(), self.tick);
+        }
         let (a, g) = (&mut self.agents, &mut self.arms);
         g.spear[k] = g.spear[k].max(a.spear[i]);
         g.bow[k] = g.bow[k].max(a.bow[i]);

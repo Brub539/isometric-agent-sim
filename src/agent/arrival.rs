@@ -82,6 +82,7 @@ impl World {
         };
         let age = years(self, 18, 36);
         let (genes, partner) = (self.founder_genes(), self.founder_genes());
+        self.next_house += 1;
         let mother = self.enter(t, age, genes, Some(true));
         if self.rng.unit() < 0.4 {
             let elder = years(self, 17, 28) + age;
@@ -123,6 +124,7 @@ impl World {
         self.embody(c, self.map.grid.centre(t), age, genes);
         self.agents.female[c] = female.unwrap_or(self.agents.female[c]);
         self.agents.line[c] = self.agents.uid[c];
+        self.agents.house[c] = self.next_house - 1;
         self.agents.water[c] = ARRIVE_THIRSTY;
         c
     }

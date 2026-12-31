@@ -46,6 +46,10 @@ impl World {
     /// for the partner.
     /// With GROUPS relatives who don't live there have to be let in.
     pub fn belongs(&self, i: usize, h: usize) -> bool {
+        if let Some(v) = self.store_of(h) {
+            let a = &self.agents;
+            return a.village[i] == v as i32 || a.owed_by[i] == v as i32 && a.owed[i] > 0.0;
+        }
         let owner = self.homes.owner[h];
         self.homes.family[h] == self.agents.line[i] && !self.set.has(GROUPS)
             || owner >= 0 && (owner == self.agents.father[i] || owner == self.agents.mother[i])
@@ -64,10 +68,10 @@ impl World {
         let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
-                housed <= 0.0 && self.needs_work(i, h)
+                (housed <= 0.0 || self.homes.village[h] >= 0) && self.needs_work(i, h)
             }
             Some(h) => {
-                let free = self.may_enter(i, t) && self.guards(h) == 0;
+                let free = self.may_enter(i, t) && self.guards(h) == 0 && self.given_up(h);
                 housed < self.homes.strength[h] && free
             }
             // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
@@ -123,7 +127,9 @@ impl World {
         } else {
             self.bar(i, h, pace / HUT_WORK);
         }
-        self.agents.home[i] = t as i32;
+        if self.homes.village[h] < 0 {
+            self.agents.home[i] = t as i32;
+        }
         self.mark(t);
         self.agents.worked[i] = true;
         WORK_COST
@@ -147,6 +153,7 @@ impl World {
         self.homes.strength[h] = after;
         if after >= HUT && before < HUT {
             self.homes.door[h] = self.sound_door(h);
+            self.make_home(i, h);
         }
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
@@ -252,6 +259,7 @@ impl World {
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
             self.count_loads(h);
             self.wear_door(h);
+            self.keep_home(h);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
                 self.tiles.home[t] = -1;
@@ -267,7 +275,7 @@ impl World {
         let uid = self.agents.uid[i];
         for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] > 0.0).collect::<Vec<_>>()
         {
-            if self.homes.owner[h] != uid {
+            if self.homes.owner[h] != uid || self.homes.village[h] >= 0 {
                 continue;
             }
             let rank = |j: usize| (self.parent_of(i, j), self.agents.age[j]);
@@ -279,6 +287,7 @@ impl World {
             self.homes.owner[h] = heir.map_or(-1, |j| self.agents.uid[j]);
             if let Some(j) = heir {
                 self.homes.family[h] = self.agents.line[j];
+                self.homes.house[h] = self.agents.house[j];
                 self.note(Kind::Inherited, self.agents.uid[j], uid, self.homes.tile[h] as usize);
             }
         }

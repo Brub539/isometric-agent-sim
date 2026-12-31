@@ -40,6 +40,11 @@ const PERHAPS = Object.entries({
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",
   ajar: "homes.ajar",
+  kin: "agents.house",
+  housed: "homes.house",
+  kept: "homes.kept",
+  loot: "agents.held_whose",
+  pile_whose: "tiles.pile_whose",
   beams: "homes.timber",
   blocks: "homes.rock",
 });
@@ -47,8 +52,8 @@ const PERHAPS = Object.entries({
 const SLOW = new Set("moist wet ice trees old fallen tilled rich dung worn".split(" "));
 const SELDOM = 8; // ticks between two such looks
 const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
-const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
-const WORKS = "tile wood stone gate door struck".split(" ");
+const ARMS = "tile spear bow shield arrows whose".split(" "); // those on the ground
+const WORKS = "tile wood stone gate door struck house".split(" ");
 const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
 /** The engine's names of what changes slowly, or of all the rest. */
 const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ours) === slow).map(([, theirs]) => theirs);
@@ -92,7 +97,7 @@ export class WorldView {
     this.camera = new Camera(this.land);
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
-    Object.assign(this, { now: null, home: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
+    Object.assign(this, { now: null, home: -1, family: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.fields = new Fields();
@@ -141,6 +146,8 @@ export class WorldView {
     for (const [i, at] of this.past.poured) this.moves.pour(now, i, at);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
+    const h = this.home >= 0 ? now.home[this.home] : -1;
+    this.family = h >= 0 && now.owner[h] >= 0 ? now.housed[h] : -1;
     const s = this.selected;
     if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
     const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
