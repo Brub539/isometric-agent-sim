@@ -127,7 +127,10 @@ impl World {
     /// Somebody from outside tells i to do this. It goes at it like anybody else, and gives up only when it
     /// cannot be done or its life is at stake.
     pub fn order(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
-        self.begin_goal(i, goal, at, who);
+        match who.filter(|_| goal == JOIN) {
+            Some(j) => self.join_in(i, j),
+            None => self.begin_goal(i, goal, at, who),
+        }
         self.agents.ordered[i] = true;
         self.agents.failed[i] = u8::MAX;
     }

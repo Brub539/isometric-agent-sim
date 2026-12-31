@@ -118,7 +118,7 @@ fn whoever_lends_a_hand_builds_for_the_other_and_they_get_to_know_each_other_fas
     w.tiles.plant_at[t] = -1;
     w.begin_goal(0, SETTLE, t, None);
     w.agents.load[0] = 1.0;
-    w.join_in(1, 0);
+    w.order(1, JOIN, t, Some(0));
     assert_eq!((w.agents.goal[1], w.agents.goal_at[1], w.helped(1)), (SETTLE, t as i32, Some(0)));
     let mut stands = 0.0;
     let was = [w.knows(0, 1), w.knows(0, 2)];
