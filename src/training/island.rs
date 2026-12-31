@@ -102,11 +102,14 @@ pub enum Stage {
     Autumn,
     /// Lived in, in the first half of winter, and nobody is full.
     Lean,
+    /// Lived in, with everyone in the middle of some work, for a day. What one does with a lump of ore
+    /// beside a fire comes up once in thousands of choices elsewhere, which is too rare to learn from.
+    Midst,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 4] =
-        [Stage::Landing, Stage::Settled, Stage::Autumn, Stage::Lean];
+    pub const ALL: [Stage; 5] =
+        [Stage::Landing, Stage::Settled, Stage::Autumn, Stage::Lean, Stage::Midst];
 
     /// Brings a landing to this stage.
     pub fn set(self, world: &mut World) {
@@ -117,6 +120,10 @@ impl Stage {
             Stage::Lean => {
                 world.begin_lived_in(YEAR * 3 / 5, YEAR * 4 / 5);
                 world.go_hungry();
+            }
+            Stage::Midst => {
+                world.begin_lived_in(YEAR / 4, YEAR * 3 / 5);
+                world.begin_busy(1.0);
             }
         }
     }
@@ -148,7 +155,11 @@ impl Island {
         let mut people = Population::new(set, seed, vec![stock::one(genome)], customs);
         people.world.swing = swing;
         stage.set(&mut people.world);
-        let until = if stage == Stage::Autumn { YEAR + SPRING } else { LASTS };
+        let until = match stage {
+            Stage::Autumn => YEAR + SPRING,
+            Stage::Midst => people.world.tick + DAY,
+            _ => LASTS,
+        };
         Island { until, ..Island::of(people) }
     }
 

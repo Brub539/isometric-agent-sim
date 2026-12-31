@@ -23,6 +23,8 @@ const IRON_ODDS: f64 = 0.25;
 const BARRELS_ODDS: f64 = 0.3;
 const WOODPILE_ODDS: f64 = 0.5;
 const HEARTH_ODDS: f64 = 0.4;
+/// Odds that somebody grown is in the middle of some work with wood, stone or ore.
+const BUSY_ODDS: f64 = 0.4;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -70,6 +72,7 @@ impl World {
             self.mark(t);
         }
         self.begin_with_fences();
+        self.begin_busy(BUSY_ODDS);
         self.look_around();
     }
 
@@ -106,6 +109,56 @@ impl World {
             for t in self.plants_near(i, some) {
                 self.pile_up(t, loads, 0.0, true, Some(i));
             }
+        }
+    }
+
+    /// Some are in the middle of a piece of work, at any point of the way from the rock to the finished
+    /// thing. So people get to know what each step is good for before they can go the whole way.
+    pub fn begin_busy(&mut self, odds: f64) {
+        if !self.set.has(WALLS) {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            if self.agents.age[i] < ADULT || self.rng.unit() >= odds {
+                continue;
+            }
+            let (t, done) = (self.tile(i), self.rng.unit());
+            let hearth = usize::try_from(self.agents.home[i]).unwrap_or(t);
+            let a = &mut self.agents;
+            (a.load[i], a.rock[i], a.ore[i], a.cut[i]) = (0.0, false, false, 0.0);
+            (a.tool[i], a.iron[i]) = (a.tool[i].max(0.5 + 0.5 * done), 0.0);
+            match self.rng.below(8) {
+                0 if !self.agents.female[i] => self.begin_at(i, self.map.vein[t]),
+                1 if !self.agents.female[i] => self.begin_at(i, self.map.quarry[t]),
+                2..=4 => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.rock[i], a.ore[i], a.cut[i]) = (1.0, true, true, done);
+                    self.begin_at(i, hearth as i32);
+                    if self.tiles.fire[hearth] <= 0 {
+                        self.fires.push(hearth as u32);
+                    }
+                    self.tiles.fire[hearth] = FUEL_FULL;
+                }
+                5 => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.rock[i], a.cut[i]) = (1.0, true, done);
+                    self.begin_at(i, hearth as i32);
+                }
+                6 => {
+                    self.agents.load[i] = 1.0;
+                    self.begin_at(i, hearth as i32);
+                }
+                _ => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.points[i], a.bow[i]) = (1.0, QUIVER * done, done);
+                }
+            }
+        }
+    }
+
+    fn begin_at(&mut self, i: usize, t: i32) {
+        if let Ok(t) = usize::try_from(t) {
+            (self.agents.x[i], self.agents.y[i]) = self.map.grid.centre(t);
         }
     }
 

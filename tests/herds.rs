@@ -134,7 +134,9 @@ fn a_grazer_gets_used_to_people_who_do_it_no_harm() {
     let i = beside(&mut w, a);
     // Near, but further off than it runs from.
     w.agents.x[i] += 4.5;
-    for _ in 0..150 {
+    for _ in 0..3 * DAY {
+        (w.agents.water[i], w.agents.tired[i]) = (WATER_FULL, 0.0);
+        (w.animals.food[a], w.agents.asleep[i]) = (50.0, 0);
         (w.agents.x[i], w.agents.y[i]) = (w.animals.x[a] + 4.5, w.animals.y[a]);
         w.agents.energy[i] = 0.5 * w.agents.cap[i];
         w.step(&vec![REST; w.agents.len()]);

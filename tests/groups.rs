@@ -10,6 +10,14 @@ use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
 
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 /// n grown strangers, rested and well, each in the middle of a tile of grass; two blocks apart if
@@ -148,7 +156,7 @@ fn at_home() -> (World, usize) {
         if w.roof(t) >= SOUND_HUT {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
         }
-        assert!(w.build(0, t) > 0.0);
+        assert!(build!(w, 0, t) > 0.0);
     }
     let out = [t + 1, t - 1, t + 48, t - 48]
         .into_iter()

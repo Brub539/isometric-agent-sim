@@ -6,6 +6,14 @@ use isosim_engine::world::passage::{Step, Who};
 use isosim_engine::world::paths::NO_WAY;
 use isosim_engine::world::plants::{Seed, FIRST};
 
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 /// An island with one grown person in the middle of level grass, nine tiles across, and a stranger
@@ -222,7 +230,7 @@ fn a_load_is_won_carried_and_put_down_where_one_chooses() {
         w.step(&acts);
         ticks += 1;
     }
-    assert!((2..10).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
+    assert!((5..30).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
     (w.agents.x[0], w.agents.y[0]) = w.map.grid.centre(t);
     let n = at(&w, t, 2, 1);
     let took = job(&mut w, 0, LAY, n);
@@ -333,7 +341,7 @@ fn wood_that_is_carried_feeds_a_fire_and_a_home() {
     assert_eq!(w.agents.load[0], 0.0);
     assert!(w.tiles.fire[t] > 3 * FUEL - 40);
     while w.roof(t) < WINDBREAK {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     let mut builds = |load: f64| {
         let before = w.roof(t);

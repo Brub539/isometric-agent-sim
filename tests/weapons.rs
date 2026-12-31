@@ -6,6 +6,14 @@ use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
 
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 /// An island with n grown strangers in the middle of open, level ground, a tile apart from west to
@@ -95,12 +103,12 @@ fn the_material_says_what_is_made() {
     grows(&mut w, t, FOREST);
     assert_eq!(w.craft(0, t), Some(Craft::Spear));
     grows(&mut w, t, MARSH);
-    assert_eq!(w.craft(0, t), Some(Craft::Bow));
+    assert_eq!(w.craft(0, t), Some(Craft::Bucket), "reeds hold water");
     (w.agents.held_look[0], w.agents.held[0]) = (MEAT as i8, 0.5);
     assert_eq!(w.craft(0, t), Some(Craft::Shield), "a kill has a hide");
     w.agents.held_look[0] = -1;
     w.agents.load[0] = 1.0;
-    assert_eq!(w.craft(0, t), Some(Craft::Bucket), "a log");
+    assert_eq!(w.craft(0, t), Some(Craft::Bow), "a log");
     w.agents.load[0] = 0.0;
     w.map.kind[t] = ROCK;
     w.agents.tool[0] = 0.05;
@@ -112,22 +120,24 @@ fn the_material_says_what_is_made() {
 #[test]
 fn a_tick_of_work_makes_a_poor_weapon() {
     let (mut w, t) = field(1, 0);
-    grows(&mut w, t, MARSH);
-    w.agents.tool[0] = 1.0;
+    w.map.woody.fill(false);
+    let _ = t;
+    (w.agents.tool[0], w.agents.load[0], w.agents.points[0]) = (1.0, 1.0, 3.0);
     for _ in 0..4 {
         w.step(&acts(&w, &[MAKE]));
     }
     assert!((w.agents.bow[0] - 4.0 * BOW_WORK).abs() < 0.01);
-    assert_eq!(w.agents.arrows[0], 4.0 * FLETCHED);
+    assert_eq!((w.agents.arrows[0], w.agents.points[0]), (3.0, 0.0), "each takes a point");
+    assert!((w.agents.load[0] - (1.0 - 4.0 * BOW_WOOD)).abs() < 1e-9, "and all of it wood");
     assert!(w.agents.tool[0] < 1.0, "carving blunts");
 }
 
 #[test]
 fn without_the_switch_there_are_none() {
     let (mut w, t) = field(2, WEAPONS);
-    for kind in [FOREST, MARSH] {
-        grows(&mut w, t, kind);
-        w.agents.tool[0] = 1.0;
+    grows(&mut w, t, FOREST);
+    for load in [0.0, 1.0] {
+        (w.agents.tool[0], w.agents.load[0]) = (1.0, load);
         assert!(!w.possible(0)[MAKE as usize]);
     }
 }
@@ -204,7 +214,7 @@ fn arrows_spare_the_family_and_stop_at_hills_and_closed_doors() {
     }
     while w.roof(t) < HOUSE {
         (w.agents.load[1], w.agents.rock[1]) = (1.0, false);
-        w.build(1, t);
+        build!(w, 1, t);
     }
     assert!(w.target(0).is_none(), "the door is shut");
     assert!(w.shut(w.home_on(t).unwrap()));
@@ -278,7 +288,7 @@ fn weapons_slow_and_fill_the_hands() {
 #[test]
 fn a_bow_takes_both_hands() {
     let (mut w, t) = field(1, 0);
-    grows(&mut w, t, MARSH);
+    w.agents.load[0] = 1.0;
     (w.agents.tool[0], w.agents.spear[0], w.agents.shield[0]) = (1.0, 1.0, 0.7);
     w.step(&acts(&w, &[MAKE]));
     assert!(w.agents.bow[0] > 0.0);
@@ -286,6 +296,7 @@ fn a_bow_takes_both_hands() {
     let k = w.arms_on(t).unwrap();
     assert!(w.arms.spear[k] > 0.9 && w.arms.shield[k] > 0.6);
     grows(&mut w, t, FOREST);
+    w.agents.load[0] = 0.0;
     w.step(&acts(&w, &[MAKE]));
     assert_eq!(w.agents.bow[0], 0.0);
     w.step(&acts(&w, &[TAKE]));
@@ -361,7 +372,7 @@ fn weapons_are_laid_down_at_home() {
     let (mut w, t) = field(1, 0);
     w.map.woody.fill(false);
     while w.roof(t) < HUT {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     w.agents.spear[0] = 1.0;
     assert!(w.possible(0)[LAY_BY as usize]);

@@ -138,7 +138,9 @@ impl World {
         let (speed, sight) = (self.animals.speed[a], self.animals.sight[a]);
         let kind = self.animals.kind[a];
         let build = 0.4 + 0.4 * speed * speed + 0.2 * sight;
-        self.animals.food[a] -= ANIMAL_COST[kind as usize] * build * self.grown(a);
+        let lies_up = kind != GRAZER && !self.hunts_now(lit) && self.animals.mode[a] == ROAMING;
+        let effort = if lies_up { LYING_UP } else { 1.0 };
+        self.animals.food[a] -= effort * ANIMAL_COST[kind as usize] * build * self.grown(a);
         if kind == GRAZER {
             self.graze(a);
         } else if self.animals.mode[a] == FLEEING {

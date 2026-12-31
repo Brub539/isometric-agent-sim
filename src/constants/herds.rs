@@ -12,8 +12,9 @@ pub const GRASS_SUMMER: f64 = 0.0033;
 /// Tiles from which a grazer notices that people are about and mean no harm.
 pub const USED_TO: f64 = 6.0;
 /// Calm gained a tick with somebody that near, and while eating what lies there beside them, and
-/// lost in a tick without anybody [real idea: habituation; the times are chosen].
-pub const SOOTHED: f64 = 1.0 / 200.0;
+/// lost in a tick without anybody [real idea: habituation; the times are chosen]. Passing by takes
+/// days: whoever wants meat goes after it, and whoever wants a herd feeds it.
+pub const SOOTHED: f64 = 1.0 / 2400.0;
 pub const FED_CALM: f64 = 1.0 / 20.0;
 pub const FORGETS: f64 = 1.0 / 3000.0;
 /// How many times faster the young get used to people, and the share of its mother's calm that one

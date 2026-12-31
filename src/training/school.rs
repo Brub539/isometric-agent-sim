@@ -26,6 +26,9 @@ use crate::simulation::World;
 pub const FOUND: usize = GENES + critic::SIZE + 2;
 /// Of the islands that land, the share that has the seasons which all will have in the end.
 const GOALS: f64 = 0.25;
+/// Share of the islands on which everyone is in the middle of some work. These are short, so it comes to
+/// about a third of the time.
+const MIDST: f64 = 0.82;
 /// An island counts for so much in what `kept` says, and moves the seasons by so much of a whole
 /// step.
 const NEWS: f64 = 0.1;
@@ -203,7 +206,11 @@ impl Teacher {
         let story = Story {
             set,
             swing: if t.dice.unit() < GOALS { 1.0 } else { t.swing },
-            stage: terms.stages[t.dice.below(terms.stages.len())],
+            stage: if t.dice.unit() < MIDST {
+                Stage::Midst
+            } else {
+                terms.stages[t.dice.below(terms.stages.len())]
+            },
             seed: (t.dice.unit() * 9e15) as u64,
             round: self.rounds,
             turns: vec![],

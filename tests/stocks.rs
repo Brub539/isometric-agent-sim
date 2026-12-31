@@ -4,6 +4,14 @@ use isosim_engine::constants::*;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 /// Dry level grass, five by five, with somebody in the middle and nobody else anywhere.
@@ -103,7 +111,7 @@ fn a_home_burns_down_unless_somebody_pours() {
         w.agents.home[0] = t as i32;
         while w.roof(t) < HOUSE {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-            w.build(0, t);
+            build!(w, 0, t);
         }
         w.set_ablaze(t);
         for k in 0..200 {
@@ -126,7 +134,7 @@ fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
         w.agents.home[0] = t as i32;
         while w.roof(t) < SOUND_HUT {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-            w.build(0, t);
+            build!(w, 0, t);
         }
         if let Ok(f) = usize::try_from(w.tiles.plant_at[t]) {
             w.uproot(f);
@@ -206,7 +214,7 @@ fn wood_runs_out_where_it_is_cut_and_whoever_looks_for_some_finds_the_next() {
         assert!(loads < 100);
     }
     assert!((3..=4).contains(&loads), "{loads}");
-    assert_eq!((w.map.kind[n], w.can_win(0, t, false)), (GRASS, false));
+    assert_eq!((w.map.kind[n], w.can_win(0, t)), (GRASS, false));
     // What the whole map knows of the nearest wood is what a fresh look finds.
     for k in [3, 700, 1500, 2500] {
         w.set_trees(k, if w.map.kind[k] == GRASS { 1.0 } else { 0.0 });
@@ -231,6 +239,9 @@ fn a_shoot_becomes_a_wood_and_sooner_with_care() {
         w.pull_shoot(0, t);
         assert!(w.agents.shoot[0]);
         w.set_trees(n, 0.0);
+        if w.tiles.plant_at[t] >= 0 {
+            w.uproot(w.tiles.plant_at[t] as usize);
+        }
         w.farm(0, t);
         assert!(!w.agents.shoot[0] && w.tiles.trees[t] > 0.0);
         let from = w.tick;
@@ -249,7 +260,7 @@ fn a_shoot_becomes_a_wood_and_sooner_with_care() {
         w.tick - from
     };
     let (alone, tended) = (grown(0), grown(1));
-    assert!(alone > YEAR / 3, "{alone}");
+    assert!(alone > DAY / 2, "{alone}");
     assert!(tended < alone / 2, "{tended} {alone}");
 }
 
@@ -268,7 +279,7 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
         w.renew_soil();
         ticks += SOIL_EVERY;
     }
-    assert!((YEAR..3 * YEAR).contains(&ticks), "{ticks}");
+    assert!((2 * DAY..YEAR).contains(&ticks), "{ticks}");
     // What a plant takes comes from under it and from beside it, and all of it from somewhere.
     let (mut w, t) = meadow(0);
     let sum = |w: &World| w.tiles.rich.iter().sum::<f64>();

@@ -55,6 +55,9 @@ pub struct Paths {
     raised: Vec<bool>,
     walls: Vec<u16>,
     past_walls: RefCell<HashMap<Trip, Box<Known>>>,
+    /// What the steps cost before anyone changed anything. Ways to goals far off go by that, so that they
+    /// are the same whenever somebody first asks.
+    bare: std::sync::Arc<[[u16; AROUND]]>,
     /// Ways from anywhere to a tile further off than `REACH`, for each such goal: cost and step.
     far: RefCell<HashMap<u32, FarWays>>,
 }
@@ -82,6 +85,7 @@ impl Clone for Paths {
             raised: self.raised.clone(),
             walls: self.walls.clone(),
             past_walls: RefCell::default(),
+            bare: self.bare.clone(),
             far: RefCell::default(),
         }
     }
@@ -198,6 +202,7 @@ impl Paths {
         let steps: Vec<[u16; AROUND]> = (0..tiles).map(all).collect();
         let least = Paths::least([NO_WAY; 2], &steps);
         Paths {
+            bare: steps.as_slice().into(),
             steps,
             least,
             past: vec![],
@@ -351,7 +356,7 @@ impl Paths {
             for a in 1..AROUND {
                 // From the tile that step a leads out of.
                 let Some(from) = land.grid.tile(x - STEP_X[a], y - STEP_Y[a]) else { continue };
-                let step = self.steps[from][a];
+                let step = self.bare[from][a];
                 if step == NO_WAY || cost as u32 + step as u32 >= NO_WAY as u32 {
                     continue;
                 }

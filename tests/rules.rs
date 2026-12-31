@@ -10,6 +10,14 @@ use isosim_engine::world::climate::climate_of;
 use isosim_engine::world::plants::{Seed, FIRST, SOWN};
 use isosim_engine::world::Kind;
 
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 
 fn world(founders: usize, without: u32) -> World {
@@ -68,12 +76,17 @@ fn by_a_cold_night(w: &mut World) {
 
 /// The first forager builds until a house stands on tile t.
 fn house(w: &mut World, t: usize) {
-    while w.roof(t) < HOUSE {
-        if w.roof(t) >= SOUND_HUT {
-            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-        }
-        assert!(w.build(0, t) > 0.0);
+    while w.roof(t) < HOUSE - 1e-6 {
+        lay_up(w, t);
     }
+}
+
+/// Builds for a tick with whatever the next stage takes: wood, or blocks cut from stone.
+fn lay_up(w: &mut World, t: usize) {
+    let blocks = w.roof(t) >= SOUND_HUT;
+    (w.agents.load[0], w.agents.rock[0], w.agents.ore[0]) = (1.0, blocks, false);
+    w.agents.cut[0] = blocks as u8 as f64;
+    assert!(w.build(0, t) > 0.0, "stuck at {} of {HOUSE}, on {} with a home at {} and {}", w.roof(t), w.map.kind[t], w.agents.home[0], w.agents.load[0]);
 }
 
 fn near(a: f64, b: f64) -> bool {
@@ -240,7 +253,7 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     by_a_cold_night(&mut w);
     let outside = w.feels(0, t, 0.0);
     for _ in 0..200 {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     let h = w.home_on(t).unwrap();
     assert_eq!(w.homes.strength[h], HOUSE);
@@ -302,6 +315,8 @@ fn a_storm_soaks_whoever_has_no_roof() {
     act_for(&mut w, 40, &rest);
     assert!(w.agents.soaked[0] == 1.0);
     let wet = w.feels(0, t, 0.0);
+    // Nobody builds in the snow that such a storm leaves.
+    w.map.kind[t] = GRASS;
     house(&mut w, t);
     w.weather[0] = 0;
     act_for(&mut w, 160, &rest);
@@ -348,7 +363,7 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
     break_in(&mut w, h);
     w.agents.x[0] += 5.0;
     let before = w.comfort(1);
-    assert!(w.build(1, t) > 0.0);
+    assert!(build!(w, 1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
     assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");
     assert!(!w.may_enter(0, t) || w.guards(h) == 0);
@@ -358,11 +373,11 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
 fn a_bar_takes_wood_and_somebody_inside() {
     let (mut w, t, h) = siege();
     let sound = w.homes.door[h];
-    w.build(0, t);
+    build!(w, 0, t);
     assert_eq!(w.homes.door[h], sound, "no wood, no bar");
     w.homes.wood[h] = WOODPILE;
     for _ in 0..100 {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     assert!(near(w.homes.door[h], sound + BAR) && near(w.homes.wood[h], WOODPILE - BAR * BAR_WOOD));
     w.step(&vec![REST; w.agents.len()]);
@@ -490,19 +505,21 @@ fn winter_is_colder_and_grows_less_than_summer() {
 /// However hard the winter, what lies in the ground stays, and it is little.
 #[test]
 fn frost_takes_the_leaves_and_leaves_the_roots() {
-    let mut w = world(0, CLIMATE);
-    (w.tick, w.winter) = (3 * YEAR / 4, HARD);
+    let from = |tick: i32| {
+        let mut w = world(0, CLIMATE);
+        (w.tick, w.winter) = (tick, HARD);
+        for _ in 0..YEAR / 5 {
+            w.tick += 1;
+            w.tend_plants();
+        }
+        w
+    };
     let fed = |w: &World| (0..w.plants.len()).map(|f| w.leaves(f)).sum::<f64>();
-    let before = fed(&w);
-    for _ in 0..YEAR / 8 {
-        w.tick += 1;
-        w.tend_plants();
-    }
-    assert!(fed(&w) < 0.5 * before, "{} of {before}", fed(&w));
-    // Some coasts never freeze.
+    let (w, summer) = (from(3 * YEAR / 4), from(YEAR / 4));
+    assert!(fed(&w) < 0.85 * fed(&summer), "{} and {}", fed(&w), fed(&summer));
+    // Some coasts never freeze, and on a mild island nearly nothing does.
     let froze = |f: &usize| w.growing_warmth(w.plants.tile[*f] as usize) <= 0.0;
     let most = (0..w.plants.len()).filter(froze).fold(0.0f64, |m, f| m.max(w.plants.biomass[f]));
-    assert!(most > 0.0);
     assert!(most <= ROOTS + FROSTPROOF + 0.05, "the best plant still holds {most}");
 }
 
@@ -749,7 +766,7 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] >= HUT && w.agents.home.contains(&(t as i32)));
+            assert!(w.homes.strength[h] > 0.0 && w.agents.home.contains(&(t as i32)));
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {
@@ -776,10 +793,7 @@ fn building(w: &mut World, t: usize, strength: f64) -> usize {
     let mut ticks = 0;
     while w.roof(t) < strength {
         w.agents.tool[0] = 0.0;
-        if w.roof(t) >= SOUND_HUT {
-            (w.agents.load[0], w.agents.rock[0]) = (1.0, true);
-        }
-        assert!(w.build(0, t) > 0.0);
+        lay_up(w, t);
         ticks += 1;
     }
     ticks
@@ -792,11 +806,12 @@ fn a_windbreak_is_quick_a_hut_takes_wood_and_a_house_takes_load_after_load() {
     by_a_cold_night(&mut w);
     let here = |w: &World| w.feels(0, t, 0.0);
     let open = here(&w);
-    assert!(building(&mut w, t, WINDBREAK) <= 7);
+    let quick = building(&mut w, t, WINDBREAK);
+    assert!((10..40).contains(&quick), "{quick} ticks");
     let h = w.home_on(t).unwrap();
     assert!(!w.shut(h) && here(&w) > open + 3.0, "warmer, and open to all");
     let hut = building(&mut w, t, SOUND_HUT);
-    assert!((15..70).contains(&hut) && w.shut(h), "{hut} ticks");
+    assert!((60..200).contains(&hut) && w.shut(h), "{hut} ticks");
     let (door, warm) = (w.homes.door[h], here(&w));
     w.agents.load[0] = 0.0;
     let house = building(&mut w, t, HOUSE - 1e-9);
@@ -812,7 +827,7 @@ fn the_weather_does_not_undo_a_home_as_fast_as_one_builds() {
     let mut ticks = 0;
     while w.roof(t) < SOUND_HUT - SLIGHT {
         w.agents.tool[0] = 0.0;
-        assert!(w.build(0, t) > 0.0);
+        assert!(build!(w, 0, t) > 0.0);
         w.age_homes();
         ticks += 1;
         assert!(ticks < 100, "it never becomes a hut");

@@ -29,11 +29,11 @@ pub const GOMPERTZ_GROWTH: f64 = 1.000716923533581;
 /// The odds of dying stop rising near 105 years, at one in two each year [real: Barbi et al. 2018].
 pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
 /// Tiredness gained walking, and lost resting if nobody needs sleep, per tick [chosen].
-pub const TIRING: f64 = 1.0 / 1200.0;
+pub const TIRING: f64 = 1.0 / 1600.0;
 pub const RESTING: f64 = 1.0 / 150.0;
 /// Tiredness gained awake and lost in good sleep, per tick: with half a day's walking that makes
 /// about six hours of sleep a day [real: 5.7 to 7.1 among foragers, Yetish et al. 2015].
-pub const WEARYING: f64 = 1.0 / 1200.0;
+pub const WEARYING: f64 = 1.0 / 1500.0;
 pub const SLEEPS_OFF: f64 = 1.0 / 260.0;
 /// Of a fatal wound, per tick [chosen], and how many times that asleep and awake.
 pub const HEALING: f64 = 1.0 / 500.0;

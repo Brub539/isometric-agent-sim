@@ -32,10 +32,11 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all = stock::load(args[0].as_ref()).unwrap();
     let n = std::env::var("N").map_or(24, |v| v.parse::<u64>().unwrap());
+    let only: Vec<usize> = std::env::var("ONLY").map_or((0..GIFTS.len()).collect(), |v| v.split(',').map(|k| k.parse().unwrap()).collect());
     let at = DAY + DAY * 3 / 10;
     let last = 2 * DAY;
     let runs: Vec<Vec<Vec<f64>>> = (0..n).into_par_iter().map(|seed| {
-        GIFTS.iter().map(|(_, give)| {
+        GIFTS.iter().enumerate().filter(|(g, _)| only.contains(g)).map(|(_, (_, give))| {
             let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
             let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
             for _ in 0..at { p.tick(); }
@@ -54,7 +55,8 @@ fn main() {
             out
         }).collect()
     }).collect();
-    for (g, (name, _)) in GIFTS.iter().enumerate() {
+    for (g, k) in only.iter().enumerate() {
+        let name = GIFTS[*k].0;
         let show = |k: usize| {
             let d: Vec<f64> = runs.iter().map(|r| r[g][k] - r[0][k]).collect();
             let m = d.iter().sum::<f64>() / n as f64;

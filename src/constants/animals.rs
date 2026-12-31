@@ -29,6 +29,9 @@ pub const TRAIT_RANGE: (f64, f64) = (0.5, 2.0);
 
 /// Units a tick for an average animal of each kind. Speed counts squared: muscle is dear.
 pub const ANIMAL_COST: [f64; 2] = [0.2, 0.06];
+/// The share of that which a hunter needs while it lies up by day [real: a resting lion burns well under
+/// half of what a hunting one does].
+pub const LYING_UP: f64 = 0.4;
 pub const ANIMAL_FULL: f64 = 160.0;
 /// Bears a young one above this.
 pub const ANIMAL_BIRTH: f64 = 120.0;
