@@ -48,7 +48,8 @@ impl World {
     /// Home is where one sleeps. Whoever has slept in the home of others knows from then on how its
     /// latch opens, and leaves its old home to those who still live there.
     pub fn settle(&mut self, i: usize, t: usize) {
-        let Some(h) = self.home_on(t).filter(|&h| self.homes.owner[h] >= 0) else { return };
+        let lived_in = |&h: &usize| self.homes.owner[h] >= 0 && self.homes.village[h] < 0;
+        let Some(h) = self.home_on(t).filter(lived_in) else { return };
         if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
             return;
         }

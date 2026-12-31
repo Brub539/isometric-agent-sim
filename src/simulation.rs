@@ -17,7 +17,7 @@ use crate::world::paths::Paths;
 use crate::world::holds::Holds;
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
+use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Villages, Works};
 
 /// A copy goes on just as the world itself would.
 #[derive(Clone)]
@@ -30,6 +30,7 @@ pub struct World {
     pub homes: Homes,
     pub arms: Arms,
     pub works: Works,
+    pub villages: Villages,
     /// How many tiles the closed ground has that each tile belongs to, or 0. Empty without walls.
     pub yards: Vec<u16>,
     pub agents: Agents,
@@ -38,6 +39,7 @@ pub struct World {
     pub tick: i32,
     pub next_uid: i32,
     pub next_house: i32,
+    pub next_village: i32,
     /// Ticks left of a storm, and of a drought.
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
@@ -92,12 +94,14 @@ impl World {
             homes: Homes::new(0),
             arms: Arms::new(0),
             works: Works::new(0),
+            villages: Villages::new(0),
             yards: vec![],
             agents: Agents::new(0),
             events: vec![],
             tick: MORNING,
             next_uid: 0,
             next_house: 0,
+            next_village: 0,
             weather: [0, 0],
             climate: lies,
             lies,
@@ -157,6 +161,7 @@ impl World {
             "homes" => self.homes.column(name),
             "arms" => self.arms.column(name),
             "works" => self.works.column(name),
+            "villages" => self.villages.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -246,6 +251,8 @@ impl World {
         self.leave_signs();
         self.settle_land();
         self.settle_estates();
+        self.count_villages();
+        self.begin_rations();
         self.move_animals();
         self.spread_illness();
         self.conceive();
@@ -398,6 +405,7 @@ impl World {
             LAY_BY => {
                 holds >= 0 && self.may_store(i, t)
                     || self.may_stack(i, t)
+                    || self.may_stock(i, t)
                     || self.may_lay_arms(i, t)
             }
             HIT => self.set.has(FIGHTING) && self.enemy(i).is_some(),

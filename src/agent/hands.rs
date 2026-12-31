@@ -105,7 +105,15 @@ impl World {
             }
             Source::Pile => {
                 self.watch_store(i, t);
-                self.watch_goods(i, t, self.whose_heap(t));
+                match self.at_store(i) {
+                    Some(v) => {
+                        if amount > self.allowance(i, v) + 1e-9 {
+                            self.catch_thief(i, t, self.whose_heap(t));
+                        }
+                        self.draw_from_store(i, v, amount);
+                    }
+                    None => self.watch_goods(i, t, self.whose_heap(t)),
+                }
                 self.shrink_pile(t, amount);
             }
             Source::Pit => self.dig_up(i, t, amount),
@@ -177,6 +185,7 @@ impl World {
         let b = food.amount;
         let skill = self.skill(i, from);
         let bite = (skill * SEARCH_RATE * b / (1.0 + SEARCH_RATE * HANDLING * b)).min(room);
+        let bite = self.fair_share(i, from, bite);
         if let Source::Plant(f) = from {
             self.agents.picked[i] += bite;
             self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
@@ -246,6 +255,17 @@ impl World {
         }
     }
 
+    /// Out of the store of a village i takes no more than is its due, as long as anything is.
+    fn fair_share(&self, i: usize, from: Source, some: f64) -> f64 {
+        let store = self.at_store(i).filter(|_| from == Source::Pile);
+        let due = store.map_or(0.0, |v| self.allowance(i, v));
+        if due >= WITHERED {
+            some.min(due)
+        } else {
+            some
+        }
+    }
+
     pub fn take(&mut self, i: usize, t: usize) {
         let Some((from, food)) = self.within_reach(i, t) else { return };
         let room = (self.arms_full(i) - self.agents.held[i]).max(0.0);
@@ -259,19 +279,23 @@ impl World {
             Source::Pit => (DIGS * self.skill(i, from)).min(food.amount),
             _ => (HANDFUL * self.skill(i, from)).min(food.amount),
         };
-        let some = food.portion(most.min(room));
-        let whose = if from == Source::Pile { self.whose_heap(t) } else { Whose::Nobody };
+        let some = food.portion(self.fair_share(i, from, most.min(room)));
+        let due = self.at_store(i).is_some_and(|v| some.amount <= self.allowance(i, v) + 1e-9);
+        let loot = match self.whose_heap(t) {
+            Whose::Village(n) if from == Source::Pile && !due => Whose::Village(n),
+            whose if from == Source::Pile && !due && self.right(i, whose) == Right::Theirs => whose,
+            _ => Whose::Nobody,
+        };
         self.remove(i, t, from, some.amount);
-        self.hold_more(i, some, whose);
+        self.hold_more(i, some, loot);
         self.agents.worked[i] = true;
     }
 
     /// Takes some food into the hands. What was another's stays that one's, in the eyes of those who know,
-    /// for as long as it can be told from the rest.
-    pub(super) fn hold_more(&mut self, i: usize, some: Food, whose: Whose) {
-        let loot = self.right(i, whose) == Right::Theirs;
+    /// for as long as it can be told from the rest. `loot`: from whom it was taken, if it wasn't its due.
+    pub(super) fn hold_more(&mut self, i: usize, some: Food, loot: Whose) {
         if some.amount > self.agents.held[i] {
-            self.agents.held_whose[i] = if loot { whose.code() } else { 0 };
+            self.agents.held_whose[i] = loot.code();
         }
         self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
     }

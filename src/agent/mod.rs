@@ -113,6 +113,14 @@ table! {
         /// The family it lives with: parents and children, or whoever else has moved in together. Those who
         /// found a home of their own while the old one goes on begin a new one.
         house: i32 = -1,
+        /// The row of the village it belongs to, or -1.
+        village: i32 = -1,
+        /// Biomass that a village owes it for work, and which; what it has drawn as a ration today; and what it
+        /// has brought to stores over its life.
+        owed: f64 = 0.0,
+        owed_by: i32 = -1,
+        drew: f64 = 0.0,
+        given: f64 = 0.0,
         mother: i32 = -1,
         father: i32 = -1,
         mother_row: i32 = -1,

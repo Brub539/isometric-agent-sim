@@ -69,12 +69,13 @@ impl World {
     /// Lays food down. Where food of another look lies, only the larger heap is worth keeping, but
     /// a store takes everything in, and one poisonous load spoils it all.
     pub fn lay(&mut self, t: usize, food: Food) {
-        let whose = self.home_on(t).map_or(Whose::Nobody, |h| Whose::House(self.homes.house[h]));
-        self.lay_for(t, food, whose);
+        self.lay_for(t, food, Whose::Nobody);
     }
 
-    /// The same, for its owner. Of two heaps that become one the larger decides whose it is.
+    /// The same, for its owner. Under a roof everything is the household's, and of two heaps in the open that
+    /// become one the larger decides whose it is.
     pub fn lay_for(&mut self, t: usize, food: Food, whose: Whose) {
+        let whose = self.home_on(t).map_or(whose, |h| self.whose_home(h));
         let mut all = food;
         let pile = self.tiles.pile[t];
         if self.tiles.pile_look[t] == food.look as i8 || pile > 0.0 && self.tiles.home[t] >= 0 {

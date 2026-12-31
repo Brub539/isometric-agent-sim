@@ -171,3 +171,114 @@ fn whoever_is_seen_to_steal_is_less_of_a_friend() {
     assert!((w.knows(0, 2) - 0.8 * AFTER_THEFT).abs() < 1e-6);
     assert_eq!(w.knows(1, 2), 0.8, "it was not taken from this one");
 }
+
+/// n neighbours who trust each other, on one tile, and the first has given its hut there to the village.
+fn village(n: usize) -> (World, usize, usize) {
+    let (mut w, t) = people(n + 2);
+    for i in 0..n + 2 {
+        (0..i).for_each(|j| w.known.set(i, j, if i < n { 0.9 } else { 0.0 }));
+    }
+    w.tiles.plant_at[t] = -1;
+    hut(&mut w, 0);
+    let v = w.dedicate(0).unwrap();
+    (w, t, v)
+}
+
+#[test]
+fn a_village_is_the_families_that_live_near_its_store_and_trust_each_other() {
+    let (mut w, t, v) = village(3);
+    assert_eq!(w.agents.village[..5], [0, 0, 0, -1, -1], "nobody knows the last two");
+    assert_eq!((w.villages.people[v], w.whose_heap(t)), (3, Whose::Village(0)), "whatever lies there is the village's");
+    // One link is enough, from one family to the next.
+    w.known.set(2, 3, 0.8);
+    go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; 5]);
+    assert_eq!(w.agents.village[3], 0);
+    // Whoever goes to live far away is out.
+    let far = (0..w.map.kind.len()).find(|&n| {
+        let ((x, y), (tx, ty)) = (w.map.grid.place(n), w.map.grid.place(t));
+        w.map.kind[n] == GRASS && ((x - tx).pow(2) + (y - ty).pow(2)) as f64 > (VILLAGE_REACH + 3.0).powi(2)
+    });
+    place(&mut w, 3, far.unwrap());
+    go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; 5]);
+    assert_eq!(w.agents.village[3], -1);
+}
+
+#[test]
+fn whoever_is_hungry_may_draw_a_ration_a_day_and_more_than_that_is_theft() {
+    let (mut w, t, v) = village(2);
+    w.tick = YEAR / 20;
+    (w.agents.held_look[0], w.agents.held[0]) = (0, 1.4);
+    for _ in 0..5 {
+        w.store(0, t);
+        (w.agents.held_look[0], w.agents.held[0]) = (0, 1.4);
+    }
+    assert!((w.stored(v) - 7.0).abs() < 1e-9 && (w.agents.given[0] - 7.0).abs() < 1e-9);
+    w.villages.keep[v] = 0.0;
+    assert_eq!(w.allowance(1, v), 0.0, "nobody who is full is due anything");
+    w.agents.energy[1] = 0.3 * w.agents.cap[1];
+    w.agents.broth[1] = 0.0;
+    assert_eq!(w.allowance(1, v), RATION);
+    w.take(1, t);
+    assert!((w.agents.held[1] - RATION).abs() < 1e-9, "it takes its due and no more");
+    assert!(w.events.iter().all(|e| e.kind != Kind::Pilfered));
+    assert_eq!((w.allowance(1, v), w.whose_held(1)), (0.0, Whose::Person(w.agents.uid[1])));
+    // Once that is gone it can only steal, and the other one sees it.
+    let before = w.knows(0, 1);
+    w.take(1, t);
+    assert!(w.events.iter().any(|e| e.kind == Kind::Pilfered));
+    assert!(w.knows(0, 1) < before && w.villages.robbed[v] > 0.0);
+}
+
+#[test]
+fn what_is_kept_for_the_winter_is_for_the_starving_until_the_frost_comes() {
+    let (mut w, t, v) = village(2);
+    w.lay(t, Food { amount: 3.0, ..FOOD });
+    w.villages.keep[v] = 2.0;
+    (w.agents.energy[1], w.agents.broth[1]) = (0.4 * w.agents.cap[1], 0.0);
+    w.tick = (0.4 * YEAR as f64) as i32;
+    assert_eq!(w.allowance(1, v), 0.0, "in summer all of it is kept back");
+    w.agents.energy[1] = 0.1 * w.agents.cap[1];
+    assert_eq!(w.allowance(1, v), RATION, "but nobody has to starve beside it");
+    w.agents.energy[1] = 0.4 * w.agents.cap[1];
+    w.tick = (0.9 * YEAR as f64) as i32;
+    assert_eq!(w.allowance(1, v), RATION, "late in winter most of it may be used");
+}
+
+#[test]
+fn a_store_is_shut_to_strangers_who_have_to_break_in() {
+    let (mut w, t, v) = village(2);
+    w.lay(t, Food { amount: 3.0, ..FOOD });
+    let h = w.storehouse(v).unwrap();
+    assert!(w.may_enter(1, t) && !w.may_enter(2, t));
+    assert!(!w.can_build(2, t), "nor can they make it theirs");
+    (0..2).for_each(|i| place(&mut w, i, t + 1));
+    w.homes.door[h] = 0.0;
+    place(&mut w, 2, t);
+    w.take(2, t);
+    assert_eq!(w.whose_held(2), Whose::Village(w.villages.number[v]));
+    assert!(w.villages.robbed[v] > 1.0);
+}
+
+#[test]
+fn a_village_without_people_is_no_more_and_its_store_is_anybodys() {
+    let (mut w, t, _) = village(2);
+    (0..2).for_each(|i| w.die(i, OLD));
+    go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; 4]);
+    let h = w.home_on(t).unwrap();
+    assert_eq!((w.homes.village[h], w.homes.owner[h], w.villages.number[0]), (-1, -1, -1));
+    assert!(w.can_build(2, t) || w.agents.x[2] != w.agents.x[0]);
+}
+
+#[test]
+fn stone_and_ore_go_into_the_store_and_so_does_wood() {
+    let (mut w, t, v) = village(2);
+    let h = w.storehouse(v).unwrap();
+    (w.agents.load[1], w.agents.rock[1], w.agents.ore[1]) = (1.0, true, true);
+    assert!(w.can(1, LAY_BY));
+    w.store(1, t);
+    assert_eq!((w.homes.ore[h], w.agents.load[1]), (1.0, 0.0));
+    (w.agents.load[1], w.agents.rock[1], w.agents.ore[1]) = (1.0, false, false);
+    let before = w.homes.wood[h];
+    w.store(1, t);
+    assert!(w.homes.wood[h] > before);
+}

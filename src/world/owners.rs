@@ -78,6 +78,9 @@ impl World {
             },
             House(house) if house == a.house[i] => Right::OurFamilys,
             Craft(uid) if uid == a.uid[i] => Right::OurCrafts,
+            Village(n) if self.village_of(i).is_some_and(|v| self.villages.number[v] == n) => {
+                Right::OurVillages
+            }
             House(_) | Village(_) | Craft(_) => Right::Theirs,
         }
     }
@@ -85,6 +88,15 @@ impl World {
     /// Whose the food is that lies on tile t.
     pub fn whose_heap(&self, t: usize) -> Whose {
         Whose::from(self.tiles.pile_whose[t])
+    }
+
+    /// Whose everything is that lies in home h.
+    pub fn whose_home(&self, h: usize) -> Whose {
+        match self.store_of(h) {
+            Some(v) => self.whose_store(v),
+            None if self.homes.owner[h] < 0 => Nobody,
+            None => House(self.homes.house[h]),
+        }
     }
 
     /// Whose food is that i puts down: its family's, unless it took that from others.
@@ -122,6 +134,9 @@ impl World {
     /// Home h is the family's of i from now on. A windbreak is a camp and changes nothing in a family, but
     /// whoever has a hut or house of its own while others keep the old one is a family of its own.
     pub(super) fn make_home(&mut self, i: usize, h: usize) {
+        if self.homes.village[h] >= 0 {
+            return;
+        }
         let (t, was) = (self.homes.tile[h] as i32, self.agents.house[i]);
         if self.homes.strength[h] >= HUT && self.leaves_family(i, t as usize) {
             self.join_house(i, None);
@@ -146,7 +161,8 @@ impl World {
     /// A home is another's until its family has died out, or has not come back for a day. So whoever breaks
     /// into one has it only by keeping them out for so long.
     pub fn given_up(&self, h: usize) -> bool {
-        self.homes.owner[h] < 0 || self.tick - self.homes.kept[h] > GIVEN_UP
+        let away = self.tick - self.homes.kept[h] > GIVEN_UP;
+        self.homes.owner[h] < 0 || away && self.homes.village[h] < 0
     }
 
     /// Does anybody grown of the family of i live under another roof than the one on tile t?
@@ -183,7 +199,8 @@ impl World {
         let stands = |code: i32| match Whose::from(code) {
             Person(uid) | Craft(uid) => people.contains_key(&uid),
             House(house) => houses[house as usize],
-            _ => true,
+            Village(n) => self.villages.number.contains(&n),
+            Nobody => true,
         };
         for (whose, look) in self.tiles.pile_whose.iter_mut().zip(&self.tiles.pile_look) {
             if *whose != 0 && (*look < 0 || !stands(*whose)) {
@@ -202,9 +219,12 @@ impl World {
 
     /// Notes it when i helps itself to what is not its own, on tile t.
     pub(crate) fn watch_goods(&mut self, i: usize, t: usize, whose: Whose) {
-        if self.right(i, whose) != Right::Theirs {
-            return;
+        if self.right(i, whose) == Right::Theirs {
+            self.catch_thief(i, t, whose);
         }
+    }
+
+    pub(crate) fn catch_thief(&mut self, i: usize, t: usize, whose: Whose) {
         let whom = match whose {
             Person(uid) | Craft(uid) => uid,
             _ => -1,

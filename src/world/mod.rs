@@ -21,6 +21,7 @@ pub mod relief;
 pub mod rivers;
 pub mod signs;
 pub mod soil;
+pub mod stores;
 pub mod sunlight;
 pub mod terrain;
 pub mod trees;
@@ -104,6 +105,10 @@ table! {
         house: i32 = -1,
         /// The tick in which one of them was last seen here.
         kept: i32 = 0,
+        /// The row of the village whose store it is, or -1; and loads of stone and of ore there.
+        village: i32 = -1,
+        stone: f64 = 0.0,
+        ore: f64 = 0.0,
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,
@@ -159,6 +164,27 @@ table! {
         /// The tick of the last blow on it.
         struck: i32 = -1000,
         since: i32 = 0,
+    }
+}
+
+table! {
+    /// One row for every village that has a store. One without a number is an empty row.
+    Villages {
+        number: i32 = -1,
+        /// The tile of its store, who gave that, and when.
+        tile: u32 = 0,
+        by: i32 = -1,
+        since: i32 = 0,
+        /// How many live there, and how many of those are grown up.
+        people: i32 = 0,
+        grown: i32 = 0,
+        /// Biomass to be kept back for the winter for each of them.
+        keep: f64 = 0.0,
+        /// Biomass over time: brought by its people, taken as rations, paid for work, and stolen.
+        brought: f64 = 0.0,
+        shared: f64 = 0.0,
+        paid: f64 = 0.0,
+        robbed: f64 = 0.0,
     }
 }
 
@@ -222,6 +248,8 @@ pub enum Kind {
     Forged,
     /// Somebody took what belongs to others from where it lay.
     Pilfered,
+    /// A family gave its hut to the village as a store.
+    Dedicated,
 }
 
 table! {

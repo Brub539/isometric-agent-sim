@@ -125,6 +125,7 @@ impl World {
             self.agents.father[c] = self.agents.sire[a];
             self.agents.line[c] = self.agents.line[a];
             self.agents.house[c] = self.agents.house[a];
+            self.agents.village[c] = self.agents.village[a];
             self.agents.generation[c] = 1 + self.agents.generation[a];
             self.agents.born[c] = a as i32 + 1;
             self.introduce(c);
