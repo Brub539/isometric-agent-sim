@@ -166,6 +166,46 @@ button[aria-pressed="true"]:not(#play) {
   background: #ffffff;
   box-shadow: 0 0 0 1px rgb(10 34 46 / 0.6);
 }
+/* Whose home is open. */
+#house {
+  position: absolute;
+  left: 12px;
+  bottom: 84px;
+  width: min(340px, calc(100% - 24px));
+  padding: 12px 16px 14px;
+  border-radius: 15px;
+  background: var(--surface);
+  box-shadow: 0 4px 18px rgb(8 30 42 / 0.25);
+}
+#house h1 {
+  margin-bottom: 8px;
+  font-size: 19px;
+}
+#house dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 3px 12px;
+  margin: 0;
+  font-size: 14px;
+}
+#theirs {
+  width: 100%;
+  margin-top: 10px;
+  color: var(--press);
+  background: var(--wash);
+}
+#house dt {
+  color: var(--soft);
+}
+#house dd {
+  margin: 0;
+}
+#kin {
+  color: var(--soft);
+}
+#kin::first-letter {
+  text-transform: uppercase;
+}
 #map {
   position: absolute;
   left: 12px;
@@ -206,7 +246,8 @@ aside header {
 aside h1 {
   font-size: 22px;
 }
-aside h1::before {
+aside h1::before,
+#house h1::before {
   content: "";
   display: inline-block;
   width: 14px;
@@ -582,6 +623,9 @@ body[data-view="train"] #views,
     flex-wrap: wrap;
     justify-content: center;
     max-width: calc(100vw - 16px);
+  }
+  #house {
+    bottom: 126px;
   }
   .watching #controls {
     bottom: 8px;

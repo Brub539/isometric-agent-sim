@@ -21,6 +21,11 @@
       </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
+      <section id="house" hidden aria-label="Whose home this is">
+        <h1></h1>
+        <dl></dl>
+        <button id="theirs">Show all that is theirs</button>
+      </section>
       <div id="controls">
         <button id="play" aria-label="Pause"></button>
         <div id="speeds" role="group" aria-label="Speed"></div>
@@ -34,6 +39,7 @@
         <h1 id="who"></h1>
         <button id="close" aria-label="Close">✕</button>
       </header>
+      <p id="kin"></p>
       <ol id="diary" aria-label="What they have done since you tapped them"></ol>
       <canvas id="network" aria-label="Its network, running"></canvas>
       <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
