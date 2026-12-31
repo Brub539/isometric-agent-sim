@@ -2,10 +2,10 @@
 
 export const HIDDEN = 64;
 export const MEMORY = 16;
-const PLACES = 17; // the tile underfoot, fifteen where it could go, and what it is at already
-export const PLACE = 96; // numbers a brain gets about one place
+const PLACES = 19; // the tile underfoot, seventeen where it could go, and what it is at already
+export const PLACE = 104; // numbers a brain gets about one place
 export const SELF = 94; // numbers it gets about its own body
-export const GOALS = 28; // what it can set out to do
+export const GOALS = 35; // what it can set out to do
 const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land
 
 /** One time that a brain was asked, layer by layer: name and how many numbers. */

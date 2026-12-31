@@ -23,7 +23,7 @@ import { Training } from "./training.js";
 import { WANTS, WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
-const FIRST = "sizes"; // what one sees when the page opens
+const FIRST = "island"; // what one sees when the page opens
 const SPEEDS = [1, 4, 16, 32, 64, 128];
 const USUAL = 8; // ticks a second
 const SLOWER = 0.9; // of the speed that was chosen: from here on it says how fast it really goes
