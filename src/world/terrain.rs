@@ -3,7 +3,7 @@
 use super::climate::rainfall;
 use super::passage::Step;
 use super::relief::{break_into_cliffs, heights, SEA_SHARE};
-use super::rivers::{erode, fill_new_hollows, pools, rivers, Course, Pool, Rivers};
+use super::rivers::{enough_for, erode, fill_new_hollows, waterside, pools, rivers, Course, Pool, Rivers};
 use super::sunlight::horizon;
 use crate::constants::*;
 use crate::rng::Rng;
@@ -188,14 +188,17 @@ impl Land {
         for _ in 0..2 {
             f = erode(grid, &f, sea, &rain);
         }
+        let mut enough = None;
         if steep {
             let before = f.clone();
-            break_into_cliffs(grid, &mut f, sea, &mut Rng::from_seed(rng.clone().below(1 << 30) as u64));
+            let (keep, tiles) = waterside(grid, &f, sea, &rain);
+            break_into_cliffs(grid, &mut f, sea, &keep, &mut Rng::from_seed(rng.clone().below(1 << 30) as u64));
             fill_new_hollows(grid, &before, &mut f, sea);
+            enough = enough_for(tiles, grid, &f, sea, &rain);
         }
         let mut level = terraces(&f, sea);
         let plain = level.clone();
-        let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[] };
+        let course = Course { enough, lakes: &[], dams: &[], ditches: &[] };
         let water = rivers(grid, &f, sea, &rain, &mut level, course);
         let still = |t: usize| water.fresh[t] && water.flowx[t] == 0.0 && water.flowy[t] == 0.0;
         let first = First {

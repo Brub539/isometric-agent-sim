@@ -73,7 +73,42 @@ impl World {
     fn leaves_way(&self, t: usize, higher: i32) -> bool {
         let mut way = false;
         self.map.grid.sides(t, |n| way |= (self.map.lies(t) + higher - self.map.lies(n)).abs() <= MAX_STEP);
-        way
+        way && !self.shuts_in(t, higher as f64 * EARTH_RISE)
+    }
+
+    /// If the top of tile t, or of the wall on it, were so many levels higher: would that shut anybody in, there or
+    /// beside it, in a place that no walking and no climbing with bare hands leads out of?
+    pub(super) fn shuts_in(&self, t: usize, higher: f64) -> bool {
+        if !self.map.steep {
+            return false;
+        }
+        let top = |n: usize| self.map.height(n) + self.footing(n) + if n == t { higher } else { 0.0 };
+        let (grid, (x, y)) = (self.map.grid, self.map.grid.place(t));
+        let beside = |x: i32, y: i32| (1..AROUND).filter_map(move |a| grid.tile(x + STEP_X[a], y + STEP_Y[a]));
+        // Only a step that is too high for bare hands shuts anything.
+        let tall: Vec<usize> = beside(x, y).filter(|&n| (top(n) - top(t)).abs() > CLIMBED).collect();
+        if tall.is_empty() {
+            return false;
+        }
+        let gets_out = |from: usize| {
+            let mut seen = vec![from];
+            let mut k = 0;
+            while k < seen.len() && seen.len() < ROOM_ENOUGH {
+                let n = seen[k];
+                k += 1;
+                let (x, y) = grid.place(n);
+                for m in beside(x, y) {
+                    if self.map.kind[m] == SEA {
+                        return true;
+                    }
+                    if (top(m) - top(n)).abs() <= CLIMBED && !seen.contains(&m) {
+                        seen.push(m);
+                    }
+                }
+            }
+            seen.len() >= ROOM_ENOUGH
+        };
+        !gets_out(t) || tall.into_iter().any(|n| !gets_out(n))
     }
 
     /// By how many levels tile t rises when so many loads of earth are added.
@@ -239,7 +274,7 @@ impl World {
         match what {
             0 if !taken && kind != SEA && !self.map.floored(t) => {
                 let high = work.map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
-                if high + 2.0 > MOST_LOADS || work.is_some_and(|k| self.works.gate[k]) {
+                if high + 2.0 > MOST_LOADS || work.is_some_and(|k| self.works.gate[k]) || self.shuts_in(t, 2.0 * LOAD_RISE) {
                     return false;
                 }
                 self.set_trees(t, 0.0);
@@ -249,7 +284,8 @@ impl World {
                 && !matches!(kind, FRESH | ROCK | SNOW)
                 && self.map.mines[t] == NONE
                 && dug - loads >= -MOST_EARTH
-                && self.map.level[t] > 1 =>
+                && self.map.level[t] > 1
+                && !self.shuts_in(t, -(loads as f64) * EARTH_RISE) =>
             {
                 self.heap_up(t, -loads)
             }

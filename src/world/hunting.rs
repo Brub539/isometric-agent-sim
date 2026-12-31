@@ -125,7 +125,11 @@ impl World {
         let step = (RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt()).min(far);
         if far > 0.0 {
             let (ex, ey) = (x - self.animals.x[a], y - self.animals.y[a]);
-            self.advance(a, ex / far * step, ey / far * step);
+            if self.map.steep {
+                self.go_round(a, ex / far * step, ey / far * step);
+            } else {
+                self.advance(a, ex / far * step, ey / far * step);
+            }
         }
         if far < 0.8 && self.animals.pause[a] == 0 {
             self.animals.pause[a] = 5;

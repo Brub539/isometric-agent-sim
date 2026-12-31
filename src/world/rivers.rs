@@ -73,6 +73,25 @@ pub fn erode(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Vec<f64> {
     out
 }
 
+/// Where rivers run and lakes lie, and the land right beside them; and on how many tiles rivers run.
+pub fn waterside(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> (Vec<bool>, usize) {
+    let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[] };
+    let water = rivers(g, f, sea, rain, &mut vec![0; f.len()], course);
+    let mut beside = water.fresh.clone();
+    for t in (0..beside.len()).filter(|&t| water.fresh[t]) {
+        g.sides(t, |n| beside[n] = true);
+    }
+    (beside, water.order.iter().filter(|&&t| water.flow[t] >= water.enough && f[t] > sea).count())
+}
+
+/// How much rain makes a river, for rivers to run on so many tiles.
+pub fn enough_for(tiles: usize, g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Option<f64> {
+    let d = drain(g, f, sea);
+    let mut flow: Vec<f64> = gather(rain, &d).into_iter().zip(f).filter(|p| *p.1 > sea).map(|p| p.0).collect();
+    flow.sort_by(|a, b| b.total_cmp(a));
+    flow.get(tiles).copied()
+}
+
 /// Fills hollows that were not there before the ground was shaped, so that no water gathers where none did.
 pub fn fill_new_hollows(g: Grid, before: &[f64], f: &mut [f64], sea: f64) {
     let (was, is) = (drain(g, before, sea), drain(g, f, sea));

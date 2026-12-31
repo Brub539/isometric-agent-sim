@@ -4,8 +4,14 @@
 
 /// Up to this a step is walked, up or down, by people and animals.
 pub const WALKED: f64 = 1.0;
+/// Half levels up or down that somebody's hands reach, to work on the tile beside.
+pub const REACHES: i32 = 3;
 /// Up to this people climb it with bare hands, up or down, and animals don't.
 pub const CLIMBED: f64 = 2.0;
+/// Levels that a load of earth adds to a tile.
+pub const EARTH_RISE: f64 = 0.5;
+/// Whoever can get about on so many tiles is not shut in.
+pub const ROOM_ENOUGH: usize = 80;
 /// Up to this a ladder reaches.
 pub const LADDER_REACHES: f64 = 4.0;
 /// From higher than this nobody jumps, unless there is water below.
@@ -41,7 +47,9 @@ pub const LEVELS_HOUSE: i32 = 4;
 pub const LEVELS_FIELD: i32 = 2;
 
 /// Where the land breaks into cliffs: how far apart such places lie, in tiles; from which height of the noise that
-/// says so, 0 to 1; and how many levels of a hill are drawn together into one tall step there.
+/// says so, 0 to 1; over how much of that they grow to their full height; and how many levels of a hill are drawn together into one tall step there.
 pub const CLIFFS_APART: f64 = 11.0;
-pub const CLIFFS_FROM: f64 = 0.52;
+pub const CLIFFS_FROM: f64 = 0.54;
+/// Over how much more of that noise a step grows to its full height: towards its ends it gets lower.
+pub const CLIFFS_TAPER: f64 = 0.08;
 pub const CLIFF: i32 = 3;

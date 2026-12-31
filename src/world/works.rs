@@ -281,7 +281,7 @@ impl World {
             wood + stone + 1.0 <= MOST_LOADS + 0.5 && (a.rock[i] || wood + 1.0 <= MOST_WOOD + 0.5);
         let tower = wood + stone + 1.0 > TOWER && self.set.has(EARTHWORKS);
         let stands = !tower || self.firm(n) >= FIRM_HUT;
-        room && stands && !self.map.floored(n) && self.may_raise(i, n)
+        room && stands && !self.map.floored(n) && self.may_raise(i, n) && !self.shuts_in(n, LOAD_RISE)
     }
 
     /// Is tile n ground to build on, with nobody on it but i?
@@ -312,7 +312,7 @@ impl World {
         let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
         (x - nx).abs() <= 1
             && (y - ny).abs() <= 1
-            && (self.map.lies(t) - self.map.lies(n)).abs() <= MAX_STEP
+            && (self.map.lies(t) - self.map.lies(n)).abs() <= REACHES
     }
 
     /// What i does next about putting its load down on tile n: walk there, or work. None when there is
