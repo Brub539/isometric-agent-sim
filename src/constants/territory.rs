@@ -58,6 +58,8 @@ pub const OWN_LAND: f32 = 0.3;
 /// What grows belongs to whoever holds the land. So much more of it than another has somebody to have before it
 /// is plain that it is not the other's to take: where land is shared or in dispute, nobody is a thief [chosen].
 pub const SHARED_LAND: f32 = 0.4;
+/// Nobody looks up again at thefts that follow each other within so many ticks, an eighth of a day [chosen].
+pub const GETS_USED_TO: i32 = 100;
 /// A notched post says whose land it is while nobody is there: ticks of work with a sharp edge, and the share
 /// of a load of wood that goes into it.
 pub const POST_WORK: f64 = 10.0;

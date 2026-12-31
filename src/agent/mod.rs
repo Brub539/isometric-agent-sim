@@ -146,6 +146,9 @@ table! {
         /// Who it saw at that just now, by uid, on its own land, and how plainly the land is its own.
         robbed_by: i32 = -1,
         robbed_of: f32 = 0.0,
+        /// When it last saw that, and whether that was news to it.
+        robbed_at: i32 = -1000,
+        vexed: bool = false,
         /// The tile of its home, or -1.
         home: i32 = -1,
         sire: i32 = -1,

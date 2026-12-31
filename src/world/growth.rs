@@ -39,7 +39,7 @@ impl World {
     }
 
     /// i takes something that grows on tile t. Returns from whom, if it is not its own to take. Those of them
-    /// who see it look up, and think less of i from then on.
+    /// who see it think less of i from then on, and look up unless that has been going on for a while.
     pub(crate) fn take_growth(&mut self, i: usize, t: usize) -> Whose {
         if self.grows_for_others(i, t) <= 0.0 {
             return Whose::Nobody;
@@ -63,7 +63,10 @@ impl World {
         for (j, loss) in saw {
             let how = self.known.get(i, j);
             self.known.set(i, j, how * (1.0 - (1.0 - AFTER_THEFT) * loss));
-            (self.agents.robbed_by[j], self.agents.robbed_of[j]) = (self.agents.uid[i], loss);
+            let a = &mut self.agents;
+            (a.robbed_by[j], a.robbed_of[j]) = (a.uid[i], loss);
+            a.vexed[j] = self.tick - a.robbed_at[j] > GETS_USED_TO;
+            a.robbed_at[j] = self.tick;
         }
         whose
     }

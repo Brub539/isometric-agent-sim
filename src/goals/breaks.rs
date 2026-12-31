@@ -91,7 +91,7 @@ impl World {
     /// Why i looks up from what it is at in this tick, if it does.
     pub fn stirred(&mut self, i: usize) -> Option<u8> {
         let a = &self.agents;
-        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 {
+        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] {
             return Some(STARTLED);
         }
         if a.ordered[i] {
