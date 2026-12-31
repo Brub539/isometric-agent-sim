@@ -8,7 +8,7 @@ export const BUILDINGS = [
   ["House", "Log or stone, built around the hut and out from it", [[1, 1], [2, 1], [2, 2], [3, 2]]],
   ["Wall", "Fence, palisade or stone. Pieces join side by side", [[1, 1]]],
   ["Tower", "The strong corner of a wall", [[1, 1], [2, 2]]],
-  ["Field", "One bed of crops, all of one family", [[1, 1], [2, 2], [3, 2], [3, 3], [4, 3]]],
+  ["Field", "Beds of crops, sown square by square", [[1, 1], [2, 2], [3, 2], [3, 3], [4, 3]]],
   ["Meeting fire", "The middle of the village, where everybody sits", [[1, 1], [2, 2], [3, 3], [4, 4]]],
   ["Granary", "Keeps the harvest of all dry and off the ground", [[1, 1], [2, 1], [2, 2], [3, 2]]],
   ["Workshop", "Tools, bows, barrels, and hides stretched to dry", [[1, 1], [2, 2], [3, 2], [3, 3]]],

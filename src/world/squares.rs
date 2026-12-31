@@ -386,7 +386,7 @@ impl World {
                     let plot = Plot { x, y, ..shape };
                     let far = plot.apart(Plot { x: tx, y: ty, wide: 1, deep: 1, way: 0 });
                     let far = if plot.covers((tx, ty)) { 0 } else { far + 1 };
-                    if best.is_some_and(|b| far as f64 - 1.3 * IN_LINE - 2.0 * OUTLOOK >= b.0)
+                    if best.is_some_and(|b| far as f64 - 1.3 * IN_LINE - 2.0 * OUTLOOK - AT_A_FIRE >= b.0)
                         || self.fits_on(what, plot, None).is_err()
                     {
                         continue;
@@ -394,7 +394,9 @@ impl World {
                     let (hx, hy) = plot.heart();
                     let stands = self.map.grid.tile(hx, hy).unwrap();
                     let bare = if trees && !self.map.wood_at(stands) { 1.0 } else { 0.0 };
-                    let cost = far as f64 + bare + self.cost_of(what, plot, &near, i);
+                    // A fire that burns there already is worth a home around it.
+                    let warm = if what <= A_HOUSE && self.tiles.fire[stands] > 0 { AT_A_FIRE } else { 0.0 };
+                    let cost = far as f64 + bare - warm + self.cost_of(what, plot, &near, i);
                     if best.is_none_or(|b| cost < b.0) {
                         best = Some((cost, plot));
                     }

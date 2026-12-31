@@ -4,10 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Isosim: building grid</title>
-    <meta name="claude:search" content="A 3D island seen from above where people live, build huts, farm, hunt and learn by trial and error. Tap Shape to change the land yourself: wall off a river and watch the water find another way, dig a ditch that fills, raise the ground, set floors on pillars over water and put a house on them. Each tap says how many of a plot's 16 patches are firm and what it can carry. Tap someone to see their day and their neural network. A simulation of artificial life.">
+    <meta name="claude:search" content="A 3D village on a square grid, seen from above, where you choose how many squares each building takes. Pick a building from the list, tap a size and the village is laid out again at once; copy your choice as text. The Island tab shows a living island whose people learn to build, farm and hunt: a Grid button colors every free, taken and unsuitable square, and a tap says why a building does not fit there. An artificial life and city planning simulation.">
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body data-view="island">
+  <body data-view="sizes">
     <nav id="views">
       <button value="island">Island</button>
       <button value="sizes">Sizes</button>
@@ -45,7 +45,7 @@
       <canvas id="network" aria-label="Its network, running"></canvas>
       <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
     </aside>
-    <section id="sizes" aria-label="Sizes of buildings"></section>
+    <section id="sizes" aria-label="Sizes of buildings"><p class="wait" role="status">Laying out the village</p></section>
     <section id="results"></section>
     <section id="school">
       <header>
