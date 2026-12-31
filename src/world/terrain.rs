@@ -172,7 +172,25 @@ impl Land {
     fn nearest_with(&self, there: impl Fn(usize) -> bool) -> Vec<i32> {
         let all = 0..self.kind.len();
         let good: Vec<bool> = all.clone().map(|t| self.kind[t] > FRESH && there(t)).collect();
-        all.map(|t| self.nearest_of(t, |n| good[n])).collect()
+        // How many there are above and to the left of each corner, so that nobody searches where there
+        // is nothing to be found.
+        let (w, h) = (self.grid.w, self.grid.h);
+        let mut before = vec![0u32; (w + 1) * (h + 1)];
+        for y in 0..h {
+            let mut row = 0;
+            for x in 0..w {
+                row += good[y * w + x] as u32;
+                before[(y + 1) * (w + 1) + x + 1] = before[y * (w + 1) + x + 1] + row;
+            }
+        }
+        let far = nearest_first().iter().map(|p| p.0.abs().max(p.1.abs())).max().unwrap_or(0) as usize;
+        let any = |t: usize| {
+            let (x, y) = (t % w, t / w);
+            let (left, right) = (x.saturating_sub(far), (x + far + 1).min(w));
+            let (top, end) = (y.saturating_sub(far) * (w + 1), (y + far + 1).min(h) * (w + 1));
+            before[end + right] + before[top + left] > before[end + left] + before[top + right]
+        };
+        all.map(|t| if any(t) { self.nearest_of(t, |n| good[n]) } else { -1 }).collect()
     }
 
     /// The nearest tile within sight of t that is good, or -1.
