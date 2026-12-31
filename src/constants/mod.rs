@@ -14,6 +14,7 @@
 mod animals;
 mod body;
 mod families;
+mod goals;
 mod hands;
 mod herds;
 mod homes;
@@ -28,6 +29,7 @@ mod weapons;
 pub use animals::*;
 pub use body::*;
 pub use families::*;
+pub use goals::*;
 pub use hands::*;
 pub use herds::*;
 pub use homes::*;

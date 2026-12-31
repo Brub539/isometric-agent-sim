@@ -14,7 +14,8 @@ macro_rules! build {
     }};
 }
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
 
 /// An island with n grown strangers in the middle of open, level ground, a tile apart from west to
 /// east, and nobody else. Returns the tile of the first.

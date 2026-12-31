@@ -19,19 +19,16 @@ pub const fn asked(value: Option<&str>, usual: usize) -> usize {
 }
 /// Everything a hidden unit listens to: one place, the body, and memory.
 pub const INPUTS: usize = PLACE + SELF + MEMORY;
-/// What can be done on the spot: rest, and the acts after the eight steps.
-pub const SPOT: usize = PLAIN - WAYS;
 
 /// Where each table begins. A table is stored row by row: one row for each sender.
 pub const SENSE: usize = 0;
-pub const ACT: usize = SENSE + INPUTS * HIDDEN;
-pub const ACT_BIAS: usize = ACT + HIDDEN * SPOT;
-pub const STEP: usize = ACT_BIAS + SPOT;
-pub const STORE: usize = STEP + HIDDEN;
+pub const STORE: usize = SENSE + INPUTS * HIDDEN;
 pub const KEEP: usize = STORE + HIDDEN * MEMORY;
-/// How much one wants to do each job on a tile near by, like STEP for walking to a place.
-pub const PUT: usize = KEEP + MEMORY;
-pub const GENES: usize = PUT + JOBS * HIDDEN;
+/// How much one wants each goal, by what the hidden units say of the place that it is about: a row for each
+/// goal, with how much one likes it anywhere at its end. New goals come at the end of the genome.
+pub const WANT: usize = KEEP + MEMORY;
+pub const WANTS: usize = HIDDEN + 1;
+pub const GENES: usize = WANT + GOALS * WANTS;
 
 /// Whoever has the same brain shares one copy of it. In training that is everybody, and with a copy
 /// for each of them most of thinking was waiting for memory.
@@ -53,11 +50,10 @@ pub struct Mutation {
 /// Spread of the genes among first brains, which know nothing.
 fn spread(gene: usize) -> f32 {
     match gene {
-        ..ACT => 0.3,
-        ACT..STORE => 0.5,
+        ..STORE => 0.3,
         STORE..KEEP => 0.3,
-        PUT.. => 0.5,
-        _ => 1.0,
+        KEEP..WANT => 1.0,
+        _ => 0.5,
     }
 }
 
@@ -79,17 +75,13 @@ pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
         for row in 0..INPUTS {
             child[SENSE + row * HIDDEN + k] = b[SENSE + row * HIDDEN + k];
         }
-        for table in [(ACT, SPOT), (STORE, MEMORY), (STEP, 1)] {
-            let at = table.0 + k * table.1;
-            child[at..at + table.1].copy_from_slice(&b[at..at + table.1]);
+        let at = STORE + k * MEMORY;
+        child[at..at + MEMORY].copy_from_slice(&b[at..at + MEMORY]);
+        for goal in 0..GOALS {
+            child[WANT + goal * WANTS + k] = b[WANT + goal * WANTS + k];
         }
     }
-    for j in 0..JOBS {
-        for k in (0..HIDDEN).filter(|&k| from_b[k]) {
-            child[PUT + j * HIDDEN + k] = b[PUT + j * HIDDEN + k];
-        }
-    }
-    for k in (ACT_BIAS..STEP).chain(KEEP..PUT) {
+    for k in (KEEP..WANT).chain((0..GOALS).map(|goal| WANT + goal * WANTS + HIDDEN)) {
         if dice.unit() < 0.5 {
             child[k] = b[k];
         }

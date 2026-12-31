@@ -58,6 +58,11 @@ pub struct World {
     pub fires: Vec<u32>,
     /// The tiles where something burns that nobody tends.
     pub blazes: Vec<u32>,
+    /// The tiles where loads of wood, stone or ore lie.
+    pub heaps: Vec<u32>,
+    /// How many people are at something on each tile, and the tiles where anybody is.
+    pub aimed: Vec<u16>,
+    aimed_at: Vec<u32>,
     pub(crate) free_plants: Vec<u32>,
     pub(crate) arms_free: Vec<u32>,
     /// What there is to see on each tile, kept up to date by `mark`.
@@ -104,6 +109,9 @@ impl World {
             looks: [0; LOOKS],
             fires: vec![],
             blazes: vec![],
+            heaps: vec![],
+            aimed: vec![0; set.w * set.h],
+            aimed_at: vec![],
             free_plants: vec![],
             arms_free: vec![],
             things: vec![Thing::default(); set.w * set.h],
@@ -120,6 +128,9 @@ impl World {
             map,
             rng,
         };
+        // The woods stand before anybody asks what covers the ground: without that no island had a wood on its
+        // first day.
+        world.tiles.trees = world.map.woody.iter().map(|&w| w as u8 as f64).collect();
         world.cover_ground();
         world.begin_water();
         world.begin_soil();
@@ -143,6 +154,7 @@ impl World {
                 "looks" => self.looks[..].column(),
                 "fires" => self.fires[..].column(),
                 "blazes" => self.blazes[..].column(),
+                "heaps" => self.heaps[..].column(),
                 _ => return None,
             });
         };
@@ -208,6 +220,19 @@ impl World {
         self.game_near.sort(&self.animals.x, &self.animals.y, &self.animals.food);
         self.feel_company();
         self.court();
+        self.count_aims();
+    }
+
+    /// Notes how many are at something on each tile.
+    fn count_aims(&mut self) {
+        self.aimed_at.drain(..).for_each(|t| self.aimed[t as usize] = 0);
+        for i in 0..self.agents.len() {
+            let Ok(t) = usize::try_from(self.agents.goal_at[i]) else { continue };
+            if self.agents.energy[i] > 0.0 && self.agents.asleep[i] <= 0 {
+                self.aimed[t] += 1;
+                self.aimed_at.push(t as u32);
+            }
+        }
     }
 
     /// Notes again who and what is where, after somebody moved things by hand.
@@ -252,6 +277,8 @@ impl World {
         self.age_homes();
         self.wear_arms();
         self.age_works();
+        self.rot_heaps();
+        self.forget_trades();
         self.tend_plants();
         self.tick += 1;
         self.look_around();
@@ -326,7 +353,7 @@ impl World {
     fn use_hands(&mut self, i: usize, a: u8) -> f64 {
         let t = self.tile(i);
         if let TAKE | HIT | HUNT = a {
-            self.agents.load[i] = 0.0; // they take both hands
+            self.put_down(i); // they take both hands
             if a != TAKE {
                 self.agents.pail[i] = 0.0;
             }
@@ -355,6 +382,7 @@ impl World {
             LAY_BY => self.store(i, t),
             SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
             HEW => return self.win(i, t),
+            PUT_DOWN => self.put_down(i),
             LAY => return self.work_near(i),
             _ => {}
         }
@@ -411,6 +439,7 @@ impl World {
                 self.set.has(FARMING) && (garden || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
+            PUT_DOWN => self.agents.load[i] > 0.0,
             _ => true,
         }
     }

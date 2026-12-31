@@ -12,7 +12,8 @@ macro_rules! build {
     }};
 }
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
 
 /// Dry level grass, five by five, with somebody in the middle and nobody else anywhere.
 fn meadow(without: u32) -> (World, usize) {
@@ -106,8 +107,8 @@ fn a_fire_takes_grass_leaves_ash_and_burns_whoever_stands_in_it() {
 
 #[test]
 fn a_home_burns_down_unless_somebody_pours() {
-    let left = |pails: usize| {
-        let (mut w, t) = meadow(0);
+    let left_on = |seed: u64, pails: usize| {
+        let (mut w, t) = (seed..).find_map(|seed| meadow_on(seed, 0)).unwrap();
         w.agents.home[0] = t as i32;
         while w.roof(t) < HOUSE {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
@@ -123,8 +124,10 @@ fn a_home_burns_down_unless_somebody_pours() {
         }
         w.roof(t)
     };
-    assert!(left(0) < 0.1);
-    assert!(left(3) > 0.6 * HOUSE);
+    // Where the wind carries it is chance, so several are lit.
+    let left = |pails| (0..8).map(|k| left_on(1 + 20 * k, pails)).sum::<f64>() / 8.0;
+    assert!(left(0) < 0.1, "{} is left", left(0));
+    assert!(left(3) > 0.6 * HOUSE, "{} is left", left(3));
 }
 
 #[test]

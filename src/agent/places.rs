@@ -1,4 +1,4 @@
-//! Where one could go. The eyes and the notebook offer up to fourteen places, each described in the
+//! Where one could go. The eyes and the notebook offer up to fifteen places, each described in the
 //! same words and with what the way there costs. The mind weighs them and picks; the legs find the
 //! way.
 
@@ -16,14 +16,16 @@ pub const FAMILY: usize = 6;
 pub const MEET: usize = 7;
 pub const ANIMAL: usize = 8;
 pub const WARM_AT: usize = 9;
-pub(super) const BUILD_AT: usize = 10;
-const ONWARD: usize = 11;
+pub const BUILD_AT: usize = 10;
+pub const ONWARD: usize = 11;
 /// Stones for a tool, or boulders to cut for whoever has one.
-pub(super) const STONES_AT: usize = 12;
+pub const STONES_AT: usize = 12;
 /// The hungriest of its own children that it hears.
 pub const CHILD_AT: usize = 13;
 /// The nearest vein of iron.
-pub(super) const IRON_AT: usize = 14;
+pub const IRON_AT: usize = 14;
+/// The nearest home of strangers in sight that is worth anything.
+pub const THEIRS_AT: usize = 15;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
@@ -56,7 +58,7 @@ impl World {
 
     /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only
     /// remembered.
-    pub(super) fn offer(
+    pub(crate) fn offer(
         &self,
         out: &mut Senses,
         q: usize,
@@ -159,6 +161,7 @@ impl World {
         self.offer_meals((i, here), meals, out);
         self.offer_home(i, here, book, out);
         self.offer_materials(i, here, out);
+        self.offer_theirs(i, here, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {
@@ -229,6 +232,23 @@ impl World {
         let near = (0..self.homes.len()).filter(empty).map(|h| (far(h), h));
         let (_, h) = near.filter(|n| n.0 <= self.sight()).min_by(|a, b| a.0.total_cmp(&b.0))?;
         Some(self.homes.tile[h] as usize).filter(|&t| t != here)
+    }
+
+    /// The nearest home in sight that is somebody else's.
+    fn offer_theirs(&self, i: usize, here: usize, out: &mut Senses) {
+        let (x, y) = self.map.grid.centre(here);
+        let mut best = (self.sight(), None);
+        for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] >= WINDBREAK && self.homes.owner[h] >= 0) {
+            let t = self.homes.tile[h] as usize;
+            let (hx, hy) = self.map.grid.centre(t);
+            let far = (hx - x).hypot(hy - y);
+            if far < best.0 && t != here && !self.belongs(i, h) && self.clear_view(here, t) {
+                best = (far, Some(t));
+            }
+        }
+        if let Some(t) = best.1 {
+            self.offer(out, THEIRS_AT, (i, here), t, true);
+        }
     }
 
     /// Is someone at the door of the home on tile t, and near enough to be heard from here?

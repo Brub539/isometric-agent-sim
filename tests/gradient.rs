@@ -13,12 +13,14 @@ const TICKS: usize = 8;
 
 fn some_senses(dice: &mut Rng) -> Senses {
     let mut s = Senses::default();
+    let at = dice.below(GOALS) as u8;
     let mut any = || if dice.unit() < 0.5 { 0.0 } else { dice.normal() as f32 };
     s.places.iter_mut().flatten().for_each(|v| *v = any());
     s.me.iter_mut().for_each(|v| *v = any());
     s.goals = [0; PLACES];
+    s.at = at;
     for tile in 0..7 {
-        s.near.push(Near { tile, place: std::array::from_fn(|_| any()), can: [true; JOBS] });
+        s.near.push(Near { tile, place: std::array::from_fn(|_| any()), can: [true; ON_GROUND.len()] });
     }
     s
 }
@@ -72,12 +74,10 @@ fn gradient_through_time_matches_nudges() {
     }
     let run = |w: &[f32]| loss(&of(w), &all, &weights);
     let tables = [
-        ("sense", SENSE, ACT),
-        ("act", ACT, STEP),
-        ("step", STEP, STORE),
+        ("sense", SENSE, STORE),
         ("store", STORE, KEEP),
-        ("keep", KEEP, PUT),
-        ("put", PUT, GENES),
+        ("keep", KEEP, WANT),
+        ("want", WANT, GENES),
     ];
     for (name, from, to) in tables {
         let some: Vec<usize> = (0..60).map(|_| from + dice.below(to - from)).collect();

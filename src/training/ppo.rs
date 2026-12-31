@@ -24,8 +24,6 @@ pub struct Recipe {
     /// Pulls every act that can be done back towards even odds, with a force that does not fade as
     /// the act becomes rare. It names no act.
     pub never: f32,
-    /// How strong the whims are that people have in training; 0: none.
-    pub whims: f32,
     /// The most that a decision counts for because something unusual was told; 1: all the same.
     pub unusual: f32,
     /// Spread below which a fact counts for no more in the steps of learning; 0: facts as they are.
@@ -59,7 +57,6 @@ pub const RECIPE: Recipe = Recipe {
     never: 0.005,
     even: 0.0,
     unusual: 8.0,
-    whims: 3.0,
     drift: 0.1,
     blind: false,
     truth: true,
@@ -115,8 +112,7 @@ impl Trainer {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
         let first = Arc::make_mut(&mut genome);
-        first[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
-        first[PUT..].iter_mut().for_each(|v| *v *= 0.1);
+        first[WANT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),

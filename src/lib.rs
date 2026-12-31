@@ -5,6 +5,7 @@ pub mod brain;
 pub mod columns;
 pub mod constants;
 pub mod evolution;
+pub mod goals;
 pub mod planner;
 pub mod rng;
 pub mod settings;

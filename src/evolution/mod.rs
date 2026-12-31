@@ -1,6 +1,5 @@
 //! Brains in bodies in a world, from generation to generation.
 
-mod doing;
 mod kin;
 pub mod exam;
 pub mod groups;

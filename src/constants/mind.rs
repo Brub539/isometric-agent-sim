@@ -1,7 +1,5 @@
 //! What a mind may do, what it is told, and the switches.
 
-use super::walls::NEAR_TILES;
-
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
 /// Eats what lies or grows underfoot.
@@ -40,41 +38,16 @@ pub const HEW: u8 = 23;
 pub const POUR: u8 = 24;
 /// Eats out of the hand.
 pub const EAT_HELD: u8 = 25;
-pub const N_ACTIONS: usize = 26;
-/// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
-/// all acts that need no such choice.
+/// Puts down the load that one carries, as a heap that anybody can take from.
+pub const PUT_DOWN: u8 = 26;
+pub const N_ACTIONS: usize = 27;
+/// Sets a load into the wall on a tile near by.
 pub const LAY: u8 = N_ACTIONS as u8;
-pub const JOBS: usize = 1;
 
-/// What a choice stands for: something plain, or a job on one of the tiles near by.
-pub enum Choose {
-    Plain(usize),
-    /// The act, and which of the tiles.
-    Job(u8, usize),
-}
-
-/// The one place that knows in which order the choices come.
-#[inline(always)]
-pub fn chosen(c: usize) -> Choose {
-    match c.checked_sub(PLAIN) {
-        None => Choose::Plain(c),
-        Some(k) => Choose::Job(LAY + (k / NEAR_TILES) as u8, k % NEAR_TILES),
-    }
-}
-
-/// The choice of doing job j on the k-th tile near by.
-#[inline(always)]
-pub fn job_choice(j: usize, k: usize) -> usize {
-    PLAIN + j * NEAR_TILES + k
-}
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
-/// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
-/// to do one of the acts after the eight steps.
-pub const WAYS: usize = 14;
-/// The choices that stand on their own. After them come the jobs, one for each tile near by.
-pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
-pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;
+/// Places that a mind is told of beside the one underfoot, and that its goals can be about.
+pub const WAYS: usize = 15;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -101,8 +74,9 @@ pub const SIGHT: i32 = 8;
 /// What a mind is told: the tile underfoot and the places it could go to, each described the same
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
-pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 76;
+/// The last is what one is at already.
+pub const PLACES: usize = 2 + WAYS;
+pub const PLACE: usize = 90;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -188,6 +162,20 @@ pub const P_ORE: usize = 73;
 pub const P_WORN: usize = 74;
 pub const P_BARRELS: usize = 75;
 
+/// Whether this is what one is at, how far that has come, and how many others are at something there.
+pub const P_AT_IT: usize = 76;
+pub const P_DONE: usize = 77;
+pub const P_OTHERS: usize = 78;
+/// Whoever is there wants a child; and what sort of thing that one is at: see SORTS.
+pub const P_WOOS: usize = 79;
+pub const P_IS_AT: usize = 80;
+/// Heaps of wood, stone and ore that lie there.
+pub const P_HEAP_WOOD: usize = 86;
+pub const P_HEAP_STONE: usize = 87;
+pub const P_HEAP_ORE: usize = 88;
+/// How much wood that home still takes until its next step stands.
+pub const P_LACKS: usize = 89;
+
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
 pub const P_CALM: usize = 55;
@@ -206,7 +194,7 @@ pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
 /// And what it feels of itself.
-pub const SELF: usize = 77;
+pub const SELF: usize = 94;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -311,6 +299,18 @@ pub const S_CUT: usize = 74;
 pub const S_IRON: usize = 75;
 pub const S_POINTS: usize = 76;
 
+/// Why it thinks again, one for each reason, how long it has been at what it is at, and what it is like:
+/// bold, patient, careful.
+pub const S_WHY: usize = 77;
+pub const S_SINCE: usize = 84;
+pub const S_BOLD: usize = 85;
+pub const S_PATIENT: usize = 86;
+pub const S_CAREFUL: usize = 87;
+/// How practised it is in each trade.
+pub const S_TRADES: usize = 88;
+/// How many others in sight are at something.
+pub const S_BUSTLE: usize = 93;
+
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
 pub const NIGHT: u32 = 1 << 1;
@@ -356,7 +356,9 @@ pub const STOCKS: u32 = 1 << 25;
 pub const GROUPS: u32 = 1 << 26;
 /// Food can be buried, and only who knows the place finds it again.
 pub const PITS: u32 = 1 << 27;
-pub const PARTS: [&str; 28] = [
+/// People differ: what they have practised, and how careful, bold and patient they are.
+pub const NATURE: u32 = 1 << 28;
+pub const PARTS: [&str; 29] = [
     "ageing",
     "night",
     "temperature",
@@ -385,4 +387,5 @@ pub const PARTS: [&str; 28] = [
     "stocks",
     "groups",
     "pits",
+    "nature",
 ];

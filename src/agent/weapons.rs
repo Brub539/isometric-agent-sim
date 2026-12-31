@@ -116,7 +116,9 @@ impl World {
             (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
         ];
-        found.into_iter().find(|(can, _)| *can).map(|(_, what)| what)
+        let makes = a.makes[i];
+        let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
+        found.into_iter().find(|&(can, what)| can && wished(what)).map(|(_, what)| what)
     }
 
     fn lacks_arrows(&self, i: usize) -> bool {
@@ -145,17 +147,19 @@ impl World {
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }
+        let pace = self.pace_at(i, WOODWORK);
+        self.practise(i, WOODWORK);
         let a = &mut self.agents;
         match what {
             Craft::Bow => {
-                a.bow[i] = (a.bow[i] + BOW_WORK).min(1.0);
+                a.bow[i] = (a.bow[i] + pace * BOW_WORK).min(1.0);
                 if a.points[i] >= FLETCHED && a.arrows[i] + FLETCHED <= QUIVER {
                     a.arrows[i] += FLETCHED;
                     a.points[i] -= FLETCHED;
                 }
             }
-            Craft::Shield => a.shield[i] = (a.shield[i] + SHIELD_WORK).min(1.0),
-            _ => a.spear[i] = (a.spear[i] + SPEAR_WORK).min(1.0),
+            Craft::Shield => a.shield[i] = (a.shield[i] + pace * SHIELD_WORK).min(1.0),
+            _ => a.spear[i] = (a.spear[i] + pace * SPEAR_WORK).min(1.0),
         }
         a.worked[i] = true;
         if what == Craft::Bow {

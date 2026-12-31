@@ -2,14 +2,15 @@
 
 use std::sync::Arc;
 
-use super::doing::{carry_on, set_out};
 use super::kin::{Kin, Rows};
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
 use crate::brain::packed::Packed;
-use crate::brain::{Brain, PLACES_KNOWN, TASTES};
+use crate::brain::{lean, Bent, Brain, PLACES_KNOWN, TASTES};
+use crate::goals::Do;
+use crate::agent::senses::Senses;
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
@@ -35,24 +36,6 @@ pub struct Customs {
     pub lottery: bool,
     /// For tests: the row of one person plus one, and the choices it does not have.
     pub barred: (usize, u64),
-    /// In training only: how strong whims are. What takes many steps in a row is never found if every
-    /// step is a new throw of the dice, but it is by whoever happens to like doing it for a while.
-    /// They are drawn evenly over all choices.
-    pub whims: f32,
-}
-
-/// Share of the time in which somebody has a whim, and the least and the most ticks that it lasts.
-const FANCIES: f64 = 0.3;
-const WHIM_LASTS: (i32, usize) = (40, 120);
-
-/// Draws a new whim when the last one is over.
-fn fancy(brain: &mut Brain, now: i32, strength: f32, dice: &mut Rng) {
-    if now >= brain.whim_until {
-        let kinds = PLAIN + JOBS;
-        let what = if dice.unit() < FANCIES { dice.below(kinds) } else { kinds };
-        brain.whim = if what < kinds { (what as u8, strength) } else { (REST, 0.0) };
-        brain.whim_until = now + WHIM_LASTS.0 + dice.below(WHIM_LASTS.1) as i32;
-    }
 }
 
 /// What i senses, with what it remembers of places, plants and people.
@@ -69,21 +52,36 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
         }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    world.sense_goal(i, world.tile(i), world.agents.goal_why[i], &mut s);
     kin.feel(world, i, &mut s);
     brain.senses = s;
 }
 
-/// Which of all choices i has, going by what it senses.
-fn offered(world: &World, i: usize, brain: &Brain) -> [bool; CHOICES] {
-    let hands = world.possible(i);
-    std::array::from_fn(|c| match chosen(c) {
-        Choose::Plain(0) => true,
-        Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
-        Choose::Plain(c) => hands[c + 8 - WAYS],
-        Choose::Job(job, k) => {
-            brain.senses.near.get(k).is_some_and(|n| n.can[(job - LAY) as usize])
-        }
-    })
+/// What i is given to by nature.
+fn bent(world: &World, i: usize) -> Bent {
+    world.agents.bent[i].map(|b| (BENT * b) as f32)
+}
+
+/// Sets out for what i has chosen.
+fn take_up(world: &mut World, i: usize, senses: &Senses, choice: usize) {
+    let (goal, q) = match chosen(choice) {
+        Choose::GoOn => return,
+        Choose::Ground(goal, k) => return world.begin_goal(i, goal, senses.near[k].tile as usize, None),
+        Choose::Goal(goal, q) => (goal, q),
+    };
+    let here = world.tile(i);
+    let at = if q == 0 { here } else { senses.goals[q] as usize };
+    let row = |r: i32| usize::try_from(r).ok();
+    let who = match goal {
+        FEED | VISIT => row(senses.who[q]),
+        ATTACK if q == 0 => world.enemy(i).map(|e| e.0),
+        ATTACK => row(senses.who[q]),
+        COURT => row(world.agents.mate[i]),
+        CHASE if q == 0 => world.wild_neighbour(i),
+        CHASE => row(senses.prey),
+        _ => None,
+    };
+    world.begin_goal(i, goal, at, who);
 }
 
 #[derive(Clone)]
@@ -362,7 +360,8 @@ impl Population {
             &brain.memory,
             &mut brain.thought,
         );
-        network::odds(&brain.thought.logits, &offered(world, i, &brain))
+        lean(&mut brain.thought.logits, &bent(world, i), brain.senses.at);
+        network::odds(&brain.thought.logits, &world.on_offer(i, &brain.senses))
     }
 
     /// What a judge would be told of i in a world that differs from its own.
@@ -383,25 +382,49 @@ impl Population {
                 continue;
             }
             if world.agents.asleep[i] > 0 {
-                (actions[i], brain.busy) = (SLEEP, 0);
+                actions[i] = SLEEP;
                 continue;
             }
-            if let Some(act) = carry_on(world, i, brain, actions[i]) {
-                actions[i] = act;
+            if world.agents.carried[i] {
+                actions[i] = REST;
                 continue;
             }
+            // What comes next is up to the body, as long as nothing comes up.
+            let why = world.stirred(i).or_else(|| match world.pursue(i) {
+                Do::Act(act) => {
+                    actions[i] = act;
+                    None
+                }
+                Do::Done => Some(DONE),
+                Do::Stuck => {
+                    world.fails(i);
+                    Some(STUCK)
+                }
+            });
+            let Some(why) = why else { continue };
+            world.settle_mind(i, why);
             sense(world, i, brain, customs.mind, kin);
-            let mut can = offered(world, i, brain);
+            let mut can = world.on_offer(i, &brain.senses);
             if customs.barred.0 == i + 1 {
                 can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1 >> c & 1 == 0);
             }
-            if customs.whims > 0.0 {
-                fancy(brain, world.tick, customs.whims, dice);
-            }
-            let choice = brain.decide(&can, customs.mind, dice) as usize;
-            actions[i] = set_out(world, i, brain, choice);
+            let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
+            take_up(world, i, &brain.senses, choice);
             thought[i] = true;
+            actions[i] = match world.pursue(i) {
+                Do::Act(act) => act,
+                Do::Done => REST,
+                Do::Stuck => {
+                    world.fails(i);
+                    REST
+                }
+            };
         }
+    }
+
+    /// Somebody from outside tells i to do this, wherever that is. See `World::order`.
+    pub fn order(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
+        self.world.order(i, goal, at, who);
     }
 
     fn births(&mut self) {

@@ -36,12 +36,12 @@ pub fn direction(dx: f64, dy: f64) -> usize {
     }
 }
 
-/// A tile near by, what there is on it, and which jobs could be done there.
+/// A tile near by, what there is on it, and which goals could be about it.
 #[derive(Clone)]
 pub struct Near {
     pub tile: u32,
     pub place: [f32; PLACE],
-    pub can: [bool; JOBS],
+    pub can: [bool; ON_GROUND.len()],
 }
 
 /// The numbers a mind receives, and the row of the nearest forager in each place.
@@ -60,6 +60,8 @@ pub struct Senses {
     pub near: Vec<Near>,
     /// The row of the animal that one could run after, or -1.
     pub prey: i32,
+    /// The goal that one is at.
+    pub at: u8,
 }
 
 impl Default for Senses {
@@ -73,6 +75,7 @@ impl Default for Senses {
             goals: [-1; PLACES],
             near: vec![],
             prey: -1,
+            at: IDLE,
         }
     }
 }
@@ -92,7 +95,7 @@ impl World {
 
     /// Squared distance to a point if i can see the tile it is on.
     #[inline(always)]
-    pub(super) fn sees(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
+    pub(crate) fn sees(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
         let (px, py) = (self.agents.x[i], self.agents.y[i]);
         let d2 = (x - px) * (x - px) + (y - py) * (y - py);
         if d2 > reach * reach {
@@ -131,7 +134,7 @@ impl World {
         self.reach_out(i, out);
         self.feel_animals(i, &mut out.me);
         self.feel_pail(i, out);
-        self.look_near(i, here, out);
+        self.look_for_ground(i, here, out);
     }
 
     /// Whom the hands of i would feed, and whom or what they would strike.
@@ -206,7 +209,7 @@ impl World {
     }
 
     /// What i knows of forager j at a glance.
-    pub(super) fn describe(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
+    pub(crate) fn describe(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
         let a = &self.agents;
         let marks = [
             (P_FORAGER, true),
@@ -230,7 +233,7 @@ impl World {
     }
 
     /// How loud j cries: a child does so when it is less than half full, the hungrier the louder.
-    pub(super) fn cries(&self, j: usize) -> f32 {
+    pub(crate) fn cries(&self, j: usize) -> f32 {
         let a = &self.agents;
         if !self.set.has(GROUPS) || a.age[j] >= ADULT || a.energy[j] <= 0.0 {
             return 0.0;

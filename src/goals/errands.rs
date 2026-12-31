@@ -1,0 +1,330 @@
+//! The parts that many jobs have in common: going somewhere, fetching a load, free hands, a sharp tool, a
+//! fire. Each says what to do next, or None when nothing is left to do of it.
+
+use super::*;
+use crate::agent::hands::Source;
+use crate::agent::weapons::Craft;
+use crate::world::mines::Ware;
+use crate::world::passage::Who;
+
+/// Tiles from which one sees a heap that is worth fetching, and a fire that is worth going to.
+const HEAPS_SEEN: f64 = 8.0;
+const FIRES_SEEN: f64 = 12.0;
+/// In `agents.seeks`, beside the wares: an edge for its tool.
+pub(super) const SHARPER: u8 = 4;
+/// Bumping into something for so many ticks in a row means there is no way.
+const BUMPS: u8 = 6;
+
+impl World {
+    pub(super) fn now_does(&mut self, i: usize, step: u8) {
+        self.agents.goal_step[i] = step;
+    }
+
+    /// i goes about making this and nothing else. Can it, here and now?
+    pub(super) fn wants_to_make(&mut self, i: usize, what: Craft) -> bool {
+        self.agents.makes[i] = 1 + what as u8;
+        self.craft(i, self.tile(i)) == Some(what)
+    }
+
+    /// The next step to a tile, or None when i is there.
+    pub(super) fn go(&mut self, i: usize, there: usize) -> Option<Do> {
+        self.agents.goal_to[i] = there as i32;
+        let here = self.tile(i);
+        if here == there {
+            self.agents.detour[i] = -1;
+            return None;
+        }
+        let (blocked, detour) = (self.agents.blocked[i], self.agents.detour[i]);
+        self.agents.bumps[i] = if blocked { self.agents.bumps[i] + 1 } else { 0 };
+        if self.agents.bumps[i] > BUMPS {
+            (self.agents.bumps[i], self.agents.detour[i]) = (0, -1);
+            return Some(Do::Stuck);
+        }
+        if blocked || detour >= 0 {
+            if let Some((step, first)) = self.way_round(i, here, there) {
+                self.agents.detour[i] = if detour < 0 || blocked || detour == here as i32 { first as i32 } else { detour };
+                if self.agents.detour[i] == first as i32 {
+                    return Some(Do::Act(step));
+                }
+            }
+            self.agents.detour[i] = -1;
+        }
+        self.step_towards(i, there).map(Do::Act)
+    }
+
+    /// Ways are worked out for everybody and know nothing of homes that are shut or full. Whoever finds one in
+    /// the way looks for a way around it through the few tiles about: the first step, and where that leads.
+    fn way_round(&self, i: usize, here: usize, there: usize) -> Option<(u8, usize)> {
+        const R: i32 = 3;
+        const SIDE: usize = (2 * R + 1) as usize;
+        let (x, y) = self.map.grid.place(here);
+        let cell = |cx: i32, cy: i32| (cy - y + R) as usize * SIDE + (cx - x + R) as usize;
+        let mut steps = [(u16::MAX, 0u8); SIDE * SIDE];
+        steps[cell(x, y)] = (0, 0);
+        let (mut edge, mut best) = (vec![(x, y)], None::<(f64, u8, usize)>);
+        while !edge.is_empty() {
+            let mut next = vec![];
+            for (cx, cy) in edge {
+                let from = self.map.grid.tile(cx, cy).unwrap();
+                let (n, first) = steps[cell(cx, cy)];
+                for a in 1..AROUND {
+                    let (nx, ny) = (cx + STEP_X[a], cy + STEP_Y[a]);
+                    if (nx - x).abs() > R || (ny - y).abs() > R || steps[cell(nx, ny)].0 != u16::MAX {
+                        continue;
+                    }
+                    let Some(to) = self.map.grid.tile(nx, ny) else { continue };
+                    // Across a corner one gets only if both sides are free.
+                    let corner = |cx: i32, cy: i32| self.map.grid.tile(cx, cy).is_some_and(|c| self.passes(from, c, Who::Person(i)));
+                    let free = self.passes(from, to, Who::Person(i))
+                        && (a % 2 == 1 || corner(nx, cy) || corner(cx, ny));
+                    if !free {
+                        continue;
+                    }
+                    let first = if n == 0 { a as u8 } else { first };
+                    steps[cell(nx, ny)] = (n + 1, first);
+                    next.push((nx, ny));
+                    if to == there || (nx - x).abs() == R || (ny - y).abs() == R {
+                        let left = if to == there { Some(0.0) } else { self.way(i, to, there).map(|w| w.0) };
+                        let Some(left) = left else { continue };
+                        let cost = n as f64 + 1.0 + left;
+                        if best.is_none_or(|b| cost < b.0) {
+                            best = Some((cost, first, to));
+                        }
+                    }
+                }
+            }
+            edge = next;
+        }
+        best.map(|b| (b.1, b.2))
+    }
+
+    /// To where somebody stands, up to an arm's length.
+    pub(super) fn go_to(&mut self, i: usize, j: usize, near: f64) -> Option<Do> {
+        if self.apart2(i, j) <= near * near && !self.walled(self.tile(i), self.tile(j)) {
+            return None;
+        }
+        let there = self.tile(j);
+        self.agents.goal_at[i] = there as i32;
+        if self.tile(i) == there {
+            return None;
+        }
+        self.go(i, there)
+    }
+
+    /// Hands that carry food or water cannot carry a load: one eats it, lays it down or pours it out.
+    pub(super) fn free_hands_for_work(&mut self, i: usize) -> Option<Do> {
+        if self.agents.pail[i] > 0.0 {
+            return Some(Do::Act(POUR));
+        }
+        if self.agents.held[i] <= 0.0 {
+            return None;
+        }
+        let full = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i];
+        if full < 0.9 && self.can(i, EAT_HELD) {
+            return Some(Do::Act(EAT_HELD));
+        }
+        let t = self.tile(i);
+        if self.may_store(i, t) {
+            return Some(Do::Act(LAY_BY));
+        }
+        // Something else lies here: a step further there is room.
+        let home = usize::try_from(self.agents.home[i]).ok().filter(|&h| h != t);
+        match home {
+            Some(h) => self.go(i, h),
+            None if self.can(i, EAT_HELD) => Some(Do::Act(EAT_HELD)),
+            None => Some(Do::Stuck),
+        }
+    }
+
+    /// Carries at least so much of a load of this ware, or does the next thing for that.
+    pub(super) fn fetch(&mut self, i: usize, ware: Ware, enough: f64) -> Option<Do> {
+        if self.ware_of(i) == Some(ware) && self.agents.load[i] >= enough - 1e-6 {
+            self.agents.seeks[i] = 0;
+            return None;
+        }
+        if let Some(next) = self.free_hands_for_work(i) {
+            return Some(next);
+        }
+        if self.ware_of(i).is_some_and(|w| w != ware) {
+            return Some(Do::Act(PUT_DOWN));
+        }
+        self.agents.seeks[i] = match ware {
+            Ware::Wood => 1,
+            Ware::Stone => 2,
+            Ware::Ore => 3,
+        };
+        self.now_does(i, [FETCHES_WOOD, FETCHES_STONE, FETCHES_ORE][ware as usize]);
+        let t = self.tile(i);
+        if self.can_win(i, t) {
+            return Some(Do::Act(HEW));
+        }
+        let list = match ware {
+            Ware::Wood => &self.map.wood,
+            Ware::Stone => &self.map.quarry,
+            Ware::Ore => &self.map.vein,
+        };
+        let mine = if ware == Ware::Wood { -1 } else { self.agents.mine[i] };
+        let grown = usize::try_from(if list[t] >= 0 { list[t] } else { mine }).ok().filter(|&n| n != t);
+        let heap = self.heap_near(i, ware, HEAPS_SEEN);
+        let far = |n: usize| {
+            let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
+            (x - nx).abs().max((y - ny).abs())
+        };
+        let there = match (heap, grown) {
+            // To shoulder a load is quicker than to win one.
+            (Some(h), Some(g)) => Some(if far(h) <= far(g) + 4 { h } else { g }),
+            (h, g) => h.or(g),
+        };
+        match there {
+            Some(n) => self.go(i, n).or(Some(Do::Stuck)),
+            None => Some(Do::Stuck),
+        }
+    }
+
+    /// Has a tool at least so sharp, or does the next thing for that.
+    pub(super) fn sharpen(&mut self, i: usize, enough: f64) -> Option<Do> {
+        if self.agents.tool[i] >= enough {
+            if self.agents.seeks[i] == SHARPER {
+                self.agents.seeks[i] = 0;
+            }
+            return None;
+        }
+        self.agents.seeks[i] = SHARPER;
+        self.now_does(i, SHARPENS);
+        let t = self.tile(i);
+        if self.stones_at(t) {
+            if self.ware_of(i).is_some() {
+                return Some(Do::Act(PUT_DOWN));
+            }
+            if let Some(next) = self.free_hands_for_work(i) {
+                return Some(next);
+            }
+            return Some(if self.wants_to_make(i, Craft::Tool) { Do::Act(MAKE) } else { Do::Stuck });
+        }
+        match usize::try_from(self.map.stones[t]) {
+            Ok(n) => self.go(i, n).or(Some(Do::Stuck)),
+            Err(_) => Some(Do::Stuck),
+        }
+    }
+
+    /// Stands at a fire that burns, with ore on its shoulder, or does the next thing for that: to a fire in
+    /// sight, home if there is wood by the wall, or into the woods to light one.
+    pub(super) fn find_forge(&mut self, i: usize) -> Option<Do> {
+        let t = self.tile(i);
+        if self.forge(t).is_some() {
+            return None;
+        }
+        let far = |w: &World, n: usize| {
+            let ((x, y), (nx, ny)) = (w.map.grid.place(t), w.map.grid.place(n));
+            (((x - nx).pow(2) + (y - ny).pow(2)) as f64).sqrt()
+        };
+        let stacked = |w: &World, n: usize| w.home_on(n).is_some_and(|h| w.homes.wood[h] >= 1.0 && w.belongs(i, h));
+        let mut best: Option<(f64, usize)> = None;
+        let mut weigh = |cost: f64, n: usize| {
+            if best.is_none_or(|b| (cost, n) < b) {
+                best = Some((cost, n));
+            }
+        };
+        for &f in &self.fires {
+            let f = f as usize;
+            let away = far(self, f);
+            if away <= FIRES_SEEN && self.tiles.fire[f] > (6.0 * away) as i32 && self.may_enter(i, f) {
+                weigh(away, f);
+            }
+        }
+        if let Some(h) = usize::try_from(self.agents.home[i]).ok().filter(|&h| stacked(self, h)) {
+            weigh(far(self, h) + 2.0, h);
+        }
+        if self.weather[0] <= 0 {
+            if let Some(n) = usize::try_from(self.map.wood[t]).ok().and_then(|n| self.dry_wood(n)) {
+                weigh(far(self, n) + 3.0, n);
+            }
+        }
+        let Some((_, there)) = best else { return Some(Do::Stuck) };
+        if there != t {
+            self.now_does(i, CARRIES);
+            return self.go(i, there);
+        }
+        self.now_does(i, LIGHTS_FIRE);
+        Some(if self.can(i, KINDLE) { Do::Act(KINDLE) } else { Do::Stuck })
+    }
+
+    /// The nearest dry ground to a tile with wood at hand, to light a fire on: best where more stands than a
+    /// few twigs, which the tries alone would use up.
+    fn dry_wood(&self, t: usize) -> Option<usize> {
+        let (x, y) = self.map.grid.place(t);
+        let grid = self.map.grid;
+        let mut found: Option<(i32, usize)> = None;
+        for (dx, dy) in (-3i32..=3).flat_map(|dy| (-3i32..=3).map(move |dx| (dx, dy))) {
+            let Some(n) = grid.tile(x + dx, y + dy) else { continue };
+            let dry = self.map.kind[n] > FRESH && self.map.wood_at(n) && self.tiles.work[n] < 0;
+            if !dry || self.home_on(n).is_some() {
+                continue;
+            }
+            let mut thick = self.tiles.trees[n];
+            grid.sides(n, |s| thick = thick.max(self.tiles.trees[s]));
+            let far = dx.abs().max(dy.abs()) + if thick < A_WOOD { 4 } else { 0 };
+            if found.is_none_or(|f| far < f.0) {
+                found = Some((far, n));
+            }
+        }
+        found.map(|f| f.1)
+    }
+
+    /// The best food that i sees or has at home, for its size and how far that is.
+    pub(super) fn food_near(&self, i: usize, reach: f64) -> Option<usize> {
+        let here = self.tile(i);
+        let (x, y) = self.map.grid.place(here);
+        let looks = self.agents.held_look[i];
+        let sees = self.light() > 0.05;
+        let mut best: Option<(f64, usize)> = None;
+        let mut weigh = |t: usize, much: f64, far: f64| {
+            let worth = much.min(1.5) / (3.0 + far);
+            if much > 0.08 && best.is_none_or(|b| worth > b.0) {
+                best = Some((worth, t));
+            }
+        };
+        let fits = |look: u8| look != crate::agent::views::NOTHING && (looks < 0 || looks == look as i8);
+        self.each_in_view(here, |t| {
+            let (tx, ty) = self.map.grid.place(t);
+            let far = (((tx - x).pow(2) + (ty - y).pow(2)) as f64).sqrt();
+            if far > reach || self.home_on(t).is_some_and(|h| !self.belongs(i, h)) {
+                return;
+            }
+            let thing = self.things[t];
+            if sees && fits(thing.plant) {
+                weigh(t, thing.leaves as f64, far);
+            }
+            if fits(thing.pile) {
+                weigh(t, thing.heap as f64, far);
+            }
+        });
+        best.map(|b| b.1)
+    }
+
+    /// Holds at least so much food, or does the next thing for that.
+    pub(super) fn fetch_food(&mut self, i: usize, enough: f64, reach: f64) -> Option<Do> {
+        let room = self.arms_full(i);
+        if self.agents.held[i] >= enough.min(0.95 * room) - 1e-6 && self.agents.held[i] > 0.0 {
+            return None;
+        }
+        self.now_does(i, FETCHES_FOOD);
+        let t = self.tile(i);
+        let there = self.within_reach(i, t);
+        if there.is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.03) && self.takes_food(i, there) {
+            if self.agents.load[i] > 0.0 {
+                return Some(Do::Act(PUT_DOWN));
+            }
+            self.agents.goal_to[i] = -1;
+            return Some(Do::Act(TAKE));
+        }
+        // Once it has made for some place it goes there before it looks around again.
+        let goes = usize::try_from(self.agents.goal_to[i]).ok().filter(|&n| n != t);
+        let goes = goes.filter(|&n| self.things[n].leaves + self.things[n].heap > 0.08);
+        match goes.or_else(|| self.food_near(i, reach).filter(|&n| n != t)) {
+            Some(n) => self.go(i, n).or(Some(Do::Stuck)),
+            None if self.agents.held[i] > 0.1 => None,
+            None => Some(Do::Stuck),
+        }
+    }
+}

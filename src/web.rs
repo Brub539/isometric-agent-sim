@@ -400,9 +400,23 @@ pub extern "C" fn territory() -> bool {
 pub extern "C" fn goals() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
-        p.numbers =
-            island.brains.iter().map(|b| b.as_ref().map_or(-1.0, |b| b.goal as f32)).collect();
+        p.numbers = island.world.agents.goal_to.iter().map(|&t| t as f32).collect();
         tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Tells the person in this row to do something: a goal by its number, the tile that it is about, and the row
+/// of a person or of an animal, or -1. False if nobody is there.
+#[no_mangle]
+pub extern "C" fn order(i: usize, goal: u8, at: usize, who: i32) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let a = &island.world.agents;
+        let there = i < a.len() && a.energy[i] > 0.0 && (goal as usize) < GOALS;
+        if there && at < island.world.map.kind.len() {
+            island.order(i, goal, at, usize::try_from(who).ok());
+        }
+        there
     })
 }
 
@@ -419,7 +433,7 @@ pub extern "C" fn thought(i: usize) -> bool {
         let out = &mut p.numbers;
         out.clear();
         out.push(b.choice.act as f32);
-        out.extend(&chances[..PLAIN]);
+        out.extend(&chances);
         out.extend(b.senses.places.as_flattened());
         out.extend(b.senses.me);
         out.extend(b.thought.hidden.as_flattened());

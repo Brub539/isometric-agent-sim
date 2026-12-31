@@ -165,7 +165,7 @@ impl World {
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
         let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
-        self.agents.load[i] = 0.0;
+        self.put_down(i);
         self.batter(i, h, self.pounds(i));
         self.wear_tool(i)
     }
@@ -177,7 +177,9 @@ impl World {
             return self.shoot_animal(i, a);
         }
         self.turn_to(i, (self.animals.x[a], self.animals.y[a]));
-        self.wound_animal(i, a, STRIKE * self.power(i));
+        let pace = self.pace_at(i, HUNTING);
+        self.practise(i, HUNTING);
+        self.wound_animal(i, a, STRIKE * pace * self.power(i));
         self.fight_back(a, i);
         self.wear_blow(i)
     }

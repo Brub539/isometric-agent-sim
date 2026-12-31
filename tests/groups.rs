@@ -18,7 +18,8 @@ macro_rules! build {
     }};
 }
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
 
 /// n grown strangers, rested and well, each in the middle of a tile of grass; two blocks apart if
 /// `apart`, else all on one tile. The first of the tiles comes back.
