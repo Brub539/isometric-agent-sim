@@ -10,6 +10,7 @@ export const BELONGS = 20; // ticks from one look at who belongs together to the
 const FEWEST = 3; // people that are a group
 const NOBODY = -1;
 export const HELD = 0.3; // of a block, from where on it counts as somebody's
+const THEIRS = 0.4; // of a block, from where on what grows there is plainly theirs: SHARED_LAND in the engine
 const DISPUTED = 0.35; // of what the first has, from where on the second is in dispute with it
 export const BLOCK = 4; // tiles along a block of land, as in the engine
 
@@ -92,7 +93,8 @@ export class Groups {
     const stands = post[b] <= 0 ? [] : [posted[b] === group[b] ? "Its post stands here" : posted[b] < 0 ? "The post of a family that is gone" : `A post of a group of ${size(posted[b])}`];
     if (group[b] < 0 || how[b] < HELD / 6) return ["Nobody's land", ...stands];
     if (this.disputed(b)) return ["Disputed land", who(group[b], how[b]), who(rival[b], part[b]), ...stands];
-    return [how[b] < HELD ? "Nobody's land yet" : "Held land", who(group[b], how[b]), ...stands];
+    const theirs = how[b] >= THEIRS ? ["What grows here is theirs"] : [];
+    return [how[b] < HELD ? "Nobody's land yet" : "Held land", who(group[b], how[b]), ...stands, ...theirs];
   }
 
   /** Two groups are after the same block. */

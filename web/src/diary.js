@@ -46,6 +46,7 @@ export function doing(now, i, tile, kind) {
     if (what === "wood") return [now.home[tile] >= 0 ? "Makes a barrel" : "Makes a bow and arrows", false];
     return [kind === MARSH ? "Weaves a pail from reeds" : kind === FOREST ? "Carves a spear" : "Makes a stone tool", false];
   }
+  if (last === ACT.Take && now.loot?.[i]) return ["Takes food that belongs to others", false];
   if (last === ACT.Hew) return [what ? `Wins ${what}` : "Works at rock or trees", false];
   if (last === ACT.Build) return [what ? `Builds with ${what}` : "Builds", false];
   const said = {
