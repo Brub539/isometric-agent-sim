@@ -47,11 +47,13 @@ pub const N_ACTIONS: usize = 28;
 /// These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
 pub const PROP: u8 = LAY + 1;
+/// Sets cuttings of green wood into the ground, where they take root.
+pub const SET_TREE: u8 = PROP + 1;
 
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind is told of beside the one underfoot, and that its goals can be about.
-pub const WAYS: usize = 15;
+pub const WAYS: usize = 17;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -80,7 +82,7 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 /// The last is what one is at already.
 pub const PLACES: usize = 2 + WAYS;
-pub const PLACE: usize = 96;
+pub const PLACE: usize = 104;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -179,6 +181,17 @@ pub const P_HEAP_STONE: usize = 93;
 pub const P_HEAP_ORE: usize = 94;
 /// How much wood that home still takes until its next step stands.
 pub const P_LACKS: usize = 95;
+/// Whose it is: the family's, the village's, or that of others. How much food is due to one there, and how
+/// much is free for all of the village.
+pub const P_FAMILYS: usize = 96;
+pub const P_VILLAGES: usize = 97;
+pub const P_OTHERS_OWN: usize = 98;
+pub const P_DUE: usize = 99;
+pub const P_SPARE: usize = 100;
+/// Of work that is offered there: the pay, how long such a piece usually takes, and whether it is paid by the time.
+pub const P_PAY: usize = 101;
+pub const P_TAKES: usize = 102;
+pub const P_BY_TIME: usize = 103;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -374,7 +387,9 @@ pub const PITS: u32 = 1 << 27;
 pub const EARTHWORKS: u32 = 1 << 28;
 /// People differ: what they have practised, and how careful, bold and patient they are.
 pub const NATURE: u32 = 1 << 29;
-pub const PARTS: [&str; 30] = [
+/// People who live around an empty hut make it their store, bring what is to be kept and offer work for pay.
+pub const VILLAGES: u32 = 1 << 30;
+pub const PARTS: [&str; 31] = [
     "ageing",
     "night",
     "temperature",
@@ -405,4 +420,5 @@ pub const PARTS: [&str; 30] = [
     "pits",
     "earthworks",
     "nature",
+    "villages",
 ];

@@ -3,6 +3,7 @@
 use crate::agent::hands::Food;
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::Whose;
 
 impl World {
     pub fn begin_soil(&mut self) {
@@ -82,6 +83,13 @@ impl World {
     /// Lays food down. Where food of another look lies, only the larger heap is worth keeping, but
     /// a store takes everything in, and one poisonous load spoils it all.
     pub fn lay(&mut self, t: usize, food: Food) {
+        self.lay_for(t, food, Whose::Nobody);
+    }
+
+    /// The same, for its owner. Under a roof everything is the household's, and of two heaps in the open that
+    /// become one the larger decides whose it is.
+    pub fn lay_for(&mut self, t: usize, food: Food, whose: Whose) {
+        let whose = self.home_on(t).map_or(whose, |h| self.whose_home(h));
         let mut all = food;
         let pile = self.tiles.pile[t];
         if self.tiles.pile_look[t] == food.look as i8 || pile > 0.0 && self.tiles.home[t] >= 0 {
@@ -92,6 +100,9 @@ impl World {
             };
         } else if self.tiles.pile_look[t] >= 0 && self.tiles.pile[t] > food.amount {
             return;
+        }
+        if self.tiles.pile_look[t] < 0 || pile <= food.amount {
+            self.tiles.pile_whose[t] = whose.code();
         }
         self.tiles.pile_look[t] = all.look as i8;
         self.tiles.pile[t] = all.amount;
@@ -114,6 +125,7 @@ impl World {
         if self.tiles.pile[t] < WITHERED {
             self.tiles.pile[t] = 0.0;
             self.tiles.pile_look[t] = -1;
+            self.tiles.pile_whose[t] = 0;
             self.mark(t);
         }
     }

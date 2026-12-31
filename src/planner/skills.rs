@@ -6,6 +6,11 @@ use crate::agent::hands::Source;
 impl Planner {
     pub(super) fn use_food(&self, w: &World, i: usize, full: f64) -> Option<u8> {
         let (from, food) = w.within_reach(i, w.tile(i))?;
+        // From the store of the village one takes what is one's due and no more.
+        let village = w.at_store(i).filter(|&v| w.village_of(i) == Some(v) && from == Source::Pile);
+        if village.is_some_and(|v| w.allowance(i, v) < 0.05) {
+            return None;
+        }
         let good = self.worth(i, &food) > 0.2;
         let room = w.agents.gut[i] < 0.8 * GUT * w.agents.mass[i];
         let night = brightness(w.tick) < 0.2;

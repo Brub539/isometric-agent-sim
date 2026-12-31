@@ -36,7 +36,7 @@ const HALFWAY: f64 = 6.0;
 /// Tiles that one looks ahead when going on into the unknown.
 const AHEAD: i32 = 6;
 
-fn nearness(cost: f64) -> f32 {
+pub(crate) fn nearness(cost: f64) -> f32 {
     (HALFWAY / (HALFWAY + cost)) as f32
 }
 
@@ -46,7 +46,7 @@ type Meal = (f64, usize, Option<Recollection>);
 
 impl World {
     /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
-    fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
+    pub(crate) fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
         self.way(i, here, there).map_or_else(
             || {
                 let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(there));
@@ -292,6 +292,7 @@ impl World {
         let a = &self.agents;
         let mut family = (f64::MAX, None);
         let mut other = (f64::MAX, None);
+        let mut friend = (KNOWN / 2.0, None);
         let groups = self.set.has(GROUPS);
         // How many grown people are in view that one knows, and that one doesn't.
         let (mut friends, mut strangers) = (0.0, 0.0);
@@ -318,6 +319,10 @@ impl World {
                 return;
             }
             let kin = self.ours(i, j);
+            let dear = if groups && !kin { self.knows(i, j) } else { 0.0 };
+            if dear > friend.0 {
+                friend = (dear, Some(j));
+            }
             let strikes = groups && self.knows(i, j) < KNOWN;
             let d2 = if strikes { d2 / (STRIKING * STRIKING) } else { d2 };
             let glares = groups && self.wrongs(i, j) > KNOWN;
@@ -337,7 +342,7 @@ impl World {
         // Whoever made a noise just now draws the eye, even out of sight.
         let heard = self.heard(i).filter(|&(j, _)| self.tile(j) != here && !a.carried[j]);
         let meet = heard.map(|h| h.0).or(other.1);
-        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, meet), (CHILD_AT, child.1)] {
+        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, meet), (CHILD_AT, child.1), (FRIEND_AT, friend.1.filter(|_| friend.1 != meet))] {
             let Some(j) = j else { continue };
             let near = self.offer(out, q, (i, here), self.tile(j), true);
             self.describe(i, j, near, &mut out.places[q]);

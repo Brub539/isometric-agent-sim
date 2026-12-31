@@ -6,6 +6,8 @@ pub const TALKING: f64 = 4.0;
 /// Two who are together know each other half after 150 ticks, two and a half years of a body's life
 /// [scaled: about 50 hours make an acquaintance and 200 a friend, Hall 2018].
 pub const GETS_TO_KNOW: f32 = 0.0056;
+/// How much faster those who do something together get to know each other [chosen].
+pub const ALONGSIDE: f32 = 3.0;
 /// Ticks between two rounds of forgetting, and what a tick of it takes: half after 600 ticks apart,
 /// ten years of a body's life [chosen].
 pub const FORGET_EVERY: i32 = 64;

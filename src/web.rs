@@ -373,10 +373,15 @@ pub unsafe extern "C" fn column(name: *const u8, n: usize) -> bool {
 
 /// Somebody shapes tile t from outside, by the rules that hold for people: puts two loads of stone on a wall
 /// (0), digs two loads of earth away (1) or heaps two up (2), sets the pillars of a floor (3), clears
-/// away all of that (4), or puts up a home (5). False if the island does not allow it.
+/// away all of that (4), puts up a home (5), or asks something of a village
+/// (6, 7, and from 10 on: see `World::ask`). False if the island does not allow it.
 #[no_mangle]
 pub extern "C" fn shape(what: usize, t: usize) -> bool {
-    on(|p| p.island.as_mut().is_some_and(|i| i.world.shape_by_hand(what, t)))
+    on(|p| match &mut p.island {
+        Some(i) if matches!(what, 6 | 7) || what >= 10 => i.world.ask(what, t),
+        Some(i) => i.world.shape_by_hand(what, t),
+        _ => false,
+    })
 }
 
 /// How many of the 4 by 4 patches of tile t are firm.
@@ -528,10 +533,16 @@ pub extern "C" fn thought(i: usize) -> bool {
             Choose::Goal(goal, q) => (goal, q, false),
             Choose::Ground(goal, _) => (goal, 0, false),
             Choose::GoOn => (b.senses.at, AT_IT, true),
+            Choose::Offer(k) => (b.told.hired().get(k).copied().unwrap_or(IDLE), 0, false),
         };
         let mut goals = [0.0; GOALS + 1];
         for (c, chance) in chances.iter().enumerate() {
-            goals[if c == GO_ON { GOALS } else { goal_of(c, b.senses.at) as usize }] += chance;
+            let which = match chosen(c) {
+                Choose::GoOn => GOALS,
+                Choose::Offer(k) if *chance > 0.0 => b.told.hired()[k] as usize,
+                _ => goal_of(c, b.senses.at) as usize % GOALS,
+            };
+            goals[which] += chance;
         }
         let asked = p.island.as_ref().map_or(0, |c| c.world.agents.goal_asked[i]);
         let out = &mut p.numbers;

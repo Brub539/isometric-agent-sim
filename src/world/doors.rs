@@ -49,12 +49,20 @@ impl World {
     /// Home is where one sleeps. Whoever has slept in the home of others knows from then on how its
     /// latch opens, and leaves its old home to those who still live there.
     pub fn settle(&mut self, i: usize, t: usize) {
-        let Some(h) = self.home_on(t).filter(|&h| self.homes.owner[h] >= 0) else { return };
+        let lived_in = |&h: &usize| self.homes.owner[h] >= 0 && self.homes.village[h] < 0;
+        let Some(h) = self.home_on(t).filter(lived_in) else { return };
         if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
             return;
         }
         if !self.at_home_with(i, h) {
             return;
+        }
+        let empty = !(0..self.agents.len())
+            .any(|j| self.agents.energy[j] > 0.0 && self.agents.home[j] == t as i32);
+        if empty {
+            self.homes.house[h] = self.agents.house[i];
+        } else if self.homes.house[h] != self.agents.house[i] {
+            self.join_house(i, Some(self.homes.house[h]));
         }
         self.bequeath(i);
         self.agents.home[i] = t as i32;
@@ -168,12 +176,15 @@ impl World {
         if had != uid && self.homes.strength[h] > 0.0 {
             self.note(Kind::Taken, uid, had, t as usize);
         }
+        self.make_home(i, h);
         self.bequeath(i);
         for j in 0..self.agents.len() {
             if self.parent_of(i, j) && self.agents.age[j] < ADULT {
                 self.agents.home[j] = t as i32;
             } else if self.agents.home[j] == t as i32 && self.agents.line[j] != line {
                 self.agents.home[j] = -1;
+            } else if self.agents.home[j] == t as i32 {
+                self.agents.house[j] = self.agents.house[i];
             }
         }
         (self.homes.owner[h], self.homes.family[h]) = (uid, line);

@@ -34,8 +34,22 @@ pub const PICK_UP: u8 = 24;
 pub const EMPTY_PAIL: u8 = 25;
 pub const HANDIWORK: u8 = 26;
 pub const UNDO: u8 = 27;
+/// Those that one does for others or for pay: see world/jobs.rs. No option has them, only offers do.
+pub const GUARD: u8 = 28;
+pub const HAUL_WOOD: u8 = 29;
+pub const HAUL_STONE: u8 = 30;
+pub const HAUL_ORE: u8 = 31;
+/// Takes what is one's due out of the store of a village: pay, or a ration.
+pub const COLLECT: u8 = 32;
+/// Sets young trees where there are none. Everybody near will have the wood one day.
+pub const PLANT_TREES: u8 = 33;
+/// Goes along with somebody and does what they do, for them and at the same place. It is never what somebody
+/// is at: from then on that is the goal of the other.
+pub const JOIN: u8 = 34;
+/// What one can lend a hand with, or go along to.
+pub const SHARED: [u8; 10] = [GATHER, CHASE, FIREWOOD, TEND, SETTLE, MASON, WALL, EXPLORE, RAID, PLANT_TREES];
 /// What each is called, and what sort of thing it is, for whoever watches.
-pub const GOAL_KINDS: [(&str, u8); 28] = [
+pub const GOAL_KINDS: [(&str, u8); 35] = [
     ("rest", CALM),
     ("sleep", CALM),
     ("drink", CALM),
@@ -64,6 +78,13 @@ pub const GOAL_KINDS: [(&str, u8); 28] = [
     ("pour water", BUILDS),
     ("work by hand", CRAFTS),
     ("take a wall apart", FIGHT),
+    ("stand guard", FIGHT),
+    ("bring wood", BUILDS),
+    ("bring stone", BUILDS),
+    ("bring ore", BUILDS),
+    ("fetch its due", FOOD),
+    ("plant trees", BUILDS),
+    ("go along with someone", CALM),
 ];
 pub const GOALS: usize = GOAL_KINDS.len();
 
@@ -93,10 +114,14 @@ const IRON_AT: usize = 14;
 const THEIRS_AT: usize = 15;
 /// What one is at already is the last of the places.
 pub const AT_IT: usize = WAYS + 1;
+/// The store of its own village.
+pub const STORE_AT: usize = 16;
+/// Whoever it knows best of those in view who are no family.
+pub const FRIEND_AT: usize = 17;
 const _: () = assert!(AT_IT + 1 == PLACES);
 
 /// Every goal with every place or person it can be about.
-pub const OPTIONS: [(u8, usize); 59] = [
+pub const OPTIONS: [(u8, usize); 67] = [
     (IDLE, HERE),
     (IDLE, WARM_AT),
     (NAP, HERE),
@@ -156,6 +181,14 @@ pub const OPTIONS: [(u8, usize); 59] = [
     (EMPTY_PAIL, HERE),
     (HANDIWORK, HERE),
     (UNDO, HERE),
+    (PUT_BY, STORE_AT),
+    (COLLECT, STORE_AT),
+    (PLANT_TREES, HERE),
+    (VISIT, FRIEND_AT),
+    (FEED, FRIEND_AT),
+    (JOIN, FAMILY),
+    (JOIN, MEET),
+    (JOIN, FRIEND_AT),
 ];
 /// The choice to go on with what one is at, after all of these.
 pub const GO_ON: usize = OPTIONS.len();
@@ -165,7 +198,11 @@ pub const SITES: usize = 8;
 /// Tiles from which those are taken.
 pub const SITE_REACH: i32 = 4;
 pub const FIRST_SITE: usize = GO_ON + 1;
-pub const CHOICES: usize = FIRST_SITE + ON_GROUND.len() * SITES;
+/// Work that others offer, some of it at a time. What it is about is in the offer, so each is weighed by the
+/// row of its own goal and that of working for pay.
+pub const FIRST_OFFER: usize = FIRST_SITE + ON_GROUND.len() * SITES;
+pub const OFFERS: usize = 4;
+pub const CHOICES: usize = FIRST_OFFER + OFFERS;
 
 /// What a choice is about.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -175,6 +212,8 @@ pub enum Choose {
     GoOn,
     /// A goal, and which of the tiles near by.
     Ground(u8, usize),
+    /// To take work that somebody offers.
+    Offer(usize),
 }
 
 #[inline(always)]
@@ -183,17 +222,22 @@ pub fn chosen(c: usize) -> Choose {
         Choose::Goal(OPTIONS[c].0, OPTIONS[c].1)
     } else if c == GO_ON {
         Choose::GoOn
+    } else if c >= FIRST_OFFER {
+        Choose::Offer(c - FIRST_OFFER)
     } else {
         Choose::Ground(ON_GROUND[(c - FIRST_SITE) / SITES], (c - FIRST_SITE) % SITES)
     }
 }
 
-/// The goal of a choice, for somebody who is at this one.
+/// In place of a goal, where somebody chooses work that others offer.
+pub const HIRED: u8 = GOALS as u8;
+/// The goal of a choice, for somebody who is at this one, or HIRED.
 #[inline(always)]
 pub fn goal_of(c: usize, at: u8) -> u8 {
     match chosen(c) {
         Choose::Goal(goal, _) | Choose::Ground(goal, _) => goal,
         Choose::GoOn => at,
+        Choose::Offer(_) => HIRED,
     }
 }
 

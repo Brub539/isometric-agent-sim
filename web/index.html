@@ -22,6 +22,19 @@
       </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
+      <section id="house" hidden aria-label="Whose home this is">
+        <h1></h1>
+        <dl></dl>
+        <button id="theirs">Show all that is theirs</button>
+        <button id="dedicate" hidden>Make it the village's store</button>
+        <div id="village" hidden>
+          <h2>Offer work</h2>
+          <div id="offers" role="group" aria-label="Offer work"></div>
+          <h2>What the planner offers on its own</h2>
+          <div id="wages" role="group" aria-label="Pay"></div>
+        </div>
+        <p id="reply" role="status"></p>
+      </section>
       <div id="controls">
         <div id="shaping" hidden></div>
         <div id="placing" hidden></div>
@@ -29,6 +42,7 @@
         <div id="speeds" role="group" aria-label="Speed"></div>
         <button id="grid">Grid</button>
         <button id="shape">Shape</button>
+        <button id="meet">Village</button>
         <button id="new">New island</button>
         <label id="training"><input type="range" min="0" step="1" /><output></output></label>
         <button id="train">Train</button>
@@ -39,6 +53,7 @@
         <h1 id="who"></h1>
         <button id="close" aria-label="Close">✕</button>
       </header>
+      <p id="kin"></p>
       <p id="aim"></p>
       <select id="ask" aria-label="Ask them to do something"></select>
       <ol id="diary" aria-label="What they have done since you tapped them"></ol>

@@ -44,9 +44,9 @@ where
         let mut n = 0;
         ticks().flat_map(move |told| {
             let places = (0..PLACES).filter(|&q| told.offers(q)).map(|q| told.place(q));
-            let all = places.chain((0..told.tiles()).map(|k| told.near(k)));
+            let all = places.chain((0..told.more()).map(|k| told.near(k)));
             let first = n;
-            n += (told.places() + told.tiles() + 1) as u16;
+            n += (told.places() + told.more() + 1) as u16;
             let me = (n - 1, PLACE, told.me());
             all.zip(first..).map(|(facts, which)| (which, 0, facts)).chain([me])
         })
@@ -133,8 +133,15 @@ pub fn through(
     for q in (0..PLACES).filter(|&q| senses.offers(q)) {
         ask(d_places[q], &thought.hidden[q]);
     }
-    for (k, h) in thought.near.iter().enumerate().take(senses.tiles()) {
+    for (k, h) in thought.near.iter().enumerate().take(senses.more()) {
         let mut d = [0.0; HIDDEN];
+        if let Some(w) = k.checked_sub(senses.tiles()) {
+            for goal in [senses.hired()[w], PAID as u8] {
+                wants(goal, d_logits[FIRST_OFFER + w], h, &mut d);
+            }
+            ask(d, h);
+            continue;
+        }
         for (j, &goal) in ON_GROUND.iter().enumerate() {
             wants(goal, d_logits[site_choice(j, k)], h, &mut d);
         }

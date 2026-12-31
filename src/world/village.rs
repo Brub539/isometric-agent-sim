@@ -25,6 +25,10 @@ const WOODPILE_ODDS: f64 = 0.5;
 const HEARTH_ODDS: f64 = 0.4;
 /// Odds that somebody grown is in the middle of some work with wood, stone or ore.
 const BUSY_ODDS: f64 = 0.4;
+/// Odds that neighbours have a store together, the most that is in it, and tiles from one to the next.
+const STORE_ODDS: f64 = 0.7;
+const MOST_STORED: f64 = 30.0;
+const NEIGHBOURS: f64 = 14.0;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -71,9 +75,42 @@ impl World {
             }
             self.mark(t);
         }
+        self.begin_with_store();
         self.begin_with_fences();
         self.begin_busy(BUSY_ODDS);
         self.look_around();
+    }
+
+    /// Neighbours know each other, and on some islands the hut that most of them live around is their store by now,
+    /// with more or less in it and work to be had.
+    fn begin_with_store(&mut self) {
+        if !self.set.has(VILLAGES) || !self.set.has(GROUPS) || self.rng.unit() >= STORE_ODDS {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            for j in 0..i {
+                let near = self.apart2(i, j) <= NEIGHBOURS * NEIGHBOURS;
+                if near && self.rng.unit() < 0.8 {
+                    let how = 0.4 + 0.6 * self.rng.unit() as f32;
+                    self.known.set(i, j, how);
+                }
+            }
+        }
+        if !self.ask(7, 0) {
+            return;
+        }
+        let v = self.villages.len() - 1;
+        let (t, look) = (self.villages.tile[v] as usize, self.common_food());
+        let some = MOST_STORED * self.rng.unit();
+        let whose = self.whose_store(v);
+        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0 }, whose);
+        // Some of them have brought a part of it.
+        for i in 0..self.agents.len() {
+            if self.agents.village[i] == v as i32 && self.agents.age[i] >= ADULT && self.rng.unit() < 0.3 {
+                let part = (0.1 * some).min(2.0) * self.rng.unit();
+                self.entrust(i, v, part);
+            }
+        }
     }
 
     /// Everyone has lived through lean weeks: some are nearly starved and some are half full, and a few
@@ -244,6 +281,7 @@ impl World {
                 self.map.kind[t] > FRESH
                     && self.map.kind[t] != SNOW
                     && self.home_on(t).is_none()
+                    && (!self.on_grid || self.could_found(t))
                     && self.carries_home(t) >= HOUSE
             })
     }

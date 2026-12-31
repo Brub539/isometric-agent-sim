@@ -25,6 +25,7 @@ mod plants;
 mod sizes;
 mod stocks;
 mod territory;
+mod village;
 mod walls;
 mod weapons;
 
@@ -42,5 +43,6 @@ pub use plants::*;
 pub use sizes::*;
 pub use stocks::*;
 pub use territory::*;
+pub use village::*;
 pub use walls::*;
 pub use weapons::*;

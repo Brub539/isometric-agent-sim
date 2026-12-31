@@ -6,8 +6,9 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 
 const WHY: usize = 8;
-#[derive(Default, Clone)]
+#[derive(Clone)]
 struct One { ticks: [f64; GOALS], thought: f64, n: f64 }
+impl Default for One { fn default() -> Self { One { ticks: [0.0; GOALS], thought: 0.0, n: 0.0 } } }
 struct All { began: [f64; GOALS], ended: [[f64; WHY]; GOALS], days: Vec<HashMap<i32, One>>, orders: f64 }
 
 fn apart(a: &One, b: &One) -> f64 {

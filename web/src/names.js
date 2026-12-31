@@ -10,7 +10,7 @@ export const YEAR = 4800; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped", "pilfered", "dedicated", "offered", "earned"];
 
 /** What people die of, in the order of the engine. */
 export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire"];
@@ -33,6 +33,8 @@ export const SENSES = {
   Recalled: [33, 34, 35, 36, 37],
   Loads: [92, 93, 94],
   Begun: [82, 83, 95],
+  Village: [96, 97, 98, 99, 100],
+  Pay: [101, 102, 103],
 };
 
 /** What people can set out to do, by the numbers of the engine: its name, and what it reads like for somebody
@@ -66,6 +68,13 @@ export const GOALS = [
   ["Pour water", "Pours water"],
   ["Handiwork", "Works with its hands"],
   ["Take apart", "Takes a wall apart"],
+  ["Stand guard", "Stands guard"],
+  ["Bring wood", "Brings wood"],
+  ["Bring stone", "Brings stone"],
+  ["Bring ore", "Brings ore"],
+  ["Fetch its due", "Fetches its due from the store"],
+  ["Plant trees", "Plants trees"],
+  ["Go along", "Goes along with somebody"],
 ];
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
@@ -84,13 +93,14 @@ export const CHOICES_SHORT = {
   Drink: kinds("Drink"),
   Gather: kinds("Gather food", "Pick up", "Put things by"),
   Tend: kinds("Tend plants"),
-  People: kinds("Keep company", "Feed someone", "Court"),
+  People: kinds("Keep company", "Go along", "Feed someone", "Court"),
   Explore: kinds("Explore"),
   Hunt: kinds("Hunt"),
   Fight: kinds("Attack", "Raid", "Take apart"),
   Fire: kinds("Light a fire", "Firewood", "Pour water"),
   Build: kinds("Build a home", "Set stone", "Raise a wall"),
   Make: kinds("Stone tool", "Iron edge", "Barrel", "Spear", "Bow", "Handiwork"),
+  Village: kinds("Stand guard", "Bring wood", "Bring stone", "Bring ore", "Fetch its due", "Plant trees"),
 };
 
 /** Moments that people are asked about, in the order of `MOMENTS` in the engine: when, and what is counted. */
@@ -111,7 +121,7 @@ export const MOMENTS = [
 ];
 
 /** What a body does in one tick, by the number in `agents.last_action`. The steps in eight directions come before. */
-const ACTS = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Sleep", "Hew", "Pour", "Eat held", "Dig", "Set down", "Put down", "Prop"];
+const ACTS = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Sleep", "Hew", "Pour", "Eat held", "Dig", "Set down", "Put down", "Prop", "Plant"];
 export function act(name) {
   return 9 + ACTS.indexOf(name);
 }

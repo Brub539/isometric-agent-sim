@@ -413,6 +413,8 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
     break_in(&mut w, h);
     w.agents.x[0] += 5.0;
     let before = w.comfort(1);
+    assert_eq!(build!(w, 1, t), 0.0, "its family may come back");
+    w.homes.kept[h] = w.tick - GIVEN_UP - 1;
     assert!(build!(w, 1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
     assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");
@@ -825,7 +827,8 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] > 0.0 && w.agents.home.contains(&(t as i32)));
+            let lived_in = w.agents.home.contains(&(t as i32)) || w.store_of(h).is_some();
+            assert!(w.homes.strength[h] > 0.0 && lived_in);
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {

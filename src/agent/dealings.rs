@@ -77,8 +77,17 @@ impl World {
             return self.lay_down(i);
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
+        // Under a roof nobody can tell any more where it came from.
+        let whose = self.whose_laid(i);
+        if let Some(v) = self.at_store(i) {
+            self.villages.brought[v] += food.amount;
+            if self.set.has(VILLAGES) {
+                self.entrust(i, v, STAYS_OWN * food.amount);
+            }
+            self.agents.given[i] += food.amount;
+        }
         self.use_held(i, food.amount);
-        self.lay(t, food);
+        self.lay_for(t, food, whose);
         self.agents.worked[i] = true;
     }
 
@@ -108,7 +117,8 @@ impl World {
         let free = self.in_hands(i).is_none();
         let some = food.amount.min(self.arms_full(i));
         if free {
-            self.hold(i, food.portion(some));
+            let whose = self.whose_laid(j);
+            self.hold_more(i, food.portion(some), whose);
             self.note(Kind::Robbed, self.agents.uid[i], self.agents.uid[j], self.tile(i));
             self.use_held(j, some);
         }

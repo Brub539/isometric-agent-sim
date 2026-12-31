@@ -6,6 +6,7 @@ use super::senses::Senses;
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::animals::{CHASING, FLEEING};
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 fn flag(b: bool) -> f32 {
@@ -210,7 +211,8 @@ impl World {
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
             let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
             self.animals.food[a] = 0.0;
-            self.lay(self.animal_tile(a), Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 });
+            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 };
+            self.lay_for(self.animal_tile(a), meat, Whose::House(self.agents.house[i]));
             self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
         } else if self.set.has(WEAPONS)
             && kind == GRAZER as usize
