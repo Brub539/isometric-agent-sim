@@ -12,6 +12,7 @@ import { Homes } from "./homes.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
 import { Mines } from "./mines.js";
+import { Pillars } from "./pillars.js";
 import { People } from "./people.js";
 import { Plants } from "./plants.js";
 import { Plots } from "./plots.js";
@@ -40,7 +41,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
@@ -57,6 +58,7 @@ export class Scene {
     this.terrain.begin(land);
     this.water.begin(land);
     this.built = this.seen = undefined;
+    this.turned = land.turned;
   }
 
   /** Fits the canvas to its box. `share` of its full resolution is enough while time is short. */
@@ -70,10 +72,14 @@ export class Scene {
 
   draw(view, dt) {
     const { gl } = this;
-    if (this.built !== view.built) {
-      this.built = view.built;
+    if (this.built !== view.built || this.moved !== view.land.moved) {
+      Object.assign(this, { built: view.built, moved: view.land.moved });
       this.terrain.level();
       this.ground.stale();
+    }
+    if (this.turned !== view.land.turned) {
+      this.turned = view.land.turned;
+      this.water.begin(view.land);
     }
     this.ground.look(view.now, view.mean);
     const claimed = `${view.groups.seen} ${view.selected}`;

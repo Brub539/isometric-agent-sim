@@ -29,7 +29,7 @@ impl World {
         let sheltered = self.sheltered(t);
         let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
         let dry =
-            self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
+            !self.swims(t) && (self.weather[0] == 0 || sheltered);
         let brought = self.has_wood(i, 1.0 / LOGS);
         dry && (stacked || brought || self.map.wood_at(t) || self.wooden_beside(t).is_some())
     }
@@ -90,7 +90,7 @@ impl World {
             self.show_pit(i, t);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
-            let Some(food) = seeds.filter(|_| self.vacant(t)) else {
+            let Some(food) = seeds.filter(|_| self.vacant(t) && self.carries_plant(t)) else {
                 return self.raise_trees(i, t);
             };
             self.till(t, self.edge(i));

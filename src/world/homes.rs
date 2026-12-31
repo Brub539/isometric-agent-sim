@@ -55,8 +55,9 @@ impl World {
     /// One works on one's own home, begins another anywhere on dry ground, or moves into a better one
     /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
-        let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
-        if !self.set.has(HOMES) || !dry {
+        let dry = self.map.floored(t) || self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
+        let carries = self.carries_home(t);
+        if !self.set.has(HOMES) || !dry || carries < WINDBREAK {
             return false;
         }
         let own = usize::try_from(self.agents.home[i]).ok().filter(|&own| own != t);
@@ -90,22 +91,25 @@ impl World {
         let pace = 1.0 + self.edge(i);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
+        let most = self.carries_home(t);
         if before >= HUT && self.homes.door[h] < sound {
             let mends = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.homes.door[h] = (self.homes.door[h] + mends).min(sound);
         } else if self.raided(h) && self.homes.wood[h] > 0.0 && before >= HUT {
             self.bar(i, h, pace / HUT_WORK);
         } else if before < WINDBREAK - SLIGHT {
-            let work = pace * self.wood_for(i, t, BRUSHWOOD * pace / WINDBREAK_WORK) / WINDBREAK_WORK;
+            let work =
+                pace * self.wood_for(i, t, BRUSHWOOD * pace / WINDBREAK_WORK) / WINDBREAK_WORK;
             self.raise_home(i, h, work, WINDBREAK);
         } else if before < SOUND_HUT - SLIGHT
+            && most >= SOUND_HUT
             && !(before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)))
         {
             let work = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
-        } else if before < HOUSE && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
+        } else if before < most && before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
             self.set_in(i, h, pace / SETTING);
-        } else if self.map.wood_at(t) && before < HOUSE {
+        } else if self.map.wood_at(t) && before < most && before >= HUT {
             // Trees at the door: one load is cut and set in without a way between.
             let some = pace / (SETTING + 1.0 / WINNING[0]);
             self.fell(t, some);
@@ -226,7 +230,9 @@ impl World {
             }
             let t = self.homes.tile[h] as usize;
             let mut low = false;
-            self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH);
+            // On a bank of earth or on pillars it stands above high water.
+            let raised = self.map.dug[t] > 0 || self.map.props[t] > 0;
+            self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH && !raised);
             let mut burns = 0.0;
             // Where fire can get away, it does that to a home instead of eating at it from outside.
             if !self.fires.is_empty() && !self.set.has(STOCKS) {
@@ -236,7 +242,12 @@ impl World {
             let lasts =
                 if self.homes.strength[h] > SOUND_HUT { LASTS[2] } else { LASTS[step.min(1)] };
             let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
-            self.homes.strength[h] -= worn;
+            let sinks =
+                if self.homes.strength[h] > self.carries_home(t) + SLIGHT { SINKS } else { 1.0 };
+            self.homes.strength[h] -= worn * sinks;
+            if self.swims(t) {
+                self.homes.strength[h] -= 1.0 / WASHED_AWAY;
+            }
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
             self.count_loads(h);
             self.wear_door(h);

@@ -6,6 +6,7 @@ pub mod animals;
 pub mod blaze;
 pub mod climate;
 pub mod doors;
+pub mod ground;
 pub mod herds;
 pub mod holds;
 pub mod homes;
@@ -25,6 +26,7 @@ pub mod terrain;
 pub mod trees;
 pub mod village;
 pub mod water;
+pub mod waterworks;
 pub mod works;
 
 table! {
@@ -212,6 +214,10 @@ pub enum Kind {
     Sneaked,
     /// Somebody made iron out of a load of ore.
     Forged,
+    /// A load of earth was dug out of the ground, or heaped up; a pillar was set.
+    Dug,
+    Heaped,
+    Propped,
 }
 
 table! {

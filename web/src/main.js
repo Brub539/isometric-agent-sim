@@ -12,6 +12,7 @@ import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
+import { Shaping } from "./shaping.js";
 import { gestures } from "./gestures.js";
 import { outdoors } from "./settlements.js";
 import { Training } from "./training.js";
@@ -29,7 +30,7 @@ const READING = 4000; // milliseconds for which it says whose land was tapped
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 8, seed: 15, thoughts: [], focus: null, map: null };
-let engine, view, scene, training;
+let engine, view, scene, training, shaping;
 const pace = new Pace();
 const pulse = new Pulse();
 
@@ -116,6 +117,7 @@ function visit(t) {
 
 /** What a tap on the island opens: a person, or else a home, or else whose land it is there. */
 function tap(x, y) {
+  if (shaping.tool) return shape(view.camera.tileAt(x, y));
   const i = view.at(x, y);
   const home = i >= 0 ? -1 : view.homeAt(x, y);
   // Whoever has somebody or a home open closes that first.
@@ -133,6 +135,14 @@ function tellLand(at) {
   if (!groups.land || t === null || land.offshore[t] !== 0) return tip(null);
   tip(groups.tell(t, land.width), ...at);
   page.tellingLand = setTimeout(() => tip(null), READING);
+}
+
+/** Uses the tool that was picked on tile t, and shows at once what comes of it. */
+function shape(t) {
+  const done = shaping.use(t);
+  if (done) view.look();
+  view.marked = t;
+  shaping.tell(t, view.land, done);
 }
 
 function think() {
@@ -248,6 +258,7 @@ function tip(lines, x, y) {
 }
 
 function wire() {
+  shaping = new Shaping($("shaping"), $("shape"), engine, () => (view.marked = -1));
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);

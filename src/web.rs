@@ -369,6 +369,20 @@ pub unsafe extern "C" fn column(name: *const u8, n: usize) -> bool {
     })
 }
 
+/// Somebody shapes tile t from outside, by the rules that hold for people: puts two loads of stone on a wall
+/// (0), digs two loads of earth away (1) or heaps two up (2), sets the pillars of a floor (3), clears
+/// away all of that (4), or puts up a home (5). False if the island does not allow it.
+#[no_mangle]
+pub extern "C" fn shape(what: usize, t: usize) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.shape_by_hand(what, t)))
+}
+
+/// How many of the 4 by 4 patches of tile t are firm.
+#[no_mangle]
+pub extern "C" fn firm(t: usize) -> u32 {
+    on(|p| p.island.as_ref().map_or(0, |i| i.world.firm(t)))
+}
+
 /// What happened between people since the last call.
 #[no_mangle]
 pub extern "C" fn events() -> bool {

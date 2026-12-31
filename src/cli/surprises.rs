@@ -45,6 +45,7 @@ const CHOICES: [&str; N_ACTIONS - 8 + WAYS] = [
     "cuts wood",
     "pours",
     "eats out of its hand",
+    "digs",
 ];
 
 pub fn run(path: &str) -> Done {

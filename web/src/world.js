@@ -35,7 +35,7 @@ const FOLLOWED = Object.entries({
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
-  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot"),
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot earth"),
   ...table("agents", "milked"),
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   ajar: "homes.ajar",
@@ -47,7 +47,7 @@ const SLOW = new Set("moist wet ice trees old fallen tilled rich dung worn".spli
 const SELDOM = 8; // ticks between two such looks
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");
-const LAND = "level kind warmth flowx flowy pool mines".split(" ");
+const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
 
 function table(name, columns) {
   return Object.fromEntries(columns.split(" ").map((column) => [column, `${name}.${column}`]));
@@ -71,10 +71,11 @@ export class WorldView {
     const e = this.engine;
     const map = Object.fromEntries(LAND.map((name) => [name, e.get(`map.${name}`).slice()]));
     this.land = new Land({ width: e.width, height: e.height, ...map });
+    this.shaped = e.get("turns")[0];
     this.camera = new Camera(this.land);
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
-    Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
+    Object.assign(this, { now: null, home: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.fields = new Fields();
@@ -97,6 +98,15 @@ export class WorldView {
     for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
+    }
+    // The ground and the waters are what people make of them.
+    const shaped = this.engine.get("turns")[0];
+    if (shaped !== this.shaped) {
+      this.shaped = shaped;
+      this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`).slice()])));
+      now.wet = this.engine.get("tiles.wet").slice();
+      now.ice = this.engine.get("tiles.ice").slice();
+      this.built = null; // homes have to level their ground again
     }
     // Woods that people cut become grass, and grass where trees were planted becomes a wood.
     if (!last) this.land.kind.set(this.engine.get("map.kind"));
@@ -260,11 +270,12 @@ export class WorldView {
     return best !== undefined && far(best) < 0 ? best : -1;
   }
 
-  /** The ring around whoever is followed: where, how wide, and half as thick as its line. */
+  /** The ring around whoever is followed, or around the tile that was shaped last: where, how wide, and half as thick as its line. */
   ring() {
+    const pixel = this.camera.pixel * this.camera.now.far;
+    if (this.selected < 0 && this.marked >= 0) return [...this.land.centre(this.marked), 0.66, Math.max(0.03, 1.2 * pixel)];
     if (this.selected < 0) return [0, 0, -99, 1e-3];
     const [x, y] = this.moves.place(this.selected);
-    const pixel = this.camera.pixel * this.camera.now.far;
     return [x, y, Math.max(0.3, 9 * pixel), Math.max(0.02, 1.2 * pixel)];
   }
 

@@ -51,6 +51,11 @@ pub struct World {
     pub often: i32,
     /// What each pool of fresh water holds, 1 for each of its tiles when full.
     pub waters: Vec<f64>,
+    /// How wet it has been of late, which is what springs go by.
+    pub springs: f64,
+    /// The ground has changed beside water, and how many times rivers have found their way anew.
+    pub(crate) stirred: bool,
+    pub turns: u32,
     /// How many plants there are of each look.
     pub looks: [i32; LOOKS],
     pub rng: Rng,
@@ -103,6 +108,9 @@ impl World {
             swing: 1.0,
             often: 1,
             waters: vec![],
+            springs: 1.0,
+            stirred: false,
+            turns: 0,
             looks: [0; LOOKS],
             fires: vec![],
             blazes: vec![],
@@ -143,6 +151,7 @@ impl World {
                 "next_uid" => std::slice::from_ref(&self.next_uid).column(),
                 "weather" => self.weather[..].column(),
                 "climate" => self.climate[..].column(),
+                "turns" => std::slice::from_ref(&self.turns).column(),
                 "waters" => self.waters[..].column(),
                 "looks" => self.looks[..].column(),
                 "fires" => self.fires[..].column(),
@@ -159,7 +168,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => mines level kind flowx flowy land isle rain warmth horizon pool)
+                find!(name; self.map => mines level dug props kind flowx flowy land isle rain warmth horizon pool)
             }
             _ => None,
         }
@@ -361,6 +370,8 @@ impl World {
             SLEEP => self.agents.asleep[i] = SLEEP_CYCLE,
             HEW => return self.win(i, t),
             LAY => return self.work_near(i),
+            DIG => return self.dig(i, t),
+            PROP => return self.prop_near(i),
             _ => {}
         }
         0.0
@@ -412,10 +423,12 @@ impl World {
             WOO => self.could_conceive(i),
             FARM => {
                 let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
-                let garden = self.tiles.plant_at[t] >= 0 || seeds && self.vacant(t);
+                let sows = seeds && self.vacant(t) && self.carries_plant(t);
+                let garden = self.tiles.plant_at[t] >= 0 || sows;
                 self.set.has(FARMING) && (garden || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
+            DIG => self.can_dig(i, t),
             _ => true,
         }
     }
