@@ -11,7 +11,7 @@ import { MiniMap } from "./minimap.js";
 import { Placing } from "./placing.js";
 import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
-import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal } from "./names.js";
+import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal, ripeness } from "./names.js";
 import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
@@ -263,12 +263,18 @@ function slower() {
   return `\nGoing at ${real < 10 ? real.toFixed(1) : Math.round(real)}×, the most this device can`;
 }
 
+/** What the fields are at, in the days when that matters. */
+function fields(now) {
+  const all = now.grain?.reduce((sum, some, k) => sum + (now.biomass[k] > 0 ? some : 0), 0) ?? 0;
+  return all > 5 && ripeness(now.tick) === 1 ? "\nThe grain is ripe" : "";
+}
+
 function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}${alive ? sheltered() : ""}${slower()}`;
+  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}${fields(now)}\n${people}${alive ? sheltered() : ""}${slower()}`;
   $("hour").hidden = $("sky").hidden = false;
   $("hour").firstChild.textContent = clock(now.tick);
   $("hour").lastChild.textContent = untilTurn(now.tick);

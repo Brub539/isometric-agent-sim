@@ -60,7 +60,7 @@ impl World {
     }
 
     /// How much of a crop plant f is: cared for, and in worked ground.
-    pub(super) fn crop(&self, f: usize) -> f64 {
+    pub fn crop(&self, f: usize) -> f64 {
         self.plants.care[f] * self.tiles.tilled[self.plants.tile[f] as usize]
     }
 

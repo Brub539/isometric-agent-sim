@@ -230,7 +230,7 @@ fn truths(p: &Population, told: bool, asked: impl Fn(usize) -> bool) -> Vec<Trut
     }
     let (mut all, mut them) = (truth::tell(w, &asked), vec![]);
     for (i, t) in all.iter_mut().enumerate().filter(|(i, _)| asked(*i)) {
-        t[truth::FAMILY..].copy_from_slice(&p.family_of(i, &mut them));
+        t[truth::FAMILY..truth::FAMILY + 3].copy_from_slice(&p.family_of(i, &mut them));
     }
     all
 }
