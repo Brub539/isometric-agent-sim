@@ -420,6 +420,7 @@ impl World {
             LAY => return self.work_near(i),
             DIG => return self.dig(i, t),
             PROP => return self.prop_near(i),
+            SET_TREE => return self.set_tree(i, t),
             _ => {}
         }
         0.0

@@ -47,11 +47,13 @@ pub const N_ACTIONS: usize = 28;
 /// These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
 pub const PROP: u8 = LAY + 1;
+/// Sets cuttings of green wood into the ground, where they take root.
+pub const SET_TREE: u8 = PROP + 1;
 
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind is told of beside the one underfoot, and that its goals can be about.
-pub const WAYS: usize = 16;
+pub const WAYS: usize = 17;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;

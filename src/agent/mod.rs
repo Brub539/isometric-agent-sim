@@ -202,6 +202,8 @@ table! {
         makes: u8 = 0,
         /// The job that somebody else offered and that this is for, or -1.
         job: i32 = -1,
+        /// Uid of whoever it lends a hand to, or -1.
+        helps: i32 = -1,
         /// The tick in which it last gave for this goal, and that in which it last forged anything.
         gave_at: i32 = -1000,
         forged_at: i32 = -1000,

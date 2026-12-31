@@ -53,6 +53,21 @@ impl World {
         Do::Act(REST)
     }
 
+    /// Sets young trees on a tile, out of the wood that it brings, as long as there is room.
+    pub(super) fn plant_trees(&mut self, i: usize, at: usize) -> Do {
+        if !self.takes_trees(at) {
+            return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };
+        }
+        if let Some(next) = self.fetch(i, Ware::Wood, CUTTINGS) {
+            return next;
+        }
+        self.now_does(i, CARRIES);
+        if let Some(next) = self.go(i, at) {
+            return next;
+        }
+        self.work(i, SET_TREE)
+    }
+
     /// Fetches what is due to it from the store on this tile.
     pub(super) fn collect(&mut self, i: usize, at: usize) -> Do {
         if self.agents.held[i] >= 0.95 * self.arms_full(i) {

@@ -1,9 +1,10 @@
 //! What a village does by custom, and what of it people get to choose from.
 
-use super::owners::{go, hut, people, FOOD};
+use super::owners::{a_well, go, hut, people, FOOD};
 use isosim_engine::agent::hands::Food;
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::constants::*;
+use isosim_engine::goals::Do;
 use isosim_engine::simulation::World;
 
 /// So many neighbours around a hut that nobody owns, all by the customs of villages.
@@ -75,4 +76,73 @@ fn the_planner_sees_what_is_missing_and_everybody_else_can_choose_the_work() {
     let hand = (0..FOUNDERS).find(|&i| i != planner).unwrap();
     assert!(w.take_job(hand, 0));
     assert!(told(&w, hand).work.is_empty(), "one job at a time");
+}
+
+/// Everybody goes on with what they are at, for so many ticks, and i until it is over.
+fn until_done(w: &mut World, i: usize, most: usize) -> Option<Do> {
+    for _ in 0..most {
+        let mut acts = vec![REST; w.agents.len()];
+        match w.pursue(i) {
+            Do::Act(act) => acts[i] = act,
+            end => return Some(end),
+        }
+        w.step(&acts);
+        a_well(w, i);
+    }
+    None
+}
+
+#[test]
+fn trees_that_somebody_sets_become_a_wood() {
+    let (mut w, t) = people(2);
+    w.map.kind[t] = GRASS;
+    (w.tiles.trees[t], w.tiles.tilled[t], w.tiles.moist[t]) = (0.0, 0.0, 0.9);
+    w.agents.load[0] = 1.0;
+    w.begin_goal(0, PLANT_TREES, t, None);
+    assert_eq!(until_done(&mut w, 0, 60), Some(Do::Done));
+    let set = w.tiles.trees[t];
+    assert!((set - YOUNG_WOOD).abs() < CUTTINGS * TREES_SET + 1e-9, "{set}");
+    assert!(set * LOADS_EACH <= 1.0 + 1e-9, "no wood is won by setting it");
+    let summer = YEAR / 4;
+    for k in 0..3 * DAY / SOIL_EVERY {
+        w.tick = summer + k * SOIL_EVERY % DAY;
+        w.tiles.moist[t] = 0.9;
+        w.renew_soil();
+    }
+    assert!(w.tiles.trees[t] > 2.0 * set, "{} of {set}", w.tiles.trees[t]);
+}
+
+#[test]
+fn whoever_lends_a_hand_builds_for_the_other_and_they_get_to_know_each_other_faster() {
+    let (mut w, t) = people(3);
+    w.tiles.plant_at[t] = -1;
+    w.begin_goal(0, SETTLE, t, None);
+    w.agents.load[0] = 1.0;
+    w.join_in(1, 0);
+    assert_eq!((w.agents.goal[1], w.agents.goal_at[1], w.helped(1)), (SETTLE, t as i32, Some(0)));
+    let mut stands = 0.0;
+    let was = [w.knows(0, 1), w.knows(0, 2)];
+    for k in 0..400 {
+        if k == 48 {
+            let more = [w.knows(0, 1) - was[0], w.knows(0, 2) - was[1]];
+            assert!(more[0] > 2.0 * more[1], "{more:?}");
+        }
+        let mut acts = vec![REST; w.agents.len()];
+        for i in 0..2 {
+            w.agents.load[i] = 1.0;
+            w.agents.rock[i] = false;
+            if let Do::Act(act) = w.pursue(i) {
+                acts[i] = act;
+            }
+        }
+        w.step(&acts);
+        (0..3).for_each(|i| a_well(&mut w, i));
+        stands = w.home_on(t).map_or(0.0, |h| w.homes.strength[h]);
+        if stands >= HUT {
+            break;
+        }
+    }
+    let h = w.home_on(t).unwrap();
+    assert!(stands >= HUT && w.homes.owner[h] == w.agents.uid[0], "it is for whoever they helped");
+    assert!(w.agents.home[1] != t as i32);
 }

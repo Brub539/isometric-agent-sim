@@ -41,8 +41,15 @@ pub const HAUL_STONE: u8 = 30;
 pub const HAUL_ORE: u8 = 31;
 /// Takes what is one's due out of the store of a village: pay, or a ration.
 pub const COLLECT: u8 = 32;
+/// Sets young trees where there are none. Everybody near will have the wood one day.
+pub const PLANT_TREES: u8 = 33;
+/// Goes along with somebody and does what they do, for them and at the same place. It is never what somebody
+/// is at: from then on that is the goal of the other.
+pub const JOIN: u8 = 34;
+/// What one can lend a hand with, or go along to.
+pub const SHARED: [u8; 10] = [GATHER, CHASE, FIREWOOD, TEND, SETTLE, MASON, WALL, EXPLORE, RAID, PLANT_TREES];
 /// What each is called, and what sort of thing it is, for whoever watches.
-pub const GOAL_KINDS: [(&str, u8); 33] = [
+pub const GOAL_KINDS: [(&str, u8); 35] = [
     ("rest", CALM),
     ("sleep", CALM),
     ("drink", CALM),
@@ -76,6 +83,8 @@ pub const GOAL_KINDS: [(&str, u8); 33] = [
     ("bring stone", BUILDS),
     ("bring ore", BUILDS),
     ("fetch its due", FOOD),
+    ("plant trees", BUILDS),
+    ("go along with someone", CALM),
 ];
 pub const GOALS: usize = GOAL_KINDS.len();
 
@@ -107,10 +116,12 @@ const THEIRS_AT: usize = 15;
 pub const AT_IT: usize = WAYS + 1;
 /// The store of its own village.
 pub const STORE_AT: usize = 16;
+/// Whoever it knows best of those in view who are no family.
+pub const FRIEND_AT: usize = 17;
 const _: () = assert!(AT_IT + 1 == PLACES);
 
 /// Every goal with every place or person it can be about.
-pub const OPTIONS: [(u8, usize); 61] = [
+pub const OPTIONS: [(u8, usize); 67] = [
     (IDLE, HERE),
     (IDLE, WARM_AT),
     (NAP, HERE),
@@ -172,6 +183,12 @@ pub const OPTIONS: [(u8, usize); 61] = [
     (UNDO, HERE),
     (PUT_BY, STORE_AT),
     (COLLECT, STORE_AT),
+    (PLANT_TREES, HERE),
+    (VISIT, FRIEND_AT),
+    (FEED, FRIEND_AT),
+    (JOIN, FAMILY),
+    (JOIN, MEET),
+    (JOIN, FRIEND_AT),
 ];
 /// The choice to go on with what one is at, after all of these.
 pub const GO_ON: usize = OPTIONS.len();

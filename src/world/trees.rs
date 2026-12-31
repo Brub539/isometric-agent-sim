@@ -114,6 +114,27 @@ impl World {
         self.set_trees(t, after);
     }
 
+    /// Would young trees that somebody sets on tile t grow there?
+    pub fn takes_trees(&self, t: usize) -> bool {
+        let free = self.tiles.home[t] < 0 && self.tiles.work[t] < 0 && self.tiles.tilled[t] <= WORKED && self.tiles.fire[t] <= 0;
+        let open = matches!(self.map.kind[t], GRASS | FOREST) && self.tiles.trees[t] < YOUNG_WOOD - CUTTINGS * TREES_SET;
+        let wet = self.map.woodland[t] || self.tiles.moist[t] >= 0.6 * TREES_WANT;
+        self.set.has(STOCKS) && free && open && wet
+    }
+
+    /// i sets cuttings of the wood it carries into the ground. Returns the energy it took.
+    pub(crate) fn set_tree(&mut self, i: usize, t: usize) -> f64 {
+        if !self.takes_trees(t) || !self.has_wood(i, CUTTINGS) {
+            return 0.0;
+        }
+        self.use_wood(i, CUTTINGS);
+        self.agents.worked[i] = true;
+        let trees = self.tiles.trees[t];
+        self.tiles.old[t] *= trees / (trees + CUTTINGS * TREES_SET);
+        self.set_trees(t, trees + CUTTINGS * TREES_SET);
+        WORK_COST
+    }
+
     /// Does a grown tree stand near enough to tile t for its seeds to get there?
     fn seeds_reach(&self, t: usize) -> bool {
         let (x, y) = self.map.grid.place(t);

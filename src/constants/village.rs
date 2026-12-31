@@ -37,6 +37,9 @@ pub const OFFERS_FALL: f64 = 0.95;
 pub const JOBS_EVERY: i32 = 10;
 /// Ticks between two looks of the planner at what is missing.
 pub const COUNCIL_EVERY: i32 = 25;
+/// Tiles around the store in which the planner counts trees, and full woods there below which some are set.
+pub const WOODS_NEAR: i32 = 8;
+pub const WOODS_WANTED: f64 = 20.0;
 /// Ticks of work that is paid by the time for which one gets the full wage: half a day; and tiles from the
 /// place at which one is still at it.
 pub const SHIFT: f64 = 400.0;

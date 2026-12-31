@@ -75,6 +75,7 @@ fn take_up(world: &mut World, i: usize, senses: &Senses, choice: usize) {
             }
             return;
         }
+        Choose::Goal(JOIN, q) => return world.join_in(i, senses.who[q] as usize),
         Choose::Goal(goal, q) => (goal, q),
     };
     let here = world.tile(i);

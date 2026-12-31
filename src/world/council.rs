@@ -10,7 +10,7 @@ pub fn usual(goal: u8) -> (f64, f64) {
     match goal {
         SETTLE => (130.0, 3.0),
         COOPER => (90.0, 2.5),
-        FIREWOOD | HAUL_WOOD | WALL => (50.0, 1.4),
+        FIREWOOD | HAUL_WOOD | WALL | PLANT_TREES => (50.0, 1.4),
         HAUL_STONE | HAUL_ORE | MASON => (90.0, 2.5),
         _ => (SHIFT, 5.0),
     }
@@ -73,9 +73,30 @@ impl World {
             }
             return;
         }
+        if !board.iter().any(|&k| self.jobs.goal[k] == PLANT_TREES) {
+            if let Some(t) = self.lacks_trees(at) {
+                self.offer_work(i, PLANT_TREES, t, None, pay * usual(PLANT_TREES).1, false, 1);
+                return;
+            }
+        }
         if self.homes.strength[h] < SOUND_HUT - 0.2 && !on(SETTLE, at) {
             self.offer_work(i, SETTLE, at, None, pay * usual(FIREWOOD).1, false, 1);
         }
+    }
+
+    /// Where trees could be set, if there are fewer around the store than people use up. The nearest of the
+    /// barest ground, but not at the door.
+    fn lacks_trees(&self, at: usize) -> Option<usize> {
+        let (x, y) = self.map.grid.place(at);
+        let near = || (-WOODS_NEAR..=WOODS_NEAR).flat_map(|b| (-WOODS_NEAR..=WOODS_NEAR).map(move |a| (a, b)));
+        let tile = |(a, b): (i32, i32)| self.map.grid.tile(x + a, y + b);
+        let trees: f64 = near().filter_map(tile).map(|t| self.tiles.trees[t]).sum();
+        if trees >= WOODS_WANTED {
+            return None;
+        }
+        let outside = near().filter(|(a, b)| a.abs().max(b.abs()) >= 3);
+        let fit = outside.filter_map(|d| tile(d).filter(|&t| self.takes_trees(t) && self.tiles.plant_at[t] < 0).map(|t| (d.0.abs().max(d.1.abs()), t)));
+        fit.min().map(|f| f.1)
     }
 
     /// A grown member of village v whose family has no hut, and for whom nobody is building yet.

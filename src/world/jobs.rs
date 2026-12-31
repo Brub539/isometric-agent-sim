@@ -37,7 +37,19 @@ impl World {
     /// Whose home it becomes that i is building on tile t: its own, or that of whoever it is hired to build for.
     pub(super) fn lives_there(&self, i: usize, t: usize) -> usize {
         let job = self.job_of(i).filter(|&k| self.jobs.tile[k] as usize == t);
-        job.and_then(|k| self.row_of(self.jobs.person[k])).unwrap_or(i)
+        let helped = || self.helped(i).filter(|_| self.agents.goal_at[i] == t as i32);
+        job.and_then(|k| self.row_of(self.jobs.person[k])).or_else(helped).unwrap_or(i)
+    }
+
+    /// The row of whoever i lends a hand to.
+    pub fn helped(&self, i: usize) -> Option<usize> {
+        Some(self.agents.helps[i]).filter(|&uid| uid >= 0).and_then(|uid| self.row_of(uid))
+    }
+
+    /// Does i work at home h for somebody who lives there? Then it may come in, as the hired may.
+    pub fn helps_at(&self, i: usize, h: usize) -> bool {
+        let there = self.agents.goal_at[i] == self.homes.tile[h] as i32;
+        there && self.helped(i).is_some_and(|j| self.agents.home[j] == self.homes.tile[h] as i32)
     }
 
     /// May i take a load off the heap on tile t? What it was hired to bring somewhere stays there, and what lies

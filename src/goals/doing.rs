@@ -60,6 +60,7 @@ impl World {
             HAUL_STONE => self.haul(i, at, Ware::Stone),
             HAUL_ORE => self.haul(i, at, Ware::Ore),
             COLLECT => self.collect(i, at),
+            PLANT_TREES => self.plant_trees(i, at),
             _ => Do::Done,
         };
         if let Do::Act(9..) = next {

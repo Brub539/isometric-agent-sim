@@ -46,7 +46,7 @@ impl World {
     /// for the partner.
     /// With GROUPS relatives who don't live there have to be let in.
     pub fn belongs(&self, i: usize, h: usize) -> bool {
-        if self.is_hired_for(i, h) {
+        if self.is_hired_for(i, h) || self.helps_at(i, h) {
             return true;
         }
         if let Some(v) = self.store_of(h) {

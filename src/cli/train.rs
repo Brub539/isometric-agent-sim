@@ -57,6 +57,9 @@ pub fn run(args: &[String]) -> Done {
         recipe.stages = [isosim_engine::training::island::Stage::Landing; 4];
     }
     recipe.credit.views[0].lambda = knob("LAMBDA", recipe.credit.views[0].lambda);
+    recipe.credit.views[0].gamma = knob("GAMMA", recipe.credit.views[0].gamma);
+    recipe.credit.far = knob("FAR", recipe.credit.far);
+    recipe.credit.views[1].lambda = knob("FAR_LAMBDA", recipe.credit.views[1].lambda);
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)
         .unwrap_or_else(|_| Trainer::untrained(seed, recipe, parts, mind).state());
