@@ -1,8 +1,9 @@
 //! The parts of an island that only the climate can change, and only slowly.
 
 use super::climate::rainfall;
-use super::relief::{heights, SEA_SHARE};
-use super::rivers::{erode, pools, rivers, Course, Pool, Rivers};
+use super::passage::Step;
+use super::relief::{break_into_cliffs, heights, SEA_SHARE};
+use super::rivers::{enough_for, erode, fill_new_hollows, waterside, pools, rivers, Course, Pool, Rivers};
 use super::sunlight::horizon;
 use crate::constants::*;
 use crate::rng::Rng;
@@ -62,6 +63,10 @@ pub struct Land {
     pub grid: Grid,
     pub first: std::sync::Arc<First>,
     pub level: Vec<i8>,
+    /// Ladders: a bit for each of the four sides (see SIDES) on which one leans between a tile and the next, on both.
+    pub rungs: Vec<u8>,
+    /// Tall steps are what steps.rs says. Without that, for trials, nothing gets over more than one level.
+    pub steep: bool,
     /// Loads of earth that people have brought to each tile, or taken away if below 0: two make a level. And
     /// the tiles where there is any such change.
     pub dug: Vec<i8>,
@@ -118,15 +123,62 @@ fn nearest_first() -> &'static [(i32, i32)] {
 }
 
 impl Land {
-    /// Can one walk between two neighbouring tiles? Not over a cliff or the edge of the map.
+    /// How high tile t lies, in half levels: every block has one flat top.
+    #[inline(always)]
+    pub fn lies(&self, t: usize) -> i32 {
+        2 * self.level[t] as i32 + (self.dug[t] % EARTH_LEVEL) as i32
+    }
+
+    /// The same in levels.
+    #[inline(always)]
+    pub fn height(&self, t: usize) -> f64 {
+        0.5 * self.lies(t) as f64
+    }
+
+    /// Does a ladder lean between these two, which have a side in common?
+    pub fn ladder(&self, from: usize, to: usize) -> bool {
+        let ((x, y), (nx, ny)) = (self.grid.place(from), self.grid.place(to));
+        let bits = self.rungs[from];
+        bits != 0 && SIDES.iter().enumerate().any(|(k, &s)| s == (nx - x, ny - y) && bits >> k & 1 == 1)
+    }
+
+    /// What it takes a grown body with free hands to get from one tile to one of the eight around it, as far as the
+    /// ground goes. A tall step is climbed straight on, never across a corner, and nobody squeezes through where two
+    /// tall blocks touch.
+    pub fn step(&self, from: usize, to: usize) -> Step {
+        let rise = self.lies(to) - self.lies(from);
+        let ((x, y), (nx, ny)) = (self.grid.place(from), self.grid.place(to));
+        let across = x != nx && y != ny;
+        if rise.abs() <= MAX_STEP {
+            let near = |t: usize| (self.lies(t) - self.lies(from)).abs() <= MAX_STEP;
+            let shut = across && self.steep && [(x, ny), (nx, y)].iter().all(|&(x, y)| !near(self.grid.tile(x, y).unwrap()));
+            return if shut { Step::Shut } else { Step::Open };
+        }
+        if across || !self.steep {
+            return Step::Shut;
+        }
+        let high = 0.5 * rise.abs() as f64;
+        if high <= LADDER_REACHES && self.ladder(from, to) {
+            return Step::Climb(ON_RUNGS * high);
+        }
+        let over = high - WALKED;
+        match rise > 0 {
+            true if high <= CLIMBED => Step::Climb(CLIMB * over * over),
+            false if high <= CLIMBED => Step::Climb(CLIMBS_DOWN * CLIMB * over * over),
+            false if high <= JUMPED || self.kind[to] <= FRESH => Step::Drop(high),
+            _ => Step::Shut,
+        }
+    }
+
+    /// Can one walk between two neighbouring tiles? Not over a tall step or the edge of the map.
     #[inline]
     pub fn passable(&self, x0: i32, y0: i32, x1: i32, y1: i32) -> bool {
         let Some(there) = self.grid.tile(x1, y1) else { return false };
         let here = y0 as usize * self.grid.w + x0 as usize;
-        (self.level[there] as i32 - self.level[here] as i32).abs() <= MAX_STEP
+        (self.lies(there) - self.lies(here)).abs() <= MAX_STEP
     }
 
-    pub fn generate(grid: Grid, rng: &mut Rng) -> Land {
+    pub fn generate(grid: Grid, steep: bool, rng: &mut Rng) -> Land {
         let mut f = heights(grid, rng);
         let mut ranked = f.clone();
         ranked.sort_by(f64::total_cmp);
@@ -136,9 +188,17 @@ impl Land {
         for _ in 0..2 {
             f = erode(grid, &f, sea, &rain);
         }
+        let mut enough = None;
+        if steep {
+            let before = f.clone();
+            let (keep, tiles) = waterside(grid, &f, sea, &rain);
+            break_into_cliffs(grid, &mut f, sea, &keep, &mut Rng::from_seed(rng.clone().below(1 << 30) as u64));
+            fill_new_hollows(grid, &before, &mut f, sea);
+            enough = enough_for(tiles, grid, &f, sea, &rain);
+        }
         let mut level = terraces(&f, sea);
         let plain = level.clone();
-        let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[] };
+        let course = Course { enough, lakes: &[], dams: &[], ditches: &[] };
         let water = rivers(grid, &f, sea, &rain, &mut level, course);
         let still = |t: usize| water.fresh[t] && water.flowx[t] == 0.0 && water.flowy[t] == 0.0;
         let first = First {
@@ -153,6 +213,8 @@ impl Land {
         let n = first.heights.len();
         let mut map = Land {
             dug: vec![0; n],
+            rungs: vec![0; n],
+            steep,
             props: vec![0; n],
             grid,
             wind,
@@ -379,7 +441,7 @@ impl Land {
                     dry.push(t as u32);
                 }
                 self.grid.sides(t, |k| {
-                    let gentle = (self.level[k] as i32 - self.level[t] as i32).abs() <= MAX_STEP;
+                    let gentle = (self.lies(k) - self.lies(t)).abs() <= MAX_STEP;
                     if gentle && !seen[k] && self.kind[k] != SEA {
                         seen[k] = true;
                         stack.push(k);
@@ -436,7 +498,7 @@ mod tests {
     #[test]
     fn wood_that_comes_and_goes_is_found_as_if_looked_for_anew() {
         let mut rng = Rng::from_seed(5);
-        let mut land = Land::generate(Grid { w: 40, h: 48 }, &mut rng);
+        let mut land = Land::generate(Grid { w: 40, h: 48 }, true, &mut rng);
         for k in 0..600 {
             let t = rng.below(land.kind.len());
             // First it is all cut down, then it grows back.

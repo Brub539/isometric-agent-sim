@@ -5,6 +5,8 @@ import { CLIMBS, CLINGS, DIPS, DRAWS, IDLE, MILKS, POSES, POURS, REELS, SLEEPS, 
 import { makeRoom } from "./apart.js";
 import { ADULT, EVENTS, FRESH, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
+import { LEANS, PIECE, SIDES } from "./ladders.js";
+import { RISE } from "./land.js";
 import { aimed } from "./weapons.js";
 
 const PACE = 1.6; // acts done in a second
@@ -24,6 +26,11 @@ const BACK = 0.3; // tiles from the middle of a parent to the child on its back
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
 const [GIVES, HITS, HUNTS, BREAKS] = ["Give", "Hit", "Hunt", "Break in"].map((name) => act(name));
+const [LEAN, RUNGS] = [LEANS / PIECE, 0.17]; // of a ladder, and tiles from the face at its top to whoever climbs it
+const HOLDS = { up: 0.17, down: 0.13 }; // tiles from the face of a step to whoever climbs it
+const CLEAR = 0.24; // tiles from the middle of a tile within which somebody comes down on it
+const FALLS = 0.3; // seconds that a fall over one level takes; over four twice as long
+const LIES_THERE = 1.3; // seconds that somebody stays down after a fall that hurt
 const NOCK = 3; // ticks between two arrows, as in the engine
 const FIGHTS = [HITS, HUNTS, BREAKS]; // acts with a weapon up
 const GRAZER = 1;
@@ -43,7 +50,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, fell: -99, harms: false, hangs: 0, grip: [0, 0], part: 0, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -59,6 +66,7 @@ export class Moves {
       const b = j === undefined ? null : this.body(now, j);
       if (name === "raided" && a) this.turn(a, this.land.centre(t), BREAKS);
       if (name === "stole" && a) this.pass(this.heap(t), a, now.held_look[i]);
+      if (name === "fell" && a) this.fall(a, whom / 2, t);
       if (name === "drivenOut" && b) Object.assign(b, { thrown: this.time, reels: this.time });
       if (a && (name === "missed" || name === "pierced")) this.turn(a, aimed(now, b, whom, this.land.centre(t)), now.last_action[i]);
       if (b && (name === "missed" || name === "pierced")) b.wards = this.time;
@@ -93,6 +101,54 @@ export class Moves {
   /** Turns a body to a point, to do something there. */
   turn(body, [x, y], act) {
     Object.assign(body, { faces: Math.atan2(x - body.x, y - body.y), act, since: this.time });
+  }
+
+  /** Down over so many levels at once, from wherever it was last drawn to tile t. */
+  fall(body, levels, t) {
+    const { land } = this;
+    const [x, y] = land.centre(t);
+    const ground = land.at(x, y);
+    const inside = (v, c) => c + clamp(v - c, -CLEAR, CLEAR);
+    const drop = { from: body.feet?.high ?? ground + levels * RISE, to: ground };
+    Object.assign(body, { fell: this.time, drop, harms: levels > 1, takes: FALLS * Math.sqrt(levels), over: undefined });
+    body.grip = [inside(body.x, x), inside(body.y, y)]; // clear of the face
+  }
+
+  /** How high somebody is who falls at this moment, or undefined. */
+  falling(body) {
+    const part = (this.time - body.fell) / (body.takes ?? 1);
+    return part < 1 ? body.drop.from + (body.drop.to - body.drop.from) * part * part : undefined;
+  }
+
+  /** Whoever climbs clings to the face of the step, turned to it, as far up as it has come. */
+  climb({ now, layout }, i, body, dt) {
+    const { climbed, climbs_to: to, climbs_for: whole } = now;
+    const climbs = climbed?.[i] > 0 && to?.[i] >= 0;
+    if (climbs) {
+      const land = this.land;
+      const [x, y] = land.centre(land.tile(body.x, body.y));
+      const [u, v] = land.centre(to[i]);
+      const here = land.tile(x, y);
+      body.ends = [land.at(x, y) + layout.deck(here), land.at(u, v) + layout.top(to[i])];
+      const up = body.ends[1] >= body.ends[0];
+      const far = Math.max(Math.abs(u - x), Math.abs(v - y)) || 1;
+      const [dx, dy] = [(u - x) / far, (v - y) / far];
+      body.part = clamp(climbed[i] / Math.max(1, whole[i]));
+      // A ladder leans away from the face, further down more so.
+      const side = SIDES.findIndex(([a, b]) => a === dx && b === dy);
+      const ladder = side >= 0 && land.rungs?.[here] & (1 << side);
+      const foot = Math.abs(body.ends[1] - body.ends[0]) * (up ? 1 - body.part : body.part);
+      const off = 0.5 + (up ? -1 : 1) * (ladder ? RUNGS + LEAN * foot : up ? HOLDS.up : HOLDS.down);
+      // Where along the edge somebody came to it, there it climbs.
+      const along = clamp((body.x - x) * -dy + (body.y - y) * dx, -0.3, 0.3);
+      body.grip = [x + off * dx - along * dy, y + off * dy + along * dx];
+      body.over = to[i];
+      body.faces = up ? Math.atan2(dx, dy) : Math.atan2(-dx, -dy);
+      body.since = this.time;
+    } else if (body.over !== undefined && this.land.tile(body.x, body.y) === body.over) body.part = 1;
+    const falls = this.falling(body) !== undefined;
+    body.hangs += ((climbs || falls ? 1 : 0) - body.hangs) * ease(falls ? 25 : climbs ? 7 : 5, dt);
+    if (!climbs && body.hangs < 0.02) [body.hangs, body.over] = [0, undefined];
   }
 
   /** Food goes from one place to another through the air. */
@@ -161,10 +217,12 @@ export class Moves {
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
     body.steps = (body.steps + Math.min(far * STRIDE, dt * 3)) % 1;
+    this.climb(view, i, body, dt);
     const busy = this.time - body.since < HELD;
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
-    const sleeps = now.asleep[i] > 0;
+    const down = this.time - body.fell - (body.takes ?? 0) < LIES_THERE && body.harms;
+    const sleeps = now.asleep[i] > 0 || down;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
     const draws = now.drawn?.[i] > 0;
     const wards = this.time - body.wards < WARDS;
@@ -178,7 +236,6 @@ export class Moves {
     const wet = now.soaked[i];
     body.pose = between(body.pose, sleeps ? SLEEPS(this.time * BREATHS + body.uid * 0.37, wet) : goal, ease(14, dt));
     body.shivers = wet > 0.3 ? SHIVER * wet * Math.sin(this.time * 38 + body.uid) : 0;
-    body.climbs = now.climbed?.[i] > 0 ? Math.min(0.3, now.climbed[i] / 60) : 0;
     this.sit(now, i, body, dt);
   }
 
@@ -219,8 +276,9 @@ export class Moves {
 
   /** Where forager i is drawn. */
   place(i) {
-    const { x, y, aside } = this.bodies[i];
-    return [x + aside[0], y + aside[1]];
+    const { x, y, aside, hangs, grip } = this.bodies[i];
+    const at = [x + aside[0], y + aside[1]];
+    return hangs ? at.map((v, k) => v + (grip[k] - v) * hangs) : at;
   }
 
   /** Food on its way from one pair of hands to the other: `part`, 0 to 1, of the way is done. */
@@ -228,10 +286,17 @@ export class Moves {
     return this.gifts.map((gift) => ({ ...gift, part: (this.time - gift.since) / HELD }));
   }
 
-  /** How high a body is above its footing: thrown out of a home, or climbing. In tiles. */
+  /** How high a body is above its footing: thrown out of a home. In tiles. */
   flight(body) {
     const part = clamp((this.time - body.thrown) / THROWN);
-    return LEAP * Math.sin(part * Math.PI) + (body.climbs ?? 0);
+    return LEAP * Math.sin(part * Math.PI);
+  }
+
+  /** The height of the feet of a body that stands at `ground`, or hangs on the face of a step. `tall`: its own. */
+  footing(body, ground) {
+    if (!body.hangs || body.over === undefined) return ground;
+    const [low, high] = body.ends;
+    return ground + (low + (high - low) * body.part - ground) * body.hangs;
   }
 
   /** How hard a body was just struck, from 1 to 0. */

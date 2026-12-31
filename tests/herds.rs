@@ -3,7 +3,7 @@
 use isosim_engine::constants::*;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
-use isosim_engine::world::plants::{Seed, FIRST};
+use isosim_engine::world::plants::{FIRST, Seed};
 
 /// People are all alike here, unless a test is about how they differ.
 const EVERYTHING: u32 = EVERY_PART & !NATURE;
@@ -18,6 +18,11 @@ fn garden(without: u32, care: f64) -> (World, usize, usize) {
     (1..).find_map(|seed| garden_on(seed, without, care)).unwrap()
 }
 
+/// Gardens on several islands.
+fn gardens(without: u32, care: f64) -> impl Iterator<Item = (World, usize, usize)> {
+    (1..).filter_map(move |seed| garden_on(seed, without, care)).take(5)
+}
+
 fn garden_on(seed: u64, without: u32, care: f64) -> Option<(World, usize, usize)> {
     let mut w = world(without, seed);
     let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == GRAZER).unwrap();
@@ -28,10 +33,7 @@ fn garden_on(seed: u64, without: u32, care: f64) -> Option<(World, usize, usize)
         let (x, y) = w.map.grid.place(t);
         let around = (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (x + dx, y + dy)));
         let mut around = around.map(|(x, y)| w.map.grid.tile(x, y));
-        w.has_grass(t)
-            && around.all(|n| {
-                n.is_some_and(|n| w.map.kind[n] > FRESH && w.map.level[n] == w.map.level[t])
-            })
+        w.has_grass(t) && around.all(|n| n.is_some_and(|n| w.map.kind[n] > FRESH && w.map.level[n] == w.map.level[t]))
     };
     let t = (0..w.map.kind.len()).find(flat)?;
     (w.animals.x[a], w.animals.y[a]) = w.map.grid.centre(t);
@@ -65,28 +67,29 @@ fn grazers_eat_gardens_and_leave_wild_plants() {
 #[test]
 fn a_hungry_grazer_is_drawn_to_a_garden_and_a_fence_stops_it() {
     let comes = |without: u32, fence: bool| {
-        let (mut w, a, f) = garden(without, 1.0);
-        let t = w.plants.tile[f] as usize;
-        let (x, y) = w.map.grid.place(t);
-        if fence {
-            let mut around = vec![];
-            w.map.grid.sides(t, |n| around.push(n));
-            for n in around {
-                w.pile_up(n, 1.0, 0.0, false, None);
+        gardens(without, 1.0).any(|(mut w, a, f)| {
+            let t = w.plants.tile[f] as usize;
+            let (x, y) = w.map.grid.place(t);
+            if fence {
+                let mut around = vec![];
+                w.map.grid.sides(t, |n| around.push(n));
+                for n in around {
+                    w.pile_up(n, 1.0, 0.0, false, None);
+                }
             }
-        }
-        // Four tiles away, on whichever side one can walk.
-        let far = [(4, 0), (-4, 0), (0, 4), (0, -4)];
-        far.iter().any(|(dx, dy)| {
-            let Some(from) = w.map.grid.tile(x + dx, y + dy) else { return false };
-            if w.map.kind[from] <= FRESH {
-                return false;
-            }
-            (w.animals.x[a], w.animals.y[a]) = w.map.grid.centre(from);
-            (0..60).any(|_| {
-                w.tick += 1;
-                w.move_animals();
-                w.animal_tile(a) == t
+            // Four tiles away, on whichever side one can walk.
+            let far = [(4, 0), (-4, 0), (0, 4), (0, -4)];
+            far.iter().any(|(dx, dy)| {
+                let Some(from) = w.map.grid.tile(x + dx, y + dy) else { return false };
+                if w.map.kind[from] <= FRESH {
+                    return false;
+                }
+                (w.animals.x[a], w.animals.y[a]) = w.map.grid.centre(from);
+                (0..60).any(|_| {
+                    w.tick += 1;
+                    w.move_animals();
+                    w.animal_tile(a) == t
+                })
             })
         })
     };
@@ -154,9 +157,7 @@ fn dung_is_what_was_taken_from_the_ground_elsewhere() {
     let (mut w, a, f) = garden(0, 0.0);
     w.uproot(f);
     let all = |w: &World| {
-        w.tiles.rich.iter().sum::<f64>()
-            + w.tiles.dung.iter().sum::<f64>()
-            + w.animals.waste.iter().sum::<f64>()
+        w.tiles.rich.iter().sum::<f64>() + w.tiles.dung.iter().sum::<f64>() + w.animals.waste.iter().sum::<f64>()
     };
     let before = all(&w);
     for _ in 0..400 {

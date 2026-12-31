@@ -28,6 +28,8 @@ pub enum Craft {
     Shield,
     /// Out of a piece of wood that one carries: a post that says whose land it is.
     Post,
+    /// Out of the same: a ladder, against a step that is too tall to climb.
+    Ladder,
 }
 
 impl World {
@@ -120,6 +122,7 @@ impl World {
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
             // Nobody puts one up by the way: only whoever has set out to.
             (a.makes[i] == 1 + Craft::Post as u8 && self.can_post(i, t), Craft::Post),
+            (a.makes[i] == 1 + Craft::Ladder as u8 && self.can_ladder(i), Craft::Ladder),
         ];
         let makes = a.makes[i];
         let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
@@ -150,6 +153,7 @@ impl World {
             Craft::Blocks => return self.dress(i),
             Craft::Barrel => return self.cooper(i, t),
             Craft::Post => return self.work_on_post(i, t),
+            Craft::Ladder => return self.work_on_ladder(i),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }

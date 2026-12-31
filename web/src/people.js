@@ -1,5 +1,6 @@
 // The people: rounded bodies with eyes, feet and hands, in the colour of their group.
 
+import { tread } from "./tread.js";
 import { Model, Rows } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
 import { stature } from "./moves.js";
@@ -154,7 +155,7 @@ export class People {
     this.rows = new Rows(WIDE);
   }
 
-  gather(view) {
+  gather(view, dt) {
     const { now, moves } = view;
     this.rows.clear();
     for (let i = 0; i < now.px.length; i++) {
@@ -166,13 +167,24 @@ export class People {
       const group = rgb(view.groups.of(now, i, view.selected));
       const colour = mix(soak(group, now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
-      const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
+      const ground = this.feet(view, x, y, tall, now.carried[i]);
+      const falls = moves.falling(body);
+      if (falls !== undefined) body.feet = { x, y, high: falls };
+      const stands = falls ?? (body.hangs > 0.05 && body.over !== undefined ? this.hangs(moves, body, ground, x, y) : tread(body, view.land, x, y, ground, now.carried[i] ? 0 : body.walks, dt));
+      const spot = [x, stands + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
       this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i));
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
     this.model.load(this.rows, view.camera);
+  }
+
+  /** On the face of a step: the ground below somebody is no measure for it there. */
+  hangs(moves, body, ground, x, y) {
+    const high = moves.footing(body, ground);
+    body.feet = { x, y, high };
+    return high;
   }
 
   /** The dead lie where they fell, without colour, and sink into the ground in the end. */

@@ -12,8 +12,6 @@ pub const MOST_WOOD: f64 = 4.0;
 pub const CLIMB: f64 = 100.0;
 /// Units of energy a tick of climbing costs a reference body.
 pub const CLIMB_COST: f64 = 0.08;
-/// Levels that nobody climbs, or jumps down.
-pub const TOO_HIGH: f64 = 3.0;
 /// Loads that a hunter does not jump over. A grazer stops at the first.
 pub const LEAP: f64 = 2.0;
 /// Levels of body that a wall hides of whoever stands on it: teeth, or the tops of the logs.

@@ -15,6 +15,8 @@ use crate::settings::*;
 use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
 use crate::world::holds::Holds;
+use crate::world::ladders::Ladder;
+use crate::world::passage::Step;
 use crate::world::limits::usual_limits;
 use crate::world::posts::{Post, NO_POST};
 use crate::world::signs::Signs;
@@ -117,6 +119,10 @@ pub struct World {
     pub holds: Holds,
     /// The post in each block of land.
     pub posts: Vec<Post>,
+    /// Ladders that lean somewhere, see world/ladders.rs.
+    pub ladders: Vec<Ladder>,
+    /// People level the ground for what they build. For trials LEVEL=0 is a world where they don't.
+    pub levels: bool,
 }
 
 impl World {
@@ -125,7 +131,7 @@ impl World {
         let told = |name: &str, what: &str| std::env::var(name).is_ok_and(|v| v == what);
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
-        let map = Land::generate(grid, &mut rng);
+        let map = Land::generate(grid, !told("STEEP", "0"), &mut rng);
         let lies = if set.has(CLIMATE) { climate_of(seed) } else { [0.0; 2] };
         let mut world = World {
             tiles: Tiles::new(set.w * set.h),
@@ -183,6 +189,8 @@ impl World {
             paths: Paths::new(&map),
             known: Known::default(),
             signs: Signs::new(set.w, set.h),
+            ladders: vec![],
+            levels: !told("LEVEL", "0"),
             posts: vec![NO_POST; set.w.div_ceil(BLOCK) * set.h.div_ceil(BLOCK)],
             holds: Holds::new(set.w, set.h),
             set,
@@ -230,7 +238,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => mines level dug props kind flowx flowy land isle rain warmth horizon pool)
+                find!(name; self.map => mines level dug rungs props kind flowx flowy land isle rain warmth horizon pool)
             }
             _ => None,
         }
@@ -363,6 +371,7 @@ impl World {
         self.wear_arms();
         self.age_works();
         self.rot_heaps();
+        self.age_ladders();
         self.forget_trades();
         self.tend_plants();
         self.tick += 1;
@@ -372,7 +381,7 @@ impl World {
     fn forget_tick(&mut self) {
         self.events.clear();
         let a = &mut self.agents;
-        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet] {
+        for column in [&mut a.moved, &mut a.bitter, &mut a.sweet, &mut a.fell] {
             column.fill(0.0);
         }
         for column in [&mut a.born, &mut a.conceived] {
@@ -428,7 +437,7 @@ impl World {
         }
         self.agents.energy[i] -= cost;
         if self.agents.hurt[i] >= 1.0 {
-            self.die(i, FOUGHT);
+            self.die(i, if self.agents.fell[i] > 0.0 { FELL } else { FOUGHT });
         } else if self.agents.energy[i] <= 0.0 {
             self.die(i, STARVED);
         }
@@ -493,7 +502,8 @@ impl World {
         match act {
             1..=8 => {
                 let ((x, y), a) = (self.map.grid.place(self.ground(i)), act as usize);
-                self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a])
+                let there = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
+                there.is_some_and(|n| self.map.step(self.ground(i), n) != Step::Shut)
             }
             EAT => {
                 let here = self.within_reach(i, t).filter(|(from, _)| *from != Source::Hands);

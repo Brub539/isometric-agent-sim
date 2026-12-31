@@ -132,10 +132,12 @@ fn a_home_that_is_built_for_somebody_is_theirs() {
         w.agents.load[hand] = 1.0;
         works(&mut w, 4);
     }
-    let h = w.home_on(t + 1).expect("it stands");
+    let there = w.agents.home[lucky] as usize; // beside the store, but not before its door
+    assert!(w.map.grid.place(there).0.abs_diff(w.map.grid.place(t).0) <= 2);
+    let h = w.home_on(there).expect("it stands");
     assert!(w.homes.strength[h] > HUT + 0.1);
     assert_eq!((w.homes.owner[h], w.homes.house[h]), (w.agents.uid[lucky], w.agents.house[lucky]));
-    assert_eq!((w.agents.home[lucky], w.agents.home[hand]), (t as i32 + 1, -1));
+    assert_eq!((w.agents.home[lucky], w.agents.home[hand]), (there as i32, -1));
     assert!(w.agents.owed[hand] > 0.0);
 }
 

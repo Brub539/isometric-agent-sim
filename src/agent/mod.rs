@@ -245,6 +245,14 @@ table! {
         blocked: bool = false,
         /// Ticks for which it has been climbing what is in its way.
         climbed: f64 = 0.0,
+        /// The tile it climbs to, and the ticks that takes; and the levels that it fell or jumped down this tick.
+        climbs_to: i32 = -1,
+        climbs_for: f64 = 0.0,
+        fell: f64 = 0.0,
+        /// Where it is about to set up a ladder, as four times a tile plus a side of it, or -1; and when it last looked for
+        /// such a place.
+        rungs_at: i32 = -1,
+        looked_round: i32 = -1000,
         /// Why it died this tick, or LIVING.
         died: u8 = 0,
         /// 1 + the mother's row for a child of this tick.

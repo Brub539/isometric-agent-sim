@@ -33,7 +33,7 @@ impl World {
         let (x, y) = map.grid.place(t);
         for a in 1..AROUND {
             let Some(n) = map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
-            let cliff = map.level[t] as i32 - map.level[n] as i32 > MAX_STEP;
+            let cliff = map.lies(t) - map.lies(n) > MAX_STEP;
             if map.kind[n] <= FRESH || cliff {
                 soft |= EDGES[a];
             }
@@ -69,18 +69,58 @@ impl World {
         }
     }
 
-    /// Would anybody still get off tile t on foot, if it were so much higher?
+    /// Would anybody still get off tile t on foot, if it were so many loads of earth higher?
     fn leaves_way(&self, t: usize, higher: i32) -> bool {
-        let level = |t: usize| self.map.level[t] as i32;
         let mut way = false;
-        self.map.grid.sides(t, |n| way |= (level(t) + higher - level(n)).abs() <= MAX_STEP);
-        way
+        self.map.grid.sides(t, |n| way |= (self.map.lies(t) + higher - self.map.lies(n)).abs() <= MAX_STEP);
+        way && !self.shuts_in(t, higher as f64 * EARTH_RISE)
+    }
+
+    /// If the top of tile t, or of the wall on it, were so many levels higher: would that shut anybody in, there or
+    /// beside it, in a place that no walking and no climbing with bare hands leads out of?
+    pub(super) fn shuts_in(&self, t: usize, higher: f64) -> bool {
+        if !self.map.steep {
+            return false;
+        }
+        let top = |n: usize| self.map.height(n) + self.footing(n) + if n == t { higher } else { 0.0 };
+        let (grid, (x, y)) = (self.map.grid, self.map.grid.place(t));
+        let beside = |x: i32, y: i32| (1..AROUND).filter_map(move |a| grid.tile(x + STEP_X[a], y + STEP_Y[a]));
+        // Only a step that is too high for bare hands shuts anything.
+        let tall: Vec<usize> = beside(x, y).filter(|&n| (top(n) - top(t)).abs() > CLIMBED).collect();
+        if tall.is_empty() {
+            return false;
+        }
+        let gets_out = |from: usize| {
+            let mut seen = vec![from];
+            let mut k = 0;
+            while k < seen.len() && seen.len() < ROOM_ENOUGH {
+                let n = seen[k];
+                k += 1;
+                let (x, y) = grid.place(n);
+                for m in beside(x, y) {
+                    if self.map.kind[m] == SEA {
+                        return true;
+                    }
+                    if (top(m) - top(n)).abs() <= CLIMBED && !seen.contains(&m) {
+                        seen.push(m);
+                    }
+                }
+            }
+            seen.len() >= ROOM_ENOUGH
+        };
+        !gets_out(t) || tall.into_iter().any(|n| !gets_out(n))
     }
 
     /// By how many levels tile t rises when so many loads of earth are added.
     fn rises(&self, t: usize, loads: i8) -> i32 {
         let dug = self.map.dug[t];
         ((dug + loads) / EARTH_LEVEL - dug / EARTH_LEVEL) as i32
+    }
+
+    /// The home that i is building on: the ground around it may be levelled up to its door.
+    fn levels_for(&self, i: usize) -> Option<usize> {
+        let builds = matches!(self.agents.goal[i], SETTLE | MASON);
+        usize::try_from(self.agents.goal_at[i]).ok().filter(|_| builds).and_then(|t| self.home_on(t))
     }
 
     /// Can i dig where it stands? Its hands must hold nothing but earth.
@@ -93,7 +133,7 @@ impl World {
             && self.tiles.work[t] < 0
             && self.tiles.fire[t] <= 0
             && self.tiles.site[t] < 0
-            && !self.before_a_door(t)
+            && !self.before_door_of(t, self.levels_for(i))
             && !self.tiles.wet[t]
             && !self.tiles.ice[t]
             && map.props[t] == 0;
@@ -104,7 +144,8 @@ impl World {
             && soft
             && bare
             && deeper
-            && self.leaves_way(t, self.rises(t, -1))
+            && !self.is_field(t)
+            && self.leaves_way(t, -1)
     }
 
     /// Digs some of a load out of the ground. Once it is full the ground is so much lower.
@@ -129,9 +170,9 @@ impl World {
     pub(super) fn takes_earth(&self, i: usize, n: usize) -> bool {
         let map = &self.map;
         let open =
-            self.tiles.work[n] < 0 && !matches!(map.kind[n], SEA | FOREST) && self.may_raise(i, n);
+            self.tiles.work[n] < 0 && !matches!(map.kind[n], SEA | FOREST) && self.may_raise_for(i, n, self.levels_for(i));
         let higher = match map.props[n] {
-            0 => map.dug[n] < MOST_EARTH && self.leaves_way(n, self.rises(n, 1)),
+            0 => map.dug[n] < MOST_EARTH && !self.is_field(n) && self.leaves_way(n, 1),
             PILLARS => true,
             _ => false,
         };
@@ -171,8 +212,8 @@ impl World {
         if rises != 0 {
             self.map.level[t] = (self.map.level[t] as i32 + rises).max(1) as i8;
             self.map.warmth[t] -= LAPSE * rises as f64;
-            self.ground_moved(t);
         }
+        self.ground_moved(t);
         self.turns += 1;
         self.stir(t);
     }
@@ -229,11 +270,11 @@ impl World {
         let (kind, work) = (self.map.kind[t], self.work_on(t));
         let taken = self.tiles.home[t] >= 0 || self.tiles.fire[t] > 0 || self.site_on(t).is_some() && what != 4;
         let (loads, dug) = (EARTH_LEVEL, self.map.dug[t]);
-        let earth = !taken && work.is_none() && self.map.props[t] == 0 && kind != SEA;
+        let earth = !taken && !self.is_field(t) && work.is_none() && self.map.props[t] == 0 && kind != SEA;
         match what {
             0 if !taken && kind != SEA && !self.map.floored(t) => {
                 let high = work.map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
-                if high + 2.0 > MOST_LOADS || work.is_some_and(|k| self.works.gate[k]) {
+                if high + 2.0 > MOST_LOADS || work.is_some_and(|k| self.works.gate[k]) || self.shuts_in(t, 2.0 * LOAD_RISE) {
                     return false;
                 }
                 self.set_trees(t, 0.0);
@@ -243,11 +284,12 @@ impl World {
                 && !matches!(kind, FRESH | ROCK | SNOW)
                 && self.map.mines[t] == NONE
                 && dug - loads >= -MOST_EARTH
-                && self.map.level[t] > 1 =>
+                && self.map.level[t] > 1
+                && !self.shuts_in(t, -(loads as f64) * EARTH_RISE) =>
             {
                 self.heap_up(t, -loads)
             }
-            2 if earth && dug + loads <= MOST_EARTH && self.leaves_way(t, 1) => {
+            2 if earth && dug + loads <= MOST_EARTH && self.leaves_way(t, loads as i32) => {
                 self.heap_up(t, loads)
             }
             3 if !taken && work.is_none() && self.takes_pillars(t) => {
@@ -308,11 +350,11 @@ impl World {
         let odds = self.every(SOIL_EVERY) as f64 / EARTH_LASTS;
         for k in (0..self.map.shaped.len()).rev() {
             let t = self.map.shaped[k] as usize;
-            let held = self.tiles.home[t] >= 0 || self.tiles.work[t] >= 0 || self.tiles.site[t] >= 0 || self.map.props[t] > 0;
+            let held = self.tiles.home[t] >= 0 || self.tiles.work[t] >= 0 || self.tiles.site[t] >= 0 || self.map.props[t] > 0 || self.is_field(t);
             let slower = if self.tiles.wet[t] { SCOURED } else { 1.0 };
             if !held && self.rng.unit() < odds / slower {
                 let back = -self.map.dug[t].signum();
-                if self.leaves_way(t, self.rises(t, back)) {
+                if self.leaves_way(t, back as i32) {
                     self.heap_up(t, back);
                 }
             }
@@ -324,6 +366,7 @@ impl World {
         self.see_past(t, true);
         self.move_ways(t);
         self.mark(t);
+        self.check_ladders(t);
         if !self.yards.is_empty() {
             self.find_yards(t);
         }
@@ -343,7 +386,7 @@ impl World {
             return;
         }
         let map = &self.map;
-        let height = |t: usize| map.level[t] as f32 + 0.5 * (map.dug[t] % EARTH_LEVEL) as f32;
+        let height = |t: usize| map.height(t) as f32;
         place[P_HEIGHT] = near * (0.5 * (height(t) - height(here))).clamp(-1.0, 1.0);
         place[P_FIRM] = near * self.firm(t) as f32 / PATCHES as f32;
         place[P_PROPS] = near * map.props[t] as f32 / PILLARS as f32;

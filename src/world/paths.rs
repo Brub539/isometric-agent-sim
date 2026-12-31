@@ -24,6 +24,8 @@ pub const NO_WAY: u16 = u16::MAX;
 const DEAREST: usize = 1024;
 /// The most that a climb counts, in tiles of grass.
 const LONG_CLIMB: f64 = 40.0;
+/// And what a jump that hurts counts: nobody does that who can go another way.
+const JUMPS: f64 = 52.0;
 /// Tiles of grass that one walks in a tick.
 const PACE: f64 = BASE_SPEED * SPEED[GRASS as usize];
 /// Most ways near walls that are kept.
@@ -330,14 +332,32 @@ impl Known {
     }
 }
 
+/// What a step of so many half levels makes of the cost of a tile, if a whole one up makes it `uphill`.
+#[inline]
+pub fn slope(rise: i32, uphill: f64) -> f64 {
+    match rise {
+        2 => uphill,
+        1 => 0.5 + 0.5 * uphill,
+        -1 => 0.5 + 0.5 * DOWNHILL,
+        -2 => DOWNHILL,
+        _ => 1.0,
+    }
+}
+
+/// What it costs beyond that to climb, or to jump, in tiles of level grass. None where there is no way.
+fn over(step: Step) -> Option<f64> {
+    match step {
+        Step::Open => Some(0.0),
+        Step::Climb(ticks) => Some((ticks * PACE).min(LONG_CLIMB)),
+        Step::Drop(_) => Some(JUMPS),
+        Step::Shut => None,
+    }
+}
+
 /// What a step costs in time and effort, next to one tile of level grass.
 pub fn effort(land: &Land, from: usize, to: usize, diagonal: bool) -> f64 {
     let kind = land.footing_kind(from) as usize;
-    let hill = match land.level[to] - land.level[from] {
-        1 => UPHILL,
-        -1 => DOWNHILL,
-        _ => 1.0,
-    };
+    let hill = slope(land.lies(to) - land.lies(from), UPHILL);
     let time = SPEED[GRASS as usize] / SPEED[kind];
     let far = if diagonal { std::f64::consts::SQRT_2 } else { 1.0 };
     0.5 * far * (time + EFFORT[kind] / EFFORT[GRASS as usize] * hill)
@@ -347,11 +367,9 @@ impl Paths {
     fn step(land: &Land, t: usize, a: usize) -> u16 {
         let (x, y) = land.grid.place(t);
         let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
-        if a == 0 || !land.passable(x, y, nx, ny) {
-            return NO_WAY;
-        }
-        let to = land.grid.tile(nx, ny).unwrap();
-        (FINE * effort(land, t, to, a % 2 == 0)).round().max(1.0) as u16
+        let Some(to) = land.grid.tile(nx, ny).filter(|_| a > 0) else { return NO_WAY };
+        let Some(over) = over(land.step(t, to)) else { return NO_WAY };
+        (FINE * (effort(land, t, to, a % 2 == 0) + over)).round().max(1.0) as u16
     }
 
     pub fn new(land: &Land) -> Self {
@@ -550,12 +568,8 @@ impl World {
     pub fn step_cost(&self, t: usize, a: usize, who: Who) -> u16 {
         let (x, y) = self.map.grid.place(t);
         let Some(to) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return NO_WAY };
-        let climb = match self.step_into(t, to, who) {
-            Step::Open => 0.0,
-            Step::Climb(ticks) => (ticks * PACE).min(LONG_CLIMB),
-            Step::Shut => return NO_WAY,
-        };
-        (FINE * (effort(&self.map, t, to, a % 2 == 0) + climb)).round().max(1.0) as u16
+        let Some(over) = over(self.step_into(t, to, who)) else { return NO_WAY };
+        (FINE * (effort(&self.map, t, to, a % 2 == 0) + over)).round().max(1.0) as u16
     }
 
     /// The ways around tile t have to be worked out anew, because something was raised or lowered

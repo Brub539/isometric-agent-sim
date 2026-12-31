@@ -185,7 +185,7 @@ impl World {
     }
 
     /// The same, but for the door of home `own`.
-    fn before_door_of(&self, t: usize, own: Option<usize>) -> bool {
+    pub(super) fn before_door_of(&self, t: usize, own: Option<usize>) -> bool {
         if !self.on_grid {
             return false;
         }
@@ -202,7 +202,7 @@ impl World {
     }
 
     /// Does somebody work the ground of tile t?
-    pub(crate) fn is_field(&self, t: usize) -> bool {
+    pub fn is_field(&self, t: usize) -> bool {
         self.tiles.tilled[t] > WORKED
     }
 
@@ -233,7 +233,7 @@ impl World {
     }
 
     /// Is there something on tile t that would be out of reach once a building stood over it?
-    fn litters(&self, t: usize) -> bool {
+    pub(super) fn litters(&self, t: usize) -> bool {
         let tiles = &self.tiles;
         let heaps = tiles.heap_wood[t] + tiles.heap_stone[t] + tiles.heap_ore[t] + tiles.heap_earth[t];
         tiles.pile_look[t] >= 0 || tiles.pit_look[t] >= 0 || tiles.arms[t] >= 0 || heaps > 0.0
@@ -242,6 +242,12 @@ impl World {
     /// Can this building stand on these squares? If not, why, and on which tile that is. `own` is the home that grows
     /// into them.
     pub fn fits_on(&self, what: usize, plot: Plot, own: Option<usize>) -> Result<(), (Why, usize)> {
+        self.loads_for(what, plot, own, 0).map(|_| ())
+    }
+
+    /// The same where up to so many loads of earth may be moved to make the squares level, with the one that a home
+    /// stands on already. Returns how many it takes.
+    pub(super) fn loads_for(&self, what: usize, plot: Plot, own: Option<usize>, most: i32) -> Result<i32, (Why, usize)> {
         let grid = self.map.grid;
         let heart = own.map(|h| self.homes.tile[h] as usize);
         let heart = heart.or_else(|| grid.tile(plot.heart().0, plot.heart().1));
@@ -249,15 +255,20 @@ impl World {
             let (x, y) = (x.clamp(0, grid.w as i32 - 1), y.clamp(0, grid.h as i32 - 1));
             (Why::Edge, grid.tile(x, y).unwrap())
         };
-        let mut level = None;
+        let mut level = own.filter(|_| most > 0).map(|h| self.map.lies(self.homes.tile[h] as usize));
+        let mut loads = 0;
         for s in plot.squares() {
             let t = grid.tile(s.0, s.1).ok_or_else(|| ends(s))?;
             let why = self.why_not(what, t, own);
             if why != Why::Free {
                 return Err((why, t));
             }
-            if *level.get_or_insert(self.map.level[t]) != self.map.level[t] {
-                return Err((Why::Steep, t));
+            let level = *level.get_or_insert(self.map.lies(t));
+            if level != self.map.lies(t) {
+                loads += self.off_level(t, level).filter(|_| most > 0).ok_or((Why::Steep, t))?.abs();
+                if loads > most {
+                    return Err((Why::Steep, t));
+                }
             }
             if Some(t) != heart && self.tiles.fire[t] > 0 {
                 return Err((Why::Fire, t));
@@ -267,7 +278,7 @@ impl World {
             }
         }
         if !self.on_grid {
-            return Ok(());
+            return Ok(loads);
         }
         if SIZES[what].door {
             for s in plot.front() {
@@ -275,7 +286,7 @@ impl World {
                 let taken = self.home_on(t).is_some_and(|h| Some(h) != own)
                     || self.site_on(t).is_some()
                     || self.work_on(t).is_some();
-                let step = (self.map.level[t] - level.unwrap()).abs() as i32;
+                let step = (self.map.lies(t) - level.unwrap()).abs();
                 if taken || step > MAX_STEP || self.map.kind[t] <= FRESH && !self.map.floored(t) {
                     return Err((Why::ShutIn, t));
                 }
@@ -285,7 +296,7 @@ impl World {
         if what == A_MILL && !self.beside_a_stream(plot) {
             return Err((Why::NoRiver, heart.unwrap()));
         }
-        Ok(())
+        Ok(loads)
     }
 
     /// What burns keeps its distance from roofs, and roofs from that.
@@ -453,7 +464,7 @@ impl World {
             && self.vacant(t)
             && self.carries_plant(t)
             && self.map.kind[t] > FRESH
-            && self.block_of_field(t).any(|n| n != t && self.is_field(n) && self.map.level[n] == self.map.level[t])
+            && self.block_of_field(t).any(|n| n != t && self.is_field(n) && self.map.lies(n) == self.map.lies(t))
     }
 
     /// A bare square of the same field as t that has been dug and has no plant yet, or else tile n.
@@ -480,8 +491,8 @@ impl World {
         }
         let seed = self.in_hands(i).is_some_and(|f| f.look != MEAT && f.amount >= 2.0 * SEEDLING);
         let (x, y) = self.map.grid.place(t);
-        let sows = |n: usize| seed && self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n);
-        let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.level[n] == self.map.level[t];
+        let sows = |n: usize| seed && self.map.lies(n) == self.map.lies(t) && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n);
+        let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.lies(n) == self.map.lies(t);
         self.block_of_field(t).filter(|&n| n != t && (grows(n) || sows(n) || self.joins_field(n))).min_by_key(|&n| {
             let (u, v) = self.map.grid.place(n);
             (u - x).abs() + (v - y).abs()
@@ -501,7 +512,7 @@ impl World {
         for a in 0..AROUND {
             let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
             let Some(n) = self.map.grid.tile(nx, ny) else { continue };
-            let level = self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH;
+            let level = self.map.lies(n) == self.map.lies(t) && self.map.kind[n] > FRESH;
             if a > 0 && !(level && self.vacant(n) && self.carries_plant(n)) {
                 continue;
             }
@@ -571,8 +582,8 @@ impl World {
     }
 
     /// The squares that a building on `plot` would take as something larger: with its door where it is if that can be,
-    /// else moved, and at worst turned.
-    fn grown_plot(&self, what: usize, plot: Plot, own: Option<usize>) -> Option<Plot> {
+    /// else moved, and at worst turned. `most`: loads of earth that may be moved for it; the fewer the better.
+    pub(super) fn grown_plot(&self, what: usize, plot: Plot, own: Option<usize>, most: i32) -> Option<Plot> {
         let [across, deep] = self.sizes[what].map(|v| v as i32);
         let (wide, deep_) = if plot.way % 2 == 0 { (across, deep) } else { (deep, across) };
         if plot.wide >= wide && plot.deep >= deep_ {
@@ -588,12 +599,16 @@ impl World {
                 for x in plot.x + plot.wide - wide..=plot.x {
                     let new = Plot { x, y, wide, deep, way };
                     let moved = if turn == 0 { (new.line() - plot.line()).abs() } else { 10 };
-                    if best.is_none_or(|b| moved < b.0) && self.fits_on(what, new, own).is_ok() {
-                        best = Some((moved, new));
+                    if best.is_some_and(|b| moved >= b.0) {
+                        continue;
+                    }
+                    let Ok(loads) = self.loads_for(what, new, own, most) else { continue };
+                    if best.is_none_or(|b| moved + 100 * loads < b.0) {
+                        best = Some((moved + 100 * loads, new));
                     }
                 }
             }
-            if best.is_some() {
+            if best.is_some() && most == 0 {
                 break;
             }
         }
@@ -601,7 +616,7 @@ impl World {
     }
 
     fn grows_out(&self, what: usize, plot: Plot, own: Option<usize>) -> bool {
-        self.grown_plot(what, plot, own).is_some()
+        self.grown_plot(what, plot, own, 0).is_some()
     }
 
     /// The strongest home that can stand where h does: by how firm its squares are, and by the squares that are free
@@ -612,7 +627,7 @@ impl World {
             return most;
         }
         let plot = self.plot_of(h);
-        if most > SOUND_HUT && self.grows_out(A_HOUSE, plot, Some(h)) {
+        if most > SOUND_HUT && self.house_plan(h).is_some() {
             HOUSE
         } else if self.grows_out(A_HUT, plot, Some(h)) {
             SOUND_HUT
@@ -638,7 +653,7 @@ impl World {
     /// Home h takes the squares that it needs as this kind of home. False if they are not free.
     pub(super) fn spread_out(&mut self, h: usize, what: usize) -> bool {
         let old = self.plot_of(h);
-        let Some(new) = self.grown_plot(what, old, Some(h)) else { return false };
+        let Some(new) = self.grown_plot(what, old, Some(h), 0) else { return false };
         if new != old {
             self.cover(h, new);
         }

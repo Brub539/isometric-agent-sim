@@ -141,7 +141,7 @@ impl World {
         let strength = self.homes.strength[h];
         let most = self.could_be(h);
         wood && strength < SOUND_HUT.min(most) - SLIGHT
-            || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i))
+            || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i)) && !self.must_level(h)
             || wood && self.homes.door[h] < self.sound_door(h)
             || self.homes.wood[h] > 0.0 && self.homes.door[h] < self.sound_door(h) + BAR
     }

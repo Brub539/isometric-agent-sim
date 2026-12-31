@@ -7,6 +7,7 @@
 pub mod breaks;
 pub mod doing;
 pub mod errands;
+pub mod terrain;
 pub mod hired;
 pub mod nature;
 pub mod offers;
@@ -102,6 +103,7 @@ impl World {
         (a.goal_since[i], a.goal_asked[i], a.got_on[i]) = (tick, tick, tick);
         (a.goal_had[i], a.goal_to[i], a.goal_step[i], a.goal_did[i]) = (had, -1, SETS_OUT, 0);
         (a.ordered[i], a.seeks[i], a.bumps[i], a.detour[i], a.job[i]) = (false, 0, 0, -1, -1);
+        a.rungs_at[i] = -1;
         a.helps[i] = -1;
         if who.is_some() {
             if goal == CHASE {

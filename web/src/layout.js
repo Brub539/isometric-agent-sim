@@ -1,9 +1,9 @@
 // The walls of the island, tile by tile: what each one joins, which of them are towers, and which doors
 // stand open. Nothing here is a plan: it only looks at what stands beside what.
 
-import { RISE } from "./land.js";
 import { rgb } from "./theme.js";
 
+const LIFT = 0.27; // tiles that each load raises a wall, as in works.js
 const CLIFF = 1; // levels between two tiles that can be walked
 const TOWER = 3; // loads from which a tile can be a tower, and how far it stands above its neighbours
 const ABOVE = 2;
@@ -119,13 +119,13 @@ export class Layout {
 
   /** How high a wall on tile t reaches, or 0. */
   top(t) {
-    return ((this.high?.get(t) ?? 0) / 2) * RISE;
+    return (this.high?.get(t) ?? 0) * LIFT;
   }
 
   /** How high above the ground somebody on tile t stands, in tiles. */
   deck(t) {
     const row = this.by.get(t);
     if (row === undefined || this.all.find((piece) => piece.t === t).gate) return 0;
-    return (this.high.get(t) / 2) * RISE;
+    return this.high.get(t) * LIFT;
   }
 }

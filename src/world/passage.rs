@@ -22,6 +22,8 @@ pub enum Step {
     Open,
     /// So many ticks of climbing, for a grown body with free hands.
     Climb(f64),
+    /// Down so many levels at once, which hurts.
+    Drop(f64),
     Shut,
 }
 
@@ -80,26 +82,49 @@ impl World {
             Who::Kin(..) => false,
         };
         let shut = shut || self.closed_site(to) && !self.closed_site(from);
-        let (low, high) = (self.map.level[from] as f64, self.map.level[to] as f64);
-        let (mine, hurdle) = (self.footing(from), self.hurdle(to, who));
-        // A cliff stays one, unless what one stands on makes up for it.
-        let cliff = high - low - mine > MAX_STEP as f64 || low - high - hurdle > MAX_STEP as f64;
-        if shut || cliff || low + mine - high - hurdle > TOO_HIGH {
+        if shut {
             return Step::Shut;
         }
-        // A gentle slope is no climb, up or down, but what stands on it is one from either side.
-        let rises = high - low;
-        let up = rises - rises.clamp(-1.0, 1.0) + hurdle - mine;
-        if up <= 0.0 {
-            return Step::Open;
+        let (mine, hurdle) = (self.footing(from), self.hurdle(to, who));
+        let rises = self.map.height(to) - self.map.height(from);
+        if let Who::Animal(a) = who {
+            // Four legs go over single steps. A hunter also leaps a fence, and up or down a cliff that stops people
+            // without a ladder: that is what it is built for. A wall on top of a step is too much for it.
+            let hunter = self.animals.kind[a] == HUNTER;
+            let steps = if hunter && hurdle == 0.0 && self.map.steep { POUNCES } else { WALKED };
+            let free = rises.abs() <= steps && (hurdle <= mine || hunter && hurdle < LEAP * LOAD_RISE);
+            return if free { Step::Open } else { Step::Shut };
         }
-        match who {
-            Who::Animal(a) if self.animals.kind[a] == HUNTER && hurdle < LEAP * LOAD_RISE => {
-                Step::Open
-            }
-            Who::Animal(_) => Step::Shut,
-            _ if up > TOO_HIGH => Step::Shut,
-            _ => Step::Climb(CLIMB * up * up),
+        if mine == 0.0 && hurdle == 0.0 {
+            return self.map.step(from, to);
+        }
+        // From feet to feet. A single step of the ground is no climb, up or down, but what stands on it is one from
+        // either side.
+        let whole = rises + hurdle - mine;
+        let up = rises - rises.clamp(-WALKED, WALKED) + hurdle - mine;
+        if !self.map.steep {
+            // As it was before, for trials: everybody gets over anything up to three levels that people raised.
+            let cliff = rises - mine > WALKED || -rises - hurdle > WALKED;
+            return match up {
+                _ if cliff || whole.abs() > 3.0 || up > 3.0 => Step::Shut,
+                up if up <= 0.0 => Step::Open,
+                up => Step::Climb(CLIMB * up * up),
+            };
+        }
+        let laddered = self.map.ladder(from, to);
+        if up > 0.0 {
+            return match whole.max(up) {
+                high if laddered && high <= LADDER_REACHES => Step::Climb(ON_RUNGS * high),
+                high if high <= CLIMBED => Step::Climb(CLIMB * up * up),
+                _ => Step::Shut,
+            };
+        }
+        match -whole {
+            down if down <= WALKED => Step::Open,
+            down if laddered && down <= LADDER_REACHES => Step::Climb(ON_RUNGS * down),
+            down if down <= CLIMBED => Step::Climb(CLIMBS_DOWN * CLIMB * (down - WALKED).powi(2)),
+            down if down <= JUMPED || self.map.kind[to] <= FRESH => Step::Drop(down),
+            _ => Step::Shut,
         }
     }
 
@@ -181,22 +206,32 @@ impl World {
             || self.passes(grid.tile(x, y).unwrap(), grid.tile(nx, ny).unwrap(), Who::Person(i))
     }
 
-    /// Goes on climbing if step a from tile t leads up something. Returns the energy it took.
+    /// Goes on climbing if step a from tile t leads over something tall, or jumps down. Returns the energy it took.
     pub fn climb(&mut self, i: usize, t: usize, a: usize, (x, y): (f64, f64)) -> Option<f64> {
-        if self.works.tile.is_empty() {
-            return None;
-        }
         let (tx, ty) = self.map.grid.place(t);
         let there = self.map.grid.tile(tx + STEP_X[a], ty + STEP_Y[a])?;
         if self.map.grid.tile(x.floor() as i32, y.floor() as i32) != Some(there) {
             return None;
         }
-        let Step::Climb(ticks) = self.step_into(t, there, Who::Person(i)) else { return None };
+        let ticks = match self.step_into(t, there, Who::Person(i)) {
+            Step::Climb(ticks) => ticks,
+            Step::Drop(high) => {
+                (self.agents.x[i], self.agents.y[i]) = (x, y);
+                self.falls(i, high);
+                return Some(0.0);
+            }
+            _ => return None,
+        };
+        let ticks = self.climbing_ticks(i, t, there, ticks);
         // What one holds is in the way: a full load makes it take three times as long.
         let load = self.agents.held[i] / (HANDS * self.agents.mass[i]) + self.agents.load[i];
         let fit = 1.0 - 0.5 * self.agents.hurt[i].min(1.0);
         self.agents.climbed[i] += fit / (1.0 + 2.0 * load);
         self.agents.worked[i] = true;
+        (self.agents.climbs_to[i], self.agents.climbs_for[i]) = (there as i32, ticks);
+        if self.loses_hold(i, t, there) {
+            return Some(0.0);
+        }
         if self.agents.climbed[i] >= ticks {
             (self.agents.x[i], self.agents.y[i]) = (x, y);
             self.agents.climbed[i] = 0.0;

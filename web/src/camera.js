@@ -128,9 +128,17 @@ export class Camera {
 
   /** The tile whose ground shows at a point of the screen. */
   tileAt(sx, sy) {
-    let [x, y] = this.under(sx, sy);
-    for (let k = 0; k < 8; k++) [x, y] = this.under(sx, sy, this.land.at(x, y));
-    return this.land.tile(x, y);
+    // Down along the line of sight, from above the highest block, to the first that is in the way.
+    const { land } = this;
+    const highest = land.tops.reduce((a, b) => Math.max(a, b), 0);
+    const [from, to] = [highest + 0.01, -1].map((high) => [...this.under(sx, sy, high), high]);
+    const steps = Math.ceil(16 * Math.hypot(to[0] - from[0], to[1] - from[1])) + 1;
+    for (let k = 0; k <= steps; k++) {
+      const [x, y, high] = from.map((v, c) => v + ((to[c] - v) * k) / steps);
+      const t = land.tile(x, y);
+      if (high <= Math.max(land.at(x, y), land.waters[t])) return t;
+    }
+    return land.tile(...from);
   }
 
   /** The point of the world under a point of the screen, on a level: that of the one in the middle, if none is given. */

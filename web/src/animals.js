@@ -4,6 +4,7 @@ import { makeRoom } from "./apart.js";
 import { Model, Rows } from "./gl.js";
 import { FRESH } from "./names.js";
 import { Solid, programs } from "./solids.js";
+import { tread } from "./tread.js";
 
 const WIDE = 12; // numbers for each of them
 const SIZE = [0.62, 0.7]; // of each kind: from nose to tail, in tiles
@@ -119,7 +120,7 @@ export class Animals {
     const ground = (t) => (view.shelter(t) ? -1 : land.kind[t] > FRESH ? land.level[t] : -2);
     const bars = (body, x, y) => ground(land.tile(x, y)) !== ground(land.tile(body.x, body.y));
     makeRoom(seen, dt, { room: ROOM, most: ASIDE, bars });
-    for (const body of seen) this.kinds[now.akind[body.a]].rows.add(...this.pose(now, land, body));
+    for (const body of seen) this.kinds[now.akind[body.a]].rows.add(...this.pose(now, land, body, dt));
     for (const kind of this.kinds) {
       kind.model = view.camera.distant ? kind.far : kind.near;
       kind.model.load(kind.rows, view.camera);
@@ -150,13 +151,13 @@ export class Animals {
   }
 
   /** What is drawn of it: its place, and what its legs and head do there. */
-  pose(now, land, body) {
+  pose(now, land, body, dt) {
     const kind = now.akind[body.a];
     const [x, y] = [body.x + body.apart[0], body.y + body.apart[1]];
     const grazes = kind === GRAZER ? 1.5 * body.down : 0;
     const lies = kind === GRAZER ? 0 : body.down;
     const grown = Math.min(1, now.aage[body.a] / GROWN_AT);
-    const spot = [x, land.at(x, y), y, SIZE[kind] * (0.5 + 0.5 * grown)];
+    const spot = [x, tread(body, land, x, y, land.at(x, y), body.speed, dt), y, SIZE[kind] * (0.5 + 0.5 * grown)];
     return [...spot, 1, 1, 1, body.heading, body.steps, body.speed, grazes, lies];
   }
 

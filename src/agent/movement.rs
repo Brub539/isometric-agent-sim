@@ -48,11 +48,7 @@ impl World {
     fn slope(&self, i: usize, t: usize, a: usize) -> f64 {
         let (x, y) = self.map.grid.place(t);
         let Some(ahead) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return 1.0 };
-        match self.map.level[ahead] as i32 - self.map.level[t] as i32 {
-            1 => 1.0 + (UPHILL - 1.0) * self.climbing(i),
-            -1 => DOWNHILL,
-            _ => 1.0,
-        }
+        crate::world::paths::slope(self.map.lies(ahead) - self.map.lies(t), 1.0 + (UPHILL - 1.0) * self.climbing(i))
     }
 
     /// Walks one step in direction a, or slides along what is in the way. Returns the energy it

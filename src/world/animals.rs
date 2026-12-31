@@ -96,13 +96,22 @@ impl World {
         false
     }
 
+    /// The same, but along whatever is in the way until it ends: one keeps to its left, another to its right.
+    pub fn go_round(&mut self, a: usize, dx: f64, dy: f64) -> bool {
+        let side = if self.animals.uid[a] % 2 == 0 { 1.0 } else { -1.0 };
+        (0..4).any(|k| {
+            let (sin, cos) = (side * std::f64::consts::FRAC_PI_4 * k as f64).sin_cos();
+            self.advance(a, dx * cos - dy * sin, dx * sin + dy * cos)
+        })
+    }
+
     fn roam(&mut self, a: usize) {
         if self.is_drawn(a) {
             return;
         }
         if let Some((dx, dy)) = self.to_mother(a) {
             let far = (dx * dx + dy * dy).sqrt();
-            self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
+            self.go_round(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
             return;
         }
         let d = self.animals.heading[a] as usize;

@@ -15,6 +15,7 @@ mod customs;
 mod page;
 mod rules;
 mod squares;
+mod steps;
 mod stocks;
 mod walls;
 mod weapons;
