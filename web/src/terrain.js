@@ -39,13 +39,60 @@ void main() {
 #endif
 }`;
 
+// The squares for a building: see grid.js for what the four bytes of each say.
+const GRID = `
+/** Near a line, from 1 to 0. \`per\`: lines on a tile. */
+float ruled(vec2 p, float per, float wide) {
+  vec2 off = abs(fract(p * per + 0.5) - 0.5) / per;
+  vec2 pixels = max(fwidth(p), vec2(1e-4));
+  vec2 near = 1.0 - smoothstep(vec2(wide), wide + pixels, off);
+  return max(near.x, near.y);
+}
+vec4 square(vec2 p) { return floor(texelFetch(squares, clamp(ivec2(floor(p)), ivec2(0), textureSize(squares, 0) - 1), 0) * 255.0 + 0.5); }
+vec3 gridded(vec3 seen, vec2 p) {
+  const vec3 FITS = vec3(0.25, 0.85, 0.42), ROOM = vec3(0.9, 0.86, 0.35), TAKEN = vec3(0.98, 0.45, 0.16), UNFIT = vec3(0.23, 0.27, 0.4);
+  vec4 q = square(p);
+  int state = int(q.r), mark = int(q.a);
+  float close = 1.0 - smoothstep(18.0, 34.0, far * 0.5);
+  // Stripes besides colour, for whoever cannot tell the colours apart.
+  float stripe = step(0.5, fract((p.x + p.y) * 2.0));
+  if (state == 1) seen = mix(seen, FITS, 0.42);
+  else if (state == 2) seen = mix(seen, ROOM, 0.3);
+  else if (state == 3) seen = mix(seen, TAKEN, 0.42 + 0.2 * stripe);
+  else if (state == 4) seen = mix(seen, UNFIT, 0.5);
+  else if (state == 5) seen = mix(seen, vec3(1.0, 0.93, 0.75), 0.4);
+  // The 16 small squares of each: those that don't carry are dotted.
+  ivec2 small = ivec2(floor(fract(p) * 4.0));
+  int k = small.y * 4 + small.x;
+  int soft = k < 8 ? (int(q.g) >> k) & 1 : (int(q.b) >> (k - 8)) & 1;
+  float dot_ = 1.0 - smoothstep(0.24, 0.32, length(fract(p * 4.0) - 0.5));
+  if (soft == 1) seen = mix(seen, UNFIT, close * (0.25 + 0.6 * dot_));
+  seen = mix(seen, vec3(1), 0.16 * close * ruled(p, 4.0, 0.0));
+  seen = mix(seen, vec3(1), (0.25 + 0.3 * close) * ruled(p, 1.0, 0.01));
+  if (mark == 0) return seen;
+  vec3 tint = mark == 1 ? vec3(1) : mark == 2 ? vec3(0.95, 0.12, 0.16) : vec3(1);
+  if (mark == 3) return mix(seen, tint, 0.55 * dot_);
+  // The outline runs where the next square is not marked the same.
+  vec2 u = fract(p);
+  float edge = 1.0;
+  if (int(square(p + vec2(1, 0)).a) != mark) edge = min(edge, 1.0 - u.x);
+  if (int(square(p - vec2(1, 0)).a) != mark) edge = min(edge, u.x);
+  if (int(square(p + vec2(0, 1)).a) != mark) edge = min(edge, 1.0 - u.y);
+  if (int(square(p - vec2(0, 1)).a) != mark) edge = min(edge, u.y);
+  seen = mix(seen, tint, mark == 1 ? 0.25 : 0.4);
+  return mix(seen, tint, 1.0 - smoothstep(0.07, 0.07 + fwidth(p.x) + fwidth(p.y), edge));
+}`;
+
 const FRAGMENT = `
 in vec3 at, normal;
 in float open;
 out vec4 colour;
 uniform sampler2D claims, rivals;
 uniform float claiming;
+uniform sampler2D squares;
+uniform float gridding;
 ${LIT}
+${GRID}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98);
 void main() {
   vec3 up = normalize(normal);
@@ -66,6 +113,7 @@ void main() {
   theirs = mix(theirs, rival.rgb / max(rival.a, 0.01), stripe);
   float much = 0.55 * smoothstep(0.04, 0.8, held.a) + 0.25 * smoothstep(0.04, 0.1, rival.a);
   seen = mix(seen, theirs, claiming * max(much, 0.6 * line));
+  if (gridding > 0.0) seen = gridded(seen, at.xz);
   // Where water was poured it is dark until that dries.
   seen *= 1.0 - 0.45 * smoothstep(0.15, 0.55, texture(state, at.xz / size).a + 0.3 * (grain - 0.5));
   seen = shine(seen, at, up, open);

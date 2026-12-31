@@ -15,9 +15,19 @@ impl World {
     /// How many of the 4 by 4 patches of tile t carry something. Those along water and along the edge of
     /// a cliff give way, open water carries nothing, and each pillar holds up four.
     pub fn firm(&self, t: usize) -> u32 {
+        if self.map.floored(t) {
+            return PATCHES;
+        }
+        let held = PILLAR_HOLDS * self.map.props[t] as u32;
+        (PATCHES - self.soft_patches(t).count_ones() + held).min(PATCHES)
+    }
+
+    /// Which of the patches of tile t are soft, a bit for each, whatever pillars there are among them. None under a
+    /// floor.
+    pub fn soft_patches(&self, t: usize) -> u16 {
         let map = &self.map;
         if map.floored(t) {
-            return PATCHES;
+            return 0;
         }
         let mut soft = if map.kind[t] <= FRESH { u16::MAX } else { 0 };
         let (x, y) = map.grid.place(t);
@@ -28,7 +38,7 @@ impl World {
                 soft |= EDGES[a];
             }
         }
-        (PATCHES - soft.count_ones() + PILLAR_HOLDS * map.props[t] as u32).min(PATCHES)
+        soft
     }
 
     /// The strongest home that the ground on tile t carries.
@@ -82,6 +92,8 @@ impl World {
         let bare = self.tiles.home[t] < 0
             && self.tiles.work[t] < 0
             && self.tiles.fire[t] <= 0
+            && self.tiles.site[t] < 0
+            && !self.before_a_door(t)
             && !self.tiles.wet[t]
             && !self.tiles.ice[t]
             && map.props[t] == 0;
@@ -183,7 +195,7 @@ impl World {
     /// Sets the load in on the tile that i has chosen. Returns the energy it took.
     pub fn prop_near(&mut self, i: usize) -> f64 {
         let Ok(n) = usize::try_from(self.agents.aims[i]) else { return 0.0 };
-        if !self.at_hand(self.tile(i), n) || !self.can_prop(i, n) {
+        if !self.at_hand(self.ground(i), n) || !self.can_prop(i, n) {
             return 0.0;
         }
         self.agents.worked[i] = true;
@@ -215,7 +227,7 @@ impl World {
     /// anything changed.
     pub fn shape_by_hand(&mut self, what: usize, t: usize) -> bool {
         let (kind, work) = (self.map.kind[t], self.work_on(t));
-        let taken = self.tiles.home[t] >= 0 || self.tiles.fire[t] > 0;
+        let taken = self.tiles.home[t] >= 0 || self.tiles.fire[t] > 0 || self.site_on(t).is_some() && what != 4;
         let (loads, dug) = (EARTH_LEVEL, self.map.dug[t]);
         let earth = !taken && work.is_none() && self.map.props[t] == 0 && kind != SEA;
         match what {
@@ -245,22 +257,19 @@ impl World {
             }
             6 => return self.dedicate_by_hand(t),
             5 if !taken && work.is_none() && self.carries_home(t) >= WINDBREAK => {
-                let dry = self.map.floored(t) || !matches!(kind, SEA | FRESH | SNOW);
-                if !dry {
-                    return false;
-                }
-                self.set_trees(t, 0.0);
-                let (h, strength) = (self.found_home(t), self.carries_home(t));
-                self.homes.strength[h] = strength;
-                self.homes.door[h] = self.sound_door(h);
-                self.homes.timber[h] = if strength > SOUND_HUT { HOUSE_LOADS } else { 0.0 };
-                self.mark(t);
+                // The best home that fits on this tile and those around it.
+                let best = (A_WINDBREAK..=A_HOUSE).rev().find_map(|what| {
+                    self.best_plot(what, t, 0, None).map(|plot| (what, plot))
+                });
+                let Some((what, plot)) = best else { return false };
+                return self.put_up(what, plot).is_ok();
             }
             4 if self.home_on(t).is_some_and(|h| self.homes.owner[h] < 0) => {
                 let h = self.home_on(t).unwrap();
-                (self.homes.strength[h], self.tiles.home[t]) = (0.0, -1);
-                self.mark(t);
+                self.homes.strength[h] = 0.0;
+                self.uncover(h);
             }
+            4 if self.take_down(t) => {}
             4 if !taken && (work.is_some() || self.map.props[t] > 0 || dug != 0) => {
                 if let Some(k) = work {
                     let (wood, stone) = (self.works.wood[k], self.works.stone[k]);
@@ -299,7 +308,7 @@ impl World {
         let odds = self.every(SOIL_EVERY) as f64 / EARTH_LASTS;
         for k in (0..self.map.shaped.len()).rev() {
             let t = self.map.shaped[k] as usize;
-            let held = self.tiles.home[t] >= 0 || self.tiles.work[t] >= 0 || self.map.props[t] > 0;
+            let held = self.tiles.home[t] >= 0 || self.tiles.work[t] >= 0 || self.tiles.site[t] >= 0 || self.map.props[t] > 0;
             let slower = if self.tiles.wet[t] { SCOURED } else { 1.0 };
             if !held && self.rng.unit() < odds / slower {
                 let back = -self.map.dug[t].signum();

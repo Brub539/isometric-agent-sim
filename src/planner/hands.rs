@@ -219,7 +219,7 @@ impl Planner {
 fn beside(w: &World, t: usize) -> usize {
     let mut found = t;
     w.map.grid.sides(t, |n| {
-        if found == t && w.map.kind[n] > FRESH && w.home_on(n).is_none() && w.tiles.work[n] < 0 {
+        if found == t && w.map.kind[n] > FRESH && w.home_on(n).is_none() && w.may_begin_home(n) {
             found = n;
         }
     });

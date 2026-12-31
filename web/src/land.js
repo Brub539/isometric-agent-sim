@@ -49,7 +49,8 @@ export class Land {
     [this.moved, this.turned] = [0, new Set()];
     this.side = this.width * FINE + 1;
     this.rows = this.height * FINE + 1;
-    this.ways = []; // which way doors open, once somebody has asked
+    this.ways = []; // which way the ground falls, once somebody has asked
+    this.stands = new Map(); // the homes on it, by their tiles: see standing.js
     this.count();
     this.offshore = this.farFrom((kind) => kind !== SEA);
     this.wild = new Float32Array(this.side * this.rows);
@@ -208,23 +209,35 @@ export class Land {
     return Math.round(v) * this.side + Math.round(u);
   }
 
-  /** Levels the ground under every home, given by its tile, and lets it grow wild again elsewhere. Only
-   * around homes that are new or gone does anything change. */
-  build(tiles) {
+  /** Levels the ground under every building, given by its squares, and lets it grow wild again elsewhere. Only
+   * around those that are new or gone does anything change. */
+  build(plots) {
+    const name = (p) => `${p.corner} ${p.wide} ${p.deep}`;
     const before = this.homes ?? [];
-    const [had, has] = [new Set(before), new Set(tiles)];
-    const changed = [...before.filter((t) => !has.has(t)), ...tiles.filter((t) => !had.has(t))];
-    this.homes = tiles;
+    const [had, has] = [before, plots].map((all) => new Set(all.map(name)));
+    const changed = [...before.filter((p) => !has.has(name(p))), ...plots.filter((p) => !had.has(name(p)))];
+    this.homes = plots;
+    const middle = ({ corner, wide, deep }) => [(corner % this.width) + wide / 2, ((corner / this.width) | 0) + deep / 2];
+    // How far off a point is, as if a building were as small as a square.
+    const beside = ({ wide, deep }, dx, dy) => Math.hypot(Math.max(0, Math.abs(dx) - (wide - 1) / 2), Math.max(0, Math.abs(dy) - (deep - 1) / 2));
+    const reach = ({ wide, deep }) => YARD[1] + Math.hypot(wide - 1, deep - 1) / 2;
+    const around = (p, use) => this.near(...middle(p), reach(p), (at, dx, dy) => {
+      const far = beside(p, dx, dy);
+      if (far <= YARD[1]) use(at, far);
+    });
     const anew = new Set();
-    for (const [x, y] of changed.map((t) => this.centre(t)))
-      this.near(x, y, YARD[1], (at) => {
+    for (const p of changed)
+      around(p, (at) => {
         anew.add(at);
         this.heights[at] = this.wild[at];
       });
-    for (const [x, y] of tiles.filter((t) => !this.floors.has(t)).map((t) => this.centre(t))) {
-      if (!changed.some((t) => Math.abs((t % this.width) + 0.5 - x) < 2 * YARD[1] && Math.abs(((t / this.width) | 0) + 0.5 - y) < 2 * YARD[1])) continue;
+    for (const p of plots) {
+      if (this.floors.has(p.corner)) continue;
+      const [x, y] = middle(p);
+      const meets = (q) => middle(q).every((v, k) => Math.abs(v - [x, y][k]) < reach(p) + reach(q));
+      if (!changed.some(meets)) continue;
       const floor = this.wild[this.nearest(x, y)];
-      this.near(x, y, YARD[1], (at, dx, dy, far) => {
+      around(p, (at, far) => {
         if (anew.has(at)) this.heights[at] = floor + (this.heights[at] - floor) * ease(...YARD, far);
       });
     }
@@ -255,14 +268,21 @@ export class Land {
     return clamp(y | 0, 0, h - 1) * w + clamp(x | 0, 0, w - 1);
   }
 
+  /** Where the building on tile t has its middle, or else the tile. */
+  place(t) {
+    const home = this.stands.get(t);
+    return home ? [home.x, home.y] : this.centre(t);
+  }
+
   /** Where tile t has its middle. */
   centre(t) {
     return [(t % this.width) + 0.5, ((t / this.width) | 0) + 0.5];
   }
 
-  /** Which way the door of a home on tile t opens: down the hill. */
+  /** Which way the door of a home on tile t opens. Where none stands: down the hill. */
   outlook(t) {
-    return (this.ways[t] ??= this.downhill(t));
+    const home = this.stands.get(t);
+    return home ? (home.way * Math.PI) / 2 : (this.ways[t] ??= this.downhill(t));
   }
 
   downhill(t) {

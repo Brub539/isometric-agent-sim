@@ -100,7 +100,7 @@ impl World {
         if trees <= 0.0 && !wild || trees >= 1.0 && wild {
             return;
         }
-        let taken = self.tiles.home[t] >= 0 || self.tiles.tilled[t] > WORKED;
+        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t);
         let sown = trees < SEED_TREES && wild && !taken && (reeds || self.seeds_reach(t));
         let g = if sown { SEED_TREES } else { trees };
         let most = if wild { 1.0 } else { (self.tiles.moist[t] / TREES_WANT).min(1.0) };
@@ -120,6 +120,11 @@ impl World {
         let open = matches!(self.map.kind[t], GRASS | FOREST) && self.tiles.trees[t] < YOUNG_WOOD - CUTTINGS * TREES_SET;
         let wet = self.map.woodland[t] || self.tiles.moist[t] >= 0.6 * TREES_WANT;
         self.set.has(STOCKS) && free && open && wet
+    }
+
+    /// Is it such ground, and bare?
+    pub fn wants_trees(&self, t: usize) -> bool {
+        self.takes_trees(t) && !self.map.woody[t] && self.tiles.trees[t] < TWIGS
     }
 
     /// i sets cuttings of the wood it carries into the ground. Returns the energy it took.

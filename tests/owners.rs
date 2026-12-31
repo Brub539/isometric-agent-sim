@@ -16,6 +16,7 @@ pub const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0 };
 pub fn people(n: usize) -> (World, usize) {
     let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !WEATHER & !VILLAGES };
     let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     w.animals.food.fill(0.0);
     let t = (0..w.map.kind.len())
         .find(|&t| w.map.kind[t] == GRASS && w.map.level[t] == w.map.level[t + 1] && w.map.kind[t + 1] == GRASS)

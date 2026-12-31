@@ -24,7 +24,9 @@ const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 fn world(founders: usize, without: u32) -> World {
     let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
-    World::new(set, 3)
+    let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
+    w
 }
 
 /// Puts the first few foragers on one tile of grass, grown, full and well, and everyone else out of
@@ -827,8 +829,7 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            let lived_in = w.agents.home.contains(&(t as i32)) || w.store_of(h).is_some();
-            assert!(w.homes.strength[h] > 0.0 && lived_in);
+            assert!(w.homes.strength[h] > 0.0 && (w.store_of(h).is_some() || w.agents.home.contains(&(t as i32))));
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {
@@ -904,10 +905,10 @@ fn a_shelter_stands_beside_a_plant_or_a_neighbour_and_one_can_move_on() {
     if w.tiles.plant_at[u] < 0 {
         w.sprout(u, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, SOWN);
     }
-    let plant = w.tiles.plant_at[u];
     building(&mut w, t, WINDBREAK);
+    assert!(w.tiles.plant_at[u] >= 0, "what grows beside it goes on growing");
     building(&mut w, u, WINDBREAK);
-    assert_eq!(w.tiles.plant_at[u], plant, "a tile is wide enough for both");
+    assert!(w.tiles.plant_at[u] < 0, "a home has its square to itself");
     assert_eq!(w.agents.home[0], u as i32);
     let old = w.home_on(t).unwrap();
     assert!(w.homes.owner[old] < 0 && w.may_enter(1, t), "what one leaves stands open");

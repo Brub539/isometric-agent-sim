@@ -102,9 +102,9 @@ export class Moves {
 
   /** Where the food of a home lies: in a corner at the back. */
   heap(t) {
-    const [x, y] = this.land.centre(t);
+    const [x, y] = this.land.place(t);
     const way = this.land.outlook(t) + (3 * Math.PI) / 4;
-    return { x: x + 0.6 * Math.sin(way), y: y + 0.6 * Math.cos(way) };
+    return { x: x + 0.4 * Math.sin(way), y: y + 0.4 * Math.cos(way) };
   }
 
   /** One frame on. `where(i)` is where i is at this moment. */
@@ -128,7 +128,7 @@ export class Moves {
     const standing = [];
     for (let i = 0; i < now.px.length; i++) {
       const body = this.bodies[i];
-      if (body && !now.carried[i] && !this.guests.has(land.tile(body.x, body.y)) && camera.sees(body.x, body.y)) standing.push(body);
+      if (body && !now.carried[i] && !view.shelter(land.tile(body.x, body.y)) && camera.sees(body.x, body.y)) standing.push(body);
     }
     const wet = (t) => land.kind[t] <= FRESH;
     // Not in the walls of a home, nor in the water for who stands beside it.
@@ -192,12 +192,14 @@ export class Moves {
 
   /** Inside a home everyone finds a place of their own around the hearth, clear of the door. */
   sit(now, i, body, dt) {
-    const [cx, cy] = [Math.floor(body.x) + 0.5, Math.floor(body.y) + 0.5];
-    const inside = this.guests.get(this.land.tile(body.x, body.y));
+    const here = this.land.tile(body.x, body.y);
+    const home = now.home[here] >= 0 ? now.house[now.home[here]] : here;
+    const [cx, cy] = this.land.place(home);
+    const inside = this.guests.get(home);
     let to = [0, 0];
     if (inside) {
       const share = (inside.indexOf(i) + 0.5) / inside.length;
-      const turn = this.land.outlook(this.land.tile(cx, cy)) + Math.PI * (0.35 + 1.3 * share);
+      const turn = this.land.outlook(home) + Math.PI * (0.35 + 1.3 * share);
       to = [cx + SEAT * Math.sin(turn) - body.x, cy + SEAT * Math.cos(turn) - body.y];
       if (body.walks < 0.2) body.heading += turned(body.heading, turn + Math.PI) * ease(2, dt);
     }

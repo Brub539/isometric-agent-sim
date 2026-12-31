@@ -113,7 +113,7 @@ impl World {
             return None;
         }
         let (dx, dy) = (x as i32 - px as i32, y as i32 - py as i32);
-        self.views.clear(self.tile(i), dx, dy).then_some(d2)
+        self.views.clear(self.ground(i), dx, dy).then_some(d2)
     }
 
     /// Is there anything between two tiles that hides one from the other? It says nothing of how far.

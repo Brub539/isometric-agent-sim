@@ -13,6 +13,7 @@ mod owners;
 mod customs;
 mod page;
 mod rules;
+mod squares;
 mod stocks;
 mod walls;
 mod weapons;

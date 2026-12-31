@@ -281,12 +281,13 @@ impl World {
                 self.map.kind[t] > FRESH
                     && self.map.kind[t] != SNOW
                     && self.home_on(t).is_none()
+                    && (!self.on_grid || self.could_found(t))
                     && self.carries_home(t) >= HOUSE
             })
     }
 
     /// The look of some plant that grows here.
-    fn common_food(&mut self) -> u8 {
+    pub(super) fn common_food(&mut self) -> u8 {
         let there: Vec<usize> =
             (0..self.plants.len()).filter(|&f| self.plants.biomass[f] > 0.0).collect();
         if there.is_empty() {

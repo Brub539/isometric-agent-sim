@@ -67,7 +67,7 @@ impl World {
     /// How much better i does something where it stands than on strange land.
     pub fn on_own_ground(&self, i: usize, much: f64) -> f64 {
         if self.set.has(LAND) {
-            1.0 + much * self.own_hold(i, self.tile(i)) as f64
+            1.0 + much * self.own_hold(i, self.ground(i)) as f64
         } else {
             1.0
         }
@@ -90,7 +90,9 @@ impl World {
 
     /// Could a post of i stand on tile t, and is there none that will do for a while?
     pub fn may_post(&self, i: usize, t: usize) -> bool {
-        let free = self.map.kind[t] > FRESH && self.home_on(t).is_none() && self.tiles.work[t] < 0;
+        let built =
+            self.home_on(t).is_some() || self.site_on(t).is_some() || self.tiles.work[t] >= 0;
+        let free = self.map.kind[t] > FRESH && !built && !self.before_a_door(t);
         if !self.set.has(LAND) || !free {
             return false;
         }
@@ -105,6 +107,14 @@ impl World {
                 });
                 !near && self.own_hold(i, t) < PLAINLY_OURS
             }
+        }
+    }
+
+    /// Something is built on tile t: a post that stood there goes.
+    pub(super) fn clear_post(&mut self, t: usize) {
+        let b = self.block_of(t);
+        if self.posts[b].tile == t as i32 {
+            self.posts[b] = NO_POST;
         }
     }
 
@@ -210,7 +220,7 @@ impl World {
                 && self.agents.age[j] >= ADULT
                 && self.known.get(i, j) < KNOWN
                 && !self.is_ours(i, self.household_of(j))
-                && self.own_hold(i, self.tile(j)) >= OWN_LAND;
+                && self.own_hold(i, self.ground(j)) >= OWN_LAND;
         });
         there
     }

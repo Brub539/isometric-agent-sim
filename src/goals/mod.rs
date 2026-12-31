@@ -79,6 +79,13 @@ impl World {
     /// hunt, of an animal.
     pub fn begin_goal(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
         self.job_ends(i, false);
+        // What and about where is chosen by now. How it fits in there is worked out.
+        let at = match goal {
+            SETTLE => self.home_place(i, self.heart(at)),
+            WALL => self.wall_place(i, at),
+            TEND => self.field_place(at),
+            _ => self.heart(at),
+        };
         let had = self.stands_at(i, goal, at);
         let uid = who.map_or(-1, |j| if goal == CHASE { self.animals.uid[j] } else { self.agents.uid[j] });
         let tick = self.tick;
@@ -127,7 +134,10 @@ impl World {
     /// Somebody from outside tells i to do this. It goes at it like anybody else, and gives up only when it
     /// cannot be done or its life is at stake.
     pub fn order(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
-        self.begin_goal(i, goal, at, who);
+        match who.filter(|_| goal == JOIN) {
+            Some(j) => self.join_in(i, j),
+            None => self.begin_goal(i, goal, at, who),
+        }
         self.agents.ordered[i] = true;
         self.agents.failed[i] = u8::MAX;
     }
@@ -155,7 +165,7 @@ impl World {
             MEAL | GATHER | TEND => nearest(&|n| leaves(n) && stood(n)),
             FEED => person(&|j| a.gut[j] < 0.5 * a.mass[j]),
             JOIN => person(&|j| self.may_join(i, j)),
-            PLANT_TREES => nearest(&|n| self.takes_trees(n) && stood(n)),
+            PLANT_TREES => nearest(&|n| self.wants_trees(n) && stood(n)),
             ATTACK | VISIT => person(&|_| true),
             CHASE => {
                 let game = (0..self.animals.len()).filter(|&k| self.animals.food[k] > 0.0 && self.animals.kind[k] == GRAZER);
@@ -199,6 +209,7 @@ impl World {
             SETTLE | MASON => home.map_or(0.0, |h| self.homes.strength[h]),
             COOPER => home.map_or(0.0, |h| self.homes.barrels[h].floor()),
             FIREWOOD => home.map_or(0.0, |h| self.homes.wood[h]),
+            PLANT_TREES => self.tiles.trees[at],
             WALL => self.work_on(at).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]),
             ATTACK | RAID => self.agents.held[i],
             SMITH => self.agents.iron[i] * self.agents.tool[i],

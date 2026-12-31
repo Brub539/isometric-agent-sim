@@ -26,6 +26,7 @@ const EVERYTHING: u32 = EVERY_PART & !NATURE;
 fn people(n: usize, apart: usize, without: u32) -> (World, usize) {
     let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !without & !WEATHER };
     let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     w.animals.food.fill(0.0);
     let flat = |w: &World, t: usize| {
         (0..=apart * n.max(1) + 1).all(|k| {

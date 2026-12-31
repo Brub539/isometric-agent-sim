@@ -38,7 +38,7 @@ impl World {
     /// The odds that an arrow of i hits something at a point: none where walls and hills hide it.
     fn odds(&self, i: usize, (x, y): (f64, f64), moves: bool) -> f64 {
         let Some(d2) = self.sees(i, x, y, self.range(i)) else { return 0.0 };
-        let (t, u) = (self.tile(i), y as usize * self.set.w + x as usize);
+        let (t, u) = (self.ground(i), y as usize * self.set.w + x as usize);
         let shows = 1.0 - self.hidden(t, u);
         let stands = |t: usize| self.map.level[t] as f64 + self.footing(t);
         let above = stands(t) - stands(u);

@@ -126,7 +126,11 @@ impl World {
         let far = self.rng.unit() < WINDBORNE;
         let reach = if far { WIND_REACH } else { SPREAD_REACH };
         let mut hop = || self.rng.below(2 * reach + 1) as i32 - reach as i32;
-        let Some(t) = g.tile(x + hop(), y + hop()) else { return };
+        let Some(mut t) = g.tile(x + hop(), y + hop()) else { return };
+        // Loose earth next to it catches what falls.
+        if !far && self.is_field(from as usize) {
+            t = self.loose_beside(from as usize, t);
+        }
         let mut seed = self.seed_of(f);
         if self.set.has(ARMS_RACE) {
             seed.toxin = (seed.toxin + PLANT_MUTATION * self.rng.normal()).clamp(0.0, 1.0);
@@ -151,6 +155,8 @@ impl World {
             && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
+            && !(self.on_grid && (self.tiles.home[t] >= 0 || self.site_on(t).is_some()))
+            && !self.before_a_door(t)
     }
 
     fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {

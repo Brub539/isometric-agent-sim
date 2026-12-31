@@ -6,6 +6,7 @@ import { FOREST, MARSH } from "./names.js";
 import { COPY, STANDING, Solid, own, programs } from "./solids.js";
 import { chance, mix, rgb } from "./theme.js";
 
+const SHORT = 0.3; // of their size while the grid shows
 const WOOD = "#6b4f3a";
 const TWIG = "#7d6655";
 const COLD = 14; // C, yearly mean, below which firs grow
@@ -113,12 +114,18 @@ export class Trees {
 
   /** Only those that can be seen are drawn. */
   gather(view, dt, still) {
-    if (!this.plant(view) && still) return;
+    // While somebody looks for a place to build they are cut short, so that one sees the squares.
+    const short = view.grid?.low ? SHORT : 1;
+    if (!this.plant(view) && still && this.short === short) return;
+    this.short = short;
     for (const kind of this.kinds) {
       const { rows, all } = kind;
       kind.model = view.camera.distant ? kind.far : kind.near;
       rows.clear();
-      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
+      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) {
+        const [x, high, y, size, ...rest] = tree;
+        rows.add(x, high, y, size * short, ...rest);
+      }
       kind.model.load(rows, view.camera);
     }
   }

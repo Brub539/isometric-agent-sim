@@ -8,6 +8,8 @@ import { aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js
 import { DEDICATE, FOUND, OFFERS, SAYS, WAGES, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
+import { Placing } from "./placing.js";
+import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
 import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal } from "./names.js";
 import { Pace } from "./pace.js";
@@ -21,6 +23,7 @@ import { Training } from "./training.js";
 import { WANTS, WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
+const FIRST = "island"; // what one sees when the page opens
 const SPEEDS = [1, 4, 16, 32, 64, 128];
 const USUAL = 8; // ticks a second
 const SLOWER = 0.9; // of the speed that was chosen: from here on it says how fast it really goes
@@ -33,7 +36,7 @@ const READING = 4000; // milliseconds for which it says whose land was tapped
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null };
-let engine, view, scene, training, pulse, shaping;
+let engine, view, scene, training, pulse, shaping, placing, sizes;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
@@ -57,10 +60,9 @@ function land() {
   play(true);
 }
 
-async function begin(seed) {
-  page.seed = seed;
-  page.leaving = true;
-  if (await engine.begin({ ...ISLAND, seed }, training.brain)) land();
+async function begin(seed, sizes = page.sizes) {
+  Object.assign(page, { seed, sizes, leaving: true });
+  if (await engine.begin({ ...ISLAND, seed, sizes }, training.brain)) land();
 }
 
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
@@ -107,12 +109,13 @@ function visit(t) {
   $("reply").textContent = "";
   if (t < 0) return;
   const { camera, land } = view;
-  const [x, y] = land.centre(t);
+  const [x, y] = land.place(t);
   camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt });
 }
 
 /** What a tap on the island opens: a person, or else a home, or else whose land it is there. */
 function tap(x, y) {
+  if (placing.on) return placing.judge(view.camera.tileAt(x, y));
   if (shaping.tool) return shape(view.camera.tileAt(x, y));
   const i = view.at(x, y);
   const home = i >= 0 ? -1 : view.homeAt(x, y);
@@ -144,6 +147,13 @@ async function shape(t) {
   if (shaping.tool === tool) shaping.tell(t, view.land, came);
 }
 
+/** Shows at once what came of a change, and whether it was made. */
+function seen(came) {
+  if (!came) return false;
+  look();
+  return came.done;
+}
+
 /** Asks for the brain of forager i. Its connections stay as they are for life; its thoughts come with every look. */
 async function ponder(i) {
   const { uid } = view;
@@ -168,6 +178,7 @@ function write() {
 }
 
 function show(name) {
+  if (name === "sizes") sizes.show();
   document.body.dataset.view = name;
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.value === name));
 }
@@ -176,6 +187,7 @@ function show(name) {
 function look() {
   view.look();
   view.mark(engine.events());
+  placing?.look(false, view.now.tick);
   if (view.selected >= 0) think();
   else if (document.body.classList.contains("watching")) follow(-1);
 }
@@ -190,6 +202,7 @@ function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000);
   last = ms;
   if (document.body.dataset.view === "train") training.draw(ms);
+  if (document.body.dataset.view === "sizes") sizes.draw(dt);
   if (document.body.dataset.view !== "island" || page.leaving) return;
   const blend = page.playing && !pulse.over ? pulse.go(dt, page.speed * USUAL, about(), look) : 1;
   const { clientWidth: wide, clientHeight: high } = $("world");
@@ -357,6 +370,16 @@ const tells = (what) => parent !== window && parent.postMessage(what, "*");
 
 function wire() {
   shaping = new Shaping($("shaping"), $("shape"), () => (view.marked = -1));
+  placing = view.grid = new Placing($("placing"), $("grid"), {
+    more: (...calls) => engine.more(...calls),
+    ask: (...call) => engine.ask(...call),
+    width: () => view.land.width,
+    build: async (call) => seen(await engine.build(call, about())),
+    shape: async (what, t) => seen(await engine.shape(what, t, about())),
+  }, () => {});
+  const only = (one, other, close) => one.addEventListener("click", () => one.getAttribute("aria-pressed") === "true" && other.getAttribute("aria-pressed") === "true" && close());
+  only($("grid"), $("shape"), () => shaping.choose(null));
+  only($("shape"), $("grid"), () => placing.open(false));
   $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
   $("new").onclick = () => {
     begin(Math.floor(Math.random() * 1e6));
@@ -425,14 +448,18 @@ async function main() {
   const findings = JSON.parse(new TextDecoder().decode(found));
   const school = open(brains.buffer, engine.genes);
   results($("results"), findings, school.brains.at(-1), tip);
-  $("views").hidden = !findings.cards.length;
-  show("island");
+  $("views").children[2].hidden = !findings.cards.length;
   const gl = connect($("world"));
   if (!gl) {
     wire();
+    show("island");
     return void ($("told").textContent = "This page needs WebGL 2");
   }
   scene = new Scene(gl);
+  sizes = new Sizes($("sizes"), wasm, (all) => {
+    show("island");
+    begin(Math.floor(Math.random() * 1e6), structuredClone(all));
+  });
   training = new Training(engine, wasm, school, {
     restart: () => begin(page.seed),
     enter,
@@ -440,6 +467,7 @@ async function main() {
   });
   await begin(page.seed);
   wire();
+  show(FIRST);
   requestAnimationFrame(frame);
 }
 

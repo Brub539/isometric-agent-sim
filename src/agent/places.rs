@@ -427,10 +427,10 @@ impl World {
 
     /// The step that brings i closer to a tile, or None when it is there.
     pub fn step_towards(&self, i: usize, goal: usize) -> Option<u8> {
-        let here = self.tile(i);
-        if here == goal {
+        if self.tile(i) == self.heart(goal) {
             return None;
         }
+        let here = self.ground(i);
         let (gx, gy) = self.map.grid.centre(goal);
         let (px, py) = (self.agents.x[i], self.agents.y[i]);
         let Some((_, way)) = self.way(i, here, goal) else {

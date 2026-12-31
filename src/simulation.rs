@@ -17,8 +17,9 @@ use crate::world::paths::Paths;
 use crate::world::holds::Holds;
 use crate::world::posts::{Post, NO_POST};
 use crate::world::signs::Signs;
+use crate::world::squares::usual_size;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Arms, Event, Homes, Jobs, Plants, Tiles, Villages, Works};
+use crate::world::{Animals, Arms, Event, Homes, Jobs, Plants, Sites, Tiles, Villages, Works};
 
 /// A copy goes on just as the world itself would.
 #[derive(Clone)]
@@ -31,6 +32,11 @@ pub struct World {
     pub homes: Homes,
     pub arms: Arms,
     pub works: Works,
+    pub sites: Sites,
+    /// Squares across and deep that each building takes, by its number in SIZES, and whether the grid is in
+    /// force: without it people build as they did before there was one.
+    pub sizes: [[u8; 2]; BUILDINGS],
+    pub on_grid: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -104,6 +110,8 @@ pub struct World {
 
 impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
+        // For trials: GRID=0 is a world without the grid, BEFORE=1 one where everything takes a single square.
+        let told = |name: &str, what: &str| std::env::var(name).is_ok_and(|v| v == what);
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
         let map = Land::generate(grid, &mut rng);
@@ -115,6 +123,9 @@ impl World {
             homes: Homes::new(0),
             arms: Arms::new(0),
             works: Works::new(0),
+            sites: Sites::new(0),
+            sizes: std::array::from_fn(|k| usual_size(k, told("BEFORE", "1"))),
+            on_grid: !told("GRID", "0"),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],
@@ -197,6 +208,7 @@ impl World {
             "homes" => self.homes.column(name),
             "arms" => self.arms.column(name),
             "works" => self.works.column(name),
+            "sites" => self.sites.column(name),
             "villages" => self.villages.column(name),
             "jobs" => self.jobs.column(name),
             "plants" => self.plants.column(name),
@@ -208,9 +220,23 @@ impl World {
         }
     }
 
+    /// The tile that i is on, as far as what it can do there goes: in a building of several squares that is its
+    /// heart, wherever i stands in it.
     #[inline(always)]
     pub fn tile(&self, i: usize) -> usize {
+        self.heart(self.ground(i))
+    }
+
+    /// The square under the feet of i.
+    #[inline(always)]
+    pub fn ground(&self, i: usize) -> usize {
         self.agents.y[i] as usize * self.set.w + self.agents.x[i] as usize
+    }
+
+    /// Where the things of a building lie that stands on tile t, or t itself.
+    #[inline(always)]
+    pub fn heart(&self, t: usize) -> usize {
+        usize::try_from(self.tiles.heart[t]).unwrap_or(t)
     }
 
     pub fn alive(&self) -> usize {
@@ -347,7 +373,7 @@ impl World {
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
-        let t = self.tile(i);
+        let (t, stands) = (self.tile(i), self.ground(i));
         // A sleeper does nothing, not even in the tick in which it surfaces.
         let a = if self.agents.asleep[i] > 0 { REST } else { a };
         // A climb counts only while one keeps at it.
@@ -370,12 +396,12 @@ impl World {
         if let Some(m) = mother {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
-            cost = self.walk(i, t, a as usize);
+            cost = self.walk(i, stands, a as usize);
         } else if !self.set.has(SLEEPING) {
             self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
         if mother.is_none() {
-            self.float(i, t);
+            self.float(i, stands);
         }
         self.nock(i, a);
         cost += self.use_hands(i, a);
@@ -445,7 +471,7 @@ impl World {
         let holds = self.agents.held_look[i];
         match act {
             1..=8 => {
-                let ((x, y), a) = (self.map.grid.place(t), act as usize);
+                let ((x, y), a) = (self.map.grid.place(self.ground(i)), act as usize);
                 self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a])
             }
             EAT => {
@@ -481,7 +507,7 @@ impl World {
                 let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
                 let sows = seeds && self.vacant(t) && self.carries_plant(t);
                 let garden = self.tiles.plant_at[t] >= 0 || sows;
-                self.set.has(FARMING) && (garden || self.raises_trees(i, t))
+                self.set.has(FARMING) && (garden || self.joins_field(t) || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
             PUT_DOWN => self.agents.load[i] > 0.0,

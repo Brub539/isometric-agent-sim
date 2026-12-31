@@ -337,6 +337,7 @@ fn kept_ways_and_views_follow_the_ground() {
 #[test]
 fn whoever_shapes_the_land_by_hand_keeps_to_its_rules() {
     let mut w = island(1, 0, WEATHER);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     let t = (0..w.map.kind.len()).find(|&t| runs(&w, t) && w.firm(t) == 0).unwrap();
     assert!(!w.shape_by_hand(5, t), "no house on open water");
     assert!(w.shape_by_hand(3, t) && w.shape_by_hand(5, t));

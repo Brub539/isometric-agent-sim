@@ -1,5 +1,6 @@
 //! Homes: building, wear, and who owns them. For what happens at the door, see doors.rs.
 
+use super::squares::Plot;
 use super::{Event, Kind};
 use crate::constants::*;
 use crate::simulation::World;
@@ -31,7 +32,8 @@ impl World {
     pub fn each_inside(&self, h: usize, mut f: impl FnMut(usize)) {
         let t = self.homes.tile[h] as usize;
         let (x, y) = self.map.grid.centre(t);
-        self.crowd.each(x, y, 1.0, |j| {
+        let reach = self.homes.wide[h].max(self.homes.deep[h]) as f64;
+        self.crowd.each(x, y, reach, |j| {
             if self.agents.energy[j] > 0.0 && self.tile(j) == t {
                 f(j);
             }
@@ -63,7 +65,7 @@ impl World {
     /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
         let dry = self.map.floored(t) || self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
-        let carries = self.carries_home(t);
+        let carries = self.home_on(t).map_or_else(|| self.carries_home(t), |h| self.borne(h));
         if !self.set.has(HOMES) || !dry || carries < WINDBREAK {
             return false;
         }
@@ -80,7 +82,10 @@ impl World {
             // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
             // wide, with wood to begin it. The old home stays with those who still live there, or stands open
             // to anybody.
-            None => self.has_wood(i, 1e-3) || self.map.wood_at(t),
+            None => {
+                (self.has_wood(i, 1e-3) || self.map.wood_at(t))
+                    && (!self.on_grid || self.could_found(t))
+            }
         }
     }
 
@@ -100,7 +105,7 @@ impl World {
         self.practise(i, WOODWORK);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
-        let most = self.carries_home(t);
+        let most = self.could_be(h);
         if before >= HUT && self.homes.door[h] < sound {
             let mends = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.homes.door[h] = (self.homes.door[h] + mends).min(sound);
@@ -114,12 +119,15 @@ impl World {
             && most >= SOUND_HUT
             && !(before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)))
         {
+            self.spread_out(h, A_HUT);
             let work = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
         } else if before < most && before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
+            self.spread_out(h, A_HOUSE);
             self.set_in(i, h, pace / SETTING);
         } else if self.map.wood_at(t) && before < most && before >= HUT {
             // Trees at the door: one load is cut and set in without a way between.
+            self.spread_out(h, A_HOUSE);
             let some = pace / (SETTING + 1.0 / WINNING[0]);
             self.fell(t, some);
             self.homes.cut[h] += some;
@@ -228,7 +236,10 @@ impl World {
         self.homes.clear(h);
         self.homes.tile[h] = t as u32;
         self.homes.since[h] = self.tick;
-        self.tiles.home[t] = h as i32;
+        // The best of the ways to put it around this tile, or if none is free just the tile.
+        let near = self.on_grid.then(|| self.best_around(A_WINDBREAK, t)).flatten();
+        let (x, y) = self.map.grid.place(t);
+        self.cover(h, near.unwrap_or(Plot { x, y, wide: 1, deep: 1, way: self.downhill(t) }));
         h
     }
 
@@ -244,7 +255,9 @@ impl World {
             let mut low = false;
             // On a bank of earth or on pillars it stands above high water.
             let raised = self.map.dug[t] > 0 || self.map.props[t] > 0;
-            self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH && !raised);
+            for t in self.tiles_of(self.plot_of(h)) {
+                self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH && !raised);
+            }
             let mut burns = 0.0;
             // Where fire can get away, it does that to a home instead of eating at it from outside.
             if !self.fires.is_empty() && !self.set.has(STOCKS) {
@@ -255,9 +268,9 @@ impl World {
                 if self.homes.strength[h] > SOUND_HUT { LASTS[2] } else { LASTS[step.min(1)] };
             let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
             let sinks =
-                if self.homes.strength[h] > self.carries_home(t) + SLIGHT { SINKS } else { 1.0 };
+                if self.homes.strength[h] > self.borne(h) + SLIGHT { SINKS } else { 1.0 };
             self.homes.strength[h] -= worn * sinks;
-            if self.swims(t) {
+            if self.tiles_of(self.plot_of(h)).any(|t| self.swims(t)) {
                 self.homes.strength[h] -= 1.0 / WASHED_AWAY;
             }
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
@@ -266,9 +279,11 @@ impl World {
             self.keep_home(h);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
-                self.tiles.home[t] = -1;
+                self.uncover(h);
                 self.note(Kind::Ruined, -1, self.homes.owner[h], t);
                 self.mark(t);
+            } else if self.homes.wide[h] > 1 || self.homes.deep[h] > 1 {
+                self.draw_in(h);
             }
         }
     }

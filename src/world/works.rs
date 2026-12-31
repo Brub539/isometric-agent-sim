@@ -286,11 +286,15 @@ impl World {
 
     /// Is tile n ground to build on, with nobody on it but i?
     pub(crate) fn may_raise(&self, i: usize, n: usize) -> bool {
-        let free = self.map.kind[n] != SEA && self.tiles.home[n] < 0 && self.tiles.fire[n] <= 0;
+        let free = self.map.kind[n] != SEA
+            && self.tiles.home[n] < 0
+            && self.tiles.fire[n] <= 0
+            && self.tiles.site[n] < 0
+            && !self.before_a_door(n);
         let (x, y) = self.map.grid.centre(n);
         let mut taken = false;
         self.crowd.each(x, y, 1.0, |j| {
-            taken |= j != i && self.agents.energy[j] > 0.0 && self.tile(j) == n;
+            taken |= j != i && self.agents.energy[j] > 0.0 && self.ground(j) == n;
         });
         self.game_near.each(x, y, 1.0, |a| {
             taken |= self.animals.food[a] > 0.0 && self.animal_tile(a) == n;
@@ -316,7 +320,7 @@ impl World {
         if self.agents.aims[i] != n as i32 {
             (self.agents.aims[i], self.agents.laid[i]) = (n as i32, 0.0);
         }
-        if self.at_hand(self.tile(i), n) {
+        if self.at_hand(self.ground(i), n) {
             return Some(job);
         }
         self.step_towards(i, n)
@@ -327,7 +331,7 @@ impl World {
     /// ground it is a plain piece.
     pub fn work_near(&mut self, i: usize) -> f64 {
         let Ok(n) = usize::try_from(self.agents.aims[i]) else { return 0.0 };
-        let here = self.tile(i);
+        let here = self.ground(i);
         if !self.at_hand(here, n) || !self.fits(i, n) {
             return 0.0;
         }
@@ -353,7 +357,7 @@ impl World {
     /// The piece of wall that i would strike: a stranger's within reach, the weakest place first, or
     /// else one that it knows how to take apart.
     pub fn piece_at_hand(&self, i: usize) -> Option<usize> {
-        let here = self.tile(i);
+        let here = self.ground(i);
         if !self.set.has(WALLS) || !self.beside_wall(here) {
             return None;
         }

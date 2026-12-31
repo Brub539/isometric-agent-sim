@@ -111,8 +111,11 @@ export class Ground {
       if (now.strength[h] <= 0) return;
       for (let y = -reach; y <= reach; y++)
         for (let x = -reach; x <= reach; x++) {
-          const [t, far] = [home + y * width + x, Math.round(Math.hypot(x, y))];
-          if (far <= reach && kind[t] > FRESH) worn[t] = Math.max(worn[t], WORN[far]);
+          const [far, on] = [Math.round(Math.hypot(x, y)), this.land.stands.get(home)?.squares ?? [home]];
+          for (const s of on) {
+            const t = s + y * width + x;
+            if (far <= reach && kind[t] > FRESH) worn[t] = Math.max(worn[t], WORN[far]);
+          }
         }
     });
     // And the paths that feet have trodden.
