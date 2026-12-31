@@ -92,3 +92,24 @@ fn dry_grain_keeps_and_leaves_go_first() {
     assert!(leaves.0 < mixed.0 && mixed.0 < grain.0, "{leaves:?} {mixed:?} {grain:?}");
     assert!(mixed.1 > 0.5 && mixed.1 <= 1.0 && leaves.1 == 0.0);
 }
+
+/// Food in the home of others is theirs: no meal and no gathering for whoever comes by, only a raid. Small children eat there.
+#[test]
+fn nobody_eats_by_the_way_in_the_home_of_others() {
+    let (mut w, _) = island();
+    let t = (0..w.map.kind.len()).find(|&t| w.map.kind[t] == GRASS && w.shape_by_hand(5, t)).unwrap();
+    let h = w.home_on(t).unwrap();
+    let t = w.homes.tile[h] as usize;
+    let owner = 0;
+    (w.homes.owner[h], w.agents.home[owner]) = (w.agents.uid[owner], t as i32);
+    w.lay(t, Food { look: 0, amount: 2.0, toxin: 0.0, bitter: 0.0, dry: 1.0 });
+    let stranger = (0..w.agents.len()).find(|&i| !w.belongs(i, h)).unwrap();
+    w.agents.age[stranger] = ADULT;
+    assert!(w.others_larder(stranger, t));
+    assert!(!w.others_larder(owner, t));
+    w.agents.age[stranger] = 3 * LIFE_YEAR;
+    assert!(!w.others_larder(stranger, t));
+    w.agents.age[stranger] = ADULT;
+    w.larders = false;
+    assert!(!w.others_larder(stranger, t));
+}
