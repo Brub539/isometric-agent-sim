@@ -124,9 +124,12 @@ impl World {
             let work = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
         } else if before < most && before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
+            if self.must_level(h) {
+                return 0.0;
+            }
             self.spread_out(h, A_HOUSE);
             self.set_in(i, h, pace / SETTING);
-        } else if self.map.wood_at(t) && before < most && before >= HUT {
+        } else if self.map.wood_at(t) && before < most && before >= HUT && !self.must_level(h) {
             // Trees at the door: one load is cut and set in without a way between.
             self.spread_out(h, A_HOUSE);
             let some = pace / (SETTING + 1.0 / WINNING[0]);

@@ -73,6 +73,16 @@ pub fn erode(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Vec<f64> {
     out
 }
 
+/// Fills hollows that were not there before the ground was shaped, so that no water gathers where none did.
+pub fn fill_new_hollows(g: Grid, before: &[f64], f: &mut [f64], sea: f64) {
+    let (was, is) = (drain(g, before, sea), drain(g, f, sea));
+    for t in 0..f.len() {
+        if was.filled[t] <= before[t] + HOLLOW {
+            f[t] = is.filled[t];
+        }
+    }
+}
+
 /// What the course of all waters goes by besides the heights: how much rain makes a river, the hollows that
 /// held a lake before anybody came, and the height, in levels, of what stands across tile t, if it is
 /// something that holds water back.

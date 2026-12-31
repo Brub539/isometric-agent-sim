@@ -175,6 +175,9 @@ impl World {
             self.agents.detour[i] = -1;
             return None;
         }
+        if let Some(next) = self.over_a_ladder(i, there) {
+            return Some(next);
+        }
         let here = self.ground(i);
         let (blocked, detour) = (self.agents.blocked[i], self.agents.detour[i]);
         self.agents.bumps[i] = if blocked { self.agents.bumps[i] + 1 } else { 0 };
@@ -196,7 +199,7 @@ impl World {
 
     /// Ways are worked out for everybody and know nothing of homes that are shut or full. Whoever finds one in
     /// the way looks for a way around it through the few tiles about: the first step, and where that leads.
-    fn way_round(&self, i: usize, here: usize, there: usize) -> Option<(u8, usize)> {
+    pub(super) fn way_round(&self, i: usize, here: usize, there: usize) -> Option<(u8, usize)> {
         const R: i32 = 3;
         const SIDE: usize = (2 * R + 1) as usize;
         let (x, y) = self.map.grid.place(here);

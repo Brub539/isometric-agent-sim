@@ -442,6 +442,9 @@ impl World {
     }
 
     fn tend(&mut self, i: usize, at: usize) -> Do {
+        if let Some(next) = self.clear_away(i, at) {
+            return next;
+        }
         if let Some(next) = self.go(i, at) {
             return next;
         }
@@ -454,7 +457,7 @@ impl World {
                 (self.agents.goal_at[i], self.agents.goal_did[i]) = (next as i32, 0);
                 return self.go(i, next).unwrap_or(Do::Done);
             }
-            return Do::Done;
+            return self.level_field(i, at).unwrap_or(Do::Done);
         }
         if did > 0 && !self.can(i, FARM) {
             return Do::Done;
@@ -480,6 +483,9 @@ impl World {
             if load_in || mended {
                 return Do::Done;
             }
+        }
+        if let Some(next) = home.and_then(|h| self.level_for_house(i, h, at)) {
+            return next;
         }
         let woods = self.map.wood_at(at);
         let brings = self.has_wood(i, 1e-3) || self.has_blocks(i);
@@ -509,6 +515,9 @@ impl World {
         let more = self.homes.strength[h] - self.agents.goal_had[i];
         if self.agents.job[i] >= 0 && more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS || self.homes.strength[h] >= self.at_best(h) {
             return Do::Done;
+        }
+        if let Some(next) = self.level_for_house(i, h, at) {
+            return next;
         }
         if self.has_blocks(i) {
             self.now_does(i, CARRIES);

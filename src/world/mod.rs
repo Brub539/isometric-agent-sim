@@ -15,6 +15,8 @@ pub mod holds;
 pub mod homes;
 pub mod hunting;
 pub mod jobs;
+pub mod ladders;
+pub mod levelling;
 pub mod limits;
 pub mod mines;
 pub mod owners;
@@ -332,6 +334,10 @@ pub enum Kind {
     /// A post was put up that says whose land it is, or one of others was taken down.
     Posted,
     Unposted,
+    /// Somebody fell, or jumped, from a tall step. `whom` is how high that was, in half levels.
+    Fell,
+    /// A ladder was set up.
+    Laddered,
 }
 
 table! {

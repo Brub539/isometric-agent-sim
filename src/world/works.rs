@@ -286,11 +286,16 @@ impl World {
 
     /// Is tile n ground to build on, with nobody on it but i?
     pub(crate) fn may_raise(&self, i: usize, n: usize) -> bool {
+        self.may_raise_for(i, n, None)
+    }
+
+    /// The same for whoever levels the ground around home `own`.
+    pub(super) fn may_raise_for(&self, i: usize, n: usize, own: Option<usize>) -> bool {
         let free = self.map.kind[n] != SEA
             && self.tiles.home[n] < 0
             && self.tiles.fire[n] <= 0
             && self.tiles.site[n] < 0
-            && !self.before_a_door(n);
+            && !self.before_door_of(n, own);
         let (x, y) = self.map.grid.centre(n);
         let mut taken = false;
         self.crowd.each(x, y, 1.0, |j| {
@@ -307,7 +312,7 @@ impl World {
         let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
         (x - nx).abs() <= 1
             && (y - ny).abs() <= 1
-            && (self.map.level[t] - self.map.level[n]).abs() as i32 <= MAX_STEP
+            && (self.map.lies(t) - self.map.lies(n)).abs() <= MAX_STEP
     }
 
     /// What i does next about putting its load down on tile n: walk there, or work. None when there is
