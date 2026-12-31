@@ -60,6 +60,12 @@ fn hold(w: &mut World, i: usize, amount: f64) {
     (w.agents.held_look[i], w.agents.held[i]) = (0, amount);
 }
 
+/// No sun, and an air so cold that walls and bedding are worth all they can be.
+fn by_a_cold_night(w: &mut World) {
+    w.tick = DAY - 1;
+    w.map.warmth.fill(0.0);
+}
+
 /// The first forager builds until a house stands on tile t.
 fn house(w: &mut World, t: usize) {
     while w.roof(t) < HOUSE {
@@ -196,10 +202,8 @@ fn food_is_never_made_by_handling_it() {
     );
     w.hit(1);
     assert!(near(all(&w), before) && w.agents.held[1] > 0.0 && w.agents.held[0] == 0.0);
-    assert!(
-        w.agents.hurt[0] > w.agents.hurt[1] && w.agents.hurt[1] > 0.0,
-        "the struck strikes back"
-    );
+    assert!(w.agents.hurt[0] > 0.0, "the blow hurts");
+    assert_eq!(w.agents.hurt[1], 0.0, "whether to strike back is up to the struck");
     w.drop_held(1);
     assert!(near(all(&w), before) && w.tiles.pile[t] > 0.0);
 }
@@ -233,6 +237,7 @@ fn a_child_gets_its_genes_from_two_parents_who_pay() {
 fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     let mut w = world(2, AGEING | WEATHER);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     let outside = w.feels(0, t, 0.0);
     for _ in 0..200 {
         w.build(0, t);
@@ -244,6 +249,23 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
     assert!(w.events.iter().any(|e| e.kind == Kind::Inherited));
+}
+
+#[test]
+fn walls_warm_only_while_it_is_cold() {
+    let mut w = world(2, AGEING | WEATHER);
+    let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
+    let warmer = |w: &mut World, air: f64| {
+        w.map.warmth[t] += air - w.air(t, 0.0);
+        let open = w.feels(0, t, 0.0);
+        house(w, t);
+        let more = w.feels(0, t, 0.0) - open;
+        w.homes.strength.fill(0.0);
+        more
+    };
+    assert!(warmer(&mut w, 0.0) > 0.9 * HOME_WARMTH[3]);
+    assert!(warmer(&mut w, 30.0) <= 0.0, "a house is no hotter than the shade on a hot day");
 }
 
 #[test]
@@ -274,6 +296,7 @@ fn only_sleep_makes_up_for_being_awake() {
 fn a_storm_soaks_whoever_has_no_roof() {
     let mut w = world(2, AGEING);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     w.weather[0] = 100;
     let rest = vec![REST; w.agents.len()];
     act_for(&mut w, 40, &rest);
@@ -682,30 +705,34 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     let parts = (1 << PARTS.len()) - 1;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
-    for seed in 1..9 {
+    for seed in 1..17 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
-        // For each child: what it was paid in all, and by the tick for being alive and well.
-        let mut sums: std::collections::BTreeMap<i32, [f64; 2]> = Default::default();
+        // For each child: what it was paid in all, by the tick for being alive and well, and how much
+        // its relatives counted last. It is paid for those by themselves.
+        let mut sums: std::collections::BTreeMap<i32, [f64; 3]> = Default::default();
         for _ in 0..900 {
             p.tick();
-            let (w, a) = (&p.world, &p.world.agents);
+            let (w, a, family) = (&p.world, &p.world.agents, p.family());
             for i in 0..a.len() {
+                let kin = 2.0 * family[i][0] as f64;
                 // A child that has none itself is paid for itself alone.
                 if a.born[i] > 0 {
-                    sums.insert(a.uid[i], [1.0 + w.comfort(i), 0.0]);
+                    sums.insert(a.uid[i], [1.0 + w.comfort(i), 0.0, kin]);
                 } else if let Some(sum) = sums.get_mut(&a.uid[i]) {
                     sum[0] += p.rewards[i] as f64;
                     if a.died[i] != LIVING {
                         done.push(sums.remove(&a.uid[i]).unwrap());
                     } else {
                         sum[1] += 0.002 * (1.0 + w.comfort(i));
+                        sum[0] -= kin - sum[2];
+                        sum[2] = kin;
                     }
                 }
             }
         }
     }
     assert!(done.len() > 10, "only {} children died", done.len());
-    for [left, lived] in done {
+    for [left, lived, _] in done {
         assert!(left.abs() < 1e-3, "{left} is left over");
         assert!(lived >= 0.0, "a life was worth {lived}");
     }
@@ -762,6 +789,7 @@ fn building(w: &mut World, t: usize, strength: f64) -> usize {
 fn a_windbreak_is_quick_a_hut_takes_wood_and_a_house_takes_load_after_load() {
     let mut w = world(2, AGEING | WEATHER);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     let here = |w: &World| w.feels(0, t, 0.0);
     let open = here(&w);
     assert!(building(&mut w, t, WINDBREAK) <= 7);

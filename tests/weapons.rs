@@ -139,11 +139,12 @@ fn a_spear_strikes_from_beyond_the_reach_of_bare_hands() {
     assert!(!w.possible(0)[HIT as usize]);
     w.agents.spear[0] = 1.0;
     w.step(&acts(&w, &[HIT]));
-    assert_eq!(w.agents.hurt[0], 0.0, "nobody strikes back from that far");
+    assert_eq!(w.agents.hurt[0], 0.0);
     assert!((w.agents.hurt[1] - BLOW * w.agents.mass[0] * (1.0 + SPEAR_BLOW)).abs() < 0.03);
+    assert!(!w.possible(1)[HIT as usize], "bare hands can't strike back from that far");
     w.agents.spear[1] = 1.0;
-    w.step(&acts(&w, &[HIT]));
-    assert!(w.agents.hurt[0] > 0.1, "another spear does");
+    w.step(&acts(&w, &[REST, HIT]));
+    assert!(w.agents.hurt[0] > 0.1, "another spear can");
 }
 
 #[test]
@@ -353,17 +354,6 @@ fn the_dead_leave_their_weapons_to_whoever_comes() {
     w.arms.spear.fill(0.0);
     w.step(&acts(&w, &[]));
     assert!(w.arms_on(t).is_none(), "nothing is left");
-}
-
-#[test]
-fn one_body_strikes_back_at_one() {
-    let (mut w, _) = field(3, 0);
-    place(&mut w, 1, 9.5, 10.5);
-    place(&mut w, 2, 11.5, 10.5);
-    w.agents.line[2] = w.agents.line[1];
-    (w.agents.meets[1], w.agents.meets[2]) = (w.agents.uid[0], w.agents.uid[0]);
-    w.step(&acts(&w, &[REST, HIT, HIT]));
-    assert!((w.agents.hurt[1] > 0.0) != (w.agents.hurt[2] > 0.0));
 }
 
 #[test]

@@ -107,7 +107,7 @@ pub struct Population {
     /// Genes of children not yet born, by the row of the mother.
     unborn: Vec<Option<Genome>>,
     kin: Kin,
-    /// Only for tests: what the last tick brought each one's own body, and the rows of the living.
+    /// The row of everyone alive.
     rows: std::collections::HashMap<i32, usize>,
     dice: Rng,
 }

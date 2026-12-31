@@ -233,14 +233,14 @@ fn a_watcher_sees_two_groups_and_the_land_of_each() {
 }
 
 #[test]
-fn whoever_is_struck_by_three_at_once_strikes_back_at_one() {
+fn nobody_strikes_back_without_choosing_to() {
     let (mut w, _) = people(4, 0, 0);
     (0..3).for_each(|i| w.agents.meets[i] = w.agents.uid[3]);
     let mut all = vec![REST; w.agents.len()];
     all[..3].fill(HIT);
     w.step(&all);
     let hurt = |i: usize| w.agents.hurt[i] > 0.0;
-    assert!(hurt(3) && (0..3).filter(|&i| hurt(i)).count() == 1);
+    assert!(hurt(3) && !(0..3).any(hurt));
 }
 
 #[test]

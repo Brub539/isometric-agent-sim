@@ -24,8 +24,8 @@ fn main() {
                         let (t, low) = (w.tile(i), w.critical(i));
                         let air = w.air(t, lit); let bright = isosim_engine::world::sunlight::brightness(w.tick);
                         let cost = |feels: f64| ((SWEAT * (feels - low - COMFORT)).max(0.0), ((low - feels) / (BODY_TEMPERATURE - low)).clamp(0.0, 4.0), (feels - low - COMFORT).max(0.0) / 10.0 * saps);
-                        let work = cost(air + sun * bright + works + if air < 20.0 { a.cloak[i] } else { 0.0 });
-                        let rest = cost(air + if air < 20.0 { a.cloak[i] } else { 0.0 });
+                        let work = cost(air + sun * bright + works);
+                        let rest = cost(air);
                         c[0] += 1.0; c[1] += air; c[2] += work.0; c[3] += rest.0; c[4] += work.1; c[5] += rest.1; c[6] += work.2;
                         if a.asleep[i] <= 0 { c[7] += 1.0; let mut near = 0.0; w.game_near.each(a.x[i], a.y[i], 8.0, |g| if w.animals.kind[g] == GRAZER && (w.animals.x[g] - a.x[i]).hypot(w.animals.y[g] - a.y[i]) < 8.0 { near = 1.0 }); c[8] += near; }
                     }

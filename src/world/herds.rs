@@ -86,7 +86,9 @@ impl World {
             return None;
         }
         let here = self.animal_tile(a);
-        let hot = self.air(here, self.light()) + FULL_SUN * brightness(self.tick) > HOT_FOR_GRAZERS;
+        let lit = brightness(self.tick);
+        // By night they come out to graze, however warm it is.
+        let hot = lit > 0.0 && self.air(here, self.light()) + FULL_SUN * lit > HOT_FOR_GRAZERS;
         let shade = |t: usize| self.map.kind[t] == FOREST;
         let by_water = |t: usize| {
             let mut wet = false;

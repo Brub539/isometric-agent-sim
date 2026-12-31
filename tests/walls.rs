@@ -200,6 +200,9 @@ fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
         let mut acts = vec![REST; w.agents.len()];
         acts[i] = act;
         (w.agents.energy[i], w.agents.water[i]) = (w.agents.cap[i], WATER_FULL);
+        // A worker who is fresh and works in the cool, at any hour.
+        (w.agents.tired[i], w.agents.asleep[i]) = (0.0, 0);
+        w.map.warmth.fill(10.0);
         w.step(&acts);
     }
     400
