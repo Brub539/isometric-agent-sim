@@ -35,7 +35,7 @@ const FOLLOWED = Object.entries({
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
-  ...table("agents", "spear bow shield arrows facing nocks drawn climbed climbs_to climbs_for bucket pail load rock ore cut iron aims shoot earth"),
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed climbs_to climbs_for rungs_at bucket pail load rock ore cut iron aims shoot earth"),
   ...table("agents", "milked"),
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",

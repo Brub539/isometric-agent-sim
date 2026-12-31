@@ -36,11 +36,13 @@ export function doing(now, i, tile, kind) {
   if (now.asleep[i] > 0) return ["Sleeps", false];
   const what = carries(now, i);
   const last = now.last_action[i];
+  if (now.climbed?.[i] > 0) return ["Climbs", false];
   if (last >= 1 && last <= 8) {
     if (what) return [`Carries ${what}`, false];
     return now.held_look[i] >= 0 && now.held[i] > 0 ? ["Carries food", false] : ["Walks", true];
   }
   if (last === ACT.Make) {
+    if (now.rungs_at?.[i] >= 0) return ["Makes a ladder", false];
     if (what === "iron ore") return ["Smelts iron at a fire", false];
     if (what === "stone") return ["Cuts stone into blocks", false];
     if (what === "wood") return [now.home[tile] >= 0 ? "Makes a barrel" : "Makes a bow and arrows", false];
