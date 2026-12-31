@@ -55,7 +55,7 @@ export class Scene {
     this.claimed = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
-    this.built = undefined;
+    this.built = this.seen = undefined;
   }
 
   /** Fits the canvas to its box. `share` of its full resolution is enough while time is short. */
@@ -78,7 +78,8 @@ export class Scene {
     const claimed = `${view.groups.seen} ${view.selected}`;
     if (this.claimed !== claimed) this.claims.load(view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]));
     this.claimed = claimed;
-    this.solids.forEach((kind) => kind.gather(view, dt, this.ground));
+    const still = this.still(view);
+    this.solids.forEach((kind) => kind.gather(view, dt, still));
     const scene = this.describe(view);
     const everything = () => {
       this.terrain.draw(scene, inSight(scene.view, view.land));
@@ -94,10 +95,20 @@ export class Scene {
     gl.clearColor(...scene.haze, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     everything();
-    this.water.draw(scene);
+    this.water.draw(scene, inSight(scene.view, view.land));
     this.traces.veil(scene);
     this.fires.shine(scene);
     this.rain.draw(scene);
+  }
+
+  /** Whether the last picture was of the same tick from the same place. What neither moves nor passes from one
+   * look into another then stays on the graphics chip as it is. */
+  still({ now, camera }) {
+    const { view, wide, high } = camera;
+    const seen = [now, wide, high, ...view];
+    const same = this.seen?.every((v, k) => v === seen[k]) ?? false;
+    this.seen = seen;
+    return same;
   }
 
   /** Everything the shaders ask for, by its name there. */

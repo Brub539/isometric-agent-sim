@@ -122,7 +122,7 @@ export class Animals {
     for (const body of seen) this.kinds[now.akind[body.a]].rows.add(...this.pose(now, land, body));
     for (const kind of this.kinds) {
       kind.model = view.camera.distant ? kind.far : kind.near;
-      kind.model.load(kind.rows);
+      kind.model.load(kind.rows, view.camera);
     }
   }
 
@@ -161,6 +161,6 @@ export class Animals {
 
   draw(scene) {
     (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
-    this.kinds.forEach(({ model }) => model.draw());
+    this.kinds.forEach(({ model }) => model.draw(scene));
   }
 }

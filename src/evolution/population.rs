@@ -73,15 +73,10 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
     brain.senses = s;
 }
 
-/// For tests: choices that nobody has, a bit for each.
-pub static SHUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
 /// Which of all choices i has, going by what it senses.
 fn offered(world: &World, i: usize, brain: &Brain) -> [bool; CHOICES] {
     let hands = world.possible(i);
-    let shut = SHUT.load(std::sync::atomic::Ordering::Relaxed);
     std::array::from_fn(|c| match chosen(c) {
-        _ if shut >> c & 1 == 1 => false,
         Choose::Plain(0) => true,
         Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
         Choose::Plain(c) => hands[c + 8 - WAYS],
@@ -368,20 +363,6 @@ impl Population {
             &mut brain.thought,
         );
         network::odds(&brain.thought.logits, &offered(world, i, &brain))
-    }
-
-    /// For tests: whatever was done to i from outside is not a reward. Its children's bodies as well.
-    pub fn settle_comfort(&mut self, i: usize) {
-        self.comfort[i] = self.world.comfort(i);
-        let uid = self.world.agents.uid[i];
-        for j in 0..self.brains.len() { if self.brains[j].is_some() && (self.world.agents.mother[j] == uid || self.world.agents.father[j] == uid) { self.comfort[j] = self.world.comfort(j); } }
-    }
-
-    /// What i would be told, remember and could choose from in a world that differs from its own.
-    pub fn posed(&self, world: &World, i: usize) -> Option<(Packed, [f32; MEMORY], [bool; CHOICES])> {
-        let mut brain = self.brains[i].clone()?;
-        sense(world, i, &mut brain, self.customs.mind, &self.kin);
-        Some((Packed::new(&brain.senses), brain.memory, offered(world, i, &brain)))
     }
 
     /// What a judge would be told of i in a world that differs from its own.

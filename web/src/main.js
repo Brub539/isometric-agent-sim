@@ -9,6 +9,7 @@ import { MiniMap } from "./minimap.js";
 import { HUT } from "./house.js";
 import { ADULT, DAY, LIFE_YEAR, SEASONS, YEAR } from "./names.js";
 import { Pace } from "./pace.js";
+import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
 import { gestures } from "./gestures.js";
@@ -19,17 +20,17 @@ import { WorldView } from "./world.js";
 const $ = (id) => document.getElementById(id);
 const SPEEDS = { "1×": 8, "4×": 32, "16×": 128 }; // ticks a second
 const ISLAND = { size: 128, people: 182 };
-const FRAME = 10; // milliseconds a frame may spend on the simulation
-const HASTE = 28; // and while a story is told again
+const HASTE = 28; // milliseconds a frame may spend on the simulation while a story is told again
 const NEAR = 9; // tiles across the screen around someone who is followed, at most
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
 const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by the shape of the screen
 const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
 const MAP = 140; // pixels along the side of the small map
 
-const page = { playing: true, speed: 8, owed: 0, seed: 15, thoughts: [], focus: null, map: null };
+const page = { playing: true, speed: 8, seed: 15, thoughts: [], focus: null, map: null };
 let engine, view, scene, training;
 const pace = new Pace();
+const pulse = new Pulse();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
@@ -45,7 +46,8 @@ async function load(name) {
 function land() {
   view.begin();
   scene.begin(view.land);
-  Object.assign(page, { owed: 0, thoughts: [], map: null, fitted: false, over: false });
+  pulse.stop();
+  Object.assign(page, { thoughts: [], map: null, fitted: false });
   visit(-1);
   follow(-1);
   play(true);
@@ -98,7 +100,7 @@ function follow(i) {
   document.body.classList.toggle("watching", i >= 0);
   if (i >= 0) {
     view.camera.fly({ far: Math.min(view.camera.goal.far, view.camera.span(NEAR)) });
-    think();
+    if (pulse.ahead === null) think(); // or else once the tick that it thought of has come
   }
 }
 
@@ -137,20 +139,12 @@ function show(name) {
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.value === name));
 }
 
-/** Runs the ticks that are due; returns how far the clock is on its way to the next one. */
-function advance(dt) {
-  page.owed += dt * page.speed;
-  const start = performance.now();
-  while (page.owed >= 1 && !page.over && performance.now() - start < FRAME) {
-    page.over = engine.tick() === 0;
-    page.owed -= 1;
-    view.look();
-    view.mark(engine.events());
-    if (view.selected >= 0) think();
-    else if (document.body.classList.contains("watching")) follow(-1);
-  }
-  if (page.owed > 1) page.owed = 0; // too slow to keep up: never pile up a debt
-  return page.owed;
+/** What comes of a tick: shown, and noted where somebody is followed. */
+function look() {
+  view.look();
+  view.mark(engine.events());
+  if (view.selected >= 0) think();
+  else if (document.body.classList.contains("watching")) follow(-1);
 }
 
 let last = 0;
@@ -161,7 +155,7 @@ function frame(ms) {
   last = ms;
   if (document.body.dataset.view === "train") training.draw(ms);
   if (document.body.dataset.view !== "island" || page.telling) return;
-  const blend = page.playing && !page.over ? advance(dt) : 1;
+  const blend = page.playing && !pulse.over ? pulse.go(dt * page.speed, () => engine.tick() > 0, look) : 1;
   const { clientWidth: wide, clientHeight: high } = $("world");
   if (!wide) return;
   view.step(blend, dt);
@@ -195,6 +189,7 @@ function drawBrain(ms) {
   const tick = page.thoughts.at(-1);
   if (!tick) return;
   const weights = engine.weights(view.selected);
+  if (!weights) return; // the tick that is lived ahead was the last
   const state = { tick, weights, focus: page.focus, time: ms / 1000 };
   page.unitAt = network(...ready($("network")), theme(), state);
   memory(...ready($("memory")), theme(), { ticks: page.thoughts });

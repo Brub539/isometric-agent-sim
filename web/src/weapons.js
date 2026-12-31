@@ -146,7 +146,7 @@ export class Weapons {
     for (const { x, high, y, heading, lean, colour } of arrows.all(moves.time))
       if (near && camera.sees(x, y)) this.kinds[3].rows.add(x, high, y, LONG, ...colour, heading, lean, 11, 0, 0);
     if (now.arms && near) now.arms.tile.forEach((t, k) => view.past.fell.has(t) && this.lay(view, t, k));
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, camera));
   }
 
   /** Of all that lies on a tile only the best piece shows, and no scraps: the ground stays calm. */
@@ -164,6 +164,6 @@ export class Weapons {
   draw(scene) {
     if (!this.kinds.some(({ model }) => model.copies)) return;
     (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 0 });
-    for (const { model } of this.kinds) if (model.copies) model.draw();
+    for (const { model } of this.kinds) if (model.copies) model.draw(scene);
   }
 }

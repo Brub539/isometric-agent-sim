@@ -41,6 +41,7 @@ export class Land {
     Object.assign(this, map);
     this.side = this.width * FINE + 1;
     this.rows = this.height * FINE + 1;
+    this.ways = []; // which way doors open, once somebody has asked
     /** Tiles of each pool. */
     this.sizes = [];
     for (const k of this.pool) if (k >= 0) this.sizes[k] = (this.sizes[k] ?? 0) + 1;
@@ -200,6 +201,10 @@ export class Land {
 
   /** Which way the door of a home on tile t opens: down the hill. */
   outlook(t) {
+    return (this.ways[t] ??= this.downhill(t));
+  }
+
+  downhill(t) {
     const [x, y] = this.centre(t);
     const sides = [0, 1, 2, 3].map((k) => (k * Math.PI) / 2);
     const high = (way) => this.level[this.tile(x + Math.sin(way), y + Math.cos(way))];

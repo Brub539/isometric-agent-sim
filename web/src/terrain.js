@@ -3,10 +3,9 @@
 
 import { LIT } from "./light.js";
 import { FINE } from "./land.js";
-import { Picture, Program, Surface } from "./gl.js";
+import { Picture, Program, Surface, pieces } from "./gl.js";
 
 const UNDER = 3; // tiles of sea floor drawn beyond the coast. Farther out the sea hides it
-const BLOCK = 10; // tiles along the side of the pieces that are left out when out of sight
 const COARSE = 2; // steps between two corners in the mesh that only casts shadows
 
 /** Reads the picture of heights at a corner of the mesh. */
@@ -85,33 +84,20 @@ export class Terrain {
       if (!numbers.has(at)) numbers.set(at, corners.push(u, v) / 2 - 1);
       return numbers.get(at);
     };
-    const mesh = (step) => {
-      const blocks = [];
-      for (let y = 0; y < land.height; y += BLOCK)
-        for (let x = 0; x < land.width; x += BLOCK) {
-          const first = triangles.length;
-          this.block(x, y, step, corner, triangles);
-          const count = triangles.length - first;
-          if (count) blocks.push({ x: x + BLOCK / 2, y: y + BLOCK / 2, first, count });
-        }
-      return blocks;
-    };
+    const mesh = (step) => pieces(land, triangles, (x, y) => this.tile(x, y, step, corner, triangles));
     [this.fine, this.coarse] = [mesh(1), mesh(COARSE)];
     this.surface = new Surface(this.gl, [2], corners, triangles);
     this.level();
   }
 
-  block(x0, y0, step, corner, triangles) {
-    const { land } = this;
-    for (let y = y0; y < Math.min(land.height, y0 + BLOCK); y++)
-      for (let x = x0; x < Math.min(land.width, x0 + BLOCK); x++) {
-        if (land.offshore[y * land.width + x] > UNDER) continue;
-        for (let v = y * FINE; v < (y + 1) * FINE; v += step)
-          for (let u = x * FINE; u < (x + 1) * FINE; u += step) {
-            const [r, w] = [u + step, v + step];
-            const [a, b, c, d] = [corner(u, v), corner(r, v), corner(u, w), corner(r, w)];
-            triangles.push(a, c, b, b, c, d);
-          }
+  /** `step`: how many heights lie between two corners. */
+  tile(x, y, step, corner, triangles) {
+    if (this.land.offshore[y * this.land.width + x] > UNDER) return;
+    for (let v = y * FINE; v < (y + 1) * FINE; v += step)
+      for (let u = x * FINE; u < (x + 1) * FINE; u += step) {
+        const [r, w] = [u + step, v + step];
+        const [a, b, c, d] = [corner(u, v), corner(r, v), corner(u, w), corner(r, w)];
+        triangles.push(a, c, b, b, c, d);
       }
   }
 
@@ -120,17 +106,9 @@ export class Terrain {
     this.heights.load(this.land.heights);
   }
 
-  /** Draws the blocks that `sees` says are in sight; blocks side by side go in one call. */
+  /** `sees` says whether a round piece of land is in sight. */
   draw(scene, sees) {
     (scene.shading ? this.shade : this.lit).use(scene);
-    let run = null;
-    for (const { x, y, first, count } of [...(scene.shading || scene.distant ? this.coarse : this.fine), { count: 0 }]) {
-      const seen = count && sees(x, y, BLOCK * 0.75);
-      if (seen && run) run.count += count;
-      else if (seen) run = { first, count };
-      if (seen || !run) continue;
-      this.surface.draw(run.first, run.count);
-      run = null;
-    }
+    this.surface.drawPieces(scene.shading || scene.distant ? this.coarse : this.fine, sees);
   }
 }

@@ -120,7 +120,7 @@ Everything lives through the same ticks, in the order that `World::step` lays do
 | [web](web) | the page |
 | [results](results) | what the commands printed, as it was |
 
-`cargo test --release` checks the rules of the world and the gradient. `python web/build.py` builds the page.
+`cargo test` checks the rules of the world and the gradient. `python web/build.py` builds the page.
 
 ## Sources
 
