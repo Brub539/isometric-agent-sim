@@ -35,6 +35,8 @@ pub const OFFERS_FIRST: f64 = 0.4;
 pub const OFFERS_RISE: f64 = 400.0;
 pub const OFFERS_FALL: f64 = 0.95;
 pub const JOBS_EVERY: i32 = 10;
+/// Ticks between two looks of the planner at what is missing.
+pub const COUNCIL_EVERY: i32 = 25;
 /// Ticks of work that is paid by the time for which one gets the full wage: half a day; and tiles from the
 /// place at which one is still at it.
 pub const SHIFT: f64 = 400.0;
@@ -44,5 +46,12 @@ pub const HOPELESS: i32 = 6;
 /// Ticks for which one waits for one's pay before one thinks less of the planner.
 pub const PAYDAY: i32 = 800;
 pub const AFTER_CHEATED: f32 = 0.7;
+/// Of what somebody brings to the store so much stays its own, to be fetched again; the rest is everybody's and
+/// pays for work [chosen: a fifth for the village].
+pub const STAYS_OWN: f64 = 0.8;
+/// Grown people without a village who live within half of VILLAGE_REACH of an empty hut, and the families they
+/// have to be of, for the hut to become their store.
+pub const FOUNDERS: usize = 8;
+pub const FOUNDING_FAMILIES: usize = 3;
 /// Age from which one can be hired, ticks.
 pub const HIRED_FROM: i32 = 720;

@@ -81,6 +81,9 @@ impl World {
         let whose = self.whose_laid(i);
         if let Some(v) = self.at_store(i) {
             self.villages.brought[v] += food.amount;
+            if self.set.has(VILLAGES) {
+                self.entrust(i, v, STAYS_OWN * food.amount);
+            }
             self.agents.given[i] += food.amount;
         }
         self.use_held(i, food.amount);

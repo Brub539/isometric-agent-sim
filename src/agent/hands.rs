@@ -81,7 +81,7 @@ impl World {
         })
     }
 
-    pub(super) fn hold(&mut self, i: usize, food: Food) {
+    pub fn hold(&mut self, i: usize, food: Food) {
         self.agents.held_look[i] = food.look as i8;
         self.agents.held[i] = food.amount;
         self.agents.held_toxin[i] = food.toxin;

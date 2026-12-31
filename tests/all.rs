@@ -10,6 +10,7 @@ mod herds;
 mod jobs;
 mod kin;
 mod owners;
+mod customs;
 mod page;
 mod rules;
 mod stocks;

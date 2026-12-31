@@ -28,7 +28,9 @@ pub const KEEP: usize = STORE + HIDDEN * MEMORY;
 /// goal, with how much one likes it anywhere at its end. New goals come at the end of the genome.
 pub const WANT: usize = KEEP + MEMORY;
 pub const WANTS: usize = HIDDEN + 1;
-pub const GENES: usize = WANT + GOALS * WANTS;
+/// The last row is for work that others pay for, on top of that of its goal.
+pub const PAID: usize = GOALS;
+pub const GENES: usize = WANT + (GOALS + 1) * WANTS;
 
 /// Whoever has the same brain shares one copy of it. In training that is everybody, and with a copy
 /// for each of them most of thinking was waiting for memory.
@@ -77,11 +79,11 @@ pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
         }
         let at = STORE + k * MEMORY;
         child[at..at + MEMORY].copy_from_slice(&b[at..at + MEMORY]);
-        for goal in 0..GOALS {
+        for goal in 0..=GOALS {
             child[WANT + goal * WANTS + k] = b[WANT + goal * WANTS + k];
         }
     }
-    for k in (KEEP..WANT).chain((0..GOALS).map(|goal| WANT + goal * WANTS + HIDDEN)) {
+    for k in (KEEP..WANT).chain((0..=GOALS).map(|goal| WANT + goal * WANTS + HIDDEN)) {
         if dice.unit() < 0.5 {
             child[k] = b[k];
         }

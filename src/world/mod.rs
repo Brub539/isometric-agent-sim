@@ -5,6 +5,7 @@ use crate::columns::table;
 pub mod animals;
 pub mod blaze;
 pub mod climate;
+pub mod council;
 pub mod doors;
 pub mod heaps;
 pub mod ground;

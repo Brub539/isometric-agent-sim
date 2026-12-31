@@ -8,7 +8,7 @@ use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
 type Give = fn(&mut World, usize);
-const GIFTS: [(&str, Give); 11] = [
+const GIFTS: [(&str, Give); 13] = [
     ("nothing", |_, _| {}),
     ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
     ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
@@ -20,6 +20,8 @@ const GIFTS: [(&str, Give); 11] = [
     ("told to make an iron edge", |w, i| told(w, i, SMITH)),
     ("told to make a barrel", |w, i| told(w, i, COOPER)),
     ("told to gather food", |w, i| told(w, i, GATHER)),
+    ("told to build a home", |w, i| told(w, i, SETTLE)),
+    ("a windbreak", |w, i| home(w, i, 0.5, 0.0)),
 ];
 /// They have to do it themselves, with all that it costs.
 fn told(w: &mut World, i: usize, goal: u8) {

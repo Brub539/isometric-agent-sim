@@ -37,7 +37,7 @@ pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Tho
         out.hidden[q] = if s.offers(q) { look(s.place(q)) } else { [0.0; HIDDEN] };
     }
     out.near.clear();
-    out.near.extend((0..s.tiles()).map(|k| look(s.near(k))));
+    out.near.extend((0..s.more()).map(|k| look(s.near(k))));
     out.logits = [0.0; CHOICES];
     let want = |goal: u8, hidden: &[f32; HIDDEN]| {
         let row = &g[WANT + goal as usize * WANTS..][..WANTS];
@@ -49,7 +49,11 @@ pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Tho
     if s.offers(AT_IT) {
         out.logits[GO_ON] = want(s.at, &out.hidden[AT_IT]) + HOLD;
     }
-    for (k, hidden) in out.near.iter().enumerate() {
+    let (tiles, work) = out.near.split_at(s.tiles());
+    for ((k, hidden), &goal) in work.iter().enumerate().zip(s.hired()) {
+        out.logits[FIRST_OFFER + k] = want(goal, hidden) + want(PAID as u8, hidden);
+    }
+    for (k, hidden) in tiles.iter().enumerate() {
         for (j, &goal) in ON_GROUND.iter().enumerate() {
             out.logits[site_choice(j, k)] = want(goal, hidden) - MANY;
         }

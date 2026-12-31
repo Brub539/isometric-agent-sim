@@ -52,6 +52,7 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
         }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    world.sense_village(i, world.tile(i), &mut s);
     world.sense_goal(i, world.tile(i), world.agents.goal_why[i], &mut s);
     kin.feel(world, i, &mut s);
     brain.senses = s;
@@ -67,6 +68,13 @@ fn take_up(world: &mut World, i: usize, senses: &Senses, choice: usize) {
     let (goal, q) = match chosen(choice) {
         Choose::GoOn => return,
         Choose::Ground(goal, k) => return world.begin_goal(i, goal, senses.near[k].tile as usize, None),
+        Choose::Offer(k) => {
+            // Somebody else may have been quicker by a blink.
+            if !world.take_job(i, senses.work[k].job as usize) {
+                world.begin_goal(i, IDLE, world.tile(i), None);
+            }
+            return;
+        }
         Choose::Goal(goal, q) => (goal, q),
     };
     let here = world.tile(i);
@@ -409,7 +417,7 @@ impl Population {
             sense(world, i, brain, customs.mind, kin);
             let mut can = world.on_offer(i, &brain.senses);
             if customs.barred.0 == i + 1 {
-                can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1 >> c & 1 == 0);
+                can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1.checked_shr(c as u32).unwrap_or(0) & 1 == 0);
             }
             let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
             take_up(world, i, &brain.senses, choice);

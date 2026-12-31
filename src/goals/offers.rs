@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::agent::places::*;
-use crate::agent::senses::{Near, Senses};
+use crate::agent::senses::{Near, Offer, Senses};
+use crate::world::council::usual;
+use crate::world::owners::Right;
 use crate::world::mines::Ware;
 
 /// From this age on children take part in heavy work, and before it they play, eat and follow.
@@ -31,6 +33,9 @@ impl World {
             for (k, n) in s.near.iter().enumerate().take(SITES) {
                 can[site_choice(j, k)] = n.can[j] && !tried(goal, n.tile as usize);
             }
+        }
+        for (k, work) in s.work.iter().enumerate() {
+            can[FIRST_OFFER + k] = !tried(work.goal, self.jobs.tile[work.job as usize] as usize);
         }
         can[0] = true;
         can
@@ -74,7 +79,11 @@ impl World {
                 let laden = a.held[i] > 0.0 || a.load[i] > 0.0;
                 let armed = self.may_lay_arms(i, t);
                 let fits = a.held[i] <= 0.0 || self.may_store(i, t);
-                laden && fits && (here || own().is_some()) || here && armed && own().is_some()
+                laden && fits && (here || q == STORE_AT && a.held[i] > 0.0 || own().is_some()) || here && armed && own().is_some()
+            }
+            COLLECT => {
+                let due = self.home_on(t).and_then(|h| self.store_of(h)).map_or(0.0, |v| self.allowance(i, v));
+                due > 0.2 && a.held[i] < 0.5 * self.arms_full(i)
             }
             FEED => {
                 let takes = |j: usize| a.gut[j] < 0.9 * GUT * a.mass[j] && a.energy[j] + a.broth[j] < 0.95 * a.cap[j];
@@ -205,6 +214,61 @@ impl World {
         }
     }
 
+    /// The store of its village, or of the one that owes it something, wherever that is: people know the way.
+    /// And the nearest offers of work that it could take.
+    pub fn sense_village(&self, i: usize, here: usize, out: &mut Senses) {
+        if !self.set.has(VILLAGES) || self.villages.tile.is_empty() {
+            return;
+        }
+        let a = &self.agents;
+        let owes = usize::try_from(a.owed_by[i]).ok().filter(|_| a.owed[i] > 0.0);
+        if let Some(v) = owes.or(self.village_of(i)).filter(|&v| self.storehouse(v).is_some()) {
+            let t = self.villages.tile[v] as usize;
+            let near = self.offer(out, STORE_AT, (i, here), t, t == here || self.clear_view(here, t));
+            let due = if a.owed_by[i] == v as i32 { a.owed[i] } else { 0.0 };
+            let place = &mut out.places[STORE_AT];
+            place[P_DUE] = near * (due / 4.0).min(1.0) as f32;
+            place[P_SPARE] = near * ((self.allowance(i, v) - due) / RATION).clamp(0.0, 1.0) as f32;
+        }
+        let mut works: Vec<(f64, usize)> = (0..self.jobs.len())
+            .filter(|&k| self.jobs.number[k] >= 0 && self.can_be_hired(i, k))
+            .map(|k| (self.cost(i, here, self.jobs.tile[k] as usize), k))
+            .collect();
+        works.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)));
+        for (cost, k) in works.into_iter().take(OFFERS) {
+            let t = self.jobs.tile[k] as usize;
+            let mut place = [0.0; PLACE];
+            self.see_near(i, here, t, nearness(cost), &mut place);
+            place[P_WOOD] = self.map.wood_at(t) as u8 as f32;
+            place[P_OTHERS] = self.others_at(i, t);
+            self.whose_there(i, t, 1.0, &mut place);
+            self.see_pay(k, self.jobs.offers[k], &mut place);
+            out.work.push(Offer { job: k as u32, goal: self.jobs.goal[k], place });
+        }
+    }
+
+    /// What job k brings whoever gets this wage for it.
+    fn see_pay(&self, k: usize, wage: f64, place: &mut [f32; PLACE]) {
+        place[P_PAY] = (wage / 4.0).min(1.5) as f32;
+        place[P_TAKES] = (usual(self.jobs.goal[k]).0 / 200.0).min(1.5) as f32;
+        place[P_BY_TIME] = self.jobs.by_day[k] as u8 as f32;
+    }
+
+    /// Whose the home or the heap of food on tile t is, as far as i is concerned.
+    fn whose_there(&self, i: usize, t: usize, near: f32, place: &mut [f32; PLACE]) {
+        let whose = match self.home_on(t) {
+            Some(h) => self.whose_home(h),
+            None if self.tiles.pile_look[t] >= 0 => self.whose_heap(t),
+            None => return,
+        };
+        match self.right(i, whose) {
+            Right::Free => {}
+            Right::Mine | Right::OurFamilys | Right::OurCrafts => place[P_FAMILYS] = near,
+            Right::OurVillages => place[P_VILLAGES] = near,
+            Right::Theirs => place[P_OTHERS_OWN] = near,
+        }
+    }
+
     /// Is there room for a load of wood on this tile?
     fn may_wall(&self, i: usize, t: usize) -> bool {
         let loads = self.work_on(t).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
@@ -234,6 +298,7 @@ impl World {
             let near = if q == 0 { 1.0 } else { out.places[q][P_NEAR] };
             let place = &mut out.places[q];
             place[P_OTHERS] = near * self.others_at(i, t);
+            self.whose_there(i, t, near, place);
             if self.lies_a_heap(t) {
                 place[P_HEAP_WOOD] = near * self.tiles.heap_wood[t].min(1.0) as f32;
                 place[P_HEAP_STONE] = near * self.tiles.heap_stone[t].min(1.0) as f32;
@@ -260,6 +325,9 @@ impl World {
             let place = &mut out.places[AT_IT];
             place[P_AT_IT] = 1.0;
             place[P_DONE] = self.progress(i) as f32;
+            if let Some(k) = self.job_of(i) {
+                self.see_pay(k, a.wage[i], place);
+            }
             out.goals[AT_IT] = t as i32;
             out.at = a.goal[i];
         }

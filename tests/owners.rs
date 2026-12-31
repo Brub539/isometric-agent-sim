@@ -11,9 +11,10 @@ use isosim_engine::world::Kind;
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
 pub const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0 };
 
+/// What villages do by custom has tests of its own, in `customs`.
 /// n grown people who are no kin, each a family of its own, rested and well, all on one tile of dry ground.
 pub fn people(n: usize) -> (World, usize) {
-    let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !WEATHER };
+    let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !WEATHER & !VILLAGES };
     let mut w = World::new(set, 3);
     w.animals.food.fill(0.0);
     let t = (0..w.map.kind.len())

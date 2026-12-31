@@ -36,7 +36,7 @@ const HALFWAY: f64 = 6.0;
 /// Tiles that one looks ahead when going on into the unknown.
 const AHEAD: i32 = 6;
 
-fn nearness(cost: f64) -> f32 {
+pub(crate) fn nearness(cost: f64) -> f32 {
     (HALFWAY / (HALFWAY + cost)) as f32
 }
 
@@ -46,7 +46,7 @@ type Meal = (f64, usize, Option<Recollection>);
 
 impl World {
     /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
-    fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
+    pub(crate) fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
         self.way(i, here, there).map_or_else(
             || {
                 let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(there));

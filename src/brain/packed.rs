@@ -15,6 +15,9 @@ pub struct Packed {
     offered: u32,
     /// The goal that one is at, for the last place.
     pub at: u8,
+    /// The goal of each piece of work that is offered.
+    hired: [u8; OFFERS],
+    works: u8,
 }
 
 impl Packed {
@@ -41,6 +44,11 @@ impl Packed {
             self.add(&s.places[q]);
         }
         s.near.iter().for_each(|near| self.add(&near.place));
+        self.works = s.work.len() as u8;
+        for (k, offer) in s.work.iter().enumerate() {
+            self.hired[k] = offer.goal;
+            self.add(&offer.place);
+        }
     }
 
     fn add(&mut self, all: &[f32]) {
@@ -76,6 +84,18 @@ impl Packed {
     /// How many tiles near by there are.
     #[inline(always)]
     pub fn tiles(&self) -> usize {
+        self.ends.len() - 1 - PLACES - self.works as usize
+    }
+
+    /// The goals of the work that is offered. It is looked at after the tiles near by.
+    #[inline(always)]
+    pub fn hired(&self) -> &[u8] {
+        &self.hired[..self.works as usize]
+    }
+
+    /// Tiles near by and offers of work.
+    #[inline(always)]
+    pub fn more(&self) -> usize {
         self.ends.len() - 1 - PLACES
     }
 

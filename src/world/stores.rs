@@ -62,9 +62,11 @@ impl World {
     }
 
     fn give_home(&mut self, i: usize, h: usize) -> Option<usize> {
-        if !self.may_give(i, h) {
-            return None;
-        }
+        self.may_give(i, h).then(|| self.found_village(i, h))
+    }
+
+    /// Home h is the store of a village from now on, for which i speaks. Those who lived there move out.
+    pub(super) fn found_village(&mut self, i: usize, h: usize) -> usize {
         let t = self.homes.tile[h] as usize;
         let empty = (0..self.villages.len()).find(|&v| self.villages.number[v] < 0);
         let v = empty.unwrap_or_else(|| self.villages.push());
@@ -83,7 +85,7 @@ impl World {
         self.count_village(v);
         self.tiles.pile_whose[t] = self.whose_store(v).code();
         self.note(Kind::Dedicated, self.agents.uid[i], -1, t);
-        Some(v)
+        v
     }
 
     pub fn whose_store(&self, v: usize) -> Whose {

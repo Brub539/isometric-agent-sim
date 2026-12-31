@@ -78,7 +78,7 @@ fn live(stock: &[Creature], seed: u64) -> Tally {
             let odds = odds(&b.thought.logits, &b.choice.can);
             for (w, (_, when)) in CIRCUMSTANCES.iter().enumerate() {
                 let side = when(b) as usize;
-                let mut goals = [None; GOALS];
+                let mut goals = [None; GOALS + 1];
                 for c in (0..CHOICES).filter(|&c| b.choice.can[c]) {
                     *goals[goal_of(c, b.told.at) as usize].get_or_insert(0.0) += odds[c] as f64;
                 }

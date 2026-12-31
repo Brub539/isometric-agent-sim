@@ -171,6 +171,9 @@ impl World {
         if self.villages.tile.is_empty() {
             return;
         }
+        if self.set.has(VILLAGES) && self.tick % COUNCIL_EVERY == 0 {
+            (0..self.villages.len()).for_each(|v| self.see_to_village(v, 1.0));
+        }
         for i in 0..self.agents.len() {
             let Some(k) = self.job_of(i).filter(|_| self.agents.energy[i] > 0.0 && self.agents.asleep[i] <= 0) else { continue };
             if self.jobs.by_day[k] {
@@ -234,6 +237,15 @@ impl World {
         let j = &mut self.jobs;
         (j.spent[k], j.done[k], j.failed[k]) = (j.spent[k] + wage, j.done[k] + 1.0, 0);
         j.parts[k] = (j.parts[k] - 1).max(0);
+    }
+
+    /// So much of what i brings to the store of village v stays its own.
+    pub(crate) fn entrust(&mut self, i: usize, v: usize, some: f64) {
+        let a = &mut self.agents;
+        // What another village still owes is not forgotten for it.
+        if a.owed[i] <= 0.0 || a.owed_by[i] == v as i32 {
+            (a.owed[i], a.owed_by[i], a.earned_at[i]) = (a.owed[i] + some, v as i32, self.tick);
+        }
     }
 
     fn earns(&mut self, i: usize, v: usize, some: f64) {

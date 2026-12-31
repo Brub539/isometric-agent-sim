@@ -294,6 +294,7 @@ impl World {
         self.leave_signs();
         self.settle_land();
         self.settle_estates();
+        self.found_villages();
         self.count_villages();
         self.run_jobs();
         self.begin_rations();

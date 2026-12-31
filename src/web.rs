@@ -455,10 +455,16 @@ pub extern "C" fn thought(i: usize) -> bool {
             Choose::Goal(goal, q) => (goal, q, false),
             Choose::Ground(goal, _) => (goal, 0, false),
             Choose::GoOn => (b.senses.at, AT_IT, true),
+            Choose::Offer(k) => (b.told.hired().get(k).copied().unwrap_or(IDLE), 0, false),
         };
         let mut goals = [0.0; GOALS + 1];
         for (c, chance) in chances.iter().enumerate() {
-            goals[if c == GO_ON { GOALS } else { goal_of(c, b.senses.at) as usize }] += chance;
+            let which = match chosen(c) {
+                Choose::GoOn => GOALS,
+                Choose::Offer(k) if *chance > 0.0 => b.told.hired()[k] as usize,
+                _ => goal_of(c, b.senses.at) as usize % GOALS,
+            };
+            goals[which] += chance;
         }
         let asked = p.island.as_ref().map_or(0, |c| c.world.agents.goal_asked[i]);
         let out = &mut p.numbers;

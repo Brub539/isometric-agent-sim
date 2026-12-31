@@ -7,6 +7,7 @@ use crate::agent::hands::Source;
 use crate::constants::*;
 use crate::goals::Do;
 use crate::simulation::World;
+use crate::world::council::usual;
 use crate::world::sunlight::brightness;
 
 /// Tiles from the store at which somebody with time turns back.
@@ -45,17 +46,6 @@ pub(super) struct Yield {
 /// Before one has learned better: an armful in ninety ticks.
 pub(super) const GUESS: Yield = Yield { found: 1.5, ticks: 90.0, had: 0.0 };
 
-/// Ticks that a piece of work takes at the place itself, and what is paid for it at most, in biomass.
-pub fn usual(goal: u8) -> (f64, f64) {
-    match goal {
-        SETTLE => (130.0, 3.0),
-        COOPER => (90.0, 2.5),
-        FIREWOOD | HAUL_WOOD | WALL => (50.0, 1.4),
-        HAUL_STONE | HAUL_ORE | MASON => (90.0, 2.5),
-        _ => (SHIFT, 5.0),
-    }
-}
-
 impl Planner {
     /// One action for every row, for people who live in a village by these customs.
     pub fn live(&mut self, w: &mut World, how: &Customs, out: &mut Vec<u8>) {
@@ -69,7 +59,7 @@ impl Planner {
         self.yields.resize(w.agents.len(), GUESS);
         self.notes.resize(w.agents.len(), super::NEWBORN);
         if how.jobs && w.tick % 25 == 0 {
-            (0..w.villages.len()).for_each(|v| self.see_to_village(w, v, how));
+            (0..w.villages.len()).for_each(|v| w.see_to_village(v, how.pay));
         }
         if how.handout > 0.0 && w.tick % DAY == MORNING % DAY {
             for i in 0..w.agents.len() {
@@ -223,41 +213,6 @@ impl Planner {
         let home = usize::try_from(w.agents.home[i]).ok().filter(|&t| w.roof(t) > 0.0);
         home.is_none_or(|t| w.tiles.pile[t] > 4.0)
     }
-
-    /// The planner looks at what the village lacks and offers work: a hut for those who have none, barrels and
-    /// better walls for the store.
-    fn see_to_village(&mut self, w: &mut World, v: usize, how: &Customs) {
-        let (Some(i), Some(h)) = (w.row_of(w.villages.planner[v]), w.storehouse(v)) else { return };
-        let board: Vec<usize> = (0..w.jobs.len()).filter(|&k| w.jobs.village[k] == v as i32 && w.jobs.number[k] >= 0).collect();
-        let at = w.villages.tile[v] as usize;
-        let on = |goal: u8, t: usize| board.iter().any(|&k| w.jobs.goal[k] == goal && w.jobs.tile[k] as usize == t);
-        if board.len() >= 5 || w.to_spare(v) < 1.0 {
-            return;
-        }
-        if w.homes.barrels[h] < 4.0 && w.stored(v) > BARREL * (1.0 + w.homes.barrels[h].floor()) && !on(COOPER, at) {
-            w.offer_work(i, COOPER, at, None, how.pay * usual(COOPER).1, false, 1);
-            return;
-        }
-        if let Some(j) = self.homeless(w, v, &board) {
-            if let Some(t) = plot(w, v, &board) {
-                w.offer_work(i, SETTLE, t, Some(j), how.pay * usual(SETTLE).1, false, 1);
-            }
-            return;
-        }
-        if w.homes.strength[h] < SOUND_HUT - 0.2 && !on(SETTLE, at) {
-            w.offer_work(i, SETTLE, at, None, how.pay * usual(FIREWOOD).1, false, 1);
-        }
-    }
-
-    /// A grown member of village v whose family has no hut, and for whom nobody is building yet.
-    fn homeless(&self, w: &World, v: usize, board: &[usize]) -> Option<usize> {
-        let a = &w.agents;
-        let housed = |house: i32| (0..a.len()).any(|j| a.house[j] == house && a.energy[j] > 0.0 && a.home[j] >= 0 && w.roof(a.home[j] as usize) >= HUT);
-        let meant = |house: i32| board.iter().any(|&k| w.row_of(w.jobs.person[k]).is_some_and(|j| a.house[j] == house));
-        (0..a.len()).find(|&j| {
-            a.energy[j] > 0.0 && a.age[j] >= ADULT && a.village[j] == v as i32 && !housed(a.house[j]) && !meant(a.house[j])
-        })
-    }
 }
 
 /// Dry ground beside a tile, or the tile itself if there is none.
@@ -269,26 +224,4 @@ fn beside(w: &World, t: usize) -> usize {
         }
     });
     found
-}
-
-/// Dry ground near the store of village v where nothing stands and wood is not far.
-fn plot(w: &World, v: usize, board: &[usize]) -> Option<usize> {
-    let (x, y) = w.map.grid.place(w.villages.tile[v] as usize);
-    let mut best = None;
-    for (dx, dy) in (-10i32..=10).flat_map(|dy| (-10i32..=10).map(move |dx| (dx, dy))) {
-        let Some(t) = w.map.grid.tile(x + dx, y + dy) else { continue };
-        let far = dx.abs().max(dy.abs());
-        let dry = w.map.kind[t] > FRESH && w.map.kind[t] != SNOW && w.map.kind[t] != ROCK;
-        let bare = w.home_on(t).is_none() && w.tiles.work[t] < 0 && w.tiles.plant_at[t] < 0 && w.map.wood[t] >= 0;
-        if far < 2 || !dry || !bare || board.iter().any(|&k| w.jobs.tile[k] as usize == t) {
-            continue;
-        }
-        let (tx, ty) = w.map.grid.place(t);
-        let (wx, wy) = w.map.grid.place(w.map.wood[t] as usize);
-        let cost = far + 2 * (tx - wx).abs().max((ty - wy).abs());
-        if best.is_none_or(|b: (i32, usize)| cost < b.0) {
-            best = Some((cost, t));
-        }
-    }
-    best.map(|b| b.1)
 }
