@@ -36,7 +36,8 @@ export class Mines {
     this.kinds = Object.fromEntries(Object.entries(all).map(([name, solid]) => [name, { model: new Model(gl, solid, COPY), rows: new Rows(COPY) }]));
   }
 
-  gather({ now, land, camera }) {
+  gather({ now, land, camera }, dt, still) {
+    if (still) return;
     for (const { rows } of Object.values(this.kinds)) rows.clear();
     if (land !== this.land) {
       this.land = land;
@@ -56,12 +57,12 @@ export class Mines {
         if (camera.sees(x, y)) this.kinds.barrel.rows.add(x, land.at(x, y), y, 1, 1, 1, 1, chance(t, 74 + k) * 6);
       }
     });
-    for (const { model, rows } of Object.values(this.kinds)) model.load(rows);
+    for (const { model, rows } of Object.values(this.kinds)) model.load(rows, camera);
   }
 
   draw(scene) {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     program.use({ ...scene, snowy: 1, sway: 0, nearby: NEARBY, clearing: [0, 0, 1, 0] });
-    for (const { model } of Object.values(this.kinds)) model.draw();
+    for (const { model } of Object.values(this.kinds)) model.draw(scene);
   }
 }

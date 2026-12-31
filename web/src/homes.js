@@ -255,14 +255,14 @@ export class Homes {
       if (loads <= WALLED || open > 0.97) return;
       this.roofs.rows.add(...sized(1), (10 * (LOADS - loads)) / (LOADS - WALLED), 0, open, tilt, ...old, strips);
     });
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, view.camera));
   }
 
   draw(scene) {
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
       (scene.shading ? pair.shade : pair.lit).use({ ...scene, snowy: ROOFS });
-      model.draw();
+      model.draw(scene);
     }
   }
 }

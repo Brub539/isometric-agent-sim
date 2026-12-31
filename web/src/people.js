@@ -169,7 +169,7 @@ export class People {
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
-    this.model.load(this.rows);
+    this.model.load(this.rows, view.camera);
   }
 
   /** The dead lie where they fell, without colour, and sink into the ground in the end. */
@@ -193,7 +193,7 @@ export class People {
 
   draw(scene) {
     (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
-    this.model.draw();
+    this.model.draw(scene);
   }
 }
 

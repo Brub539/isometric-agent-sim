@@ -21,7 +21,8 @@ export class Dung {
     this.rows = new Rows(COPY);
   }
 
-  gather({ now, land, camera }) {
+  gather({ now, land, camera }, dt, still) {
+    if (still) return;
     this.rows.clear();
     if (now.dung !== this.dung) {
       this.dung = now.dung;
@@ -32,13 +33,13 @@ export class Dung {
         const [x, y] = land.centre(t).map((c, k) => c + 0.6 * (chance(t, 90 + k) - 0.5));
         if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, 0.5 + 0.5 * Math.min(1, now.dung[t] / FULL), 1, 1, 1, chance(t, 92) * 6);
       });
-    this.model.load(this.rows);
+    this.model.load(this.rows, camera);
   }
 
   draw(scene) {
     if (!this.model.copies) return;
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     program.use({ ...scene, snowy: 1, sway: 0, nearby: NEARBY, clearing: [0, 0, 1, 0] });
-    this.model.draw();
+    this.model.draw(scene);
   }
 }

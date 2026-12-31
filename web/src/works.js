@@ -233,7 +233,7 @@ export class Works {
   gather(view, dt) {
     this.kinds.forEach(({ rows }) => rows.clear());
     for (const piece of view.layout.look(view, dt)) if (view.camera.sees(piece.x, piece.y)) this.add(view, piece);
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, view.camera));
   }
 
   /** One raised tile, see layout.js. */
@@ -299,7 +299,7 @@ export class Works {
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
       (scene.shading ? pair.shade : pair.lit).use({ ...scene, clearing, snowy: 1 });
-      model.draw();
+      model.draw(scene);
     }
   }
 }

@@ -98,23 +98,23 @@ export class Trees {
   }
 
   /** Only those that can be seen are drawn. */
-  gather(view) {
-    this.plant(view);
+  gather(view, dt, still) {
+    if (!this.plant(view) && still) return;
     for (const kind of this.kinds) {
       const { rows, all } = kind;
       kind.model = view.camera.distant ? kind.far : kind.near;
       rows.clear();
       for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
-      kind.model.load(rows);
+      kind.model.load(rows, view.camera);
     }
   }
 
-  /** Works out anew where trees stand and in which colour, if anything has changed. */
+  /** Works out anew where trees stand and in which colour, if anything has changed. Returns whether it has. */
   plant({ now, land, year, built: homes, moves }) {
     const known = this.land === land && this.homes === homes;
     const since = Math.abs(now.tick - this.tick);
     const lately = since < SMOULDERS || moves.time - this.time < LATELY || now.trees === this.woods;
-    if (known && since < EVERY && (lately || !this.felled(now))) return;
+    if (known && since < EVERY && (lately || !this.felled(now))) return false;
     this.time = moves.time;
     // Not in the same frame in which the ground is painted.
     Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
@@ -138,6 +138,7 @@ export class Trees {
         this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
       }
     });
+    return true;
   }
 
   /** Whether somewhere much less stands than at the last look: people cut it, or it burns. */
@@ -175,6 +176,6 @@ export class Trees {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     const clearing = [...scene.interest.slice(0, 2), CLEARED, scene.interest[2]];
     program.use({ ...scene, snowy: 1, sway: 1, nearby: 1e4, clearing });
-    this.kinds.forEach(({ model }) => model.draw());
+    this.kinds.forEach(({ model }) => model.draw(scene));
   }
 }
