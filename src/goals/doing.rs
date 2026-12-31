@@ -65,6 +65,9 @@ impl World {
         };
         if let Do::Act(9..) = next {
             self.agents.goal_did[i] += 1;
+            if matches!(GOAL_KINDS[self.agents.goal[i] as usize].1, BUILDS | CRAFTS) {
+                self.agents.got_on[i] = self.tick;
+            }
         }
         next
     }

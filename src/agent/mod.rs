@@ -185,6 +185,8 @@ table! {
         /// The tick in which it set out for this, that in which it last thought about it, and why it did.
         goal_since: i32 = 0,
         goal_asked: i32 = 0,
+        /// The last tick in which it thought about it or got on with it.
+        got_on: i32 = 0,
         goal_why: u8 = 0,
         /// How things stood when it began, to tell when it is done.
         goal_had: f64 = 0.0,

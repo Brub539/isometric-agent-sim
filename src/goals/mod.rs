@@ -91,7 +91,7 @@ impl World {
         (a.mine[i], a.makes[i]) = (mine, 0);
         (a.goal[i], a.goal_at[i], a.goal_who[i]) = (goal, at as i32, uid);
         a.goal_row[i] = who.map_or(-1, |j| j as i32);
-        (a.goal_since[i], a.goal_asked[i]) = (tick, tick);
+        (a.goal_since[i], a.goal_asked[i], a.got_on[i]) = (tick, tick, tick);
         (a.goal_had[i], a.goal_to[i], a.goal_step[i], a.goal_did[i]) = (had, -1, SETS_OUT, 0);
         (a.ordered[i], a.seeks[i], a.bumps[i], a.detour[i], a.job[i]) = (false, 0, 0, -1, -1);
         a.helps[i] = -1;
