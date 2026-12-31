@@ -40,6 +40,8 @@ const PERHAPS = Object.entries({
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",
   ajar: "homes.ajar",
+  grain: "plants.grain",
+  dry: "tiles.pile_dry",
   kin: "agents.house",
   housed: "homes.house",
   kept: "homes.kept",

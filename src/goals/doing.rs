@@ -203,7 +203,7 @@ impl World {
         }
         let at = self.tile(i);
         let lies = self.within_reach(i, at).is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.02);
-        if lies && !self.has_had_its_share(i) {
+        if lies && !self.has_had_its_share(i) && !self.others_larder(i, at) {
             return self.work(i, EAT);
         }
         if self.agents.held[i] > 0.0 {

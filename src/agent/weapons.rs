@@ -55,10 +55,11 @@ impl World {
         self.carries(i, SLOWS)
     }
 
-    /// The most food that i can hold beside its weapons.
+    /// The most food that i can hold beside its weapons. Of grain it carries sheaves, that feed for longer.
     pub fn arms_full(&self, i: usize) -> f64 {
         let pail = if self.agents.bucket[i] > 0.0 { PAIL_FILLS } else { 0.0 };
-        HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
+        let sheaves = 1.0 + (SHEAVES - 1.0) * if self.agents.held[i] > 0.0 { self.agents.held_dry[i] } else { 0.0 };
+        sheaves * HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
     }
 
     pub fn turn_to(&mut self, i: usize, (x, y): (f64, f64)) {

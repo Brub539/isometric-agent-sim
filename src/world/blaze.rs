@@ -101,6 +101,7 @@ impl World {
         self.tiles.grass[t] *= 1.0 - some;
         if let Ok(f) = usize::try_from(self.tiles.plant_at[t]) {
             self.plants.biomass[f] -= some * self.leaves(f);
+            self.plants.grain[f] *= 1.0 - some;
             self.mark(t);
         }
     }

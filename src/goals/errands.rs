@@ -444,7 +444,8 @@ impl World {
             if self.has_limits && self.taken(AT_PLANT, t) > 0 && self.home_on(t).is_none() && self.food_use(t).is_some_and(|what| !self.has_room(i, what, t)) {
                 return;
             }
-            if sees && fits(thing.plant) {
+            let grain = self.agents.held_dry[i] > MOSTLY && looks >= 0 && self.grain_on(t);
+            if sees && (fits(thing.plant) || grain) {
                 weigh(t, thing.leaves as f64, far);
             }
             if fits(thing.pile) {
@@ -463,7 +464,7 @@ impl World {
         self.now_does(i, FETCHES_FOOD);
         let t = self.tile(i);
         let there = self.within_reach(i, t);
-        let there = there.filter(|_| !self.has_had_its_share(i));
+        let there = there.filter(|_| !self.has_had_its_share(i) && !self.others_larder(i, t));
         if there.is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.03) && self.takes_food(i, there) {
             if self.agents.load[i] > 0.0 {
                 return Some(Do::Act(PUT_DOWN));

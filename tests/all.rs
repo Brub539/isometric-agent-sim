@@ -16,6 +16,7 @@ mod page;
 mod rules;
 mod squares;
 mod steps;
+mod harvest;
 mod stocks;
 mod walls;
 mod weapons;

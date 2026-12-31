@@ -108,6 +108,7 @@ impl World {
         self.tiles.pile[t] = all.amount;
         self.tiles.pile_toxin[t] = all.toxin;
         self.tiles.pile_bitter[t] = all.bitter;
+        self.tiles.pile_dry[t] = all.dry;
         self.mark(t);
     }
 
@@ -117,6 +118,7 @@ impl World {
             amount: self.tiles.pile[t],
             toxin: self.tiles.pile_toxin[t],
             bitter: self.tiles.pile_bitter[t],
+            dry: self.tiles.pile_dry[t],
         }
     }
 
@@ -140,7 +142,11 @@ impl World {
         let every = self.every(PILE_EVERY) as usize;
         for t in (self.tick as usize % every..self.tiles.pile.len()).step_by(every) {
             if self.tiles.pile_look[t] >= 0 {
-                self.shrink_pile(t, every as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)));
+                let (pile, dry) = (self.tiles.pile[t], self.tiles.pile_dry[t]);
+                let lost = every as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)) * self.dry_spoils(t, dry);
+                // What is not dry goes first.
+                self.tiles.pile_dry[t] = (dry * pile / (pile - 0.5 * lost).max(1e-9)).min(1.0);
+                self.shrink_pile(t, lost);
             }
         }
     }

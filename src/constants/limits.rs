@@ -69,6 +69,10 @@ pub const PLANNED_LIMITS: [(&str, u8, u8); 13] = [
     ("Burial mound", 0, 4),
 ];
 
+/// While grain is ripe so many can work on one bed and on a whole field, if there is a harvest.
+pub const REAPERS_ON_A_BED: u8 = 4;
+pub const REAPERS_ON_A_FIELD: u8 = 16;
+
 /// So many more of a household come in out of the cold when its home is full: nobody is left outside to freeze.
 pub const FROM_THE_COLD: usize = 3;
 /// The warmth of a body below which it counts as coming in out of the cold also by day, C.

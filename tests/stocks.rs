@@ -370,7 +370,7 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     }
     w.sprout(t, seed, 0.6, -2);
     let meat =
-        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 };
+        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0, dry: 0.0 };
     w.lay(t, meat);
     w.agents.gut[0] = 0.0;
     w.eat(0, t);

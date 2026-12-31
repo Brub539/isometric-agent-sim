@@ -16,7 +16,7 @@ const GIFTS: [(&str, Give); 20] = [
     ("a bow and 12 iron arrows", |w, i| (w.agents.bow[i], w.agents.arrows[i], w.agents.tips[i]) = (1.0, 12.0, 1.0)),
     ("a sound hut", |w, i| home(w, i, SOUND_HUT, 0.0)),
     ("a house of stone", |w, i| home(w, i, HOUSE, 0.0)),
-    ("a hut with four barrels and 6 of food", |w, i| { home(w, i, SOUND_HUT, 4.0); let t = w.agents.home[i]; if t >= 0 { let look = w.plants.look[0]; w.lay(t as usize, isosim_engine::agent::hands::Food { look, amount: 6.0, toxin: 0.0, bitter: 0.0 }); } }),
+    ("a hut with four barrels and 6 of food", |w, i| { home(w, i, SOUND_HUT, 4.0); let t = w.agents.home[i]; if t >= 0 { let look = w.plants.look[0]; w.lay(t as usize, isosim_engine::agent::hands::Food { look, amount: 6.0, toxin: 0.0, bitter: 0.0, dry: 0.0 }); } }),
     ("told to make an iron edge", |w, i| told(w, i, SMITH)),
     ("told to make a barrel", |w, i| told(w, i, COOPER)),
     ("told to gather food", |w, i| told(w, i, GATHER)),

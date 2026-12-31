@@ -42,6 +42,13 @@ pub struct World {
     pub on_grid: bool,
     /// What grows belongs to those who hold the land.
     pub keeps_growth: bool,
+    /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year. Off unless HARVEST=1:
+    /// people don't learn yet to work for a harvest (31 Dec 2026).
+    pub harvests: bool,
+    /// Food in the home of others is theirs: to take it is a raid, and no meal that one happens on.
+    pub larders: bool,
+    /// Whoever watches has told everybody to work in the fields.
+    pub told_to_farm: bool,
     /// How many people at once can be in or at each thing, in the order of LIMITS, and whether there is any limit but
     /// the room in homes.
     pub limits: [u8; USES],
@@ -144,6 +151,9 @@ impl World {
             sizes: std::array::from_fn(|k| usual_size(k, told("BEFORE", "1"))),
             on_grid: !told("GRID", "0"),
             keeps_growth: !told("GROWTH", "0"),
+            harvests: told("HARVEST", "1"),
+            larders: !told("LARDERS", "0"),
+            told_to_farm: false,
             limits: usual_limits(),
             has_limits: !told("PLACES", "0"),
             villages: Villages::new(0),
@@ -280,7 +290,7 @@ impl World {
     #[inline]
     pub fn mark(&mut self, t: usize) {
         let plant = self.tiles.plant_at[t];
-        let leaves = if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
+        let leaves = if plant >= 0 { self.food_on(plant as usize) } else { 0.0 };
         let pile = self.tiles.pile_look[t];
         let thing = Thing {
             leaves: leaves as f32,

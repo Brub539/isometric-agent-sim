@@ -24,7 +24,14 @@ impl World {
     /// The most people at once for one of LIMITS.
     #[inline]
     fn most(&self, what: usize) -> usize {
-        self.limits[what] as usize
+        // While the grain is ripe more hands fit on a field.
+        let reaping = match what {
+            AT_BED => REAPERS_ON_A_BED,
+            AT_FIELD => REAPERS_ON_A_FIELD,
+            _ => 0,
+        };
+        let more = if reaping > 0 && self.harvests && self.is_ripe() { reaping } else { 0 };
+        self.limits[what].max(more) as usize
     }
 
     /// How many fit into home h.

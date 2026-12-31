@@ -84,7 +84,7 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 /// The last is what one is at already.
 pub const PLACES: usize = 2 + WAYS;
-pub const PLACE: usize = 108;
+pub const PLACE: usize = 110;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -200,6 +200,9 @@ pub const P_OWN_LAND: usize = 104;
 pub const P_THEIR_LAND: usize = 105;
 pub const P_OWN_POST: usize = 106;
 pub const P_THEIR_POST: usize = 107;
+/// How much grain stands there or lies there, and how ripe that is: 1 for ripe or cut.
+pub const P_GRAIN: usize = 108;
+pub const P_RIPE: usize = 109;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.

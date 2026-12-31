@@ -9,6 +9,7 @@ pub mod climate;
 pub mod council;
 pub mod doors;
 mod growth;
+pub mod harvest;
 pub mod heaps;
 pub mod ground;
 pub mod herds;
@@ -57,6 +58,8 @@ table! {
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        /// The share of it that is dry grain.
+        pile_dry: f64 = 0.0,
         /// Whose it is, see `Whose::code`.
         pile_whose: i32 = 0,
         /// Food buried here, who buried it, and until when the earth is loose enough to see.
@@ -112,6 +115,8 @@ table! {
         from: i32 = -1,
         look: u8 = 0,
         biomass: f64 = 0.0,
+        /// Grain in its ears, on top of that. Nobody can eat it before it is ripe.
+        grain: f64 = 0.0,
         /// How well it has been tended of late, from 0 to 1. A tended plant grows larger.
         care: f64 = 0.0,
         toxin: f64 = 0.0,

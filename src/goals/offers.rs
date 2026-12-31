@@ -86,12 +86,12 @@ impl World {
                 let thirsty = a.water[i] < 0.9 * WATER_FULL;
                 thirsty && (!here || a.pail[i] > 0.0 || self.drinks_from(i, t).is_some())
             }
-            MEAL if here => hungry && (self.can(i, EAT) || self.can(i, EAT_HELD)),
+            MEAL if here => hungry && (self.can(i, EAT) && !self.others_larder(i, t) || self.can(i, EAT_HELD)),
             MEAL if q == LIVE_AT => hungry && own().is_some() && s.places[q][P_FOOD_WAS] + s.places[q][P_STORE] > 0.0,
-            MEAL => hungry,
+            MEAL => hungry && !self.others_larder(i, t),
             GATHER => {
                 let room = a.held[i] < 0.8 * self.arms_full(i);
-                let has = if here { self.takes_food(i, self.within_reach(i, t)) } else { true };
+                let has = if here { self.takes_food(i, self.within_reach(i, t)) } else { true } && !self.others_larder(i, t);
                 room && has && self.light() > 0.05 && !(here && self.own_home(i, t).is_some())
             }
             PUT_BY => {

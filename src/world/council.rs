@@ -135,7 +135,7 @@ impl World {
             15 => self.bare_ground(t).is_some_and(|n| self.offer_work(i, PLANT_TREES, n, None, pay(PLANT_TREES), false, 1).is_some()),
             16 => {
                 let (look, whose) = (self.common_food(), self.whose_store(v));
-                self.lay_for(t, Food { look, amount: GIFT, toxin: 0.0, bitter: 0.0 }, whose);
+                self.lay_for(t, Food { look, amount: GIFT, toxin: 0.0, bitter: 0.0, dry: 0.0 }, whose);
                 true
             }
             14 => {

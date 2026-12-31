@@ -3,7 +3,7 @@
 
 import { Model, Rows } from "./gl.js";
 import { COPY, STANDING, Solid, around, own, programs } from "./solids.js";
-import { rgb } from "./theme.js";
+import { mix, rgb } from "./theme.js";
 
 /** What each of the eight looks of plant bears. */
 export const FRUIT = [
@@ -12,6 +12,7 @@ export const FRUIT = [
 const MEAT = "#b8434a";
 /** The colour of food by its look, from 0 to 1. The last is meat. */
 export const FOOD = [...FRUIT, MEAT].map((hex) => rgb(hex).map((c) => c / 255));
+const GRAIN = [0.89, 0.7, 0.26]; // the colour of a heap of dry grain
 const SIZE = 0.17; // of a heap that holds one unit of biomass, in tiles
 
 function heap() {
@@ -37,7 +38,7 @@ export class Food {
       const indoors = now.home[t] >= 0;
       const size = SIZE * Math.cbrt(now.pile[t]);
       const [x, y] = indoors ? standing.store(t) : land.centre(t);
-      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...FOOD[now.pile_look[t]], t);
+      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...mix(FOOD[now.pile_look[t]], GRAIN, now.dry?.[t] ?? 0), t);
     });
     for (const { from, to, part, look } of moves.handovers()) {
       const [x, y] = [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part];

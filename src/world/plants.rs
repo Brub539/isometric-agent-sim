@@ -73,13 +73,15 @@ impl World {
                 continue;
             }
             let t = self.plants.tile[f] as usize;
-            if self.rng.unit() < ticks / PLANT_LIFE {
+            // What bears grain lives until that is ripe.
+            if self.rng.unit() < ticks / PLANT_LIFE && self.plants.grain[f] < WITHERED {
                 self.uproot(f);
                 continue;
             }
             let grows = ticks * self.growing(t, lit) * (1.0 - rests);
             self.grow(f, grows);
             self.swell(f, grows);
+            self.shed(f, ticks);
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
             let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);
@@ -102,13 +104,19 @@ impl World {
         let t = self.plants.tile[f] as usize;
         let b = self.plants.biomass[f];
         let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
-        let most = 1.0 + BRED * self.plants.care[f];
+        // What a crop gains goes into its ears, where fields have a harvest.
+        let ears = if self.harvests { self.crop(f) } else { 0.0 };
+        let most = 1.0 + BRED * self.plants.care[f] * (1.0 - ears);
         let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
         let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
-        self.draw_nutrients(t, self.nutrients_in(f) * more);
+        let price = if self.harvests { HARVEST_NUTRIENT } else { self.nutrients_in(f) };
+        self.draw_nutrients(t, price * more);
         self.mark(t);
+        if self.harvests {
+            self.fill_ears(f, ticks);
+        }
     }
 
     /// Nutrients bound in one unit of plant f's food. The better the care and the working of the
@@ -182,7 +190,7 @@ impl World {
         self.plants.look[f] = seed.look;
         self.plants.from[f] = from;
         self.plants.biomass[f] = biomass;
-        self.plants.care[f] = 0.0;
+        (self.plants.care[f], self.plants.grain[f]) = (0.0, 0.0);
         self.plants.toxin[f] = seed.toxin;
         self.plants.bitter[f] = seed.bitter;
         self.tiles.plant_at[t] = f as i32;
@@ -192,6 +200,7 @@ impl World {
 
     pub fn uproot(&mut self, f: usize) {
         let t = self.plants.tile[f] as usize;
+        self.lose_grain(f, self.plants.grain[f]);
         self.plants.biomass[f] = 0.0;
         self.looks[self.plants.look[f] as usize] -= 1;
         self.free_plants.push(f as u32);
