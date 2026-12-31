@@ -25,5 +25,24 @@ pub const WINTER_ENDS: f64 = 0.95;
 pub const RATION: f64 = 1.2;
 pub const NEEDY: f64 = 0.5;
 pub const STARVING: f64 = 0.2;
-/// Loads of stone and of ore that fit into a store.
-pub const STOCKYARD: f64 = 30.0;
+/// How much more than the planner of a village somebody has to be trusted to become it.
+pub const OUTDOES: f32 = 1.2;
+
+/// What is offered first for a job, as a share of the most that is paid for it; ticks in which the offer rises
+/// to that while nobody comes; what is left of it each time that somebody does; and ticks between two looks at
+/// the board.
+pub const OFFERS_FIRST: f64 = 0.4;
+pub const OFFERS_RISE: f64 = 400.0;
+pub const OFFERS_FALL: f64 = 0.95;
+pub const JOBS_EVERY: i32 = 10;
+/// Ticks of work that is paid by the time for which one gets the full wage: half a day; and tiles from the
+/// place at which one is still at it.
+pub const SHIFT: f64 = 400.0;
+pub const AT_WORK: f64 = 2.5;
+/// Times in a row that a job may be given up before the offer is taken back.
+pub const HOPELESS: i32 = 6;
+/// Ticks for which one waits for one's pay before one thinks less of the planner.
+pub const PAYDAY: i32 = 800;
+pub const AFTER_CHEATED: f32 = 0.7;
+/// Age from which one can be hired, ticks.
+pub const HIRED_FROM: i32 = 720;

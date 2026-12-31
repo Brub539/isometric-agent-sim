@@ -5,13 +5,14 @@ use isosim_engine::constants::*;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::owners::{Right, Whose};
+use isosim_engine::world::mines::Ware;
 use isosim_engine::world::Kind;
 
 const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
-const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0 };
+pub const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0 };
 
 /// n grown people who are no kin, each a family of its own, rested and well, all on one tile of dry ground.
-fn people(n: usize) -> (World, usize) {
+pub fn people(n: usize) -> (World, usize) {
     let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !WEATHER };
     let mut w = World::new(set, 3);
     w.animals.food.fill(0.0);
@@ -35,12 +36,12 @@ fn people(n: usize) -> (World, usize) {
     (w, t)
 }
 
-fn a_well(w: &mut World, i: usize) {
+pub fn a_well(w: &mut World, i: usize) {
     w.agents.energy[i] = 0.9 * w.agents.cap[i];
     (w.agents.water[i], w.agents.core[i], w.agents.gut[i]) = (WATER_FULL, BODY_TEMPERATURE, 0.0);
 }
 
-fn go(w: &mut World, ticks: usize, acts: &[u8]) {
+pub fn go(w: &mut World, ticks: usize, acts: &[u8]) {
     for _ in 0..ticks {
         let mut all = vec![REST; w.agents.len()];
         all[..acts.len()].copy_from_slice(acts);
@@ -49,7 +50,7 @@ fn go(w: &mut World, ticks: usize, acts: &[u8]) {
     }
 }
 
-fn hut(w: &mut World, i: usize) {
+pub fn hut(w: &mut World, i: usize) {
     let t = w.tile(i);
     for _ in 0..200 {
         (w.agents.load[i], w.agents.rock[i]) = (1.0, false);
@@ -173,7 +174,7 @@ fn whoever_is_seen_to_steal_is_less_of_a_friend() {
 }
 
 /// n neighbours who trust each other, on one tile, and the first has given its hut there to the village.
-fn village(n: usize) -> (World, usize, usize) {
+pub fn village(n: usize) -> (World, usize, usize) {
     let (mut w, t) = people(n + 2);
     for i in 0..n + 2 {
         (0..i).for_each(|j| w.known.set(i, j, if i < n { 0.9 } else { 0.0 }));
@@ -274,9 +275,8 @@ fn stone_and_ore_go_into_the_store_and_so_does_wood() {
     let (mut w, t, v) = village(2);
     let h = w.storehouse(v).unwrap();
     (w.agents.load[1], w.agents.rock[1], w.agents.ore[1]) = (1.0, true, true);
-    assert!(w.can(1, LAY_BY));
-    w.store(1, t);
-    assert_eq!((w.homes.ore[h], w.agents.load[1]), (1.0, 0.0));
+    w.put_down(1);
+    assert_eq!((w.heap_of(Ware::Ore, t), w.agents.load[1]), (1.0, 0.0));
     (w.agents.load[1], w.agents.rock[1], w.agents.ore[1]) = (1.0, false, false);
     let before = w.homes.wood[h];
     w.store(1, t);

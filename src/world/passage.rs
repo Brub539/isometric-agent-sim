@@ -55,7 +55,10 @@ impl World {
             Who::Kin(family, home) => (family, home),
             Who::Animal(_) => return false,
         };
-        self.works.family[k] == family || home >= 0 && self.works.household[k] == home
+        let village = self.works.village[k];
+        village >= 0 && matches!(who, Who::Person(i) if self.agents.village[i] == village)
+            || self.works.family[k] == family
+            || home >= 0 && self.works.household[k] == home
     }
 
     /// How high tile t is for whoever wants to step on it.

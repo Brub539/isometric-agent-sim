@@ -11,6 +11,7 @@ pub mod herds;
 pub mod holds;
 pub mod homes;
 pub mod hunting;
+pub mod jobs;
 pub mod mines;
 pub mod owners;
 pub mod passage;
@@ -112,10 +113,8 @@ table! {
         house: i32 = -1,
         /// The tick in which one of them was last seen here.
         kept: i32 = 0,
-        /// The row of the village whose store it is, or -1; and loads of stone and of ore there.
+        /// The row of the village whose store it is, or -1.
         village: i32 = -1,
-        stone: f64 = 0.0,
-        ore: f64 = 0.0,
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,
@@ -166,8 +165,9 @@ table! {
         owner: i32 = -1,
         family: i32 = -1,
         household: i32 = -1,
-        /// The family that raised it, see `Agents::house`.
+        /// The family that raised it, see `Agents::house`, and the row of the village that had it raised, or -1.
         house: i32 = -1,
+        village: i32 = -1,
         /// The tick of the last blow on it.
         struck: i32 = -1000,
         since: i32 = 0,
@@ -182,6 +182,10 @@ table! {
         tile: u32 = 0,
         by: i32 = -1,
         since: i32 = 0,
+        /// The uid of the planner, whom its people trust the most: this one says what work the store pays for.
+        planner: i32 = -1,
+        /// Biomass that it owes for work that is done or under way.
+        debts: f64 = 0.0,
         /// How many live there, and how many of those are grown up.
         people: i32 = 0,
         grown: i32 = 0,
@@ -192,6 +196,33 @@ table! {
         shared: f64 = 0.0,
         paid: f64 = 0.0,
         robbed: f64 = 0.0,
+    }
+}
+
+table! {
+    /// Work that a village offers and pays for out of its store. One without a number is an empty row.
+    Jobs {
+        number: i32 = -1,
+        /// The row of the village, and the uid of whoever offered it.
+        village: i32 = -1,
+        by: i32 = -1,
+        /// What there is to do (see constants/goals.rs), on which tile, and for whom: a uid, or -1 for all.
+        goal: u8 = 0,
+        tile: u32 = 0,
+        person: i32 = -1,
+        /// Work without an end is paid by the time, SHIFT ticks of it with the full wage; else each piece is.
+        by_day: bool = false,
+        /// The most that is paid for a piece or a shift, and what is offered now: more the longer nobody comes.
+        pay: f64 = 0.0,
+        offers: f64 = 0.0,
+        /// Pieces left to do, or how many are wanted at a time; how many are at it; and pieces, or shifts, done.
+        parts: i32 = 0,
+        taken: i32 = 0,
+        done: f64 = 0.0,
+        /// Biomass earned with it so far, since when it is offered, and how often in a row somebody gave it up.
+        spent: f64 = 0.0,
+        since: i32 = 0,
+        failed: i32 = 0,
     }
 }
 
@@ -257,6 +288,9 @@ pub enum Kind {
     Pilfered,
     /// A family gave its hut to the village as a store.
     Dedicated,
+    /// Work was offered, and a piece of it was done and is paid for.
+    Offered,
+    Earned,
 }
 
 table! {

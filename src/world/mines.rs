@@ -81,7 +81,7 @@ impl World {
             _ => None,
         };
         let wants = |ware: Ware| seeks.is_none_or(|s| s == ware) && self.ware_of(i).is_none_or(|w| w == ware);
-        if self.lies_a_heap(t) {
+        if self.lies_a_heap(t) && self.may_use_heap(i, t) {
             let all = [Ware::Ore, Ware::Stone, Ware::Wood];
             if let Some(&ware) = all.iter().find(|&&w| wants(w) && self.heap_of(w, t) > 0.0) {
                 return Some(ware);

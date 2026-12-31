@@ -46,6 +46,9 @@ impl World {
     /// for the partner.
     /// With GROUPS relatives who don't live there have to be let in.
     pub fn belongs(&self, i: usize, h: usize) -> bool {
+        if self.is_hired_for(i, h) {
+            return true;
+        }
         if let Some(v) = self.store_of(h) {
             let a = &self.agents;
             return a.village[i] == v as i32 || a.owed_by[i] == v as i32 && a.owed[i] > 0.0;
@@ -67,7 +70,7 @@ impl World {
         let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
-                (housed <= 0.0 || self.homes.village[h] >= 0) && self.needs_work(i, h)
+                (housed <= 0.0 || self.homes.village[h] >= 0 || self.is_hired_for(i, h)) && self.needs_work(i, h)
             }
             Some(h) => {
                 let free = self.may_enter(i, t) && self.guards(h) == 0 && self.given_up(h);
@@ -88,8 +91,9 @@ impl World {
             return 0.0;
         }
         let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
+        let lives = self.lives_there(i, t);
         if !self.belongs(i, h) || self.homes.owner[h] < 0 {
-            self.move_into(i, h);
+            self.move_into(lives, h);
         }
         let pace = (1.0 + self.edge(i)) * self.pace_at(i, WOODWORK);
         self.practise(i, WOODWORK);
@@ -124,7 +128,7 @@ impl World {
             self.bar(i, h, pace / HUT_WORK);
         }
         if self.homes.village[h] < 0 {
-            self.agents.home[i] = t as i32;
+            self.agents.home[lives] = t as i32;
         }
         self.mark(t);
         self.agents.worked[i] = true;
@@ -149,7 +153,7 @@ impl World {
         self.homes.strength[h] = after;
         if after >= HUT && before < HUT {
             self.homes.door[h] = self.sound_door(h);
-            self.make_home(i, h);
+            self.make_home(self.lives_there(i, t), h);
         }
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);

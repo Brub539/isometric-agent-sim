@@ -5,6 +5,7 @@ mod family;
 mod gradient;
 mod groups;
 mod herds;
+mod jobs;
 mod kin;
 mod owners;
 mod page;

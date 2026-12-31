@@ -28,7 +28,7 @@ impl World {
             let (hx, hy) = self.map.grid.centre(t);
             (hx - x).hypot(hy - y)
         };
-        let there = self.heaps.iter().map(|&t| t as usize).filter(|&t| self.heap_of(ware, t) >= 0.25);
+        let there = self.heaps.iter().map(|&t| t as usize).filter(|&t| self.heap_of(ware, t) >= 0.25 && self.may_use_heap(i, t));
         let near = there.map(|t| (far(t), t)).filter(|h| h.0 <= reach);
         near.min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))).map(|h| h.1).filter(|&t| self.clear_view(self.tile(i), t))
     }

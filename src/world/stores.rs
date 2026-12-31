@@ -35,25 +35,37 @@ impl World {
         self.storehouse(v).map_or(0.0, |_| self.tiles.pile[self.villages.tile[v] as usize])
     }
 
-    /// Could i give the hut it stands in to a village? It has to be its family's, and in no village yet that has a
-    /// store.
+    /// Could i give home h to a village? It has to be its family's and no windbreak, and i in no village yet that
+    /// has a store.
+    fn may_give(&self, i: usize, h: usize) -> bool {
+        self.homes.house[h] == self.agents.house[i]
+            && self.homes.owner[h] >= 0
+            && self.homes.village[h] < 0
+            && self.homes.strength[h] >= HUT
+            && self.village_of(i).is_none()
+    }
+
     pub fn can_dedicate(&self, i: usize) -> bool {
-        let own = |h: &usize| {
-            self.homes.house[*h] == self.agents.house[i]
-                && self.homes.owner[*h] >= 0
-                && self.homes.village[*h] < 0
-        };
-        let hut = self.home_on(self.tile(i)).filter(own).map(|h| self.homes.strength[h]);
-        hut.is_some_and(|strength| strength >= HUT) && self.village_of(i).is_none()
+        self.home_on(self.tile(i)).is_some_and(|h| self.may_give(i, h))
     }
 
     /// Gives the hut that i stands in, and all that is in it, to the village. Those who lived there move out.
     pub fn dedicate(&mut self, i: usize) -> Option<usize> {
-        if !self.can_dedicate(i) {
+        self.home_on(self.tile(i)).and_then(|h| self.give_home(i, h))
+    }
+
+    /// Whoever watches has the owner of the hut on tile t give it to the village. False if that can't be.
+    pub fn dedicate_by_hand(&mut self, t: usize) -> bool {
+        let Some(h) = self.home_on(t) else { return false };
+        let owner = self.row_of(self.homes.owner[h]);
+        owner.and_then(|i| self.give_home(i, h)).is_some()
+    }
+
+    fn give_home(&mut self, i: usize, h: usize) -> Option<usize> {
+        if !self.may_give(i, h) {
             return None;
         }
-        let t = self.tile(i);
-        let h = self.home_on(t)?;
+        let t = self.homes.tile[h] as usize;
         let empty = (0..self.villages.len()).find(|&v| self.villages.number[v] < 0);
         let v = empty.unwrap_or_else(|| self.villages.push());
         self.villages.clear(v);
@@ -105,6 +117,7 @@ impl World {
         for of in self.agents.village.iter_mut().filter(|of| **of == v as i32) {
             *of = -1;
         }
+        self.close_board(v);
         self.villages.clear(v);
     }
 
@@ -165,6 +178,7 @@ impl World {
             }
         }
         (self.villages.people[v], self.villages.grown[v]) = (people, adults);
+        self.count_trust(v);
     }
 
     /// Food that is kept back for the winter, in the measure of `keep` for each of its people: all of it until
@@ -187,7 +201,7 @@ impl World {
         let owed = if a.owed_by[i] == v as i32 { a.owed[i] } else { 0.0 };
         let full = (a.energy[i] + a.broth[i]) / a.cap[i];
         let there = self.stored(v);
-        let free = if full < STARVING { there } else { there - self.kept_back(v) };
+        let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
         let ration = if full < NEEDY { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
         (owed + ration).min(there)
     }
@@ -198,6 +212,7 @@ impl World {
         let pay = some.min(owed);
         self.agents.owed[i] -= pay;
         self.villages.paid[v] += pay;
+        self.villages.debts[v] = (self.villages.debts[v] - pay).max(0.0);
         let rest = some - pay;
         let fair = rest.min((self.allowance(i, v) - (owed - pay)).max(0.0));
         self.agents.drew[i] += fair;
