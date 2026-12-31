@@ -277,7 +277,7 @@ function aim(now, i) {
 }
 
 /** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */
-const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants", "Plant trees", "Go along"];
+const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Mark the land", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants", "Plant trees", "Go along"];
 
 const NEEDS_HOME = new Set(["Barrel", "Set stone", "Firewood", "Put things by"]);
 
