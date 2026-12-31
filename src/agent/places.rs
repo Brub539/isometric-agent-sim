@@ -138,6 +138,11 @@ impl World {
                 }
             };
             let worth = of(thing.plant, thing.leaves).max(of(thing.pile, thing.heap));
+            // What others have all the places at is no place to eat for now.
+            let full = self.has_limits && worth > MORSEL && self.taken(AT_PLANT, t) > 0 && self.home_on(t).is_none();
+            if full && self.food_use(t).is_some_and(|what| !self.has_room(i, what, t) && !self.is_dying_for(i, what)) {
+                return;
+            }
             if worth > MORSEL {
                 meals.push((worth.min(2.0) / (2.0 + far), t, None));
             }

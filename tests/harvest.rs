@@ -11,6 +11,7 @@ fn island() -> (World, usize) {
     let grows = |&f: &usize| w.plants.biomass[f] > 0.6 && w.tiles.rich[w.plants.tile[f] as usize] > 0.3;
     let f = (0..w.plants.len()).find(grows).unwrap();
     w.tick = 10;
+    w.harvests = true;
     (w, f)
 }
 

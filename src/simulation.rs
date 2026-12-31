@@ -15,6 +15,7 @@ use crate::settings::*;
 use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
 use crate::world::holds::Holds;
+use crate::world::limits::usual_limits;
 use crate::world::posts::{Post, NO_POST};
 use crate::world::signs::Signs;
 use crate::world::squares::usual_size;
@@ -39,12 +40,17 @@ pub struct World {
     pub on_grid: bool,
     /// What grows belongs to those who hold the land.
     pub keeps_growth: bool,
-    /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year.
+    /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year. Off unless HARVEST=1:
+    /// people don't learn yet to work for a harvest (31 Dec 2026).
     pub harvests: bool,
     /// Food in the home of others is theirs: to take it is a raid, and no meal that one happens on.
     pub larders: bool,
     /// Whoever watches has told everybody to work in the fields.
     pub told_to_farm: bool,
+    /// How many people at once can be in or at each thing, in the order of LIMITS, and whether there is any limit but
+    /// the room in homes.
+    pub limits: [u8; USES],
+    pub has_limits: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -93,6 +99,10 @@ pub struct World {
     /// How many people are at something on each tile, and the tiles where anybody is.
     pub aimed: Vec<u16>,
     aimed_at: Vec<u32>,
+    /// Which places are taken at the thing on each tile, a bit for each, and after all tiles those around its fire; and
+    /// where any are.
+    pub spots: Vec<u16>,
+    pub(crate) spots_at: Vec<u32>,
     /// The posted jobs that ended, until whoever posts them has read it.
     pub job_ends: Vec<crate::goals::JobEnd>,
     pub(crate) free_plants: Vec<u32>,
@@ -135,9 +145,11 @@ impl World {
             sizes: std::array::from_fn(|k| usual_size(k, told("BEFORE", "1"))),
             on_grid: !told("GRID", "0"),
             keeps_growth: !told("GROWTH", "0"),
-            harvests: !told("HARVEST", "0"),
+            harvests: told("HARVEST", "1"),
             larders: !told("LARDERS", "0"),
             told_to_farm: false,
+            limits: usual_limits(),
+            has_limits: !told("PLACES", "0"),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],
@@ -166,6 +178,8 @@ impl World {
             heaps: vec![],
             aimed: vec![0; set.w * set.h],
             aimed_at: vec![],
+            spots: vec![0; 2 * set.w * set.h],
+            spots_at: vec![],
             job_ends: vec![],
             free_plants: vec![],
             arms_free: vec![],
@@ -294,6 +308,7 @@ impl World {
         self.feel_company();
         self.court();
         self.count_aims();
+        self.count_places();
     }
 
     /// Notes how many are at something on each tile.
@@ -334,6 +349,7 @@ impl World {
             }
         }
         self.sort_crowd();
+        self.make_way();
         self.listen();
         self.get_acquainted();
         self.leave_signs();
@@ -431,6 +447,9 @@ impl World {
     /// What mouth and hands do where i stands now. Returns the energy it took.
     fn use_hands(&mut self, i: usize, a: u8) -> f64 {
         let t = self.tile(i);
+        if !self.may_work_here(i, a, t) {
+            return 0.0;
+        }
         if let TAKE | HIT | HUNT = a {
             self.put_down(i); // they take both hands
             if a != TAKE {

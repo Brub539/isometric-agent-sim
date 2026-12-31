@@ -465,7 +465,7 @@ impl World {
     }
 
     /// The squares that lie in one block with tile t, if fields take several.
-    fn block_of_field(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn block_of_field(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
         let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
         let (x, y) = self.map.grid.place(t);
         let (x0, y0) = (x / wide * wide, y / deep * deep);

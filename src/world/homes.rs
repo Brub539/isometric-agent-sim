@@ -70,6 +70,7 @@ impl World {
             return false;
         }
         let own = usize::try_from(self.agents.home[i]).ok().filter(|&own| own != t);
+        let own = own.filter(|_| !self.crowded_out(i));
         let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {

@@ -22,6 +22,9 @@ const ARMFUL_OF_WOOD: f64 = 0.75;
 /// Tiles at which one keeps somebody company.
 const BESIDE: f64 = 1.8;
 
+/// In `agents.seeks`, for whoever waits its turn at the water: this and the ticks it has waited.
+const WAITED: u8 = 100;
+
 impl World {
     /// The next thing that i does for its goal.
     pub fn pursue(&mut self, i: usize) -> Do {
@@ -29,6 +32,9 @@ impl World {
         // A building may have spread over it since.
         let at = self.heart(at);
         self.now_does(i, WALKS);
+        if let Some(next) = self.finds_it_full(i, at) {
+            return next;
+        }
         let next = match self.agents.goal[i] {
             IDLE => self.idle(i, at),
             NAP => self.nap(i, at),
@@ -66,6 +72,10 @@ impl World {
             PLANT_TREES => self.plant_trees(i, at),
             MARK_LAND => self.mark_land(i, at),
             _ => Do::Done,
+        };
+        let next = match next {
+            Do::Act(act @ 9..) if !self.may_work_here(i, act, self.tile(i)) => self.looks_elsewhere(i, act),
+            next => next,
         };
         if let Do::Act(9..) = next {
             self.agents.goal_did[i] += 1;
@@ -117,7 +127,7 @@ impl World {
     }
 
     fn idle(&mut self, i: usize, at: usize) -> Do {
-        if let Some(next) = self.go(i, at) {
+        if let Some(next) = self.go_to_rest(i, at) {
             return next;
         }
         self.now_does(i, WAITS);
@@ -125,9 +135,10 @@ impl World {
     }
 
     fn nap(&mut self, i: usize, at: usize) -> Do {
-        if let Some(next) = self.go(i, at) {
+        if let Some(next) = self.go_to_rest(i, at) {
             return next;
         }
+        let at = self.tile(i);
         let dark = self.light() < 0.05;
         let slept = self.agents.goal_did[i] > 0;
         if slept && (self.agents.tired[i] < 0.1 || !dark && self.agents.tired[i] < DROWSY) {
@@ -145,9 +156,36 @@ impl World {
             return Do::Done;
         }
         if self.can(i, DRINK_UP) {
-            return self.work(i, DRINK_UP);
+            return self.drink_in_turn(i);
         }
         self.go(i, at).unwrap_or(Do::Stuck)
+    }
+
+    /// Drinks from a place of its own on the shore. Whoever finds it taken goes along the shore to a free one, or
+    /// waits its turn.
+    fn drink_in_turn(&mut self, i: usize) -> Do {
+        let t = self.tile(i);
+        if !self.has_limits || self.drinks_from(i, t).is_none() || self.is_dying_for(i, AT_SHORE) {
+            return self.work(i, DRINK_UP);
+        }
+        // Nobody stands in the water to drink who could stand beside it.
+        if (self.is_shore(t) || self.home_on(t).is_some()) && self.take_place(i, AT_SHORE, t) {
+            self.agents.seeks[i] = 0;
+            return self.work(i, DRINK_UP);
+        }
+        if let Some(next) = self.free_shore(i, t).and_then(|n| self.go(i, n)) {
+            return next;
+        }
+        if !self.is_shore(t) && self.take_place(i, AT_SHORE, t) {
+            return self.work(i, DRINK_UP);
+        }
+        self.now_does(i, WAITS);
+        self.agents.seeks[i] = self.agents.seeks[i].max(WAITED).saturating_add(1);
+        if (self.agents.seeks[i] - WAITED) as i32 > WAITS_FOR_ITS_TURN {
+            self.agents.seeks[i] = 0;
+            return Do::Stuck;
+        }
+        Do::Act(REST)
     }
 
     /// Has i room for more, and use for it?
@@ -163,6 +201,7 @@ impl World {
         if let Some(next) = self.go(i, at) {
             return next;
         }
+        let at = self.tile(i);
         let lies = self.within_reach(i, at).is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.02);
         if lies && !self.has_had_its_share(i) && !self.others_larder(i, at) {
             return self.work(i, EAT);

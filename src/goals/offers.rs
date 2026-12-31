@@ -25,7 +25,7 @@ impl World {
         let mut can = [false; CHOICES];
         for (c, &(goal, q)) in OPTIONS.iter().enumerate() {
             let t = if q == 0 { here } else { s.goals[q].max(0) as usize };
-            can[c] = (q == 0 || s.goals[q] >= 0) && self.could(i, goal, q, t, s) && !tried(goal, t);
+            can[c] = (q == 0 || s.goals[q] >= 0) && self.could(i, goal, q, t, s) && !tried(goal, t) && self.is_free_for(i, goal, q, t);
         }
         // Going on is no new beginning: it only takes that nothing has ended it.
         can[GO_ON] = s.goals[AT_IT] >= 0;
@@ -39,6 +39,25 @@ impl World {
         }
         can[0] = true;
         can
+    }
+
+    /// Is there a place for i at what this goal is about? What is full is not offered: a body sees that. Out of its
+    /// sight it can't know.
+    fn is_free_for(&self, i: usize, goal: u8, q: usize, t: usize) -> bool {
+        if !self.has_limits {
+            return true;
+        }
+        let home = self.home_on(t);
+        let what = match goal {
+            MEAL | GATHER if home.is_none() => self.food_use(t),
+            TEND => return self.use_of(i, FARM, t).is_none_or(|what| self.has_room(i, what, t) || self.another_like(i, TEND, t).is_some()),
+            WATER if q == 0 => return true, // it goes along the shore
+            SETTLE | MASON => self.use_of(i, BUILD, t),
+            IDLE | NAP if home.is_none() && self.tiles.fire[t] > 0 => Some(AT_FIRE),
+            IDLE | NAP | MEAL | PUT_BY if q == LIVE_AT => return home.is_none_or(|h| self.finds_place_at_home(i, h)),
+            _ => None,
+        };
+        what.is_none_or(|what| self.has_room(i, what, t) || self.is_dying_for(i, what))
     }
 
     fn own_home(&self, i: usize, t: usize) -> Option<usize> {
@@ -162,7 +181,7 @@ impl World {
         let a = &self.agents;
         let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
         let wood = self.map.wood[t] >= 0 || self.has_wood(i, 0.05);
-        let housed = usize::try_from(a.home[i]).ok().filter(|&own| own != t).map_or(0.0, |own| self.roof(own));
+        let housed = usize::try_from(a.home[i]).ok().filter(|&own| own != t && !self.crowded_out(i)).map_or(0.0, |own| self.roof(own));
         let free = match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => housed <= 0.0 && self.lacks_wood(h),
             Some(h) => housed < self.homes.strength[h] && self.guards(h) == 0 && !self.shut(h),
@@ -188,7 +207,7 @@ impl World {
         if a.age[i] < ADULT / 2 || self.map.wood[here] < 0 && a.load[i] <= 0.0 {
             return;
         }
-        let homeless = usize::try_from(a.home[i]).map_or(true, |t| self.roof(t) < HUT);
+        let homeless = usize::try_from(a.home[i]).map_or(true, |t| self.roof(t) < HUT) || self.crowded_out(i);
         let walls = self.set.has(WALLS);
         let (x, y) = self.map.grid.place(here);
         let side = 2 * SITE_REACH + 1;

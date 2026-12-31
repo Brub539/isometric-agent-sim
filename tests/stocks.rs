@@ -310,8 +310,6 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
 fn a_crop_makes_more_food_of_the_same_soil() {
     let food = |care: f64, tilled: f64| {
         let (mut w, t) = meadow(0);
-        // With a harvest it is the grain that this holds for, see harvest.rs.
-        w.harvests = false;
         if w.tiles.plant_at[t] >= 0 {
             w.uproot(w.tiles.plant_at[t] as usize);
         }
