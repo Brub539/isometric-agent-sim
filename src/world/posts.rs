@@ -91,8 +91,21 @@ impl World {
     /// Could a post of i stand on tile t, and is there none that will do for a while?
     pub fn may_post(&self, i: usize, t: usize) -> bool {
         let free = self.map.kind[t] > FRESH && self.home_on(t).is_none() && self.tiles.work[t] < 0;
-        let lacks = self.post_at(t).is_none_or(|p| !self.is_ours(i, p.family) || p.sound < 0.6);
-        self.set.has(LAND) && free && lacks
+        if !self.set.has(LAND) || !free {
+            return false;
+        }
+        match self.post_at(t) {
+            Some(p) if self.is_ours(i, p.family) => p.sound < 0.6,
+            Some(_) => true,
+            None => {
+                let mut near = false;
+                self.blocks_around(self.block_of(t), POSTS_APART, |b, _| {
+                    let post = &self.posts[b];
+                    near |= post.sound >= 0.6 && self.is_ours(i, post.family);
+                });
+                !near && self.own_hold(i, t) < PLAINLY_OURS
+            }
+        }
     }
 
     /// Can i work on a post here now?
@@ -132,6 +145,18 @@ impl World {
         WORK_COST
     }
 
+    /// Block b and all within so many blocks of it, each with how far off it is.
+    fn blocks_around(&self, b: usize, reach: i32, mut f: impl FnMut(usize, i32)) {
+        let wide = self.signs.cols as i32;
+        let high = self.posts.len() as i32 / wide;
+        let (x, y) = (b as i32 % wide, b as i32 / wide);
+        for v in (y - reach).max(0)..=(y + reach).min(high - 1) {
+            for u in (x - reach).max(0)..=(x + reach).min(wide - 1) {
+                f((v * wide + u) as usize, (u - x).abs().max((v - y).abs()));
+            }
+        }
+    }
+
     /// Those of a family who watch i at this think less of it.
     fn seen_at_it(&mut self, i: usize, family: i32) {
         let mut saw = vec![];
@@ -149,7 +174,18 @@ impl World {
             let Post { family, sound, .. } = self.posts[b];
             if family >= 0 {
                 let much = every as f64 * LIVES_THERE * POST_SPEAKS;
-                self.holds.use_land(b, family, much as f32 * sound);
+                let mut heard = vec![];
+                self.blocks_around(b, 1, |n, far| {
+                    let middle = |k: usize, end: usize| (k * BLOCK + BLOCK / 2).min(end - 1);
+                    let y = middle(n / self.signs.cols, self.set.h);
+                    let t = y * self.set.w + middle(n % self.signs.cols, self.set.w);
+                    if far == 0 || self.map.kind[t] != SEA {
+                        heard.push((n, if far == 0 { 1.0 } else { POST_AROUND }));
+                    }
+                });
+                for (n, share) in heard {
+                    self.holds.use_land(n, family, (much * share) as f32 * sound);
+                }
             }
         }
     }

@@ -63,6 +63,11 @@ pub const POST_WOOD: f64 = 0.25;
 /// time takes from that hold it keeps.
 pub const POST_SPEAKS: f64 = 0.3;
 pub const POST_KEEPS: f32 = 0.75;
+/// It is seen from the blocks beside its own, and speaks for them by this share. So nobody puts up a second one
+/// of the same side within so many blocks, nor where so much of the land is theirs that everybody knows it.
+pub const POST_AROUND: f64 = 0.7;
+pub const POSTS_APART: i32 = 2;
+pub const PLAINLY_OURS: f32 = 0.8;
 /// What weather takes from a post in a tick: it is half gone after three days [chosen]. Below the second it
 /// says nothing more, and falls.
 pub const POST_WEARS: f32 = 0.00029;
