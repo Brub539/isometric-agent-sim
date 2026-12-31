@@ -14,6 +14,15 @@ const CLOTHS = ["#c8553d", "#e0a63c", "#4f86a6", "#7d9d4e", "#a8648c"];
 const [EMBER, FLAME] = ["#ff8a2a", "#ffc45a"];
 const NEARBY = 90; // tiles from the eye within which they are drawn
 
+/** A flat face that is seen from the side of `out`. From behind it is dark. */
+function facing(solid, corners, colour, out) {
+  const [a, b, c] = corners;
+  const [u, v] = [b, c].map((p) => p.map((n, k) => n - a[k]));
+  const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+  return solid.face(normal.reduce((sum, n, k) => sum + n * out[k], 0) < 0 ? corners.toReversed() : corners, colour);
+}
+const [UP, DOWN] = [[0, 1, 0], [0, -1, 0]];
+
 /** Walls around a piece of ground, of logs lying on each other or of stones, with a gap in front for a door or all open. */
 function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open = false } = {}) {
   const layer = stone ? 0.14 : 0.125;
@@ -47,7 +56,6 @@ function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [ST
   const across = x1 - x0 > z1 - z0;
   const [a0, a1, b0, b1] = across ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
   const at = (a, y, b) => (across ? [a, y, b] : [b, y, a]);
-  const face = (corners, colour) => solid.face(corners, colour).face(corners.toReversed(), colour);
   const [middle, drop] = [(b0 + b1) / 2, (rise * over) / ((b1 - b0) / 2)];
   const n = Math.max(2, Math.round((a1 - a0) / 0.35));
   for (const side of [-1, 1])
@@ -55,11 +63,17 @@ function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [ST
       const [p, q] = [k, k + 1].map((m) => a0 - over + ((a1 - a0 + 2 * over) * m) / n);
       const eave = side < 0 ? b0 - over : b1 + over;
       const thick = 0.07;
-      face([at(p, low - drop, eave), at(q, low - drop, eave), at(q, low + rise, middle), at(p, low + rise, middle)], colours[(k + (side > 0 ? 1 : 0)) % 2]);
-      face([at(p, low - drop + thick, eave), at(q, low - drop + thick, eave), at(q, low + rise + thick, middle), at(p, low + rise + thick, middle)], colours[(k + (side > 0 ? 0 : 1)) % 2]);
-      face([at(p, low - drop, eave), at(q, low - drop, eave), at(q, low - drop + thick, eave), at(p, low - drop + thick, eave)], OLD);
+      facing(solid, [at(p, low - drop, eave), at(q, low - drop, eave), at(q, low + rise, middle), at(p, low + rise, middle)], OLD, DOWN);
+      facing(solid, [at(p, low - drop + thick, eave), at(q, low - drop + thick, eave), at(q, low + rise + thick, middle), at(p, low + rise + thick, middle)], colours[k % 2], UP);
+      facing(solid, [at(p, low - drop, eave), at(q, low - drop, eave), at(q, low - drop + thick, eave), at(p, low - drop + thick, eave)], OLD, at(0, 0, side));
     }
-  if (ends) for (const a of [a0, a1]) face([at(a, low, b0), at(a, low, b1), at(a, low + rise, middle)], ends);
+  // The ends of the thatch.
+  for (const end of [-1, 1])
+    for (const side of [-1, 1]) {
+      const [a, eave] = [end < 0 ? a0 - over : a1 + over, side < 0 ? b0 - over : b1 + over];
+      facing(solid, [at(a, low - drop, eave), at(a, low + rise, middle), at(a, low + rise + 0.07, middle), at(a, low - drop + 0.07, eave)], OLD, at(end, 0, 0));
+    }
+  if (ends) for (const [a, way] of [[a0, -1], [a1, 1]]) facing(solid, [at(a, low, b0), at(a, low, b1), at(a, low + rise, middle)], ends, at(way, 0, 0));
   solid.rod(at(a0 - over, low + rise + 0.07, middle), at(a1 + over, low + rise + 0.07, middle), [0.045, 0.045], DARK, { sides: 5 });
 }
 
@@ -178,7 +192,7 @@ const BUILT = {
     corners.forEach(([x, z], k) => {
       const [u, v] = corners[(k + 1) % 4];
       const three = [[x * eaves, tall + 0.82, z * eaves], [u * eaves, tall + 0.82, v * eaves], peak];
-      solid.face(three, k % 2 ? STRAW : OLD).face(three.toReversed(), OLD);
+      facing(solid, three, k % 2 ? STRAW : OLD, UP);
     });
     for (const x of [-0.12, 0.12]) solid.rod([x, 0, foot + 0.02], [x, tall, top + 0.02], [0.028, 0.028], WOOD, { sides: 5 });
     for (let k = 1; k < 9; k++) solid.rod([-0.12, (tall * k) / 9, foot + 0.02 + ((top - foot) * k) / 9], [0.12, (tall * k) / 9, foot + 0.02 + ((top - foot) * k) / 9], [0.02, 0.02], PALE, { sides: 5 });
@@ -206,7 +220,6 @@ const BUILT = {
     solid.ball([w * 0.5, 0, d * 0.3], [0.24, 0.26, 0.22], "#d8bd62", { sides: 9, rows: 5, to: 0.55 });
     // An ox, for its size.
     const [ox, oz] = [w * 0.05, d * 0.52];
-    solid.capsule([0, 0, 0], [0, 0, 0], [0.01, 0.01, 0.01], DARK, { sides: 4, rows: 2 });
     solid.ball([ox, 0.31, oz], [0.27, 0.15, 0.13], "#7a4f33", { sides: 9, rows: 6 }).ball([ox + 0.32, 0.36, oz], [0.11, 0.09, 0.08], "#6b4329", { sides: 7, rows: 5 });
     for (const [a, b] of [[-0.17, -0.07], [-0.17, 0.07], [0.17, -0.07], [0.17, 0.07]]) solid.rod([ox + a, 0, oz + b], [ox + a, 0.25, oz + b], [0.032, 0.04], "#5c3a25", { sides: 5 });
     for (const s of [-1, 1]) solid.rod([ox + 0.33, 0.43, oz + 0.05 * s], [ox + 0.38, 0.52, oz + 0.13 * s], [0.018, 0.006], "#efe6d2", { sides: 5 });
@@ -234,7 +247,7 @@ const BUILT = {
       for (const off of [-0.1, 0.1]) solid.rod(at(a, r, off), at(b, r, off), [0.028, 0.028], DARK, { sides: 5 });
       if (k % 2) solid.rod(at(a, 0, 0), at(a, r, 0), [0.025, 0.025], WOOD, { sides: 5 });
       const [p, q, s, t] = [at(a, r - 0.09, -0.1), at(a, r + 0.07, -0.1), at(a, r + 0.07, 0.1), at(a, r - 0.09, 0.1)];
-      solid.face([p, q, s, t], PALE).face([t, s, q, p], PALE);
+      solid.face([p, q, s, t], PALE);
     }
     const axle = [at(0, 0, -0.14), at(0, 0, 0.14)];
     solid.rod(...axle, [0.06, 0.06], DARK, { sides: 7 });
@@ -255,11 +268,11 @@ const BUILT = {
     stakes([-x, -z], [x, -z]);
     stakes([x, -z], [x, z]);
     const lean = [[-x + 0.1, 0.62, -z + 0.08], [x - 0.1, 0.62, -z + 0.08], [x - 0.1, 0.3, z * 0.35], [-x + 0.1, 0.3, z * 0.35]];
-    solid.face(lean, HIDE).face(lean.toReversed(), HIDE);
+    facing(solid, lean, HIDE, UP);
     for (const u of [-x + 0.12, x - 0.12]) solid.rod([u, 0, z * 0.33], [u, 0.3, z * 0.33], [0.025, 0.025], DARK, { sides: 5 });
     solid.rod([x - 0.02, 0, -z + 0.02], [x - 0.02, 1.35, -z + 0.02], [0.03, 0.02], DARK, { sides: 6 });
     const flag = [[x - 0.02, 1.3, -z + 0.02], [x - 0.44, 1.2, -z + 0.02], [x - 0.02, 1.06, -z + 0.02]];
-    solid.face(flag, CLOTHS[0]).face(flag.toReversed(), CLOTHS[0]);
+    facing(solid, flag, CLOTHS[0], [0, 0, 1]);
   },
   17: function market(solid, w, d) {
     trodden(solid, [-w, w, -d, d]);
@@ -276,7 +289,7 @@ const BUILT = {
           const [a, b] = [m, m + 1].map((c) => x - half - 0.04 + ((2 * half + 0.08) * c) / 5);
           const cloth = [[a, 0.88, z - 0.3 * faces], [b, 0.88, z - 0.3 * faces], [b, 0.66, z + 0.36 * faces], [a, 0.66, z + 0.36 * faces]];
           const colour = m % 2 ? "#f1e8d4" : CLOTHS[seen % CLOTHS.length];
-          solid.face(cloth, colour).face(cloth.toReversed(), colour);
+          facing(solid, cloth, colour, UP);
         }
         solid.box([x - half + 0.03, 0.24, z - 0.12], [x + half - 0.03, 0.29, z + 0.2], PALE);
         for (let m = 0; m < 4; m++) solid.ball([x - half * 0.7 + half * 0.46 * m, 0.33, z + 0.05], [0.07, 0.06, 0.08], [CLOTHS[(seen + 1) % 5], "#d8bd62", "#8a5a3c", HIDE][m], { sides: 7, rows: 4 });
@@ -337,7 +350,7 @@ export class Buildings {
 
   draw(scene) {
     if (!this.sites?.length) return;
-    (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 1, sway: 0, nearby: NEARBY });
+    (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 1, sway: 0, nearby: NEARBY, clearing: [0, 0, 1, 0] });
     for (const { model } of this.models.values()) if (model.copies) model.draw(scene);
   }
 }

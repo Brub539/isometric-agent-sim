@@ -189,7 +189,7 @@ export class WorldView {
     this.storm += ((this.now.weather[0] > 0 ? 1 : 0) - this.storm) * ease * 0.3;
     this.clear += ((this.selected >= 0 || this.home >= 0 ? 1 : 0) - this.clear) * ease;
     const { x, y } = this.camera.now;
-    const looks = this.camera.spans < SEES_IN;
+    const looks = !this.still && this.camera.spans < SEES_IN;
     const watched = this.selected >= 0 ? this.under(this.land.tile(...this.where(this.selected))) : -1;
     for (const t of this.now.house) {
       const [cx, cy] = this.land.place(t);

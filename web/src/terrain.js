@@ -44,8 +44,9 @@ const GRID = `
 /** Near a line, from 1 to 0. \`per\`: lines on a tile. */
 float ruled(vec2 p, float per, float wide) {
   vec2 off = abs(fract(p * per + 0.5) - 0.5) / per;
-  float pixels = fwidth(p.x) + fwidth(p.y);
-  return 1.0 - smoothstep(wide, wide + pixels, min(off.x, off.y));
+  vec2 pixels = max(fwidth(p), vec2(1e-4));
+  vec2 near = 1.0 - smoothstep(vec2(wide), wide + pixels, off);
+  return max(near.x, near.y);
 }
 vec4 square(vec2 p) { return floor(texelFetch(squares, clamp(ivec2(floor(p)), ivec2(0), textureSize(squares, 0) - 1), 0) * 255.0 + 0.5); }
 vec3 gridded(vec3 seen, vec2 p) {
@@ -66,8 +67,8 @@ vec3 gridded(vec3 seen, vec2 p) {
   int soft = k < 8 ? (int(q.g) >> k) & 1 : (int(q.b) >> (k - 8)) & 1;
   float dot_ = 1.0 - smoothstep(0.24, 0.32, length(fract(p * 4.0) - 0.5));
   if (soft == 1) seen = mix(seen, UNFIT, close * (0.25 + 0.6 * dot_));
-  seen = mix(seen, vec3(1), 0.22 * close * ruled(p, 4.0, 0.002));
-  seen = mix(seen, vec3(1), (0.3 + 0.35 * close) * ruled(p, 1.0, 0.012));
+  seen = mix(seen, vec3(1), 0.16 * close * ruled(p, 4.0, 0.0));
+  seen = mix(seen, vec3(1), (0.25 + 0.3 * close) * ruled(p, 1.0, 0.01));
   if (mark == 0) return seen;
   vec3 tint = mark == 1 ? vec3(1) : mark == 2 ? vec3(0.95, 0.12, 0.16) : vec3(1);
   if (mark == 3) return mix(seen, tint, 0.55 * dot_);

@@ -40,16 +40,13 @@ function door() {
   return solid;
 }
 
-/** Logs in a heap against the right wall. Part: in which order they are laid. */
+/** Logs in a heap under the front eaves, beside the door. Part: in which order they are laid. */
 function woodpile() {
   const solid = new Solid();
-  let k = 0;
-  for (const [row, n] of [4, 3, 2, 1].entries())
-    for (let j = 0; j < n; j++, k++) {
-      const [x, y] = [HALF + 0.17 + 0.095 * (j + row / 2), 0.05 + 0.085 * row];
-      const z = 0.03 * ((k * 7) % 3) - 0.25;
-      solid.part(k).rod([x, y, z - 0.2], [x, y, z + 0.2], [0.05, 0.05], k % 2 ? "#a47c52" : "#b88f62", { sides: 6 });
-    }
+  for (let k = 0; k < LOGS; k++) {
+    const [y, z, x] = [0.04 + 0.08 * (k >> 1), HALF + 0.05 + 0.075 * (k % 2), -0.27 - 0.02 * ((k * 7) % 3)];
+    solid.part(k).rod([x - 0.29, y, z], [x, y, z], [0.043, 0.043], k % 3 ? "#a47c52" : "#b88f62", { sides: 6 });
+  }
   return solid;
 }
 
@@ -91,6 +88,7 @@ void main() {
 const HEAP = `${STATE}
 void main() {
   vec3 p = point * step(0.5, state.x - part);
+  p.z -= state.y;
   stand(p, facing);
 }`;
 

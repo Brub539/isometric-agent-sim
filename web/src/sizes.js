@@ -12,7 +12,7 @@ import { WorldView } from "./world.js";
 const EACH = 6; // numbers for each thing that is laid out
 const KEEP = "isosim sizes"; // under which the choice is kept in this browser
 const MOST = 6; // squares along a side
-const NEAR = { spans: 5.5, tilt: 0.75 };
+const NEAR = { spans: 4.4, tilt: 0.7 };
 const ALL = { x: 36, y: 44, tilt: 0.85, spans: [25, 21] }; // the whole village, on a wide screen and a tall one
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 
@@ -106,8 +106,12 @@ export class Sizes {
       const tall = this.canvas.clientHeight > this.canvas.clientWidth;
       camera.fly({ x: ALL.x, y: ALL.y, tilt: ALL.tilt, far: camera.span(ALL.spans[+tall]) });
     } else if (plot) {
-      const spans = NEAR.spans + 0.8 * Math.max(plot.wide, plot.deep);
-      camera.fly({ x: plot.x + plot.wide / 2, y: plot.y + plot.deep / 2, tilt: NEAR.tilt, far: camera.span(spans) });
+      const spans = NEAR.spans + 0.9 * Math.max(plot.wide, plot.deep);
+      // From where one sees the door, the shorter way around.
+      const door = ((plot.way + 0.5) * Math.PI) / 2;
+      const round = Math.round((camera.goal.turn - door) / (2 * Math.PI)) * 2 * Math.PI;
+      const turn = this.table[what].door ? door + round : camera.goal.turn;
+      camera.fly({ x: plot.x + plot.wide / 2, y: plot.y + plot.deep / 2, tilt: NEAR.tilt, turn, far: camera.span(spans) });
     }
     this.rule();
     this.tell(plot);
@@ -161,13 +165,14 @@ export class Sizes {
   }
 
   line({ name, use, sizes, today, proposed }, what) {
+    const one = sizes.length === 1; // a piece of wall, or a well
     const offered = [...sizes, proposed, today].filter((size, k, all) => size && all.findIndex((other) => same(size, other)) === k);
     const label = (size) => (same(size, proposed) ? "proposed" : same(size, today) ? "today" : "");
     const chips = offered.map((size) => ({ size, button: el("button", { onclick: () => this.choose(what, [...size]) }, plan(size), el("b", {}, by(size)), label(size) && el("small", {}, label(size))) }));
     const step = (k, by) => el("button", { "aria-label": `${by > 0 ? "More" : "Fewer"} squares ${k ? "deep" : "across"}`, onclick: () => this.choose(what, this.sizes[what].map((n, j) => (j === k ? Math.min(MOST, Math.max(1, n + by)) : n))) }, by > 0 ? "+" : "−");
     const counts = [0, 1].map(() => el("output", {}));
     const other = el("div", { class: "row other" }, el("span", {}, "Across"), step(0, -1), counts[0], step(0, 1), el("span", {}, "Deep"), step(1, -1), counts[1], step(1, 1));
-    const more = el("div", { class: "more" }, el("div", { class: "row chips", role: "group", "aria-label": `Size of a ${name.toLowerCase()}` }, ...chips.map(({ button }) => button)), other);
+    const more = el("div", { class: "more" }, el("div", { class: "row chips", role: "group", "aria-label": `Size of a ${name.toLowerCase()}` }, ...chips.map(({ button }) => button)), !one && other);
     const size = el("b");
     const head = el("button", { class: "head", "aria-expanded": "false", onclick: () => this.pick(this.picked === what ? null : what) }, el("span", {}, name), size, el("small", {}, use));
     return { line: el("article", {}, head, more), head, more, size, chips, counts };

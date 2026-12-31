@@ -40,6 +40,11 @@ export class Placing {
     else this.closed();
   }
 
+  /** Trees are cut short while the grid shows on the island. */
+  get low() {
+    return this.on;
+  }
+
   get building() {
     return this.sizes?.[this.what] ?? { ...BUILDINGS[this.what], size: BUILDINGS[this.what].sizes[0] };
   }

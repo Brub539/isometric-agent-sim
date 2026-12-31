@@ -27,7 +27,7 @@ const LAID: [(usize, i32, i32, i32); 34] = [
     (10, 18, 23, 3),
     (9, 20, 23, 3),
     (12, 6, 23, 3),
-    (14, 14, 19, 3),
+    (14, 10, 19, 3),
     (13, 7, 21, 4),
     (11, 18, 9, 3),
     (A_HUT, 5, 14, 3),
@@ -41,7 +41,7 @@ const LAID: [(usize, i32, i32, i32); 34] = [
     (A_FIELD, 6, 27, 4),
     (A_FIELD, 10, 27, 4),
     (A_FIELD, 14, 27, 4),
-    (16, 1, 5, 4),
+    (16, 13, 2, 4),
     (18, 24, 9, 4),
     (18, 24, 7, 4),
     (A_TOWER, FENCE[0], FENCE[2], 0),
@@ -64,7 +64,7 @@ impl World {
                 if self.map.kind[t] <= FRESH {
                     continue;
                 }
-                self.map.level[t] = level;
+                (self.map.level[t], self.map.mines[t]) = (level, 0);
                 // The trees by the stream stay, but for a gap at the village.
                 if column < 23 || (5..26).contains(&row) {
                     self.set_trees(t, 0.0);
@@ -74,21 +74,26 @@ impl World {
                 }
             }
         }
+        for a in 0..self.animals.len() {
+            self.animals.food[a] = 0.0; // none stands in the way of a look
+        }
         let fence = |column: i32, row: i32| {
             let [left, right, top, bottom] = FENCE;
             let (across, down) = ((left..=right).contains(&column), (top..=bottom).contains(&row));
             across && down && (column == left || column == right || row == top || row == bottom)
         };
         let gates = [(12, FENCE[2]), (12, FENCE[3]), (FENCE[1], 18), (FENCE[0], 16)];
+        let mut told = vec![];
         for row in 0..HIGH {
             for column in 0..WIDE {
                 let corner = [FENCE[0], FENCE[1]].contains(&column) && [FENCE[2], FENCE[3]].contains(&row);
                 if fence(column, row) && !corner {
-                    self.pile_up(at(self, column, row), 1.0, 0.0, gates.contains(&(column, row)), None);
+                    let gate = gates.contains(&(column, row));
+                    self.pile_up(at(self, column, row), if gate { 3.0 } else { 1.0 }, 0.0, gate, None);
+                    told.extend([A_WALL as i32, x0 + column, y0 + row, 1, 1, 0].map(|v| v as f32));
                 }
             }
         }
-        let mut told = vec![];
         for (what, column, row, within) in LAID {
             let plot = self.best_plot(what, at(self, column, row), within, None);
             let plot = plot.filter(|&plot| self.put_up(what, plot).is_ok());

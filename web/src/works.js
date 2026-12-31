@@ -237,11 +237,13 @@ export class Works {
   }
 
   /** One raised tile, see layout.js. */
-  add({ land }, piece) {
+  add({ land, now }, piece) {
     const { x, y, stone, wood, arms, straight, gate, tower, colour, jolt, open, door } = piece;
     const high = land.at(x, y);
     const put = (kind, way, rise, long, dress = [1, 1, 1], first = stone) =>
       kind.rows.add(x, high, y, 1, ...dress, way, first, wood, rise, long, jolt, open, door, 0);
+    // In a straight line of wall one door across it is enough. Around a home or by itself it goes all around.
+    if (gate && straight && now.home[piece.t] < 0) return put(this.gates, arms[0][0], 0, 1);
     if (gate) return this.surround(land, piece);
     if (tower) {
       if (stone > 0.1) put(this.shafts, 0, 0, 1);
