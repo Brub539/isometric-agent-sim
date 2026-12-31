@@ -123,6 +123,7 @@ impl World {
             map,
             rng,
         };
+        world.begin_trees();
         world.cover_ground();
         world.begin_water();
         world.begin_soil();

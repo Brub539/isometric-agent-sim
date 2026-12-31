@@ -267,6 +267,9 @@ fn a_shoot_becomes_a_wood_and_sooner_with_care() {
 #[test]
 fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
     let (mut w, t) = meadow(0);
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
     for _ in 0..5 {
         w.till(t, 1.0);
     }
@@ -371,4 +374,66 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     w.shrink_pile(t, 1.2);
     w.eat(0, t);
     assert_eq!(w.agents.ate[0], 0);
+}
+
+/// The hundred tiles of wood that lie closest together on an island without people.
+fn a_wood(seed: u64) -> (World, Vec<usize>) {
+    let w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
+    let all: Vec<usize> = (0..w.map.kind.len()).filter(|&t| w.map.kind[t] == FOREST).collect();
+    assert!(all.len() > 100, "the woods are there from the first day");
+    let far = |a: usize, b: usize| {
+        let ((x, y), (u, v)) = (w.map.grid.place(a), w.map.grid.place(b));
+        (x - u).pow(2) + (y - v).pow(2)
+    };
+    let around = |c: usize| {
+        let mut near = all.clone();
+        near.sort_by_key(|&t| far(c, t));
+        near.truncate(100);
+        near
+    };
+    let middle = all.iter().min_by_key(|&&c| far(c, around(c)[99])).copied().unwrap();
+    let near = around(middle);
+    (w, near)
+}
+
+/// How much of it is left after four years in which so many loads were taken from it every day.
+fn left_of(clears: bool, loads: f64) -> f64 {
+    let (mut w, here) = a_wood(3);
+    for tick in 0..4 * YEAR {
+        if loads > 0.0 && tick % 8 == 0 {
+            let has = |t: usize| w.tiles.trees[t];
+            let grown = here.iter().copied().filter(|&t| has(t) > A_WOOD);
+            let next = match clears {
+                true => here.iter().copied().find(|&t| has(t) > TWIGS),
+                false => grown.max_by(|&a, &b| has(a).total_cmp(&has(b))),
+            };
+            if let Some(t) = next {
+                w.fell(t, loads * 8.0 / DAY as f64);
+            }
+        }
+        w.step(&[]);
+    }
+    here.iter().map(|&t| w.tiles.trees[t]).sum::<f64>() / 100.0
+}
+
+#[test]
+fn a_wood_stays_where_nobody_cuts_or_where_trees_are_spared_and_not_where_all_are_taken() {
+    let (alone, spared, cleared) = (left_of(false, 0.0), left_of(false, 40.0), left_of(true, 40.0));
+    assert!(alone > 0.75, "{alone}");
+    assert!(spared > 0.6, "{spared}");
+    assert!(cleared < 0.5 * spared, "{cleared}");
+}
+
+#[test]
+fn old_trees_fall_and_what_lies_there_is_used_first() {
+    let (mut w, t, n) = grove();
+    w.tiles.old[n] = STANDS_DEAD;
+    w.weather[0] = 0;
+    w.tick = 0;
+    w.renew_soil();
+    let (stands, lies) = (w.tiles.trees[n], w.tiles.fallen[n]);
+    assert!(stands < 0.5 && lies > 0.5 && w.tiles.old[n] < 0.5);
+    w.fell(t, 1.0);
+    assert_eq!(w.tiles.trees[n], stands);
+    assert!((lies - w.tiles.fallen[n] - 1.0 / LOADS_EACH).abs() < 1e-9);
 }

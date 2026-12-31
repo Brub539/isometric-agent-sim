@@ -37,13 +37,13 @@ const FOLLOWED = Object.entries({
 const PERHAPS = Object.entries({
   ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot"),
   ...table("agents", "milked"),
-  ...table("tiles", "blaze doused trees tilled rich dung worn"),
+  ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   ajar: "homes.ajar",
   beams: "homes.timber",
   blocks: "homes.rock",
 });
 /** What changes so slowly that a look now and then is enough. */
-const SLOW = new Set("moist wet ice trees tilled rich dung worn".split(" "));
+const SLOW = new Set("moist wet ice trees old fallen tilled rich dung worn".split(" "));
 const SELDOM = 8; // ticks between two such looks
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");

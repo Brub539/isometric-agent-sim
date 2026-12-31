@@ -12,7 +12,6 @@ impl World {
             self.tiles.moist[t] = self.map.rain[t];
             self.tiles.rich[t] = if dry { 0.35 + 0.5 * self.map.rain[t] } else { 0.0 };
             self.tiles.grass[t] = if self.has_grass(t) { 0.5 } else { 0.0 };
-            self.tiles.trees[t] = self.map.woody[t] as u8 as f64;
             self.mark(t);
         }
     }
