@@ -1,0 +1,66 @@
+//! worth: is it worth having? The same people on the same islands, once as they are and once with something
+//! given to every fourth grown-up at noon of the second day: how much better those are off than their twins,
+//! in hundredths of the way from starved to full, summed up tick by tick as in training. STOCK.
+use isosim_engine::evolution::population::*;
+use isosim_engine::evolution::stock;
+use isosim_engine::settings::*;
+use isosim_engine::simulation::World;
+use rayon::prelude::*;
+
+type Give = fn(&mut World, usize);
+const GIFTS: [(&str, Give); 8] = [
+    ("nothing", |_, _| {}),
+    ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
+    ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
+    ("a bow and 12 stone arrows", |w, i| (w.agents.bow[i], w.agents.arrows[i], w.agents.tips[i]) = (1.0, 12.0, 0.0)),
+    ("a bow and 12 iron arrows", |w, i| (w.agents.bow[i], w.agents.arrows[i], w.agents.tips[i]) = (1.0, 12.0, 1.0)),
+    ("a sound hut", |w, i| home(w, i, SOUND_HUT, 0.0)),
+    ("a house of stone", |w, i| home(w, i, HOUSE, 0.0)),
+    ("a hut with four barrels and 6 of food", |w, i| { home(w, i, SOUND_HUT, 4.0); let t = w.agents.home[i]; if t >= 0 { let look = w.plants.look[0]; w.lay(t as usize, isosim_engine::agent::hands::Food { look, amount: 6.0, toxin: 0.0, bitter: 0.0 }); } }),
+];
+fn home(w: &mut World, i: usize, strength: f64, barrels: f64) {
+    if w.agents.home[i] < 0 { let t = w.tile(i); w.build(i, t); }
+    let Ok(t) = usize::try_from(w.agents.home[i]) else { return };
+    let Some(h) = w.home_on(t) else { return };
+    w.homes.strength[h] = w.homes.strength[h].max(strength);
+    if strength >= HOUSE { w.homes.rock[h] = HOUSE_LOADS; }
+    w.homes.barrels[h] = w.homes.barrels[h].max(barrels);
+    w.homes.door[h] = w.sound_door(h);
+    w.mark(t);
+}
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let all = stock::load(args[0].as_ref()).unwrap();
+    let n = std::env::var("N").map_or(24, |v| v.parse::<u64>().unwrap());
+    let at = DAY + DAY * 3 / 10;
+    let last = 2 * DAY;
+    let runs: Vec<Vec<Vec<f64>>> = (0..n).into_par_iter().map(|seed| {
+        GIFTS.iter().map(|(_, give)| {
+            let set = Settings { w: 96, h: 96, founders: 102, parts: (1u32 << PARTS.len()) - 1 };
+            let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
+            for _ in 0..at { p.tick(); }
+            let who: Vec<(usize, i32)> = (0..p.world.agents.len()).filter(|&i| p.world.agents.energy[i] > 0.0 && p.world.agents.age[i] >= ADULT && p.world.agents.age[i] < 5 * ADULT / 2).step_by(4).map(|i| (i, p.world.agents.uid[i])).collect();
+            for &(i, _) in &who { give(&mut p.world, i); }
+            let mut out = vec![];
+            let mut sum = vec![0.0; who.len()];
+            for t in 1..=last {
+                p.tick();
+                for (k, &(i, uid)) in who.iter().enumerate() {
+                    let a = &p.world.agents;
+                    sum[k] += if a.uid[i] == uid && a.energy[i] > 0.0 { 1.0 + p.world.comfort(i) } else { 0.0 };
+                }
+                if [DAY / 2, DAY, 2 * DAY].contains(&t) { out.push(100.0 * sum.iter().sum::<f64>() / t as f64 / who.len().max(1) as f64); }
+            }
+            out
+        }).collect()
+    }).collect();
+    for (g, (name, _)) in GIFTS.iter().enumerate() {
+        let show = |k: usize| {
+            let d: Vec<f64> = runs.iter().map(|r| r[g][k] - r[0][k]).collect();
+            let m = d.iter().sum::<f64>() / n as f64;
+            let e = (d.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n * (n - 1)) as f64).sqrt();
+            format!("{m:+5.1} ({e:.1})")
+        };
+        println!("{name:40} after half a day {}  a day {}  two days {}", show(0), show(1), show(2));
+    }
+}

@@ -17,11 +17,12 @@ const STORED: f64 = 6.0;
 const FENCES_ODDS: f64 = 0.5;
 const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
-const LADEN_ODDS: f64 = 0.4;
+const LADEN_ODDS: f64 = 0.5;
 /// Odds that whoever carries something has a tool of iron, that a home has barrels, and wood by the wall.
 const IRON_ODDS: f64 = 0.25;
 const BARRELS_ODDS: f64 = 0.3;
 const WOODPILE_ODDS: f64 = 0.5;
+const HEARTH_ODDS: f64 = 0.4;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -38,7 +39,8 @@ impl World {
             }
             let Some(t) = self.building_place(i) else { continue };
             let h = self.found_home(t);
-            self.homes.strength[h] = HUT + (HOUSE - HUT) * self.rng.unit();
+            // Some are only begun.
+            self.homes.strength[h] = 0.3 + (HOUSE - 0.3) * self.rng.unit();
             self.homes.timber[h] = HOUSE_LOADS;
             self.count_loads(h);
             self.homes.door[h] = self.sound_door(h);
@@ -60,6 +62,10 @@ impl World {
                 let amount = STORED * self.rng.unit();
                 let look = self.common_food();
                 self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0 });
+            }
+            if self.rng.unit() < HEARTH_ODDS {
+                self.tiles.fire[t] = FUEL_FULL;
+                self.fires.push(t as u32);
             }
             self.mark(t);
         }
@@ -142,7 +148,7 @@ impl World {
             })
             .filter(|&(far, dx, dy)| dx.abs().max(dy.abs()) == far)
             .filter_map(|(_, dx, dy)| self.map.grid.tile(x + dx, y + dy))
-            .find(|&t| self.can_build(i, t))
+            .find(|&t| self.map.kind[t] > FRESH && self.map.kind[t] != SNOW && self.home_on(t).is_none())
     }
 
     /// The look of some plant that grows here.

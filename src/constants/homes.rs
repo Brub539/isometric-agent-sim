@@ -21,6 +21,8 @@ pub const SLIGHT: f64 = 0.05;
 /// The loads of wood that a hut takes: off the shoulder of whoever builds, or out of the trees beside it.
 /// Without wood nothing goes up.
 pub const HUT_WOOD: f64 = 3.0;
+/// And those in the brushwood of a windbreak.
+pub const BRUSHWOOD: f64 = 0.5;
 /// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So the door of
 /// a hut shuts for a year without storms, which is what lies between SOUND_HUT and HUT, and a house
 /// wants three or four loads a year.

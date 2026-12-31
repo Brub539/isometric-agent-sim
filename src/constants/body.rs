@@ -7,6 +7,8 @@ pub const MAX_AGE: i32 = 130 * LIFE_YEAR;
 /// 14 years.
 pub const ADULT: i32 = 14 * LIFE_YEAR;
 
+/// How much more a body can store than one day takes [chosen; real: weeks].
+pub const FAT: f64 = 1.6;
 /// Units a tick: Kleiber, 3.4 W x 60 kg^0.75 = 73 W [real].
 pub const BASAL_COST: f64 = 0.158;
 /// Units a tile: 2.5 J per kg and metre on the level [real: Minetti 2002].
@@ -38,7 +40,7 @@ pub const HEALING: f64 = 1.0 / 500.0;
 pub const HEALS_ASLEEP: f64 = 2.0;
 pub const HEALS_AWAKE: f64 = 0.5;
 /// Nobody can fall asleep who is less tired than this.
-pub const DROWSY: f64 = 0.35;
+pub const DROWSY: f64 = 0.5;
 /// The same in the dark, which makes one sleepy [real: foragers sleep by night; the size is chosen].
 pub const DROWSY_IN_THE_DARK: f64 = 0.0;
 /// Ticks of a cycle of sleep [real: about 90 minutes]. Whoever sleeps through one lives there.

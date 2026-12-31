@@ -24,8 +24,9 @@ pub const SMELT_BURNS: i32 = 4;
 pub const DRESSING: f64 = 12.0;
 /// Sharpness of the tool that breaks ore out of the rock.
 pub const PICK: f64 = 0.3;
-/// What a perfect tool adds to the energy in plants, by cracking and grinding [real: pounding and
-/// slicing saves some 17% of chewing, and opens foods that teeth cannot, Zink & Lieberman 2016],
+/// What a perfect stone tool adds to the energy in food, by cracking, slicing and grinding [real: pounding
+/// and slicing saves some 17% of chewing, and opens foods that teeth cannot, Zink & Lieberman 2016]. An edge
+/// of iron adds twice as much: nothing is left on the bone or in the husk. It adds as well
 /// and to a blow.
 pub const TOOL_FOOD: f64 = 0.4;
 pub const TOOL_BLOW: f64 = 1.5;

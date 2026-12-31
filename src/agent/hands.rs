@@ -114,8 +114,8 @@ impl World {
             && self.set.has(FIRE)
             && self.fire_near(self.agents.x[i], self.agents.y[i]);
         let mut worth = if food.look == MEAT { MEAT_ENERGY } else { 1.0 };
-        if food.look != MEAT && self.agents.tool[i] > 0.0 {
-            worth *= 1.0 + TOOL_FOOD * self.agents.tool[i];
+        if self.agents.tool[i] > 0.0 {
+            worth *= 1.0 + TOOL_FOOD * self.edge(i);
             self.blunt(i, TOOL_WEAR);
         }
         let mut toxin = food.toxin * food.toxin * TOXICITY;

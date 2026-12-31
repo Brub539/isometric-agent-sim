@@ -70,8 +70,9 @@ impl World {
                 housed < self.homes.strength[h] && free
             }
             // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
-            // wide. The old home stays with those who still live there, or stands open to anybody.
-            None => true,
+            // wide, with wood to begin it. The old home stays with those who still live there, or stands open
+            // to anybody.
+            None => self.has_wood(i, 1e-3) || self.map.wood_at(t),
         }
     }
 
@@ -90,16 +91,17 @@ impl World {
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
         if before >= HUT && self.homes.door[h] < sound {
-            let mends = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            let mends = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.homes.door[h] = (self.homes.door[h] + mends).min(sound);
         } else if self.raided(h) && self.homes.wood[h] > 0.0 && before >= HUT {
             self.bar(i, h, pace / HUT_WORK);
         } else if before < WINDBREAK - SLIGHT {
-            self.raise_home(i, h, pace / WINDBREAK_WORK, WINDBREAK);
+            let work = pace * self.wood_for(i, t, BRUSHWOOD * pace / WINDBREAK_WORK) / WINDBREAK_WORK;
+            self.raise_home(i, h, work, WINDBREAK);
         } else if before < SOUND_HUT - SLIGHT
             && !(before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)))
         {
-            let work = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            let work = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
         } else if before < HOUSE && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
             self.set_in(i, h, pace / SETTING);
@@ -122,18 +124,14 @@ impl World {
         WORK_COST
     }
 
-    /// The share of its pace that a tick of work on a hut has: all of it with wood from the trees here,
-    /// or off its own shoulder, and none without.
-    fn wood_for_hut(&mut self, i: usize, t: usize, pace: f64) -> f64 {
-        let some = HUT_WOOD * pace / HUT_WORK;
+    /// Uses up so much wood, from the trees here or off the shoulder of i. Returns 1, or 0 where there is none.
+    fn wood_for(&mut self, i: usize, t: usize, some: f64) -> f64 {
         if self.map.wood_at(t) {
             self.fell(t, some);
-            1.0
-        } else if self.use_wood(i, some) {
-            1.0
-        } else {
-            0.0
+            return 1.0;
         }
+        let some = some.min(self.agents.load[i]);
+        (some > 0.0 && self.use_wood(i, some)) as u8 as f64
     }
 
     fn raise_home(&mut self, i: usize, h: usize, work: f64, most: f64) {
