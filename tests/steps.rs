@@ -253,7 +253,7 @@ fn no_part_of_a_fresh_island_is_a_trap() {
 }
 
 #[test]
-fn animals_neither_climb_nor_jump_but_a_hunter_leaps_a_low_cliff() {
+fn animals_neither_climb_nor_jump_but_a_hunter_leaps_what_stops_people() {
     let (mut w, t) = meadow();
     let up = at(&w, t, 1, 0);
     let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == GRAZER).unwrap();
@@ -263,7 +263,7 @@ fn animals_neither_climb_nor_jump_but_a_hunter_leaps_a_low_cliff() {
     assert_eq!((w.step_into(t, up, Who::Animal(a)), w.step_into(up, t, Who::Animal(a))), (Step::Shut, Step::Shut));
     w.animals.kind[a] = HUNTER;
     assert_eq!((w.step_into(t, up, Who::Animal(a)), w.step_into(up, t, Who::Animal(a))), (Step::Open, Step::Open));
-    raise(&mut w, up, 1);
+    raise(&mut w, up, 2);
     assert_eq!(w.step_into(t, up, Who::Animal(a)), Step::Shut);
 }
 

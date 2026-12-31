@@ -88,10 +88,10 @@ impl World {
         let (mine, hurdle) = (self.footing(from), self.hurdle(to, who));
         let rises = self.map.height(to) - self.map.height(from);
         if let Who::Animal(a) = who {
-            // Four legs go over single steps. A hunter also leaps a fence, and up or down a step that people have to
-            // climb, so a low cliff is no refuge from it. A wall on top of a step is too much for it.
+            // Four legs go over single steps. A hunter also leaps a fence, and up or down a cliff that stops people
+            // without a ladder: that is what it is built for. A wall on top of a step is too much for it.
             let hunter = self.animals.kind[a] == HUNTER;
-            let steps = if hunter && hurdle == 0.0 && self.map.steep { CLIMBED } else { WALKED };
+            let steps = if hunter && hurdle == 0.0 && self.map.steep { POUNCES } else { WALKED };
             let free = rises.abs() <= steps && (hurdle <= mine || hunter && hurdle < LEAP * LOAD_RISE);
             return if free { Step::Open } else { Step::Shut };
         }

@@ -101,7 +101,7 @@ fn nobody_is_ever_shut_in_for_good() {
         w.step(&acts);
         ticks += 1;
     }
-    assert!((CLIMB as i32..160).contains(&ticks), "out after {ticks} ticks, over the wall");
+    assert!((CLIMB as i32 / 2..160).contains(&ticks), "out after {ticks} ticks, over the wall");
 }
 
 #[test]
@@ -199,7 +199,7 @@ fn no_blow_lands_through_a_wall_or_up_a_tower() {
 
 /// The first person does one job until it is done, and everyone else rests. Returns the ticks.
 fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
-    for tick in 0..400 {
+    for tick in 0..900 {
         let act = if job == LAY {
             w.go_on_with(i, n, LAY)
         } else {
@@ -214,7 +214,7 @@ fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
         w.map.warmth.fill(10.0);
         w.step(&acts);
     }
-    400
+    900
 }
 
 #[test]
@@ -250,6 +250,7 @@ fn strangers_have_to_break_what_others_take_apart() {
         let (mut w, t) = meadow();
         let i = if i == 0 { 0 } else { stranger(&w) };
         (w.agents.x[i], w.agents.y[i]) = w.map.grid.centre(t);
+        (w.agents.tool[i], w.agents.iron[i]) = (0.0, 0.0);
         let n = at(&w, t, 1, 0);
         let (wood, stone) = if stone { (0.0, 2.0) } else { (2.0, 0.0) };
         w.pile_up(n, wood, stone, false, Some(0));

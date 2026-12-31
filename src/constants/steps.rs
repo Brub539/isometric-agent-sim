@@ -8,6 +8,8 @@ pub const WALKED: f64 = 1.0;
 pub const REACHES: i32 = 3;
 /// Up to this people climb it with bare hands, up or down, and animals don't.
 pub const CLIMBED: f64 = 2.0;
+/// Up to this a hunter leaps, up or down, and lands on its feet.
+pub const POUNCES: f64 = 3.0;
 /// Levels that a load of earth adds to a tile.
 pub const EARTH_RISE: f64 = 0.5;
 /// Whoever can get about on so many tiles is not shut in.

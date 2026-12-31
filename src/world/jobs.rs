@@ -171,6 +171,10 @@ impl World {
         let (goal, t) = (self.jobs.goal[k], self.jobs.tile[k] as usize);
         self.begin_job(i, k as i32, goal, t, person);
         self.agents.wage[i] = self.jobs.offers[k];
+        // Where a home does not fit it goes up beside that, and it is still for whom it was asked for.
+        if goal == SETTLE && self.home_on(t).is_none() {
+            self.jobs.tile[k] = self.agents.goal_at[i] as u32;
+        }
         let j = &mut self.jobs;
         j.taken[k] += 1;
         (j.offers[k], j.since[k]) = ((OFFERS_FALL * j.offers[k]).max(OFFERS_FIRST * j.pay[k]), self.tick);
