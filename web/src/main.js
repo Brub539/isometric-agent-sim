@@ -7,6 +7,7 @@ import { el, ready, theme } from "./dom.js";
 import { aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
 import { DEDICATE, FOUND, OFFERS, SAYS, WAGES, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
+import { Limiting, aboutPlaces } from "./limits.js";
 import { MiniMap } from "./minimap.js";
 import { Placing } from "./placing.js";
 import { Sizes } from "./sizes.js";
@@ -36,7 +37,7 @@ const READING = 4000; // milliseconds for which it says whose land was tapped
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null };
-let engine, view, scene, training, pulse, shaping, placing, sizes;
+let engine, view, scene, training, pulse, shaping, placing, limiting, sizes;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
@@ -62,7 +63,9 @@ function land() {
 
 async function begin(seed, sizes = page.sizes) {
   Object.assign(page, { seed, sizes, leaving: true });
-  if (await engine.begin({ ...ISLAND, seed, sizes }, training.brain)) land();
+  if (!(await engine.begin({ ...ISLAND, seed, sizes }, training.brain))) return;
+  land();
+  await limiting?.again();
 }
 
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
@@ -133,8 +136,19 @@ function tellLand(at) {
   const { land, groups, camera } = view;
   const t = at && land.tile(...camera.under(...at));
   if (!groups.land || t === null || land.offshore[t] !== 0) return tip(null);
-  tip(aboutTile(view.now, t) ?? groups.tell(t, land.width), ...at);
+  const lines = aboutTile(view.now, t) ?? groups.tell(t, land.width) ?? [];
+  if (lines.length) tip(lines, ...at);
+  else tip(null);
   page.tellingLand = setTimeout(() => tip(null), READING);
+  tellPlaces(t, lines, at);
+}
+
+/** Adds how many people have a place at what was tapped. */
+async function tellPlaces(t, lines, at) {
+  const { tellingLand } = page;
+  if (!(await engine.more(["places", t]))) return;
+  const about = aboutPlaces(engine.ask("places", t));
+  if (about && tellingLand === page.tellingLand) tip([about, ...lines], ...at);
 }
 
 /** Uses the tool that was picked on tile t, and shows at once what comes of it. */
@@ -377,9 +391,17 @@ function wire() {
     build: async (call) => seen(await engine.build(call, about())),
     shape: async (what, t) => seen(await engine.shape(what, t, about())),
   }, () => {});
+  limiting = new Limiting($("limits"), $("limit"), {
+    more: (...calls) => engine.more(...calls),
+    ask: (...call) => engine.ask(...call),
+    build: async (call) => seen(await engine.build(call, about())),
+  });
   const only = (one, other, close) => one.addEventListener("click", () => one.getAttribute("aria-pressed") === "true" && other.getAttribute("aria-pressed") === "true" && close());
   only($("grid"), $("shape"), () => shaping.choose(null));
   only($("shape"), $("grid"), () => placing.open(false));
+  for (const other of [$("shape"), $("grid")]) only(other, $("limit"), () => limiting.open(false));
+  only($("limit"), $("shape"), () => shaping.choose(null));
+  only($("limit"), $("grid"), () => placing.open(false));
   $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
   $("new").onclick = () => {
     begin(Math.floor(Math.random() * 1e6));
