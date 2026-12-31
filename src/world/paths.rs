@@ -138,7 +138,7 @@ impl Known {
         let cell = |x: i32, y: i32| {
             let (cx, cy) = (x - gx + REACH, y - gy + REACH);
             let inside = (0..SPAN as i32).contains(&cx) && (0..SPAN as i32).contains(&cy);
-            inside.then_some(cy as usize * SPAN + cx as usize)
+            inside.then(|| cy as usize * SPAN + cx as usize)
         };
         let Some(here) = cell(x, y) else { return true };
         if old == new {
