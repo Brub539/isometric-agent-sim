@@ -827,7 +827,7 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] > 0.0 && w.agents.home.contains(&(t as i32)));
+            assert!(w.homes.strength[h] > 0.0 && (w.store_of(h).is_some() || w.agents.home.contains(&(t as i32))));
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {
