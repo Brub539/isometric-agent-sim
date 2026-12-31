@@ -32,7 +32,7 @@ export class Food {
 
   gather({ now, land, moves, camera, standing }) {
     this.rows.clear();
-    if (camera.distant) return this.model.load(this.rows);
+    if (camera.distant) return this.model.load(this.rows, camera);
     now.places.pile.forEach((t) => {
       if (now.pile_look[t] < 0) return;
       const indoors = now.home[t] >= 0;
@@ -48,12 +48,12 @@ export class Food {
       const high = land.at(x, y) + 0.3 + 0.35 * Math.sin(part * Math.PI);
       this.rows.add(x, high, y, 0.09, ...FOOD[look], 0);
     }
-    this.model.load(this.rows);
+    this.model.load(this.rows, camera);
   }
 
   draw(scene) {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     program.use({ ...scene, sway: 0, nearby: 1e4, clearing: [0, 0, 1, 0] });
-    this.model.draw();
+    this.model.draw(scene);
   }
 }

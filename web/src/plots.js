@@ -118,7 +118,8 @@ export class Plots {
     this.rows = new Rows(WIDE);
   }
 
-  gather({ now, land, camera }) {
+  gather({ now, land, camera }, dt, still) {
+    if (still) return;
     this.rows.clear();
     const w = land.width;
     if (camera.now.far < NEARBY[1])
@@ -130,12 +131,12 @@ export class Plots {
         const ends = [t + 1, t - w, t - 1, t + w].reduce((sum, n, k) => sum + (now.beds.has(n) ? 0 : 1 << k), 0);
         this.rows.add(x, land.at(x, y), y, 1, ...earth, 0, ends, left, 0, 0);
       }
-    this.model.load(this.rows);
+    this.model.load(this.rows, camera);
   }
 
   draw(scene) {
     if (!this.model.copies) return;
     (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 0 });
-    this.model.draw();
+    this.model.draw(scene);
   }
 }

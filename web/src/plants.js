@@ -109,7 +109,8 @@ export class Plants {
     });
   }
 
-  gather({ now, land, camera, standing }) {
+  gather({ now, land, camera, standing }, dt, still) {
+    if (still) return;
     this.near = camera.now.far < CROPS;
     this.sparse = camera.now.far > FEWER;
     if (!this.near) return;
@@ -129,7 +130,7 @@ export class Plants {
       const green = mix(DARK, PALE, chance(t, 3));
       rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28, bears, 0, 0, 0);
     });
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, camera));
   }
 
   /** What shares its tile with a home stands before it, beside the door: one wild plant, or a few that are looked after. */
@@ -153,6 +154,6 @@ export class Plants {
   draw(scene) {
     if (!this.near) return;
     (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
-    this.kinds.forEach(({ model }) => model.draw());
+    this.kinds.forEach(({ model }) => model.draw(scene));
   }
 }

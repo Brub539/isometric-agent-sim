@@ -5,7 +5,6 @@ use std::fs::{read_dir, read_to_string};
 use std::path::Path;
 
 use isosim_engine::brain::genome::{random, GENES};
-use isosim_engine::constants::*;
 use isosim_engine::rng::Rng;
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;

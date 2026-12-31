@@ -22,3 +22,11 @@ static HEAP: heap::Heap = heap::Heap::new();
 #[cfg(not(target_arch = "wasm32"))]
 #[global_allocator]
 static HEAPS: heap::Heaps = heap::Heaps;
+
+// The tests in tests/ belong to the same program as those beside the code: it is compiled once and not once
+// for every file, and all of them share the cores.
+#[cfg(test)]
+extern crate self as isosim_engine;
+#[cfg(test)]
+#[path = "../tests/all.rs"]
+mod all;

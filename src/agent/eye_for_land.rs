@@ -16,11 +16,6 @@ impl World {
         close || self.agents.line[i] == self.agents.line[j] && self.knows(i, j) >= KNOWN
     }
 
-    /// Would i shoot at j when it shoots at strangers?
-    pub fn strange(&self, i: usize, j: usize) -> bool {
-        !self.ours(i, j) && !(self.set.has(GROUPS) && self.knows(i, j) >= KNOWN)
-    }
-
     /// Signs of people i knows, itself among them, and of strangers in the block of tile t.
     pub fn signs_for(&self, i: usize, t: usize) -> (f32, f32) {
         let (mut no_ours, mut no_theirs) = (1.0, 1.0);

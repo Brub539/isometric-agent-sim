@@ -1,0 +1,13 @@
+//! Every test of the world and of the page, a file for each part of it.
+
+mod clock;
+mod family;
+mod gradient;
+mod groups;
+mod herds;
+mod kin;
+mod page;
+mod rules;
+mod stocks;
+mod walls;
+mod weapons;

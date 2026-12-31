@@ -224,22 +224,29 @@ impl Ways {
         (self.cost[cell] != NO_WAY).then(|| (self.cost[cell], self.step[cell]))
     }
 
-    /// Dial's algorithm: like Dijkstra's, but whole numbers let it use plain lists as its queue. Most
-    /// ways are short, so it goes little further than the cell of who asks, or all around when nobody
-    /// does. `alike`: of two ways that cost the same the step with the lower number is taken, so that it
-    /// can go on later from where it was; else whichever was found first.
-    fn spread(&mut self, desk: &mut Desk, asks: Option<usize>, alike: bool) {
-        // Those whose turn had not come yet. In the beginning only the goal.
-        if self.done == 0 {
+    /// Dial's algorithm: like Dijkstra's, but whole numbers let it use plain lists as its queue. It goes on
+    /// from what is known already, and little further than the cell of who asks, since most ways are short.
+    /// `alike`: of two ways that cost the same the step with the lower number is taken, so that it doesn't
+    /// matter how far it went before; else whichever was found first.
+    fn spread(&mut self, desk: &mut Desk, asks: usize, alike: bool) {
+        let known = self.done;
+        let mut now = 0;
+        if known == 0 {
             desk.wait(0, MIDDLE);
         } else {
-            for cell in WIDE..WIDE * (WIDE - 1) {
-                if self.cost[cell] > self.done && self.cost[cell] != NO_WAY {
-                    desk.wait(self.cost[cell], cell);
+            now = known as usize + 1;
+            let inside = |row: usize| row * WIDE + 1..=row * WIDE + SPAN;
+            for cell in (1..=SPAN).flat_map(inside) {
+                if self.cost[cell] > known {
+                    self.cost[cell] = NO_WAY;
+                }
+            }
+            for cell in (1..=SPAN).flat_map(inside) {
+                if self.cost[cell] <= known {
+                    self.come_to(desk, cell, alike);
                 }
             }
         }
-        let mut now = if self.done == 0 { 0 } else { self.done as usize + 1 };
         self.done = NO_WAY;
         while let Some(cost) = desk.from(now).filter(|&cost| cost <= self.done as usize) {
             now = cost;
@@ -247,30 +254,35 @@ impl Ways {
                 if now > self.cost[cell] as usize {
                     continue;
                 }
-                if asks == Some(cell) {
+                if asks == cell {
                     let far = now as u16;
                     self.done = far.saturating_add(far / 2).max(1);
                 }
-                let onto = desk.onto[cell];
-                for a in 1..AROUND {
-                    // Backwards: from where does step a lead here?
-                    let from = cell.wrapping_sub(BACK[a]);
-                    let sum = (now as u16).saturating_add(onto[a]);
-                    let cost = self.cost[from];
-                    if sum > cost || sum == NO_WAY {
-                        continue;
-                    }
-                    if sum < cost {
-                        (self.cost[from], self.step[from]) = (sum, a as u8);
-                        desk.wait(sum, from);
-                    } else if alike {
-                        self.step[from] = self.step[from].min(a as u8);
-                    }
-                }
+                self.come_to(desk, cell, alike);
             }
             now += 1;
         }
         desk.clear();
+    }
+
+    /// From where does a step lead to this cell, and is that the best way from there so far?
+    #[inline]
+    fn come_to(&mut self, desk: &mut Desk, cell: usize, alike: bool) {
+        let (now, onto) = (self.cost[cell], desk.onto[cell]);
+        for a in 1..AROUND {
+            let from = cell.wrapping_sub(BACK[a]);
+            let sum = now.saturating_add(onto[a]);
+            let cost = self.cost[from];
+            if sum > cost || sum == NO_WAY {
+                continue;
+            }
+            if sum < cost {
+                (self.cost[from], self.step[from]) = (sum, a as u8);
+                desk.wait(sum, from);
+            } else if alike {
+                self.step[from] = self.step[from].min(a as u8);
+            }
+        }
     }
 }
 
@@ -285,37 +297,36 @@ fn in_tiles((cost, step): (u16, u8)) -> (f64, u8) {
 }
 
 impl Known {
-    /// Do these ways still hold after the steps from tile n came to cost `new` and not `old`? They do
-    /// when none of them uses a step that got dearer, and no step that got cheaper is a better one.
-    fn hold(
-        &self,
-        grid: Grid,
-        goal: usize,
-        n: usize,
-        old: &Costs,
-        new: &Costs,
-    ) -> bool {
+    /// Up to which cost these ways still hold after the steps from tile n came to cost `new` and not `old`:
+    /// up to the first that uses a step that got dearer, or that a cheaper one makes better.
+    fn hold(&self, grid: Grid, goal: usize, n: usize, old: &Costs, new: &Costs) -> u16 {
         let ((x, y), (gx, gy)) = (grid.place(n), grid.place(goal));
         let at = |x: i32, y: i32| {
             let inside = (x - gx).abs() <= REACH && (y - gy).abs() <= REACH;
             inside.then(|| cell(x - gx, y - gy))
         };
-        let Some(here) = at(x, y) else { return true };
-        if old == new {
-            return true;
+        let Some(here) = at(x, y) else { return NO_WAY };
+        let own = beside(&self.doors, (x, y));
+        let Ways { done, cost, step } = &self.ways;
+        if !own && cost[here] > *done && old.iter().zip(new).all(|(old, new)| new >= old) {
+            return NO_WAY;
         }
-        if beside(&self.doors, (x, y)) {
-            return false;
-        }
-        (1..AROUND).filter(|&a| old[a] != new[a]).all(|a| {
-            if new[a] > old[a] {
-                return self.ways.step[here] != a as u8 || self.ways.cost[here] == NO_WAY;
+        let changed = (1..AROUND).filter(|&a| own || old[a] != new[a]);
+        let limit = changed.map(|a| {
+            let there = at(x + STEP_X[a], y + STEP_Y[a]).map_or(NO_WAY, |there| cost[there]);
+            if own {
+                return there;
             }
-            let Some(there) = at(x + STEP_X[a], y + STEP_Y[a]) else { return true };
-            let way = self.ways.cost[there].saturating_add(new[a]);
-            (self.ways.cost[here], self.ways.step[here]) < (way, a as u8)
-                || self.ways.cost[there] == NO_WAY
-        })
+            let way = there.saturating_add(new[a]);
+            if new[a] > old[a] && step[here] == a as u8 {
+                cost[here] - 1
+            } else if new[a] < old[a] && (way, a as u8) < (cost[here], step[here]) {
+                way - 1
+            } else {
+                NO_WAY
+            }
+        });
+        limit.min().unwrap_or(NO_WAY)
     }
 }
 
@@ -412,8 +423,11 @@ impl Paths {
                     continue;
                 };
                 let before = ways.len();
-                ways.retain(|(_, known)| {
-                    old.iter().all(|(n, old)| known.hold(grid, goal, *n, old, &past[*n]))
+                ways.retain_mut(|(_, known)| {
+                    let hold =
+                        old.iter().map(|(n, old)| known.hold(grid, goal, *n, old, &past[*n]));
+                    known.ways.done = hold.min().unwrap_or(NO_WAY).min(known.ways.done);
+                    known.ways.done > 0
                 });
                 kept.count -= before - ways.len();
             }
@@ -521,11 +535,10 @@ impl Paths {
         let here = cell(x - gx, y - gy);
         let ways = kept[there].get_or_insert_with(|| Box::new(Ways::new()));
         if ways.done == 0 || !ways.tell(here) {
-            let first = ways.done == 0;
             DESK.with_borrow_mut(|desk| {
                 desk.lay_out(land.grid, there, &self.onto);
                 **ways = Ways::new();
-                ways.spread(desk, Some(here).filter(|_| first), false);
+                ways.spread(desk, here, false);
             });
         }
         ways.from(here).map(in_tiles)
@@ -556,10 +569,14 @@ impl World {
         let mut old = vec![];
         for a in 0..AROUND {
             let Some(n) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
-            old.push((n, self.paths.past[n]));
+            let before = self.paths.past[n];
             let nobody = Who::Kin(-2, -2);
             let new = |a: usize| if a == 0 { NO_WAY } else { self.step_cost(n, a, nobody) };
             let costs = std::array::from_fn(new);
+            if costs == before {
+                continue;
+            }
+            old.push((n, before));
             self.paths.past[n] = costs;
             Paths::turn(self.map.grid, &mut self.paths.past_onto, n, &costs);
         }
@@ -649,13 +666,12 @@ impl World {
         });
         let ways = &mut kept[at].1.ways;
         if ways.done == 0 || !ways.tell(here) {
-            let first = ways.done == 0;
             DESK.with_borrow_mut(|desk| {
                 desk.lay_out(self.map.grid, there, &self.paths.past_onto);
                 if let Some(who) = who {
                     self.open_doors(desk, there, doors, who);
                 }
-                ways.spread(desk, Some(here).filter(|_| first), true);
+                ways.spread(desk, here, true);
             });
         }
         ways

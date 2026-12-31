@@ -4,7 +4,7 @@ import { DROP } from "./ground.js";
 import { FINE, SEA_LEVEL } from "./land.js";
 import { LIT } from "./light.js";
 import { FRESH, SEA } from "./names.js";
-import { Program, Surface } from "./gl.js";
+import { Program, Surface, pieces } from "./gl.js";
 import { HEIGHTS } from "./terrain.js";
 
 const OPEN = 2; // tiles from the coast from which on the sea is drawn in whole tiles
@@ -69,11 +69,11 @@ export class Water {
   begin(land) {
     const net = { corners: [], triangles: [] };
     const { width: w, height: h } = land;
-    for (let t = 0; t < w * h; t++) {
-      const [x, y] = [t % w, (t / w) | 0];
-      if (land.offshore[t] >= OPEN) sheet(net, [x, y, 1, 1], 1, () => [SEA_LEVEL, 0, 0, 0]);
+    this.pieces = pieces(land, net.triangles, (x, y) => {
+      if (land.offshore[y * w + x] >= OPEN) sheet(net, [x, y, 1, 1], 1, () => [SEA_LEVEL, 0, 0, 0]);
       else if (wetNear(land, x, y)) sheet(net, [x, y, 1, 1], FINE, (u, v) => full(land, u, v));
-    }
+    });
+    this.beyond = net.triangles.length; // from there on the open sea around the map, which is always drawn
     const long = w + 2 * BEYOND;
     for (const strip of [
       [-BEYOND, -BEYOND, long, BEYOND],
@@ -85,12 +85,14 @@ export class Water {
     this.surface = new Surface(this.gl, [4, 2], net.corners, net.triangles);
   }
 
-  draw(scene) {
-    const { gl } = this;
+  /** `sees` says whether a round piece of land is in sight. */
+  draw(scene, sees) {
+    const { gl, surface } = this;
     this.program.use(scene);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    this.surface.draw();
+    surface.drawPieces(this.pieces, sees);
+    surface.draw(this.beyond, surface.count - this.beyond);
     gl.disable(gl.BLEND);
   }
 }

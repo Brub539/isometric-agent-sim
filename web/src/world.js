@@ -210,11 +210,14 @@ export class WorldView {
   /** Everyone alive under each roof, by its tile. */
   guests() {
     const { now, land } = this;
-    const all = new Map();
+    if (this.counted === now) return this.within;
+    this.counted = now;
+    const all = (this.within = new Map());
     for (let i = 0; i < now.px.length; i++) {
       const t = land.tile(now.px[i], now.py[i]);
       if (now.energy[i] <= 0 || now.carried[i] || !this.shelter(t)) continue;
-      all.set(t, [...(all.get(t) ?? []), i]);
+      if (all.has(t)) all.get(t).push(i);
+      else all.set(t, [i]);
     }
     return all;
   }
