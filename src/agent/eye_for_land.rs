@@ -58,13 +58,20 @@ impl World {
         }
     }
 
-    /// Did j just strike somebody? From 0 to 1, the more the better i knows whom it hit.
+    /// Did j just strike somebody, or help itself to what grows on the land of i? From 0 to 1, the more the better i
+    /// knows whom it hit, or the plainer it is whose land that is.
     pub(super) fn wrongs(&self, i: usize, j: usize) -> f32 {
+        let took = usize::try_from(self.agents.took[j]).ok();
+        let loss = match took.filter(|_| self.tick - self.agents.took_at[j] < OUTCRY) {
+            Some(t) => self.loss_of(i, j, t),
+            None => 0.0,
+        };
         let hit = usize::try_from(self.agents.hits[j]).ok().filter(|&k| k != i);
-        match hit.filter(|_| self.tick - self.agents.hits_at[j] < OUTCRY) {
+        let blow = match hit.filter(|_| self.tick - self.agents.hits_at[j] < OUTCRY) {
             Some(k) if self.akin(i, k) => 1.0,
             Some(k) => 0.2 + 0.8 * self.knows(i, k),
             None => 0.0,
-        }
+        };
+        loss.max(blow)
     }
 }

@@ -129,6 +129,7 @@ impl World {
             // Trees at the door: one load is cut and set in without a way between.
             self.spread_out(h, A_HOUSE);
             let some = pace / (SETTING + 1.0 / WINNING[0]);
+            self.take_growth(i, t);
             self.fell(t, some);
             self.homes.cut[h] += some;
             let done = self.homes.cut[h] >= 1.0;
@@ -150,6 +151,7 @@ impl World {
     /// Uses up so much wood, from the trees here or off the shoulder of i. Returns 1, or 0 where there is none.
     fn wood_for(&mut self, i: usize, t: usize, some: f64) -> f64 {
         if self.map.wood_at(t) {
+            self.take_growth(i, t);
             self.fell(t, some);
             return 1.0;
         }

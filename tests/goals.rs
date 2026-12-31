@@ -245,3 +245,56 @@ fn the_families_one_lives_with_count_as_ones_own() {
     assert!(w.is_ours(i, w.household_of(j)) && w.is_ours(i, w.household_of(i)));
     assert!(!w.is_ours(i, 9999) && !w.is_ours(i, -1));
 }
+
+/// j stands beside i and holds so much of the land there, i so much. Returns i, j and the tile of i, on which
+/// something grows.
+fn beside_an_owner(theirs: f32, own: f32) -> (World, usize, usize, usize) {
+    let (mut w, some) = morning(43);
+    let (i, j) = (some[0], some[1]);
+    let t = (0..w.plants.len())
+        .filter(|&f| w.plants.biomass[f] > 0.5)
+        .map(|f| w.plants.tile[f] as usize)
+        .find(|&t| w.map.kind[t] > FRESH && w.home_on(t).is_none())
+        .unwrap();
+    let (x, y) = w.map.grid.centre(t);
+    for k in 0..w.agents.len() {
+        w.agents.allies[k] = [-1; ALLIES];
+        if k != i && k != j {
+            w.agents.energy[k] = 0.0;
+        }
+    }
+    for k in [i, j] {
+        (w.agents.x[k], w.agents.y[k], w.agents.asleep[k]) = (x, y, 0);
+        well(&mut w, k);
+    }
+    w.next_house += 1;
+    w.agents.house[j] = w.next_house - 1;
+    let b = w.block_of(t);
+    w.holds.use_land(b, w.agents.house[j], theirs);
+    w.holds.use_land(b, w.agents.house[i], own / (1.0 - theirs));
+    w.known.set(i, j, 0.8);
+    w.look_around();
+    (w, i, j, t)
+}
+
+#[test]
+fn what_grows_belongs_to_those_who_plainly_hold_the_land() {
+    let thief = |theirs: f32, own: f32, allied: bool| {
+        let (mut w, i, j, t) = beside_an_owner(theirs, own);
+        if allied {
+            w.agents.allies[i][0] = w.agents.house[j];
+            w.agents.allies[j][0] = w.agents.house[i];
+        }
+        w.take(i, t);
+        assert!(w.agents.held[i] > 0.0, "nothing holds back a hand");
+        let seen = w.agents.robbed_by[j] == w.agents.uid[i];
+        assert_eq!(seen, w.known.get(j, i) < 0.8);
+        assert_eq!(seen, w.agents.held_whose[i] != 0);
+        assert_eq!(seen, w.events.iter().any(|e| e.kind == Kind::Poached));
+        seen
+    };
+    assert!(thief(0.9, 0.0, false), "plainly theirs");
+    assert!(!thief(0.9, 0.0, true), "of the same village");
+    assert!(!thief(0.45, 0.4, false), "in dispute");
+    assert!(!thief(0.3, 0.0, false), "hardly held");
+}

@@ -53,6 +53,7 @@ impl World {
         let Some(at) = self.hearth(i, t) else { return 0.0 };
         let brought = !self.map.wood_at(t) && self.has_wood(i, 1.0 / LOGS);
         if self.map.wood_at(t) {
+            self.take_growth(i, t);
             self.fell(t, 1.0);
         } else if !brought {
             match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {

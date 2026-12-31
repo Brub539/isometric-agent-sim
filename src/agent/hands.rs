@@ -188,6 +188,7 @@ impl World {
         let bite = self.fair_share(i, from, bite);
         if let Source::Plant(f) = from {
             self.agents.picked[i] += bite;
+            self.take_growth(i, t);
             self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
         }
         self.remove(i, t, from, bite);
@@ -282,6 +283,7 @@ impl World {
         let some = food.portion(self.fair_share(i, from, most.min(room)));
         let due = self.at_store(i).is_some_and(|v| some.amount <= self.allowance(i, v) + 1e-9);
         let loot = match self.whose_heap(t) {
+            _ if matches!(from, Source::Plant(_)) => self.take_growth(i, t),
             Whose::Village(n) if from == Source::Pile && !due => Whose::Village(n),
             whose if from == Source::Pile && !due && self.right(i, whose) == Right::Theirs => whose,
             _ => Whose::Nobody,

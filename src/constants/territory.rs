@@ -55,6 +55,9 @@ pub const ALLIES: usize = 8;
 pub const ALLIES_EVERY: i32 = 64;
 /// Somebody sees to it when strangers walk on land of which its family has at least so much.
 pub const OWN_LAND: f32 = 0.3;
+/// What grows belongs to whoever holds the land. So much more of it than another has somebody to have before it
+/// is plain that it is not the other's to take: where land is shared or in dispute, nobody is a thief [chosen].
+pub const SHARED_LAND: f32 = 0.4;
 /// A notched post says whose land it is while nobody is there: ticks of work with a sharp edge, and the share
 /// of a load of wood that goes into it.
 pub const POST_WORK: f64 = 10.0;

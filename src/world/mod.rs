@@ -8,6 +8,7 @@ pub mod board;
 pub mod climate;
 pub mod council;
 pub mod doors;
+mod growth;
 pub mod heaps;
 pub mod ground;
 pub mod herds;
@@ -331,6 +332,8 @@ pub enum Kind {
     /// A post was put up that says whose land it is, or one of others was taken down.
     Posted,
     Unposted,
+    /// Something was taken that grows on the land of others.
+    Poached,
 }
 
 table! {

@@ -237,6 +237,7 @@ impl World {
             * self.pace_at(i, trade);
         self.practise(i, trade);
         if !rock {
+            self.take_growth(i, t);
             self.fell(t, some);
         }
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);

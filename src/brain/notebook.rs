@@ -104,7 +104,7 @@ impl Notebook {
         if a.hurt[i] > a.felt[i] + 0.02 {
             note(&mut self.harm, Spot { x, y, much: 1.0, when });
         }
-        for (uid, verdict) in [(a.helped[i], 1.0), (a.harmed[i], -1.0)] {
+        for (uid, verdict) in [(a.helped[i], 1.0), (a.harmed[i], -1.0), (a.robbed_by[i], -a.robbed_of[i])] {
             if uid >= 0 {
                 self.judge(uid, verdict);
             }

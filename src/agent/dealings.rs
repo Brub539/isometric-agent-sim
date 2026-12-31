@@ -68,6 +68,7 @@ impl World {
             if some >= 1.0 {
                 self.use_wood(i, some / LOGS);
             } else {
+                self.take_growth(i, t);
                 self.fell(t, 1.0);
             }
             self.homes.wood[h] += some.max(1.0);

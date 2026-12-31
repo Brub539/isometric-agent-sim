@@ -37,6 +37,8 @@ pub struct World {
     /// force: without it people build as they did before there was one.
     pub sizes: [[u8; 2]; BUILDINGS],
     pub on_grid: bool,
+    /// What grows belongs to those who hold the land.
+    pub keeps_growth: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -126,6 +128,7 @@ impl World {
             sites: Sites::new(0),
             sizes: std::array::from_fn(|k| usual_size(k, told("BEFORE", "1"))),
             on_grid: !told("GRID", "0"),
+            keeps_growth: !told("GROWTH", "0"),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],
@@ -360,7 +363,7 @@ impl World {
         for column in [&mut a.born, &mut a.conceived] {
             column.fill(0);
         }
-        for column in [&mut a.helped, &mut a.harmed] {
+        for column in [&mut a.helped, &mut a.harmed, &mut a.robbed_by] {
             column.fill(-1);
         }
         a.died.fill(LIVING);

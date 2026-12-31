@@ -272,7 +272,11 @@ impl World {
         let whose = match self.home_on(t) {
             Some(h) => self.whose_home(h),
             None if self.tiles.pile_look[t] >= 0 => self.whose_heap(t),
-            None => return,
+            None => {
+                let grows = self.tiles.plant_at[t] >= 0 || self.map.trees_at(t);
+                place[P_OTHERS_OWN] = if grows { near * self.grows_for_others(i, t) } else { 0.0 };
+                return;
+            }
         };
         match self.right(i, whose) {
             Right::Free => {}

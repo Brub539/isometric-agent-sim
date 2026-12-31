@@ -138,6 +138,12 @@ table! {
         hit_at: i32 = -1000,
         hits_at: i32 = -1000,
         hits: i32 = -1,
+        /// When it last took what grows on the land of others, and where.
+        took_at: i32 = -1000,
+        took: i32 = -1,
+        /// Who it saw at that just now, by uid, on its own land, and how plainly the land is its own.
+        robbed_by: i32 = -1,
+        robbed_of: f32 = 0.0,
         /// The tile of its home, or -1.
         home: i32 = -1,
         sire: i32 = -1,
