@@ -152,16 +152,20 @@ impl World {
             Ware::Wood => 1,
             Ware::Stone => 2,
             Ware::Ore => 3,
+            Ware::Earth => 5,
         };
-        self.now_does(i, [FETCHES_WOOD, FETCHES_STONE, FETCHES_ORE][ware as usize]);
+        self.now_does(i, [FETCHES_WOOD, FETCHES_STONE, FETCHES_ORE, WORKS][ware as usize]);
         let t = self.tile(i);
         if self.can_win(i, t) {
             return Some(Do::Act(HEW));
         }
+        if ware == Ware::Earth {
+            return Some(if self.can_dig(i, t) { Do::Act(DIG) } else { Do::Stuck });
+        }
         let list = match ware {
             Ware::Wood => &self.map.wood,
             Ware::Stone => &self.map.quarry,
-            Ware::Ore => &self.map.vein,
+            _ => &self.map.vein,
         };
         let mine = if ware == Ware::Wood { -1 } else { self.agents.mine[i] };
         let grown = usize::try_from(if list[t] >= 0 { list[t] } else { mine }).ok().filter(|&n| n != t);

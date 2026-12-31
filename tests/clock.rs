@@ -45,9 +45,9 @@ fn how_often_slow_things_are_looked_after_makes_no_difference() {
     };
     let (usual, twice) = (years(1), years(2));
     for k in 0..8 {
-        // A few beasts on eight islands are counted, and chance has more to say about those.
-        let near = if k < 6 { 0.1 } else { 0.2 };
-        assert!((twice[k] / usual[k] - 1.0).abs() < near, "number {k}: {usual:?} and {twice:?}");
+        // Hunters are few: on 64 islands there are as many either way, on 8 chance alone makes a tenth.
+        let chance = if k == 7 { 0.3 } else { 0.1 };
+        assert!((twice[k] / usual[k] - 1.0).abs() < chance, "number {k}: {usual:?} and {twice:?}");
     }
 }
 

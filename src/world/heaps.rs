@@ -10,6 +10,7 @@ impl World {
             Ware::Wood => &mut self.tiles.heap_wood[t],
             Ware::Stone => &mut self.tiles.heap_stone[t],
             Ware::Ore => &mut self.tiles.heap_ore[t],
+            Ware::Earth => &mut self.tiles.heap_earth[t],
         }
     }
 
@@ -18,6 +19,7 @@ impl World {
             Ware::Wood => self.tiles.heap_wood[t],
             Ware::Stone => self.tiles.heap_stone[t],
             Ware::Ore => self.tiles.heap_ore[t],
+            Ware::Earth => self.tiles.heap_earth[t],
         }
     }
 
@@ -33,12 +35,13 @@ impl World {
         near.min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1))).map(|h| h.1).filter(|&t| self.clear_view(self.tile(i), t))
     }
 
-    /// Whatever i carries of wood, stone or ore goes to the ground here. In the water it is lost.
+    /// Whatever i carries of wood, stone, ore or earth goes to the ground here. In the water it is lost.
     pub fn put_down(&mut self, i: usize) {
         let Some(ware) = self.ware_of(i) else { return };
         let t = self.tile(i);
         let (some, cut) = (self.agents.load[i], self.agents.cut[i]);
         (self.agents.load[i], self.agents.cut[i], self.agents.ore[i]) = (0.0, 0.0, false);
+        self.agents.earth[i] = false;
         self.agents.worked[i] = true;
         if self.map.kind[t] <= FRESH {
             return;
@@ -54,7 +57,8 @@ impl World {
     }
 
     pub fn lies_a_heap(&self, t: usize) -> bool {
-        self.tiles.heap_wood[t] + self.tiles.heap_stone[t] + self.tiles.heap_ore[t] > 0.0
+        let g = &self.tiles;
+        g.heap_wood[t] + g.heap_stone[t] + g.heap_ore[t] + g.heap_earth[t] > 0.0
     }
 
     /// Somebody takes up to so much of a load off the heap. Returns how much it was, and how far it is worked.

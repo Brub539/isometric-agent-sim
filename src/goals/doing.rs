@@ -465,7 +465,7 @@ impl World {
             return self.fetch(i, Ware::Wood, 1.0).unwrap_or(Do::Stuck);
         }
         self.now_does(i, CARRIES);
-        match self.go_on_with(i, at) {
+        match self.go_on_with(i, at, LAY) {
             Some(LAY) => {
                 self.now_does(i, WORKS);
                 Do::Act(LAY)

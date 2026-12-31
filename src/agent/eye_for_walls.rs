@@ -92,5 +92,6 @@ impl World {
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(t) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(t) as u8 as f32;
         self.see_walls(here, t, near, place);
+        self.see_ground(i, here, t, near, place);
     }
 }

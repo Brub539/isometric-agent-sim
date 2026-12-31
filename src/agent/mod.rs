@@ -76,6 +76,8 @@ table! {
         rock: bool = false,
         /// The stone is ore; and how far it is smelted, or the stone cut into blocks, from 0 to 1.
         ore: bool = false,
+        /// Or neither, but earth.
+        earth: bool = false,
         cut: f64 = 0.0,
         /// How much of the edge of its tool is iron, from 0 to 1. Points for arrows, and the share of them,
         /// and of the arrows, that are iron.

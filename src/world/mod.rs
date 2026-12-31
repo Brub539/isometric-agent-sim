@@ -7,7 +7,9 @@ pub mod blaze;
 pub mod climate;
 pub mod doors;
 pub mod heaps;
+pub mod ground;
 pub mod herds;
+pub mod holds;
 pub mod homes;
 pub mod hunting;
 pub mod mines;
@@ -25,6 +27,7 @@ pub mod terrain;
 pub mod trees;
 pub mod village;
 pub mod water;
+pub mod waterworks;
 pub mod works;
 
 table! {
@@ -62,6 +65,10 @@ table! {
         doused: f64 = 0.0,
         /// How much wood stands here, from 0 to 1.
         trees: f64 = 0.0,
+        /// How much of their life the trees here have behind them, from 0 to 1.
+        old: f64 = 0.0,
+        /// How much wood lies here from trees that fell by themselves, in the measure of `trees`.
+        fallen: f64 = 0.0,
         /// How loose people have worked the ground, from 0 to 1.
         tilled: f64 = 0.0,
         /// How bare feet have trodden the ground, from 0 to 1.
@@ -75,6 +82,7 @@ table! {
         heap_wood: f64 = 0.0,
         heap_stone: f64 = 0.0,
         heap_ore: f64 = 0.0,
+        heap_earth: f64 = 0.0,
         heap_cut: f64 = 0.0,
     }
 }
@@ -214,6 +222,10 @@ pub enum Kind {
     Sneaked,
     /// Somebody made iron out of a load of ore.
     Forged,
+    /// A load of earth was dug out of the ground, or heaped up; a pillar was set.
+    Dug,
+    Heaped,
+    Propped,
 }
 
 table! {

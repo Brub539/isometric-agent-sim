@@ -12,16 +12,24 @@ impl World {
     /// Rain in, what is too much on to the next pool, heat out.
     pub fn renew_water(&mut self) {
         let (wetness, ticks) = (self.wetness(), self.every(SOIL_EVERY) as f64);
+        self.springs += (ticks / SPRINGS_MEMORY) * (wetness - self.springs);
+        let feeds = SPRINGS * self.springs + (1.0 - SPRINGS) * wetness;
+        if self.stirred {
+            self.turn_rivers();
+        }
         let mut arrives = vec![0.0; self.waters.len()];
         for k in 0..self.waters.len() {
             let pool = &self.map.pools[k];
             let (tiles, down) = (pool.tiles.len() as f64, pool.down);
             let heat = self.growing_warmth(pool.tiles[0] as usize);
             let dries = ticks * EVAPORATION * (0.2 + heat) * self.waters[k].min(tiles);
-            let level = self.waters[k] + arrives[k] + ticks * RAINFED * pool.rain * wetness - dries;
+            let level = self.waters[k] + arrives[k] + ticks * RAINFED * pool.rain * feeds - dries;
+            let runs = if pool.left { (ticks * RUNS_OFF).min(1.0) * level.max(0.0) } else { 0.0 };
+            let level = level - runs;
+            self.stirred |= pool.left && level < LAST_DROPS;
             let over = (level - tiles).max(0.0);
             if let Some(n) = down {
-                arrives[n] += over;
+                arrives[n] += over + runs;
             }
             self.waters[k] = level.clamp(0.0, tiles);
             if over > 0.0 && wetness > FLOODS_ABOVE {
@@ -32,7 +40,7 @@ impl World {
     }
 
     /// A pool shrinks to its lowest tiles, and may freeze over.
-    fn show_water(&mut self, k: usize) {
+    pub(super) fn show_water(&mut self, k: usize) {
         let left = self.waters[k].ceil() as usize;
         for j in 0..self.map.pools[k].tiles.len() {
             let t = self.map.pools[k].tiles[j] as usize;

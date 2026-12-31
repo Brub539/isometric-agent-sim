@@ -29,6 +29,19 @@ pub const WEAR_EVERY: i32 = 32;
 pub const TRACKS_FADE: f32 = 0.0033;
 pub const TRACKS_IN_RAIN: f32 = 0.0094;
 
+/// How many families can have a part of a block at once.
+pub const HOLDERS: usize = 3;
+/// How much of the land in a block that is still free somebody makes the family's by a tick there,
+/// how many times as much when at work, and how much slower that goes with land others have [chosen: a
+/// family has half of the block it lives in after a day and most of it after three].
+pub const LIVES_THERE: f64 = 0.0007;
+pub const WORKS_LAND: f64 = 4.0;
+pub const WRESTS: f32 = 0.5;
+/// Tiles from home at which it is half as much.
+pub const LONG_ARM: f64 = 16.0;
+/// What a tick takes from a family's hold: half is gone after two days in which nobody came.
+pub const LETS_GO: f32 = 0.00043;
+
 /// What stands somewhere, a home, a wall or a single load, is as plain a sign of its owner as this.
 pub const STANDS_FOR: f32 = 0.8;
 /// So many people in view count as a crowd.

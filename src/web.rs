@@ -369,6 +369,20 @@ pub unsafe extern "C" fn column(name: *const u8, n: usize) -> bool {
     })
 }
 
+/// Somebody shapes tile t from outside, by the rules that hold for people: puts two loads of stone on a wall
+/// (0), digs two loads of earth away (1) or heaps two up (2), sets the pillars of a floor (3), clears
+/// away all of that (4), or puts up a home (5). False if the island does not allow it.
+#[no_mangle]
+pub extern "C" fn shape(what: usize, t: usize) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.shape_by_hand(what, t)))
+}
+
+/// How many of the 4 by 4 patches of tile t are firm.
+#[no_mangle]
+pub extern "C" fn firm(t: usize) -> u32 {
+    on(|p| p.island.as_ref().map_or(0, |i| i.world.firm(t)))
+}
+
 /// What happened between people since the last call.
 #[no_mangle]
 pub extern "C" fn events() -> bool {
@@ -380,17 +394,18 @@ pub extern "C" fn events() -> bool {
 }
 
 /// Who belongs together and who holds which land, as a watcher sees it: how many rows of people there
-/// are, the group of each or -1, then for each block of BLOCK tiles the group that holds it, -1 for
-/// nobody or -2 for several, and then for each block how fresh its signs are. Ask now and then, not
-/// every tick.
+/// are, the group of each or -1, the family of each, and then for each block of BLOCK tiles the five
+/// numbers of a `Claim`. Ask now and then, not every tick.
 #[no_mangle]
 pub extern "C" fn territory() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
         let seen = p.watcher.look(&island.world);
         p.numbers = vec![seen.people.len() as f32];
-        p.numbers.extend(seen.people.iter().chain(&seen.blocks).map(|&g| g as f32));
-        p.numbers.extend(seen.fresh);
+        p.numbers.extend(seen.people.iter().chain(&seen.families).map(|&g| g as f32));
+        for c in &seen.blocks {
+            p.numbers.extend([c.group as f32, c.how, c.rival as f32, c.part, c.family as f32]);
+        }
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

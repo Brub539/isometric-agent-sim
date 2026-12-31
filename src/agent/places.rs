@@ -102,6 +102,7 @@ impl World {
         self.see_mine(there, near, place);
         self.describe_ground(there, near, place);
         self.see_walls(here, there, near, place);
+        self.see_ground(i, here, there, near, place);
         near
     }
 
@@ -386,7 +387,7 @@ impl World {
                 let (px, py) = (x + dx * k, y + dy * k);
                 self.map.passable(px - dx, py - dy, px, py)
                     && self.clear_ahead((px - dx, py - dy), (px, py), i)
-                    && self.map.kind[self.map.grid.tile(px, py).unwrap()] > FRESH
+                    && self.map.footing_kind(self.map.grid.tile(px, py).unwrap()) > FRESH
             };
             (1..=AHEAD).take_while(free).last().map(|k| (k, (x + dx * k, y + dy * k)))
         };

@@ -17,6 +17,7 @@ pub enum Ware {
     Wood,
     Stone,
     Ore,
+    Earth,
 }
 
 impl Land {
@@ -78,11 +79,12 @@ impl World {
             1 => Some(Ware::Wood),
             2 => Some(Ware::Stone),
             3 => Some(Ware::Ore),
+            5 => Some(Ware::Earth),
             _ => None,
         };
         let wants = |ware: Ware| seeks.is_none_or(|s| s == ware) && self.ware_of(i).is_none_or(|w| w == ware);
         if self.lies_a_heap(t) {
-            let all = [Ware::Ore, Ware::Stone, Ware::Wood];
+            let all = [Ware::Ore, Ware::Stone, Ware::Wood, Ware::Earth];
             if let Some(&ware) = all.iter().find(|&&w| wants(w) && self.heap_of(w, t) > 0.0) {
                 return Some(ware);
             }
@@ -91,6 +93,7 @@ impl World {
             Ware::Wood => self.map.wood_at(t),
             Ware::Stone => self.map.mines[t] == BOULDERS || self.map.kind[t] == ROCK,
             Ware::Ore => self.map.mines[t] == IRON && self.agents.tool[i] >= PICK,
+            Ware::Earth => false,
         };
         if let Some(ware) = seeks {
             return grows(ware).then_some(ware);
@@ -109,6 +112,7 @@ impl World {
         let a = &self.agents;
         (a.load[i] > 0.0).then_some(match (a.rock[i], a.ore[i]) {
             (false, _) => Ware::Wood,
+            _ if a.earth[i] => Ware::Earth,
             (_, false) => Ware::Stone,
             _ => Ware::Ore,
         })

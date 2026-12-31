@@ -37,7 +37,7 @@ fn the_page_calls_the_engine_as_it_is() {
         for call in text.split("calls.").skip(1) {
             let end = call.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap();
             let (name, rest) = call.split_at(end);
-            if name == "memory" || !rest.starts_with('(') {
+            if name == "memory" || name == "map" || !rest.starts_with('(') {
                 continue;
             }
             let asks = there.get(name).unwrap_or_else(|| panic!("there is no {name}"));

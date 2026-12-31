@@ -5,10 +5,12 @@ use crate::simulation::World;
 use crate::world::passage::Who;
 
 impl World {
-    /// What is underfoot: a river that has run dry is sand, and ice walks like snow.
+    /// What is underfoot: a river that has run dry is sand, ice walks like snow, and a floor like rock.
     #[inline]
     pub fn ground_at(&self, t: usize) -> u8 {
-        if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
+        if self.map.floored(t) {
+            ROCK
+        } else if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
             if self.tiles.ice[t] {
                 SNOW
             } else {
@@ -90,7 +92,7 @@ impl World {
     /// A river takes swimmers along.
     pub fn float(&mut self, i: usize, t: usize) {
         let (fx, fy) = (self.map.flowx[t], self.map.flowy[t]);
-        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] {
+        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] && !self.map.floored(t) {
             self.try_move(i, self.agents.x[i] + fx * CURRENT, self.agents.y[i] + fy * CURRENT);
         }
     }

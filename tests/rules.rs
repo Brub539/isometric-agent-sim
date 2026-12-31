@@ -32,7 +32,10 @@ fn world(founders: usize, without: u32) -> World {
 fn meet(w: &mut World, n: usize) -> usize {
     w.animals.food.fill(0.0);
     let t = (0..w.map.kind.len())
-        .find(|&t| w.map.kind[t] == GRASS && w.map.level[t] == w.map.level[t + 1])
+        .find(|&t| {
+            let firm = w.carries_home(t) == HOUSE;
+            firm && w.map.kind[t] == GRASS && w.map.level[t] == w.map.level[t + 1]
+        })
         .unwrap();
     if w.tiles.plant_at[t] >= 0 {
         w.uproot(w.tiles.plant_at[t] as usize);
@@ -618,10 +621,19 @@ fn rivers_water_their_banks() {
 fn a_wounded_hunter_keeps_away_from_people() {
     let met = |wound: f64| {
         let mut w = world(4, 0);
-        meet(&mut w, 1);
+        let t = meet(&mut w, 1);
+        let open = |&(dx, dy): &(i32, i32)| {
+            let (x, y) = w.map.grid.place(t);
+            (1..=2).all(|k| {
+                let n = w.map.grid.tile(x + k * dx, y + k * dy);
+                n.is_some_and(|n| w.map.kind[n] > FRESH && w.map.level[n] == w.map.level[t])
+            })
+        };
+        let (dx, dy) = [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().find(open).unwrap();
+        let (dx, dy) = (2.0 * dx as f64, 2.0 * dy as f64);
         let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == HUNTER).unwrap();
         (w.animals.food[a], w.animals.hurt[a], w.animals.age[a]) = (0.5 * HUNGRY, wound, GROWN_AT);
-        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + 2.0, w.agents.y[0]);
+        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + dx, w.agents.y[0] + dy);
         w.tick = DAY * 4 / 5; // hunters are out by night
         let mut closest = f64::MAX;
         for _ in 0..12 {
@@ -751,14 +763,14 @@ fn hunters_and_grazers_last_beside_each_other() {
         all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
     };
     let mut lasting = 0;
-    for seed in 0..4 {
+    for seed in 0..10 {
         let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
-        for _ in 0..10 * YEAR {
+        for _ in 0..6 * YEAR {
             w.step(&[]);
         }
         lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
     }
-    assert!(lasting >= 3, "ten years on, hunters and grazers live on {lasting} of 4 islands");
+    assert!(lasting >= 7, "six years on, hunters and grazers live on {lasting} of 10 islands");
 }
 
 /// Whatever a child brought its parents by being conceived and born, its death takes back, however

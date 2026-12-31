@@ -57,7 +57,7 @@ impl World {
     }
 
     pub fn swims(&self, t: usize) -> bool {
-        self.map.kind[t] == SEA || self.tiles.wet[t]
+        (self.map.kind[t] == SEA || self.tiles.wet[t]) && !self.map.floored(t)
     }
 
     /// How much of a storm reaches tile t, from 0 to 1. Trees break half of it, a hut all.

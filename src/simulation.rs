@@ -14,6 +14,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
+use crate::world::holds::Holds;
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
@@ -50,6 +51,11 @@ pub struct World {
     pub often: i32,
     /// What each pool of fresh water holds, 1 for each of its tiles when full.
     pub waters: Vec<f64>,
+    /// How wet it has been of late, which is what springs go by.
+    pub springs: f64,
+    /// The ground has changed beside water, and how many times rivers have found their way anew.
+    pub(crate) stirred: bool,
+    pub turns: u32,
     /// How many plants there are of each look.
     pub looks: [i32; LOOKS],
     pub rng: Rng,
@@ -84,6 +90,7 @@ pub struct World {
     pub paths: Paths,
     pub known: Known,
     pub signs: Signs,
+    pub holds: Holds,
 }
 
 impl World {
@@ -114,6 +121,9 @@ impl World {
             swing: 1.0,
             often: 1,
             waters: vec![],
+            springs: 1.0,
+            stirred: false,
+            turns: 0,
             looks: [0; LOOKS],
             fires: vec![],
             blazes: vec![],
@@ -133,14 +143,13 @@ impl World {
             paths: Paths::new(&map),
             known: Known::default(),
             signs: Signs::new(set.w, set.h),
+            holds: Holds::new(set.w, set.h),
             set,
             map,
             rng,
             trial,
         };
-        // The woods stand before anybody asks what covers the ground: without that no island had a wood on its
-        // first day.
-        world.tiles.trees = world.map.woody.iter().map(|&w| w as u8 as f64).collect();
+        world.begin_trees();
         world.cover_ground();
         world.begin_water();
         world.begin_soil();
@@ -160,6 +169,7 @@ impl World {
                 "next_uid" => std::slice::from_ref(&self.next_uid).column(),
                 "weather" => self.weather[..].column(),
                 "climate" => self.climate[..].column(),
+                "turns" => std::slice::from_ref(&self.turns).column(),
                 "waters" => self.waters[..].column(),
                 "looks" => self.looks[..].column(),
                 "fires" => self.fires[..].column(),
@@ -177,7 +187,7 @@ impl World {
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
-                find!(name; self.map => mines level kind flowx flowy land isle rain warmth horizon pool)
+                find!(name; self.map => mines level dug props kind flowx flowy land isle rain warmth horizon pool)
             }
             _ => None,
         }
@@ -274,6 +284,7 @@ impl World {
         self.listen();
         self.get_acquainted();
         self.leave_signs();
+        self.settle_land();
         self.move_animals();
         self.spread_illness();
         self.conceive();
@@ -394,6 +405,8 @@ impl World {
             HEW => return self.win(i, t),
             PUT_DOWN => self.put_down(i),
             LAY => return self.work_near(i),
+            DIG => return self.dig(i, t),
+            PROP => return self.prop_near(i),
             _ => {}
         }
         0.0
@@ -445,11 +458,13 @@ impl World {
             WOO => self.could_conceive(i),
             FARM => {
                 let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
-                let garden = self.tiles.plant_at[t] >= 0 || seeds && self.vacant(t);
+                let sows = seeds && self.vacant(t) && self.carries_plant(t);
+                let garden = self.tiles.plant_at[t] >= 0 || sows;
                 self.set.has(FARMING) && (garden || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
             PUT_DOWN => self.agents.load[i] > 0.0,
+            DIG => self.can_dig(i, t),
             _ => true,
         }
     }

@@ -195,6 +195,7 @@ impl World {
         self.see_mine(here, 1.0, spot);
         self.describe_ground(here, 1.0, spot);
         self.see_walls(here, here, 1.0, spot);
+        self.see_ground(i, here, here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
@@ -304,8 +305,9 @@ impl World {
         o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
         o[S_TIMBER] = if a.rock[i] { 0.0 } else { a.load[i] as f32 };
-        o[S_ROCK] = if a.rock[i] && !a.ore[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_ROCK] = if a.rock[i] && !a.ore[i] && !a.earth[i] { a.load[i] as f32 } else { 0.0 };
         o[S_ORE] = if a.rock[i] && a.ore[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_EARTH] = if a.rock[i] && a.earth[i] { a.load[i] as f32 } else { 0.0 };
         o[S_CUT] = if a.load[i] > 0.0 { a.cut[i] as f32 } else { 0.0 };
         o[S_IRON] = a.iron[i] as f32;
         o[S_POINTS] = (a.points[i] / QUIVER) as f32;

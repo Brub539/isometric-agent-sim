@@ -38,11 +38,15 @@ pub const HEW: u8 = 23;
 pub const POUR: u8 = 24;
 /// Eats out of the hand.
 pub const EAT_HELD: u8 = 25;
+/// Digs a load of earth out of the tile it stands on.
+pub const DIG: u8 = 26;
 /// Puts down the load that one carries, as a heap that anybody can take from.
-pub const PUT_DOWN: u8 = 26;
-pub const N_ACTIONS: usize = 27;
-/// Sets a load into the wall on a tile near by.
+pub const PUT_DOWN: u8 = 27;
+pub const N_ACTIONS: usize = 28;
+/// What is done to a tile near by: to put down what one carries, or to set it into the ground as a pillar.
+/// These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
+pub const PROP: u8 = LAY + 1;
 
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
@@ -76,7 +80,7 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 /// The last is what one is at already.
 pub const PLACES: usize = 2 + WAYS;
-pub const PLACE: usize = 90;
+pub const PLACE: usize = 96;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -163,18 +167,18 @@ pub const P_WORN: usize = 74;
 pub const P_BARRELS: usize = 75;
 
 /// Whether this is what one is at, how far that has come, and how many others are at something there.
-pub const P_AT_IT: usize = 76;
-pub const P_DONE: usize = 77;
-pub const P_OTHERS: usize = 78;
+pub const P_AT_IT: usize = 82;
+pub const P_DONE: usize = 83;
+pub const P_OTHERS: usize = 84;
 /// Whoever is there wants a child; and what sort of thing that one is at: see SORTS.
-pub const P_WOOS: usize = 79;
-pub const P_IS_AT: usize = 80;
+pub const P_WOOS: usize = 85;
+pub const P_IS_AT: usize = 86;
 /// Heaps of wood, stone and ore that lie there.
-pub const P_HEAP_WOOD: usize = 86;
-pub const P_HEAP_STONE: usize = 87;
-pub const P_HEAP_ORE: usize = 88;
+pub const P_HEAP_WOOD: usize = 92;
+pub const P_HEAP_STONE: usize = 93;
+pub const P_HEAP_ORE: usize = 94;
 /// How much wood that home still takes until its next step stands.
-pub const P_LACKS: usize = 89;
+pub const P_LACKS: usize = 95;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -192,6 +196,16 @@ pub const P_TREES: usize = 61;
 pub const P_BLAZE: usize = 62;
 pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
+
+/// How much higher than here the ground is there, how much of it is firm enough to build on, the pillars in
+/// it, how much water runs by, how wet the soil is, and how many of the sides are one's own home or
+/// something that one's family raised.
+pub const P_HEIGHT: usize = 76;
+pub const P_FIRM: usize = 77;
+pub const P_PROPS: usize = 78;
+pub const P_RUNS: usize = 79;
+pub const P_DAMP: usize = 80;
+pub const P_JOINS: usize = 81;
 
 /// And what it feels of itself.
 pub const SELF: usize = 94;
@@ -298,18 +312,18 @@ pub const S_ORE: usize = 73;
 pub const S_CUT: usize = 74;
 pub const S_IRON: usize = 75;
 pub const S_POINTS: usize = 76;
+/// How much of a load of earth.
+pub const S_EARTH: usize = 77;
 
 /// Why it thinks again, one for each reason, how long it has been at what it is at, and what it is like:
 /// bold, patient, careful.
-pub const S_WHY: usize = 77;
-pub const S_SINCE: usize = 84;
-pub const S_BOLD: usize = 85;
-pub const S_PATIENT: usize = 86;
-pub const S_CAREFUL: usize = 87;
+pub const S_WHY: usize = 78;
+pub const S_SINCE: usize = 85;
+pub const S_BOLD: usize = 86;
+pub const S_PATIENT: usize = 87;
+pub const S_CAREFUL: usize = 88;
 /// How practised it is in each trade.
-pub const S_TRADES: usize = 88;
-/// How many others in sight are at something.
-pub const S_BUSTLE: usize = 93;
+pub const S_TRADES: usize = 89;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -356,9 +370,11 @@ pub const STOCKS: u32 = 1 << 25;
 pub const GROUPS: u32 = 1 << 26;
 /// Food can be buried, and only who knows the place finds it again.
 pub const PITS: u32 = 1 << 27;
+/// People dig, build up ground, set pillars and turn rivers.
+pub const EARTHWORKS: u32 = 1 << 28;
 /// People differ: what they have practised, and how careful, bold and patient they are.
-pub const NATURE: u32 = 1 << 28;
-pub const PARTS: [&str; 29] = [
+pub const NATURE: u32 = 1 << 29;
+pub const PARTS: [&str; 30] = [
     "ageing",
     "night",
     "temperature",
@@ -387,5 +403,6 @@ pub const PARTS: [&str; 29] = [
     "stocks",
     "groups",
     "pits",
+    "earthworks",
     "nature",
 ];

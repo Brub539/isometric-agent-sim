@@ -201,7 +201,7 @@ fn no_blow_lands_through_a_wall_or_up_a_tower() {
 fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
     for tick in 0..400 {
         let act = if job == LAY {
-            w.go_on_with(i, n)
+            w.go_on_with(i, n, LAY)
         } else {
             (w.piece_at_hand(i) == w.work_on(n)).then_some(BREAK).filter(|_| w.work_on(n).is_some())
         };

@@ -46,7 +46,7 @@ pub const GRASS_RATE: f64 = 0.002;
 /// Tiles a tick when nothing is happening.
 pub const ROAM: f64 = 0.12;
 /// Tiles from which a grazer in cover can be seen.
-pub const COVER_SIGHT: f64 = 2.5;
+pub const COVER_SIGHT: f64 = 3.0;
 /// Hunters leave groups this large alone, unless they have less than this in them.
 pub const MOBBING: usize = 3;
 pub const DESPERATE: f64 = 45.0;
