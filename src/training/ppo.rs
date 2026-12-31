@@ -140,6 +140,14 @@ impl Trainer {
         self.listening = 1;
     }
 
+    /// Everything that another one has learned and that belongs to learning. Its dice stay its own.
+    pub(super) fn learn_from(&mut self, other: &Trainer) {
+        self.genome = other.genome.clone();
+        self.critic.copy_from_slice(&other.critic);
+        self.policy_steps.clone_from(&other.policy_steps);
+        self.critic_steps.clone_from(&other.critic_steps);
+    }
+
     /// All that has been learned so far, to go on from later or elsewhere. The islands are not in
     /// it.
     pub fn state(&self) -> Vec<f32> {

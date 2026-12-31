@@ -1,5 +1,6 @@
 //! Adam (Kingma & Ba 2015), with the gradient's length held in check.
 
+#[derive(Clone)]
 pub struct Adam {
     mean: Vec<f32>,
     square: Vec<f32>,

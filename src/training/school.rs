@@ -5,6 +5,11 @@
 //! What a teacher finds in a step is added to what the others found before anyone takes it, so many
 //! teachers learn exactly what one would from all their islands. How much each has lived may differ,
 //! and so a slow core holds nobody up.
+//!
+//! In the page each teacher has a core of its own (`live`, `weigh`, `find`, `take`, `go_on`). Where all of
+//! them share one memory, `round` does a whole round, and there the cores belong to nobody: whoever has
+//! nothing to do takes the next island or the next few stretches, so nobody waits, and as many cores
+//! help as there are. What comes out is the same for any number of them.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -36,6 +41,8 @@ const NEWS: f64 = 0.1;
 /// moment to begin from again lies 400 to 600 ticks before the last one died.
 const SAVE: i32 = 200;
 const SAVED: usize = 3;
+/// The most ticks that an island lives on in one round, however few people there are.
+const MOST_TICKS: f64 = 200.0;
 /// How many such moments a teacher keeps.
 const BANK: usize = 6;
 
@@ -87,6 +94,35 @@ impl Ground {
     pub fn landed(&self) -> f64 {
         self.island.landed
     }
+
+    /// Lives on for so many ticks or until it is over, and says for how many that was. What happened is
+    /// added to `round`.
+    fn live(
+        &mut self,
+        ticks: usize,
+        critic: &[f32],
+        terms: Terms,
+        saves: bool,
+        round: &mut Round,
+    ) -> usize {
+        let Ground { island, story, saved, .. } = self;
+        let before = (island.lived, island.deaths);
+        let mut n = 0;
+        while n < ticks && !island.over {
+            island.tick(critic, terms);
+            n += 1;
+            round.decided += island.people.thought.iter().filter(|t| **t).count() as f64;
+            if saves && !island.over && island.people.world.tick % SAVE == 0 {
+                if saved.len() == SAVED {
+                    saved.remove(0);
+                }
+                saved.push(Saved { people: island.people.clone(), story: story.clone() });
+            }
+        }
+        round.lived += island.lived - before.0;
+        round.deaths += island.deaths - before.1;
+        n
+    }
 }
 
 /// Some decisions in a row out of one life: which life, where they begin, and their facts turned around
@@ -95,6 +131,7 @@ impl Ground {
 struct Stretch {
     row: usize,
     at: usize,
+    len: usize,
     told: Turned,
     viewed: Turned,
 }
@@ -102,7 +139,72 @@ struct Stretch {
 impl Stretch {
     fn of(row: usize, at: usize, some: &[Moment]) -> Self {
         let views: Vec<_> = some.iter().map(|m| &m.scene.view[..]).collect();
-        Stretch { row, at, told: lesson::turn(some), viewed: critic::turn(&views) }
+        Stretch { row, at, len: some.len(), told: lesson::turn(some), viewed: critic::turn(&views) }
+    }
+}
+
+/// Cuts rows into stretches.
+fn cut(rows: &[Vec<Moment>]) -> Vec<Stretch> {
+    let of = |(r, row): (usize, &Vec<Moment>)| -> Vec<Stretch> {
+        let all = row.chunks(STRETCH).enumerate();
+        all.map(|(k, some)| Stretch::of(r, k * STRETCH, some)).collect()
+    };
+    rows.iter().enumerate().flat_map(of).collect()
+}
+
+impl Trainer {
+    /// Adds what it finds in one stretch of these rows. `all` is the round of everyone together.
+    fn look_at(
+        &self,
+        &Stretch { row, at, len, ref told, ref viewed }: &Stretch,
+        rows: &[Vec<Moment>],
+        all: &Round,
+        path: &mut Path,
+        found: &mut [f32],
+    ) {
+        let mean = all.sum / all.decided;
+        let spread = (all.squares / all.decided - mean * mean).max(0.0).sqrt() + 1e-6;
+        let (g, rest) = found.split_at_mut(GENES);
+        let (c, about) = rest.split_at_mut(critic::SIZE);
+        let stretch = &rows[row][at..at + len];
+        let scale = (mean as f32, spread as f32, 1.0);
+        about[0] += relive(&self.genome, (stretch, told), &self.recipe, scale, path, g);
+        judge(&self.critic, (stretch, viewed), &self.recipe, 1.0, c);
+        about[1] += len as f32;
+    }
+}
+
+/// An island that is to be: all there is to know about it before anyone lands.
+struct Plan {
+    number: u32,
+    story: Story,
+    /// The people of a saved moment that it goes on from, and the seed of what becomes of them now.
+    again: Option<(Box<Population>, u64)>,
+    terms: Terms,
+    whims: f32,
+}
+
+impl Plan {
+    /// They land.
+    fn settle(self, genome: &Genome) -> Ground {
+        let Plan { number, story, again, terms, whims } = self;
+        let ground = |island, again| Ground {
+            number,
+            island,
+            story: story.clone(),
+            saved: vec![],
+            again,
+            before: -1,
+        };
+        if let Some((mut people, seed)) = again {
+            people.teach(genome);
+            people.stir(seed);
+            return ground(Island::of(*people), true);
+        }
+        let kind = (story.swing, story.stage);
+        let mut island = Island::like(story.set, kind, story.seed, genome, terms);
+        island.people.customs.whims = whims;
+        ground(island, false)
     }
 }
 
@@ -118,6 +220,8 @@ pub struct Teacher {
     pub rounds: u32,
     /// Whose turn it is to live on.
     turn: usize,
+    /// How often people decide, for each tick that somebody lives.
+    often: f64,
     /// What was decided in this round, a row for each life, and where the stretches of them begin.
     rows: Vec<Vec<Moment>>,
     stretches: Vec<Stretch>,
@@ -149,6 +253,12 @@ pub struct Round {
 impl Round {
     pub const TOLD: usize = 9;
 
+    /// Both together.
+    fn with(&self, other: &Round) -> Round {
+        let (a, b) = (self.told(), other.told());
+        Round::from_told(std::array::from_fn(|k| a[k] + b[k]))
+    }
+
     pub fn told(&self) -> [f64; Round::TOLD] {
         let r = self;
         [r.decided, r.sum, r.squares, r.lived, r.deaths, r.ended, r.empty, r.landed, r.left]
@@ -171,6 +281,7 @@ impl Teacher {
             bank: vec![],
             count: 0,
             turn: 0,
+            often: 0.25,
             rows: vec![],
             stretches: vec![],
             kept: (ENOUGH + FEW) / 2.0,
@@ -203,18 +314,22 @@ impl Teacher {
     /// Others land on an island that nobody has seen, or a story goes on from a moment before it ended
     /// badly.
     fn land(&mut self) -> Ground {
+        let plan = self.plan();
+        plan.settle(&self.trainer.genome)
+    }
+
+    /// Where the next ones land. All that chance decides about it is decided here.
+    fn plan(&mut self) -> Plan {
         let terms = self.terms();
         let t = &mut self.trainer;
         self.count += 1;
-        let number = self.count;
+        let (number, whims) = (self.count, t.recipe.whims);
         if !self.bank.is_empty() && t.dice.unit() < self.again {
-            let Saved { mut people, mut story } = self.bank[t.dice.below(self.bank.len())].clone();
+            let Saved { people, mut story } = self.bank[t.dice.below(self.bank.len())].clone();
             let (tick, seed) = (people.world.tick, (t.dice.unit() * 9e15) as u64);
-            people.teach(&t.genome);
-            people.stir(seed);
             story.turns.extend([(tick, Turn::Taught(self.rounds)), (tick, Turn::Stirred(seed))]);
-            let island = Island::of(people);
-            return Ground { number, island, story, saved: vec![], again: true, before: -1 };
+            let again = Some((Box::new(people), seed));
+            return Plan { number, story, again, terms, whims };
         }
         let size = SIZES[t.dice.below(SIZES.len())];
         let set =
@@ -227,10 +342,7 @@ impl Teacher {
             round: self.rounds,
             turns: vec![],
         };
-        let kind = (story.swing, story.stage);
-        let mut island = Island::like(set, kind, story.seed, &t.genome, terms);
-        island.people.customs.whims = t.recipe.whims;
-        Ground { number, island, story, saved: vec![], again: false, before: -1 }
+        Plan { number, story, again: None, terms, whims }
     }
 
     /// Lets one island live on for so many ticks. Returns how much was decided in this round so far.
@@ -238,31 +350,24 @@ impl Teacher {
         let terms = self.terms();
         let k = self.turn;
         self.turn = (k + 1) % self.grounds.len();
-        for _ in 0..ticks {
-            let Ground { island, story, saved, .. } = &mut self.grounds[k];
-            let before = (island.lived, island.deaths);
-            island.tick(&self.trainer.critic, terms);
-            self.round.lived += island.lived - before.0;
-            self.round.deaths += island.deaths - before.1;
-            self.round.decided += island.people.thought.iter().filter(|t| **t).count() as f64;
-            if island.over {
-                self.end(k, terms);
-            } else if self.again > 0.0 && island.people.world.tick % SAVE == 0 {
-                if saved.len() == SAVED {
-                    saved.remove(0);
-                }
-                saved.push(Saved { people: island.people.clone(), story: story.clone() });
+        let mut left = ticks;
+        while left > 0 {
+            let ground = &mut self.grounds[k];
+            left -= ground.live(left, &self.trainer.critic, terms, self.again > 0.0, &mut self.round);
+            if ground.island.over {
+                let next = self.land();
+                let mut ground = std::mem::replace(&mut self.grounds[k], next);
+                let critic = &self.trainer.critic;
+                self.rows.extend(ground.island.weigh(critic, &terms.credit, terms.truth));
+                self.end(k, ground);
             }
         }
         self.round.decided as usize
     }
 
-    /// Everyone is dead on island k, or the time is up.
-    fn end(&mut self, k: usize, terms: Terms) {
-        let next = self.land();
-        let mut ground = std::mem::replace(&mut self.grounds[k], next);
-        let island = &mut ground.island;
-        self.rows.extend(island.weigh(&self.trainer.critic, &terms.credit, terms.truth));
+    /// Everyone was dead on this island, or the time was up. Others have landed in its place k.
+    fn end(&mut self, k: usize, mut ground: Ground) {
+        let island = &ground.island;
         let left = island.people.world.alive() as f64;
         self.grounds[k].before = left as i32;
         self.round.ended += 1.0;
@@ -300,16 +405,17 @@ impl Teacher {
         if self.trainer.recipe.blind {
             self.deal_out();
         }
-        self.stretches.clear();
-        for (r, row) in self.rows.iter().enumerate() {
-            let all = row.chunks(STRETCH).enumerate();
-            self.stretches.extend(all.map(|(k, some)| Stretch::of(r, k * STRETCH, some)));
-        }
+        self.stretches = cut(&self.rows);
+        self.sum_up();
+        self.round
+    }
+
+    /// Counts what was decided, and how good and bad it was.
+    fn sum_up(&mut self) {
         let all = || self.rows.iter().flatten().map(|m| m.advantage as f64);
         self.round.decided = all().count() as f64;
         self.round.sum = all().sum();
         self.round.squares = all().map(|a| a * a).sum();
-        self.round
     }
 
     /// Praise and blame go to whoever gets them by lot.
@@ -331,27 +437,11 @@ impl Teacher {
     /// What this teacher finds in the k-th of `of` parts of what was decided. `all` is the round of
     /// everyone together.
     pub fn find(&self, k: usize, of: usize, all: &Round) -> Vec<f32> {
-        let mean = all.sum / all.decided;
-        let spread = (all.squares / all.decided - mean * mean).max(0.0).sqrt() + 1e-6;
         let mut found = vec![0.0; FOUND];
-        let (g, rest) = found.split_at_mut(GENES);
-        let (c, about) = rest.split_at_mut(critic::SIZE);
-        let t = &self.trainer;
         let n = self.stretches.len();
         let mut path = Path::default();
-        for Stretch { row, at, told, viewed } in &self.stretches[k * n / of..(k + 1) * n / of] {
-            let row = &self.rows[*row];
-            let stretch = &row[*at..(at + STRETCH).min(row.len())];
-            about[0] += relive(
-                &t.genome,
-                (stretch, told),
-                &t.recipe,
-                (mean as f32, spread as f32, 1.0),
-                &mut path,
-                g,
-            );
-            judge(&t.critic, (stretch, viewed), &t.recipe, 1.0, c);
-            about[1] += stretch.len() as f32;
+        for stretch in &self.stretches[k * n / of..(k + 1) * n / of] {
+            self.trainer.look_at(stretch, &self.rows, all, &mut path, &mut found);
         }
         found
     }
@@ -448,46 +538,105 @@ impl Teacher {
     }
 }
 
-/// A whole round of several teachers, each on a thread of its own. Each decides as much as the others,
-/// so the same seeds give the same training. `enough`: decisions of all together, after which they
-/// learn.
+/// Parts into which each step of learning is cut. Whoever is free takes the next one, and what was found
+/// is added up in their order, so it doesn't matter who that was.
+const PARTS_OF_A_STEP: usize = 16;
+/// Into so many pieces the numbers are cut that all parts found, to be added up side by side.
+const PIECES: usize = 8;
+
+/// A whole round of several teachers on all cores. The same seeds give the same training, on however
+/// many cores. `enough`: about so many decisions are made by all together, after which they learn.
 pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
-    let each = enough.div_ceil(teachers.len());
-    let live = |t: &mut Teacher| {
-        while t.live(slice) < each {}
-        t.weigh()
-    };
-    let rounds: Vec<Round> = teachers.par_iter_mut().with_max_len(1).map(live).collect();
-    let mut told = [0.0; Round::TOLD];
-    rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
-    let all = Round::from_told(told);
-    study(teachers, &all);
-    let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
-    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
-    all
+    round_seen(teachers, enough, slice, |_, _| {})
 }
 
 /// The same, and somebody looks at what was decided before it is learned from.
 pub fn round_seen(
     teachers: &mut [Teacher],
     enough: usize,
-    slice: usize,
-    mut see: impl FnMut(&[Teacher], &Round),
+    _slice: usize,
+    see: impl FnOnce(&[Teacher], &Round),
 ) -> Round {
-    let each = enough.div_ceil(teachers.len());
-    let live = |t: &mut Teacher| {
-        while t.live(slice) < each {}
-        t.weigh()
-    };
-    let rounds: Vec<Round> = teachers.par_iter_mut().with_max_len(1).map(live).collect();
-    let mut told = [0.0; Round::TOLD];
-    rounds.iter().for_each(|r| told.iter_mut().zip(r.told()).for_each(|(sum, v)| *sum += v));
-    let all = Round::from_told(told);
+    let all = live_together(teachers, enough);
     see(teachers, &all);
     study(teachers, &all);
     let kept = teachers.iter().map(|t| t.kept).sum::<f64>() / teachers.len() as f64;
-    teachers.iter_mut().for_each(|t| t.go_on(&all, kept));
+    teachers.par_iter_mut().with_max_len(1).for_each(|t| t.go_on(&all, kept));
     all
+}
+
+/// What came of one island in one round.
+struct Spell {
+    round: Round,
+    rows: Vec<Vec<Moment>>,
+    stretches: Vec<Stretch>,
+}
+
+/// All islands live on for as many ticks as each other: about as many as it takes until enough is
+/// decided, going by how often people decided lately.
+fn live_together(teachers: &mut [Teacher], enough: usize) -> Round {
+    let people: usize = teachers.iter().flat_map(|t| &t.grounds).map(|g| g.world().alive()).sum();
+    let often = teachers[0].often;
+    let ticks = (enough as f64 / (often * people as f64).max(1.0)).ceil().min(MOST_TICKS) as usize;
+    let mut islands: Vec<_> = teachers
+        .iter_mut()
+        .flat_map(|t| {
+            let (terms, saves) = (t.terms(), t.again > 0.0);
+            let Teacher { trainer: Trainer { critic, .. }, grounds, .. } = t;
+            let critic: &[f32] = critic;
+            grounds.iter_mut().map(move |ground| (ground, critic, terms, saves))
+        })
+        .enumerate()
+        .collect();
+    // The largest first, so that at the end the cores are done at about the same time.
+    islands.sort_by_key(|(_, (ground, ..))| std::cmp::Reverse(ground.world().alive()));
+    let live = |(k, (ground, critic, terms, saves)): (usize, (&mut Ground, &[f32], Terms, bool))| {
+        let mut round = Round::default();
+        ground.live(ticks, critic, terms, saves, &mut round);
+        let rows = ground.island.weigh(critic, &terms.credit, terms.truth);
+        let rows: Vec<_> = rows.into_iter().filter(|row| !row.is_empty()).collect();
+        (k, Spell { stretches: cut(&rows), round, rows })
+    };
+    let mut spells: Vec<(usize, Spell)> =
+        islands.into_par_iter().with_max_len(1).map(live).collect();
+    spells.sort_by_key(|(k, _)| *k);
+
+    let mut spells = spells.into_iter().map(|(_, spell)| spell);
+    let mut plans = vec![];
+    for (who, t) in teachers.iter_mut().enumerate() {
+        t.stretches.clear();
+        for k in 0..t.grounds.len() {
+            let Spell { round, rows, stretches } = spells.next().unwrap();
+            t.round = t.round.with(&round);
+            let first = t.rows.len();
+            t.rows.extend(rows);
+            t.stretches.extend(stretches.into_iter().map(|s| Stretch { row: s.row + first, ..s }));
+            if t.grounds[k].island.over {
+                plans.push((who, k, t.plan(), t.trainer.genome.clone()));
+            }
+        }
+        if t.trainer.recipe.blind {
+            t.deal_out();
+        }
+    }
+    let settle = |(who, k, plan, genome): (usize, usize, Plan, Genome)| (who, k, plan.settle(&genome));
+    let settled: Vec<_> = plans.into_par_iter().with_max_len(1).map(settle).collect();
+    for (who, k, next) in settled {
+        let ground = std::mem::replace(&mut teachers[who].grounds[k], next);
+        teachers[who].end(k, ground);
+    }
+    teachers.par_iter_mut().with_max_len(1).for_each(Teacher::sum_up);
+    let all = teachers.iter().fold(Round::default(), |all, t| all.with(&t.round));
+    let often = all.decided / all.lived.max(1.0);
+    teachers.iter_mut().for_each(|t| t.often = often);
+    all
+}
+
+/// What one part of a step finds, and what it needs for that.
+#[derive(Default)]
+struct Part {
+    found: Vec<f32>,
+    path: Path,
 }
 
 /// Learns together from what was decided in this round.
@@ -496,7 +645,7 @@ fn study(teachers: &mut [Teacher], all: &Round) {
     if recipe.unusual > 1.0 {
         let mut usual = teachers[0].trainer.usual.clone();
         usual.note(teachers.iter().flat_map(|t| t.rows.iter().flatten()));
-        teachers.par_iter_mut().for_each(|t| {
+        teachers.par_iter_mut().with_max_len(1).for_each(|t| {
             t.rows.iter_mut().flatten().for_each(|m| m.weight = usual.weight(m, recipe.unusual));
             t.trainer.usual = usual.clone();
         });
@@ -506,25 +655,73 @@ fn study(teachers: &mut [Teacher], all: &Round) {
         even.note(teachers.iter().flat_map(|t| t.rows.iter().flatten()));
         teachers.iter_mut().for_each(|t| t.trainer.even = even.clone());
     }
+    let mut order: Vec<(usize, usize)> = teachers
+        .iter()
+        .enumerate()
+        .flat_map(|(who, t)| (0..t.stretches.len()).map(move |k| (who, k)))
+        .collect();
+    let mut parts: Vec<Part> = (0..PARTS_OF_A_STEP).map(|_| Part::default()).collect();
+    let mut found = vec![0.0; FOUND];
     let steps = (all.decided as usize / recipe.look).max(1);
     for _ in 0..recipe.epochs {
-        teachers.iter_mut().for_each(Teacher::shuffle);
+        for k in (1..order.len()).rev() {
+            order.swap(k, teachers[0].trainer.dice.below(k + 1));
+        }
         let mut drift = 0.0;
         for k in 0..steps {
-            let found = teachers.par_iter_mut().with_max_len(1).map(|t| t.find(k, steps, all));
-            let add = |mut a: Vec<f32>, b: Vec<f32>| {
-                a.iter_mut().zip(&b).for_each(|(x, y)| *x += y);
-                a
-            };
-            // In their order, so that the sum is the same to the last bit every time.
-            let found = found.collect::<Vec<_>>().into_iter().reduce(add).unwrap();
+            let n = order.len();
+            let some = &order[k * n / steps..(k + 1) * n / steps];
+            find_together(teachers, some, all, &mut parts, &mut found);
             drift += found[FOUND - 2] / found[FOUND - 1].max(1.0) / steps as f32;
-            teachers.par_iter_mut().for_each(|t| t.take(&mut found.clone()));
+            teachers[0].take(&mut found);
         }
         if drift > recipe.drift {
             break;
         }
     }
+    // One has taken all steps, and the others learn from it what came of them.
+    let (first, others) = teachers.split_first_mut().unwrap();
+    others.iter_mut().for_each(|t| t.trainer.learn_from(&first.trainer));
+}
+
+/// What everyone together finds in some stretches: of which teacher, and which of its stretches.
+fn find_together(
+    teachers: &[Teacher],
+    some: &[(usize, usize)],
+    all: &Round,
+    parts: &mut [Part],
+    found: &mut [f32],
+) {
+    // Each part gets about as many decisions as the others.
+    let len = |&(who, k): &(usize, usize)| teachers[who].stretches[k].len;
+    let total: usize = some.iter().map(len).sum();
+    let (mut cuts, mut so_far) = (vec![0], 0);
+    for (k, one) in some.iter().enumerate() {
+        so_far += len(one);
+        while so_far * parts.len() >= total * cuts.len() && cuts.len() < parts.len() {
+            cuts.push(k + 1);
+        }
+    }
+    cuts.push(some.len());
+    let trainer = &teachers[0].trainer;
+    let books: Vec<_> = teachers.iter().map(|t| (&t.stretches[..], &t.rows[..])).collect();
+    parts.par_iter_mut().enumerate().with_max_len(1).for_each(|(k, part)| {
+        part.found.clear();
+        part.found.resize(FOUND, 0.0);
+        for &(who, k) in &some[cuts[k]..cuts[k + 1]] {
+            let (stretches, rows) = books[who];
+            trainer.look_at(&stretches[k], rows, all, &mut part.path, &mut part.found);
+        }
+    });
+    let size = FOUND.div_ceil(PIECES);
+    let pieces: Vec<_> = found.chunks_mut(size).enumerate().collect();
+    pieces.into_par_iter().with_max_len(1).for_each(|(k, piece)| {
+        piece.fill(0.0);
+        for part in &*parts {
+            let more = &part.found[k * size..];
+            piece.iter_mut().zip(more).for_each(|(sum, v)| *sum += v);
+        }
+    });
 }
 
 impl Story {
