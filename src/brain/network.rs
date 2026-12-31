@@ -25,7 +25,7 @@ impl Default for Thought {
 
 pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Thought) {
     let mut shared = [0.0; HIDDEN];
-    let sense = &g[SENSE..ACT];
+    let sense = &g[SENSE..STORE];
     gather(&mut shared, &sense[PLACE * HIDDEN..], s.me());
     blend(&mut shared, sense[(PLACE + SELF) * HIDDEN..].as_chunks().0, memory);
     let look = |place: &[(u16, f32)]| {
@@ -39,38 +39,34 @@ pub fn think(g: &[f32; GENES], s: &Packed, memory: &[f32; MEMORY], out: &mut Tho
     out.near.clear();
     out.near.extend((0..s.tiles()).map(|k| look(s.near(k))));
     out.logits = [0.0; CHOICES];
-    for q in (1..PLACES).filter(|&q| s.offers(q)) {
-        out.logits[q] = dot(&out.hidden[q], &g[STEP..STEP + HIDDEN]) * SHARP;
+    let want = |goal: u8, hidden: &[f32; HIDDEN]| {
+        let row = &g[WANT + goal as usize * WANTS..][..WANTS];
+        (dot(hidden, &row[..HIDDEN]) + row[HIDDEN]) * SHARP
+    };
+    for (c, &(goal, q)) in OPTIONS.iter().enumerate().filter(|(_, o)| s.offers(o.1)) {
+        out.logits[c] = want(goal, &out.hidden[q]);
+    }
+    if s.offers(AT_IT) {
+        out.logits[GO_ON] = want(s.at, &out.hidden[AT_IT]) + HOLD;
     }
     for (k, hidden) in out.near.iter().enumerate() {
-        for j in 0..JOBS {
-            let row = PUT + j * HIDDEN;
-            out.logits[job_choice(j, k)] = dot(hidden, &g[row..row + HIDDEN]) * SHARP - MANY;
+        for (j, &goal) in ON_GROUND.iter().enumerate() {
+            out.logits[site_choice(j, k)] = want(goal, hidden) - MANY;
         }
     }
-    let mut acts: [f32; SPOT] = g[ACT_BIAS..ACT_BIAS + SPOT].try_into().unwrap();
-    blend(&mut acts, g[ACT..ACT_BIAS].as_chunks().0, &out.hidden[0]);
-    for (a, sum) in acts.iter().enumerate() {
-        out.logits[action(a)] = sum * SHARP;
-    }
 }
+
+/// The head start of going on with what one is at. It names no goal: without it somebody who knows nothing
+/// would drop whatever they do the next time they look up, and nobody would ever find out what a long job
+/// is worth.
+pub const HOLD: f32 = 2.5;
 
 /// How strongly the network holds to what it prefers.
 pub const SHARP: f32 = 2.0;
 
-/// There are many tiles and one is much like another, so together they weigh as much as one other
-/// choice at first: the logarithm of how many there are.
-pub const MANY: f32 = 3.2;
-
-/// The act that column a of the table of acts stands for.
-#[inline(always)]
-pub fn action(a: usize) -> usize {
-    if a == 0 {
-        0
-    } else {
-        a + WAYS
-    }
-}
+/// There are some tiles to choose from and one is much like another, so together they weigh as much as one
+/// other choice at first: the logarithm of how many there are.
+pub const MANY: f32 = 2.1;
 
 /// What memory holds after this tick: some of what it held, and some of what the hidden units say.
 pub fn store(g: &[f32; GENES], memory: &[f32; MEMORY], here: &[f32; HIDDEN]) -> [f32; MEMORY] {

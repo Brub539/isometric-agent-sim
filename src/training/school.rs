@@ -184,13 +184,12 @@ struct Plan {
     /// The people of a saved moment that it goes on from, and the seed of what becomes of them now.
     again: Option<(Box<Population>, u64)>,
     terms: Terms,
-    whims: f32,
 }
 
 impl Plan {
     /// They land.
     fn settle(self, genome: &Genome) -> Ground {
-        let Plan { number, story, again, terms, whims } = self;
+        let Plan { number, story, again, terms } = self;
         let ground = |island, again| Ground {
             number,
             island,
@@ -205,8 +204,7 @@ impl Plan {
             return ground(Island::of(*people), true);
         }
         let kind = (story.swing, story.stage);
-        let mut island = Island::like(story.set, kind, story.seed, genome, terms);
-        island.people.customs.whims = whims;
+        let island = Island::like(story.set, kind, story.seed, genome, terms);
         ground(island, false)
     }
 }
@@ -326,13 +324,13 @@ impl Teacher {
         let terms = self.terms();
         let t = &mut self.trainer;
         self.count += 1;
-        let (number, whims) = (self.count, t.recipe.whims);
+        let number = self.count;
         if !self.bank.is_empty() && t.dice.unit() < self.again {
             let Saved { people, mut story } = self.bank[t.dice.below(self.bank.len())].clone();
             let (tick, seed) = (people.world.tick, (t.dice.unit() * 9e15) as u64);
             story.turns.extend([(tick, Turn::Taught(self.rounds)), (tick, Turn::Stirred(seed))]);
             let again = Some((Box::new(people), seed));
-            return Plan { number, story, again, terms, whims };
+            return Plan { number, story, again, terms };
         }
         let size = SIZES[t.dice.below(SIZES.len())];
         let set =
@@ -349,7 +347,7 @@ impl Teacher {
             round: self.rounds,
             turns: vec![],
         };
-        Plan { number, story, again: None, terms, whims }
+        Plan { number, story, again: None, terms }
     }
 
     /// Lets one island live on for so many ticks. Returns how much was decided in this round so far.
@@ -502,7 +500,6 @@ impl Teacher {
         self.brains.insert(self.rounds, t.genome.clone());
         for Ground { island, story, .. } in &mut self.grounds {
             island.people.teach(&t.genome);
-            island.people.customs.whims = t.recipe.whims;
             story.turns.push((island.people.world.tick, Turn::Taught(self.rounds)));
         }
         let taught = |story: &Story, round| {
@@ -798,7 +795,7 @@ impl Tale {
 
     pub fn begin(&mut self, mind: u32) -> Population {
         let s = &self.story;
-        let customs = Customs { mind, frozen: true, whims: RECIPE.whims, ..Customs::default() };
+        let customs = Customs { mind, frozen: true, ..Customs::default() };
         let landed = vec![stock::one(&self.brains[&s.round])];
         let mut people = Population::new(s.set, s.seed, landed, customs);
         people.world.swing = s.swing;
@@ -906,7 +903,7 @@ mod tests {
         let parts = (1 << PARTS.len()) - 1;
         let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
-        for _ in 0..24 {
+        for _ in 0..60 {
             round(std::slice::from_mut(&mut t), 2_000, 25);
             for g in &t.grounds {
                 let tick = g.island.people.world.tick;

@@ -194,8 +194,22 @@ impl World {
     pub fn win(&mut self, i: usize, t: usize) -> f64 {
         let Some(ware) = self.ware_at(i, t).filter(|_| self.can_win(i, t)) else { return 0.0 };
         let rock = ware != Ware::Wood;
+        if self.heap_of(ware, t) > 0.0 {
+            // It is shouldered in one go.
+            let room = 1.0 - self.agents.load[i];
+            let (some, cut) = self.off_the_heap(ware, t, room);
+            self.agents.cut[i] = if self.agents.load[i] <= 0.0 { cut } else { 0.0 };
+            self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
+            (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
+            self.agents.worked[i] = true;
+            return WORK_COST;
+        }
         let kind = rock as usize;
-        let some = self.agents.mass[i] * (WINNING[kind] + TOOL_WINNING[kind] * self.edge(i));
+        let trade = if rock { STONEWORK } else { WOODWORK };
+        let some = self.agents.mass[i]
+            * (WINNING[kind] + TOOL_WINNING[kind] * self.edge(i))
+            * self.pace_at(i, trade);
+        self.practise(i, trade);
         if !rock {
             self.fell(t, some);
         }
@@ -238,7 +252,7 @@ impl World {
     }
 
     /// Is tile n ground to build on, with nobody on it but i?
-    fn may_raise(&self, i: usize, n: usize) -> bool {
+    pub(crate) fn may_raise(&self, i: usize, n: usize) -> bool {
         let free = self.map.kind[n] != SEA && self.tiles.home[n] < 0 && self.tiles.fire[n] <= 0;
         let (x, y) = self.map.grid.centre(n);
         let mut taken = false;
@@ -344,7 +358,7 @@ impl World {
             self.wear_work(k, wood, stone, uid);
             return WORK_COST;
         }
-        self.agents.load[i] = 0.0; // it takes both hands
+        self.put_down(i); // it takes both hands
         let harm = HACKS * self.pounds(i);
         self.works.struck[k] = self.tick;
         self.note(Kind::Raided, uid, self.works.owner[k], t);

@@ -72,7 +72,29 @@ impl Land {
 
 impl World {
     /// What i would win a load of on tile t: ore, stone or wood. Ore takes a sharp tool.
+    /// A heap that lies there comes first, and whoever is after one ware leaves the others.
     pub fn ware_at(&self, i: usize, t: usize) -> Option<Ware> {
+        let seeks = match self.agents.seeks[i] {
+            1 => Some(Ware::Wood),
+            2 => Some(Ware::Stone),
+            3 => Some(Ware::Ore),
+            _ => None,
+        };
+        let wants = |ware: Ware| seeks.is_none_or(|s| s == ware) && self.ware_of(i).is_none_or(|w| w == ware);
+        if self.lies_a_heap(t) {
+            let all = [Ware::Ore, Ware::Stone, Ware::Wood];
+            if let Some(&ware) = all.iter().find(|&&w| wants(w) && self.heap_of(w, t) > 0.0) {
+                return Some(ware);
+            }
+        }
+        let grows = |ware: Ware| match ware {
+            Ware::Wood => self.map.wood_at(t),
+            Ware::Stone => self.map.mines[t] == BOULDERS || self.map.kind[t] == ROCK,
+            Ware::Ore => self.map.mines[t] == IRON && self.agents.tool[i] >= PICK,
+        };
+        if let Some(ware) = seeks {
+            return grows(ware).then_some(ware);
+        }
         match self.map.mines[t] {
             IRON if self.agents.tool[i] >= PICK => Some(Ware::Ore),
             BOULDERS => Some(Ware::Stone),
@@ -99,6 +121,7 @@ impl World {
 
     /// Work blunts a tool, and iron much less than stone.
     pub fn blunt(&mut self, i: usize, by: f64) {
+        let by = if self.set.has(NATURE) { by * between(WEARS, self.agents.careful[i]) } else { by };
         let a = &mut self.agents;
         a.tool[i] = (a.tool[i] - by * (1.0 - IRON_LASTS * a.iron[i])).max(0.0);
         if a.tool[i] <= 0.0 {
@@ -128,7 +151,8 @@ impl World {
 
     /// Cuts a rough stone into blocks that fit.
     pub fn dress(&mut self, i: usize) -> f64 {
-        let pace = 0.5 + 0.5 * self.edge(i);
+        let pace = (0.5 + 0.5 * self.edge(i)) * self.pace_at(i, STONEWORK);
+        self.practise(i, STONEWORK);
         self.agents.cut[i] = (self.agents.cut[i] + pace / DRESSING + 1e-9).min(1.0);
         self.blunt(i, CARVING / 2.0);
         self.agents.worked[i] = true;
@@ -144,16 +168,21 @@ impl World {
     pub fn smelt(&mut self, i: usize, t: usize) -> f64 {
         let Some(fire) = self.forge(t) else { return 0.0 };
         self.tiles.fire[fire] = (self.tiles.fire[fire] - SMELT_BURNS).max(1);
+        let pace = self.pace_at(i, IRONWORK);
+        self.practise(i, IRONWORK);
+        // Who has done it often gets more iron out of a load.
+        let good = POOR_IRON + (1.0 - POOR_IRON) * self.knack(i, IRONWORK);
         let a = &mut self.agents;
-        a.cut[i] += 1.0 / SMELTING + 1e-9;
+        a.cut[i] += pace / SMELTING + 1e-9;
         a.worked[i] = true;
         if a.cut[i] >= 1.0 {
             (a.load[i], a.cut[i], a.ore[i]) = (0.0, 0.0, false);
             if a.iron[i] < 1.0 || a.tool[i] < 0.5 {
-                (a.tool[i], a.iron[i]) = (1.0, 1.0);
+                (a.tool[i], a.iron[i]) = (1.0, (a.iron[i].max(0.0) + good).min(1.0));
             } else {
-                self.add_points(i, FORGED, true);
+                self.add_points(i, FORGED * good, true);
             }
+            self.agents.forged_at[i] = self.tick;
             self.note(super::Kind::Forged, self.agents.uid[i], -1, t);
         }
         WORK_COST
@@ -178,9 +207,12 @@ impl World {
 
     pub fn cooper(&mut self, i: usize, t: usize) -> f64 {
         let Some(h) = self.home_on(t) else { return 0.0 };
-        let some = (0.5 + 0.5 * self.edge(i)) / COOPERING;
+        let some = (0.5 + 0.5 * self.edge(i)) * self.pace_at(i, WOODWORK) / COOPERING;
+        // A beginner spoils some of the staves.
+        let good = 1.0 - WASTES * (1.0 - self.knack(i, WOODWORK));
         if self.use_wood(i, some.min(self.agents.load[i])) {
-            self.homes.barrels[h] = (self.homes.barrels[h] + some).min(BARRELS);
+            self.practise(i, WOODWORK);
+            self.homes.barrels[h] = (self.homes.barrels[h] + good * some).min(BARRELS);
             self.blunt(i, CARVING / 2.0);
             self.agents.worked[i] = true;
         }

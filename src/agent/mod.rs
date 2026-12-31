@@ -1,7 +1,7 @@
 //! Foragers: their bodies, what they sense and what they can do.
 
 use crate::columns::table;
-use crate::constants::{KNOWN_PITS, N_GENES};
+use crate::constants::{KNOWN_PITS, N_GENES, SORTS, TRADES};
 use genes::Genes;
 
 pub mod arrival;
@@ -169,6 +169,53 @@ table! {
         heard_at: i32 = -1000,
         heard_level: f32 = 0.0,
         last_action: u8 = 0,
+        /// What it is at (see constants/goals.rs), the tile that is about, and the uid and row of whoever it is
+        /// about, or -1.
+        goal: u8 = 0,
+        goal_at: i32 = -1,
+        goal_who: i32 = -1,
+        goal_row: i32 = -1,
+        /// The tick in which it set out for this, that in which it last thought about it, and why it did.
+        goal_since: i32 = 0,
+        goal_asked: i32 = 0,
+        goal_why: u8 = 0,
+        /// How things stood when it began, to tell when it is done.
+        goal_had: f64 = 0.0,
+        /// Where it goes on the way there, or -1, and what it does there now: see goals::doing.
+        goal_to: i32 = -1,
+        goal_step: u8 = 0,
+        /// Ticks of work it has done for it, and ticks in a row in which something was in its way.
+        goal_did: i32 = 0,
+        bumps: u8 = 0,
+        /// The tile that it goes to first because something is in its way, or -1.
+        detour: i32 = -1,
+        /// The rock that it wants to work at, as it knew it when it set out, or -1; and what it wants to make: 0
+        /// for whatever the material gives, else 1 and up in the order of `Craft`.
+        mine: i32 = -1,
+        makes: u8 = 0,
+        /// The job that somebody else offered and that this is for, or -1.
+        job: i32 = -1,
+        /// The tick in which it last gave for this goal, and that in which it last forged anything.
+        gave_at: i32 = -1000,
+        forged_at: i32 = -1000,
+        /// Somebody from outside told it to.
+        ordered: bool = false,
+        /// What it could not do, where, and until when it doesn't try that again.
+        failed: u8 = 255,
+        failed_at: i32 = -1,
+        failed_until: i32 = 0,
+        /// How bad things were when it last thought about them: see goals::breaks.
+        minds: u32 = 0,
+        /// Which ware it is after, or 0 for any: see goals::doing.
+        seeks: u8 = 0,
+        /// How bold, patient and careful it is, from 0 to 1.
+        bold: f64 = 0.5,
+        patient: f64 = 0.5,
+        careful: f64 = 0.5,
+        /// How much more than others it is given to each sort of goal, about -1 to 1.
+        bent: [f64; SORTS] = [0.0; SORTS],
+        /// How practised it is in each trade, from 0 to 1.
+        practice: [f64; TRADES] = [0.0; TRADES],
         /// It did what it tried to do.
         worked: bool = false,
         blocked: bool = false,

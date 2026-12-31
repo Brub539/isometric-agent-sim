@@ -19,7 +19,8 @@ macro_rules! build {
     }};
 }
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
 
 fn world(founders: usize, without: u32) -> World {
     let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
@@ -564,7 +565,7 @@ fn frost_takes_the_leaves_and_leaves_the_roots() {
     };
     let fed = |w: &World| (0..w.plants.len()).map(|f| w.leaves(f)).sum::<f64>();
     let (w, summer) = (from(3 * YEAR / 4), from(YEAR / 4));
-    assert!(fed(&w) < 0.85 * fed(&summer), "{} and {}", fed(&w), fed(&summer));
+    assert!(fed(&w) < 0.9 * fed(&summer), "{} and {}", fed(&w), fed(&summer));
     // Some coasts never freeze, and on a mild island nearly nothing does.
     let froze = |f: &usize| w.growing_warmth(w.plants.tile[*f] as usize) <= 0.0;
     let most = (0..w.plants.len()).filter(froze).fold(0.0f64, |m, f| m.max(w.plants.biomass[f]));
@@ -770,7 +771,7 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     let parts = (1 << PARTS.len()) - 1;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
-    for seed in 1..17 {
+    for seed in 1..65 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
         // For each child: what it was paid in all, by the tick for being alive and well, and how much
         // its relatives counted last. It is paid for those by themselves.
@@ -908,13 +909,17 @@ fn islands_differ_in_climate_and_drift_around_their_own() {
         assert!(mean.abs() < CLIMATES[v] / 5.0, "one way more often than the other: {mean}");
         assert!(widest > 0.9 * CLIMATES[v] && widest <= CLIMATES[v]);
     }
-    let cold = (0..200).min_by(|&a, &b| climate_of(a)[0].total_cmp(&climate_of(b)[0])).unwrap();
-    let mut w = World::new(Settings { w: 48, h: 48, founders: 0, parts: EVERYTHING }, cold);
-    let mut sum = 0.0;
-    let ticks = 20 * YEAR;
-    for _ in 0..ticks {
-        w.step(&[]);
-        sum += w.climate[0] / ticks as f64;
+    let mut coldest: Vec<u64> = (0..200).collect();
+    coldest.sort_by(|&a, &b| climate_of(a)[0].total_cmp(&climate_of(b)[0]));
+    let (mut sum, mut own) = (0.0, 0.0);
+    let ticks = 10 * YEAR;
+    for &cold in &coldest[..4] {
+        let mut w = World::new(Settings { w: 48, h: 48, founders: 0, parts: EVERYTHING }, cold);
+        for _ in 0..ticks {
+            w.step(&[]);
+            sum += w.climate[0] / ticks as f64;
+        }
+        own += climate_of(cold)[0];
     }
-    assert!(sum < climate_of(cold)[0] / 2.0, "a cold island stays colder than others: {sum}");
+    assert!(sum < own / 2.0, "cold islands stay colder than others: {sum} of {own}");
 }

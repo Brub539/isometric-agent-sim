@@ -1,7 +1,7 @@
 //! What a mind is told of walls, and of the ground near by when it has something to put down.
 
 use super::places::{BUILD_AT, IRON_AT, STONES_AT};
-use super::senses::{Near, Senses};
+use super::senses::Senses;
 use super::views::{shown, NOTHING};
 use crate::constants::*;
 use crate::simulation::World;
@@ -45,9 +45,9 @@ impl World {
         }
     }
 
-    /// Where the nearest wood and the nearest stones are, for whoever has free hands.
+    /// Where the nearest wood, stones and iron are.
     pub(super) fn offer_materials(&self, i: usize, here: usize, out: &mut Senses) {
-        if !self.set.has(WALLS) || self.agents.load[i] > 0.0 || self.agents.held[i] > 0.0 {
+        if !self.set.has(WALLS) {
             return;
         }
         let at = |list: &[i32]| usize::try_from(list[here]).ok().filter(|&t| t != here);
@@ -61,7 +61,7 @@ impl World {
         if let Some(t) = quarry.or(at(&self.map.stones)).or(at(&self.map.quarry)) {
             self.offer(out, STONES_AT, (i, here), t, true);
         }
-        if let Some(t) = at(&self.map.vein).filter(|_| sharp) {
+        if let Some(t) = at(&self.map.vein) {
             self.offer(out, IRON_AT, (i, here), t, true);
         }
     }
@@ -75,34 +75,8 @@ impl World {
         }
     }
 
-    /// The ground near by. With a load in hand every tile up to two steps away is on offer.
-    pub(super) fn look_near(&self, i: usize, here: usize, out: &mut Senses) {
-        if self.agents.load[i] < 1.0 {
-            return;
-        }
-        let reach = 2;
-        let (x, y) = self.map.grid.place(here);
-        for dy in -reach..=reach {
-            for dx in -reach..=reach {
-                let Some(t) = self.map.grid.tile(x + dx, y + dy) else { continue };
-                let steps = dx.abs().max(dy.abs());
-                // Whether there is a way is found out by going: working it out for every tile is dear.
-                if steps > 1 && !self.clear_view(here, t) {
-                    continue;
-                }
-                let can = [self.fits(i, t)];
-                if !can[0] || steps < 2 && !self.at_hand(here, t) {
-                    continue;
-                }
-                let mut place = [0.0; PLACE];
-                self.see_near(i, here, t, 6.0 / (6.0 + steps as f32), &mut place);
-                out.near.push(Near { tile: t as u32, place, can });
-            }
-        }
-    }
-
     /// One tile near by, in the same words as any place.
-    fn see_near(&self, i: usize, here: usize, t: usize, near: f32, place: &mut [f32; PLACE]) {
+    pub(crate) fn see_near(&self, i: usize, here: usize, t: usize, near: f32, place: &mut [f32; PLACE]) {
         let thing = self.things[t];
         place[P_NEAR] = near;
         place[P_UNDERFOOT] = (t == here) as u8 as f32;

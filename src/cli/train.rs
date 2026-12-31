@@ -50,7 +50,6 @@ pub fn run(args: &[String]) -> Done {
         never: knob("NEVER", RECIPE.never),
         even: knob("EVEN", RECIPE.even),
         unusual: knob("UNUSUAL", RECIPE.unusual),
-        whims: knob("WHIMS", RECIPE.whims),
         ..RECIPE
     };
     let mut recipe = recipe;
@@ -160,7 +159,6 @@ pub fn run(args: &[String]) -> Done {
         teachers.iter_mut().for_each(|t| {
             let r = &mut t.trainer.recipe;
             (r.rate, r.entropy, r.never) = (rate, recipe.entropy * left, recipe.never * left);
-            r.whims = recipe.whims * left;
         });
         let round = round(&mut teachers, ROUND, SLICE);
         (lived, deaths) = (lived + round.lived, deaths + round.deaths);

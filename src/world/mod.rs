@@ -6,6 +6,7 @@ pub mod animals;
 pub mod blaze;
 pub mod climate;
 pub mod doors;
+pub mod heaps;
 pub mod herds;
 pub mod holds;
 pub mod homes;
@@ -74,6 +75,12 @@ table! {
         dung: f64 = 0.0,
         /// The row of the weapons that lie here, or -1.
         arms: i32 = -1,
+        /// Loads of wood, stone and ore that somebody put down here, and how far the topmost stone is cut or
+        /// the ore smelted.
+        heap_wood: f64 = 0.0,
+        heap_stone: f64 = 0.0,
+        heap_ore: f64 = 0.0,
+        heap_cut: f64 = 0.0,
     }
 }
 

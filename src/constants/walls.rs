@@ -51,12 +51,3 @@ pub const LEE: f64 = 3.0;
 pub const LEE_ASIDE: f64 = 1.0;
 /// Tiles of closed ground up to which it is still felt as closed.
 pub const YARD_MOST: usize = 100;
-
-/// Tiles that someone with a load, or beside a wall, can choose one from: its own and those up to two
-/// steps away.
-pub const NEAR_TILES: usize = 25;
-/// Ticks for which one goes on with a piece of work on a chosen tile, the way there included.
-pub const JOB: u8 = 24;
-/// Ticks for which one goes on hewing or quarrying, unless the load is full before: half a load is
-/// good for nothing.
-pub const HAUL: u8 = 34;

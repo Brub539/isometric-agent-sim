@@ -13,6 +13,8 @@ pub struct Packed {
     ends: Vec<u16>,
     /// A bit for each place that is on offer.
     offered: u32,
+    /// The goal that one is at, for the last place.
+    pub at: u8,
 }
 
 impl Packed {
@@ -27,6 +29,7 @@ impl Packed {
         self.facts.clear();
         self.ends.clear();
         self.offered = 1;
+        self.at = s.at;
         self.add(&s.me);
         for q in 0..PLACES {
             // Nobody can choose a place that is not on offer, so nothing is thought about it.

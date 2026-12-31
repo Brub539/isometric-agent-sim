@@ -6,7 +6,7 @@
 
 use crate::brain::genome::*;
 use crate::brain::math::{add_scaled, blend, dots, gather, squash, Turned};
-use crate::brain::network::{action, Thought, SHARP};
+use crate::brain::network::{Thought, SHARP};
 use crate::brain::packed::Packed;
 use crate::constants::*;
 
@@ -103,45 +103,42 @@ pub fn through(
         add_scaled(row, x, &d_news);
     }
 
-    // Through the acts done on the spot.
-    let d_acts: [f32; SPOT] = std::array::from_fn(|a| SHARP * d_logits[action(a)]);
-    add_scaled(&mut grad[ACT_BIAS..ACT_BIAS + SPOT], 1.0, &d_acts);
-    dots(&mut d_here, &g[ACT..ACT_BIAS], &d_acts);
-    for (row, &x) in grad[ACT..ACT_BIAS].as_chunks_mut::<SPOT>().0.iter_mut().zip(here) {
-        add_scaled(row, x, &d_acts);
+    // What each place asks of its hidden units, by the goals that are about it.
+    let mut d_places = [[0.0; HIDDEN]; PLACES];
+    d_places[0] = d_here;
+    let mut wants = |goal: u8, d_logit: f32, h: &[f32; HIDDEN], d: &mut [f32; HIDDEN]| {
+        if d_logit != 0.0 {
+            let (d_logit, row) = (SHARP * d_logit, WANT + goal as usize * WANTS);
+            add_scaled(d, d_logit, &g[row..row + HIDDEN]);
+            add_scaled(&mut grad[row..row + HIDDEN], d_logit, h);
+            grad[row + HIDDEN] += d_logit;
+        }
+    };
+    for (c, &(goal, q)) in OPTIONS.iter().enumerate().filter(|(_, o)| senses.offers(o.1)) {
+        wants(goal, d_logits[c], &thought.hidden[q], &mut d_places[q]);
+    }
+    if senses.offers(AT_IT) {
+        wants(senses.at, d_logits[GO_ON], &thought.hidden[AT_IT], &mut d_places[AT_IT]);
     }
 
     // Through the hidden units of each place.
     let mut d_shared = [0.0; HIDDEN];
-    let step_row: &[f32; HIDDEN] = g[STEP..STORE].try_into().unwrap();
-    for q in (0..PLACES).filter(|&q| senses.offers(q)) {
-        let h = &thought.hidden[q];
-        let mut d = d_here;
-        if q > 0 {
-            let step = SHARP * d_logits[q];
-            d = step_row.map(|w| step * w);
-            add_scaled(&mut grad[STEP..STORE], step, h);
-        }
+    let mut ask = |mut d: [f32; HIDDEN], h: &[f32; HIDDEN]| {
         for k in 0..HIDDEN {
             d[k] *= (1.0 - h[k].abs()).powi(2);
             d_shared[k] += d[k];
         }
         asked.each.push(d);
+    };
+    for q in (0..PLACES).filter(|&q| senses.offers(q)) {
+        ask(d_places[q], &thought.hidden[q]);
     }
     for (k, h) in thought.near.iter().enumerate().take(senses.tiles()) {
         let mut d = [0.0; HIDDEN];
-        for j in 0..JOBS {
-            let want = SHARP * d_logits[job_choice(j, k)];
-            if want != 0.0 {
-                add_scaled(&mut d, want, &g[PUT + j * HIDDEN..PUT + (j + 1) * HIDDEN]);
-                add_scaled(&mut grad[PUT + j * HIDDEN..PUT + (j + 1) * HIDDEN], want, h);
-            }
+        for (j, &goal) in ON_GROUND.iter().enumerate() {
+            wants(goal, d_logits[site_choice(j, k)], h, &mut d);
         }
-        for k in 0..HIDDEN {
-            d[k] *= (1.0 - h[k].abs()).powi(2);
-            d_shared[k] += d[k];
-        }
-        asked.each.push(d);
+        ask(d, h);
     }
     asked.memory.push((*memory, asked.each.len() as u16));
     asked.each.push(d_shared);

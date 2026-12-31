@@ -7,7 +7,7 @@ use super::ppo::Recipe;
 use crate::brain::genome::*;
 use crate::brain::math::Turned;
 use crate::brain::network::{odds, store, think, Thought};
-use crate::brain::Choice;
+use crate::brain::{lean, Choice};
 use crate::constants::CHOICES;
 
 /// What memory held before each decision of a stretch, and what was thought. Kept from one stretch
@@ -49,7 +49,7 @@ pub fn relive(
         }
         let Scene { told, choice, .. } = &*m.scene;
         let mut liked = thought.logits;
-        liked[choice.whim.0 as usize] += choice.whim.1;
+        lean(&mut liked, &choice.bent, told.at);
         let p = odds(&liked, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
         let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share * m.weight);

@@ -19,7 +19,9 @@ impl World {
             self.agents.worked[i] = true;
             return WORK_COST;
         }
-        self.agents.tool[i] = (self.agents.tool[i] + SHARPEN).min(1.0);
+        let some = SHARPEN * self.pace_at(i, STONEWORK);
+        self.practise(i, STONEWORK);
+        self.agents.tool[i] = (self.agents.tool[i] + some).min(1.0);
         self.agents.worked[i] = true;
         WORK_COST
     }
@@ -86,7 +88,9 @@ impl World {
             self.dig_in(i, t);
             let f = self.tiles.plant_at[t] as usize;
             self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
-            self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
+            let pace = self.pace_at(i, FIELDWORK);
+            self.practise(i, FIELDWORK);
+            self.grow(f, pace * TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
             self.show_pit(i, t);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);

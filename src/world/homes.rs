@@ -91,7 +91,8 @@ impl World {
         if !self.belongs(i, h) || self.homes.owner[h] < 0 {
             self.move_into(i, h);
         }
-        let pace = 1.0 + self.edge(i);
+        let pace = (1.0 + self.edge(i)) * self.pace_at(i, WOODWORK);
+        self.practise(i, WOODWORK);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
         if before >= HUT && self.homes.door[h] < sound {

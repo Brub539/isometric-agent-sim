@@ -62,7 +62,7 @@ pub struct Surprise {
 /// that choice.
 type Tally = Vec<[[f64; 2]; 2]>;
 
-const CASES: usize = PLAIN * CIRCUMSTANCES.len();
+const CASES: usize = GOALS * CIRCUMSTANCES.len();
 /// Fewer decisions than this in a circumstance say nothing about an island.
 const ENOUGH: f64 = 40.0;
 
@@ -78,9 +78,13 @@ fn live(stock: &[Creature], seed: u64) -> Tally {
             let odds = odds(&b.thought.logits, &b.choice.can);
             for (w, (_, when)) in CIRCUMSTANCES.iter().enumerate() {
                 let side = when(b) as usize;
-                for c in (0..PLAIN).filter(|&c| b.choice.can[c]) {
-                    let [sum, n] = &mut tally[w * PLAIN + c][side];
-                    (*sum, *n) = (*sum + odds[c] as f64, *n + 1.0);
+                let mut goals = [None; GOALS];
+                for c in (0..CHOICES).filter(|&c| b.choice.can[c]) {
+                    *goals[goal_of(c, b.told.at) as usize].get_or_insert(0.0) += odds[c] as f64;
+                }
+                for (goal, odds) in goals.iter().enumerate().filter_map(|(k, o)| Some((k, (*o)?))) {
+                    let [sum, n] = &mut tally[w * GOALS + goal][side];
+                    (*sum, *n) = (*sum + odds, *n + 1.0);
                 }
             }
         }
@@ -106,8 +110,8 @@ fn judge(islands: &[Tally]) -> Vec<Option<Surprise>> {
         let error = (mean(&|t| (t[1] - t[0] - gap).powi(2)) / (n - 1.0)).sqrt();
         let (with, without) = (mean(&|t| t[1]), mean(&|t| t[0]));
         Some(Surprise {
-            choice: k % PLAIN,
-            when: k / PLAIN,
+            choice: k % GOALS,
+            when: k / GOALS,
             with,
             without,
             sure: gap / error.max(1e-9),
