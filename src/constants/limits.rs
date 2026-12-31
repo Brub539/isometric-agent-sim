@@ -1,6 +1,5 @@
 //! How many people fit in or on a thing at once. This is the one table of limits: to change one, change its
-//! number. All of them are proposals of 31 December 2026, made from the squares that a thing takes and from
-//! what was counted (see epics/places/places.md).
+//! number. All of them are chosen, from the squares that a thing takes and from what was counted.
 //!
 //! A grown body is about a third of a tile wide, so four stand on a tile without touching and two can work there.
 //! Small children (below WORKS_FROM) always fit in with their own and take up nobody's place.

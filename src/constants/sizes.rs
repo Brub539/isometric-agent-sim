@@ -5,8 +5,8 @@
 
 pub struct Size {
     pub name: &'static str,
-    /// Squares across and deep, as Bruno chose them on 31 December 2026, and what those that people build took
-    /// before.
+    /// Squares across and deep, as they were chosen, and what those that people build took before there was
+    /// a grid.
     pub before: Option<[u8; 2]>,
     pub chosen: [u8; 2],
     /// Patches of each of its squares, out of 16, that have to be firm.

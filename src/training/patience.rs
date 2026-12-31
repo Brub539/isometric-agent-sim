@@ -49,9 +49,15 @@ impl Patience {
         self.halved > HALVINGS
     }
 
-    /// Millions of steps after which the next look is due.
-    pub fn next(&self) -> f64 {
-        LOOK * (self.looks.len() + 1) as f64
+    /// Millions of steps after which the next look is due, for a training that goes on after `done`. One
+    /// that went on without looks has none to make up for: they would all fall on the same moment.
+    pub fn next(&self, done: f64) -> f64 {
+        let due = LOOK * (self.looks.len() + 1) as f64;
+        if due > done {
+            due
+        } else {
+            done + LOOK
+        }
     }
 }
 
@@ -74,6 +80,14 @@ mod tests {
         // The mean of three still rises for a while.
         assert!((12..=15).contains(&waited), "{waited}");
         assert_eq!(p.steps(), 0.125);
+    }
+
+    #[test]
+    fn a_training_that_had_no_looks_gets_its_first_one_in_time() {
+        let mut p = Patience::default();
+        assert_eq!((p.next(0.0), p.next(5.0), p.next(48.0)), (8.0, 8.0, 56.0));
+        (0..3).for_each(|_| p.tell(1.0));
+        assert_eq!((p.next(24.1), p.next(30.0)), (32.0, 32.0));
     }
 
     #[test]

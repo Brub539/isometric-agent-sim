@@ -43,7 +43,7 @@ pub struct World {
     /// What grows belongs to those who hold the land.
     pub keeps_growth: bool,
     /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year. Off unless HARVEST=1:
-    /// people don't learn yet to work for a harvest (31 Dec 2026).
+    /// people don't learn yet to work for a harvest.
     pub harvests: bool,
     /// Food in the home of others is theirs: to take it is a raid, and no meal that one happens on.
     pub larders: bool,

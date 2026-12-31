@@ -4,6 +4,10 @@
 use std::collections::HashMap;
 use std::fs::{read_dir, read_to_string};
 
+use isosim_engine::brain::genome::{HIDDEN, MEMORY};
+use isosim_engine::evolution::moments::MOMENTS;
+use isosim_engine::settings::{GOALS, PLACE, PLACES, SELF};
+
 /// How many things stand between the bracket at the start of `text` and the one that closes it.
 fn arguments(text: &str) -> usize {
     let (mut depth, mut commas, mut any) = (0, 0, false);
@@ -48,4 +52,30 @@ fn the_page_calls_the_engine_as_it_is() {
         }
     }
     assert!(found > 20, "only {found} calls found");
+}
+
+/// One number out of step, and the page shows every number of a brain in the wrong place.
+#[test]
+fn the_page_knows_the_shape_of_a_brain() {
+    let page = read_to_string("web/src/engine.js").unwrap();
+    let number = |name: &str| -> usize {
+        let start = format!("const {name} = ");
+        let rest = page.split(&start).nth(1).unwrap_or_else(|| panic!("there is no {name}"));
+        rest.split(';').next().unwrap().parse().unwrap()
+    };
+    let shape = [
+        ("HIDDEN", HIDDEN),
+        ("MEMORY", MEMORY),
+        ("PLACES", PLACES),
+        ("PLACE", PLACE),
+        ("SELF", SELF),
+        ("GOALS", GOALS),
+    ];
+    for (name, there) in shape {
+        assert_eq!(number(name), there, "{name}");
+    }
+    let names = read_to_string("web/src/names.js").unwrap();
+    let list =
+        names.split("export const MOMENTS = [").nth(1).unwrap().split("\n];").next().unwrap();
+    assert_eq!(list.matches("\n  [").count(), MOMENTS.len(), "a name for each moment");
 }
