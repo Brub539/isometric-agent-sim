@@ -8,7 +8,7 @@ use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
 type Give = fn(&mut World, usize);
-const GIFTS: [(&str, Give); 16] = [
+const GIFTS: [(&str, Give); 20] = [
     ("nothing", |_, _| {}),
     ("a sharp stone tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 0.0)),
     ("an iron tool", |w, i| (w.agents.tool[i], w.agents.iron[i]) = (1.0, 1.0)),
@@ -25,6 +25,11 @@ const GIFTS: [(&str, Give); 16] = [
     ("sent to sleep every night", |_, _| {}),
     ("a hut, and sent home every night", |w, i| home(w, i, SOUND_HUT, 0.0)),
     ("a house, and sent home every night", |w, i| home(w, i, HOUSE, 0.0)),
+    // For those who have a hut (OWNERS=1).
+    ("their hut made a house of wood", |w, i| finish(w, i, false)),
+    ("their hut made a house of stone", |w, i| finish(w, i, true)),
+    ("told to bring one load for it", |w, i| told(w, i, SETTLE)),
+    ("their hut gone", |w, i| { let t = w.agents.home[i] as usize; let h = w.home_on(t).unwrap(); w.homes.strength[h] = 0.3; }),
 ];
 /// They have to do it themselves, with all that it costs.
 fn told(w: &mut World, i: usize, goal: u8) {
@@ -40,6 +45,16 @@ fn home(w: &mut World, i: usize, strength: f64, barrels: f64) {
     w.homes.door[h] = w.sound_door(h);
     w.mark(t);
 }
+fn finish(w: &mut World, i: usize, rock: bool) {
+    let t = w.agents.home[i] as usize;
+    let had = (w.agents.load[i], w.agents.rock[i], w.agents.practice[i]);
+    for _ in 0..2000 {
+        if w.homes.strength[w.home_on(t).unwrap()] >= HOUSE - 0.01 { break }
+        (w.agents.load[i], w.agents.rock[i], w.agents.cut[i]) = (1.0, rock, 1.0);
+        w.build(i, t);
+    }
+    (w.agents.load[i], w.agents.rock[i], w.agents.practice[i]) = had;
+}
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let all = stock::load(args[0].as_ref()).unwrap();
@@ -54,6 +69,13 @@ fn main() {
             let mut p = Population::new(set, 300 + seed, all.clone(), Customs { mind: isosim_engine::brain::WHOLE, frozen: true, ..Customs::default() });
             for _ in 0..at { p.tick(); }
             let who: Vec<(usize, i32)> = (0..p.world.agents.len()).filter(|&i| p.world.agents.energy[i] > 0.0 && p.world.agents.age[i] >= ADULT && p.world.agents.age[i] < 5 * ADULT / 2).step_by(4).map(|i| (i, p.world.agents.uid[i])).collect();
+            // OWNERS: one of each sound hut that has room for a house, instead.
+            let who = if std::env::var("OWNERS").is_ok() {
+                let w = &p.world;
+                (0..w.homes.len()).filter(|&h| w.homes.strength[h] >= HUT && w.homes.strength[h] < HOUSE - 0.1 && w.homes.village[h] < 0 && w.could_be(h) >= HOUSE).filter_map(|h| {
+                    (0..w.agents.len()).find(|&i| w.agents.energy[i] > 0.0 && w.agents.age[i] >= ADULT && w.agents.home[i] == w.homes.tile[h] as i32).map(|i| (i, w.agents.uid[i]))
+                }).collect()
+            } else { who };
             // FAMILY: how their children fare counts too, as it does for them.
             let family = std::env::var("FAMILY").is_ok();
             let young: Vec<Vec<(usize, i32)>> = who.iter().map(|&(i, _)| (0..p.world.agents.len()).filter(|&j| p.world.agents.energy[j] > 0.0 && p.world.agents.age[j] < ADULT && p.world.parent_of(i, j)).map(|j| (j, p.world.agents.uid[j])).collect()).collect();
@@ -63,7 +85,7 @@ fn main() {
             for t in 1..=last {
                 p.think();
                 // Those who are sent to bed are sent again until day breaks.
-                if g >= 13 && isosim_engine::world::sunlight::brightness(p.world.tick) < 0.1 {
+                if (13..16).contains(&g) && isosim_engine::world::sunlight::brightness(p.world.tick) < 0.1 {
                     for &(i, uid) in &who {
                         let a = &p.world.agents;
                         if a.uid[i] != uid || a.energy[i] <= 0.0 || a.asleep[i] > 0 || a.goal[i] == NAP { continue }

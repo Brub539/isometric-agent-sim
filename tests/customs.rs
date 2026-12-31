@@ -179,3 +179,33 @@ fn whoever_watches_can_fill_a_store_and_ask_for_work() {
     assert!(w.ask(14, t) && !w.ask(14, t), "all are taken back, and then there are none");
     assert!(w.ask(20, t) && w.pays == 0.0);
 }
+
+#[test]
+fn whoever_sets_out_to_make_a_house_of_its_hut_brings_load_after_load() {
+    let (mut w, t) = people(1);
+    w.tiles.plant_at[t] = -1;
+    hut(&mut w, 0);
+    let h = w.home_on(t).unwrap();
+    w.homes.strength[h] = SOUND_HUT;
+    (w.homes.timber[h], w.homes.rock[h]) = (0.0, 0.0);
+    assert!(w.at_best(h) >= HOUSE, "there is room");
+    w.order(0, SETTLE, t, None);
+    let mut loads = 0;
+    let end = (0..2000).find_map(|_| {
+        if w.agents.load[0] <= 0.0 {
+            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
+            loads += 1;
+        }
+        let act = match w.pursue(0) {
+            Do::Act(act) => act,
+            end => return Some(end),
+        };
+        let mut acts = vec![REST; w.agents.len()];
+        acts[0] = act;
+        w.step(&acts);
+        a_well(&mut w, 0);
+        None
+    });
+    assert_eq!(end, Some(Do::Done));
+    assert!(w.homes.strength[h] >= HOUSE - SLIGHT && loads as f64 >= HOUSE_LOADS - 1.0, "{} after {loads} loads", w.homes.strength[h]);
+}

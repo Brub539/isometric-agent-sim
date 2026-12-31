@@ -317,7 +317,7 @@ impl World {
                 place[P_HEAP_ORE] = near * self.tiles.heap_ore[t].min(1.0) as f32;
             }
             if let Some(h) = self.own_home(i, t) {
-                place[P_LACKS] = near * ((HOUSE - self.homes.strength[h]) / HOUSE) as f32;
+                place[P_LACKS] = near * ((self.at_best(h) - self.homes.strength[h]).max(0.0) / HOUSE) as f32;
             }
             if let Ok(j) = usize::try_from(out.who[q]) {
                 place[P_WOOS] = near * (a.wants[j] > 0) as u8 as f32;

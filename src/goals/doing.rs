@@ -399,7 +399,8 @@ impl World {
         self.work(i, FARM)
     }
 
-    /// A home goes up until its next step stands: the hut, or one load more in a house.
+    /// A home goes up until its next step stands, the hut and then the whole house, load by load. Whoever is
+    /// paid for it is paid for each load.
     fn build_up(&mut self, i: usize, at: usize) -> Do {
         let home = self.home_on(at);
         if home.is_some_and(|h| !self.belongs(i, h) && self.homes.owner[h] >= 0 && self.homes.strength[h] >= WINDBREAK) {
@@ -409,9 +410,11 @@ impl World {
         let stands = home.map_or(0.0, |h| self.homes.strength[h]);
         if home.is_some() && self.agents.goal_did[i] > 0 {
             let more = stands - self.agents.goal_had[i];
-            let load_in = stands > SOUND_HUT - SLIGHT && more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS;
+            let hired = self.agents.job[i] >= 0;
+            let begun_as_hut = self.agents.goal_had[i] < SOUND_HUT - SLIGHT;
+            let load_in = stands > SOUND_HUT - SLIGHT && (begun_as_hut || hired && more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS);
             let mended = self.belongs(i, home.unwrap()) && !self.needs_any_work(i, home.unwrap());
-            if stands >= SOUND_HUT - SLIGHT && (load_in || self.agents.load[i] <= 0.0) || mended {
+            if load_in || mended {
                 return Do::Done;
             }
         }
@@ -441,7 +444,7 @@ impl World {
     fn set_stone(&mut self, i: usize, at: usize) -> Do {
         let Some(h) = self.home_on(at).filter(|&h| self.belongs(i, h)) else { return Do::Stuck };
         let more = self.homes.strength[h] - self.agents.goal_had[i];
-        if more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS || self.homes.strength[h] >= self.at_best(h) {
+        if self.agents.job[i] >= 0 && more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS || self.homes.strength[h] >= self.at_best(h) {
             return Do::Done;
         }
         if self.has_blocks(i) {
