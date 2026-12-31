@@ -11,6 +11,7 @@ pub mod holds;
 pub mod homes;
 pub mod hunting;
 pub mod mines;
+pub mod owners;
 pub mod passage;
 pub mod paths;
 pub mod pits;
@@ -43,6 +44,8 @@ table! {
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        /// Whose it is, see `Whose::code`.
+        pile_whose: i32 = 0,
         /// Food buried here, who buried it, and until when the earth is loose enough to see.
         pit_look: i8 = -1,
         pit: f64 = 0.0,
@@ -97,6 +100,8 @@ table! {
         /// The uid of the owner, or -1, and the family it belongs to.
         owner: i32 = -1,
         family: i32 = -1,
+        /// The people who live here together, see `Agents::house`.
+        house: i32 = -1,
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,
@@ -126,6 +131,9 @@ table! {
         bow: f64 = 0.0,
         shield: f64 = 0.0,
         arrows: f64 = 0.0,
+        /// Whose they are, see `Whose::code`, and since when they have lain here.
+        whose: i32 = 0,
+        since: i32 = 0,
     }
 }
 
@@ -144,6 +152,8 @@ table! {
         owner: i32 = -1,
         family: i32 = -1,
         household: i32 = -1,
+        /// The family that raised it, see `Agents::house`.
+        house: i32 = -1,
         /// The tick of the last blow on it.
         struck: i32 = -1000,
         since: i32 = 0,
@@ -208,6 +218,8 @@ pub enum Kind {
     Sneaked,
     /// Somebody made iron out of a load of ore.
     Forged,
+    /// Somebody took what belongs to others from where it lay.
+    Pilfered,
 }
 
 table! {

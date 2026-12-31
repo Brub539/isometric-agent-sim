@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 impl World {
@@ -77,8 +78,11 @@ impl World {
             return self.lay_down(i);
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
+        // Under one's own roof nobody can tell any more where it came from.
+        let roofed = self.home_on(t).is_some();
+        let whose = if roofed { Whose::House(self.agents.house[i]) } else { self.whose_laid(i) };
         self.use_held(i, food.amount);
-        self.lay(t, food);
+        self.lay_for(t, food, whose);
         self.agents.worked[i] = true;
     }
 
@@ -108,7 +112,8 @@ impl World {
         let free = self.in_hands(i).is_none();
         let some = food.amount.min(self.arms_full(i));
         if free {
-            self.hold(i, food.portion(some));
+            let whose = self.whose_laid(j);
+            self.hold_more(i, food.portion(some), whose);
             self.note(Kind::Robbed, self.agents.uid[i], self.agents.uid[j], self.tile(i));
             self.use_held(j, some);
         }

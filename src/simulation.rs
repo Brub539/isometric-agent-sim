@@ -37,6 +37,7 @@ pub struct World {
     pub events: Vec<Event>,
     pub tick: i32,
     pub next_uid: i32,
+    pub next_house: i32,
     /// Ticks left of a storm, and of a drought.
     pub weather: [i32; 2],
     /// How much warmer it is than its long mean, C, and how much wetter, as a share.
@@ -96,6 +97,7 @@ impl World {
             events: vec![],
             tick: MORNING,
             next_uid: 0,
+            next_house: 0,
             weather: [0, 0],
             climate: lies,
             lies,
@@ -243,6 +245,7 @@ impl World {
         self.get_acquainted();
         self.leave_signs();
         self.settle_land();
+        self.settle_estates();
         self.move_animals();
         self.spread_illness();
         self.conceive();
@@ -422,6 +425,7 @@ impl World {
     pub fn die(&mut self, i: usize, why: u8) {
         self.drop_held(i);
         self.lay_down(i);
+        self.leave_arms(i);
         self.bequeath(i);
         self.feed_soil(self.tile(i), 0.3);
         self.agents.energy[i] = 0.0;

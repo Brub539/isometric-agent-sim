@@ -104,8 +104,9 @@ impl World {
         if let Some(j) = self.sleeper(i) {
             let Some(food) = self.in_hands(j) else { return };
             let some = food.portion(food.amount.min(self.arms_full(i) - self.agents.held[i]));
+            let whose = self.whose_laid(j);
             self.use_held(j, some.amount);
-            self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
+            self.hold_more(i, some, whose);
             self.note(Kind::Lifted, self.agents.uid[i], self.agents.uid[j], self.tile(i));
             self.agents.worked[i] = true;
         } else if let Some(h) = self.strange_home(i) {

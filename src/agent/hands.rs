@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::{Right, Whose};
 use crate::world::Kind;
 
 /// Food of one look, wherever it is.
@@ -92,6 +93,7 @@ impl World {
         if self.agents.held[i] < WITHERED {
             self.agents.held[i] = 0.0;
             self.agents.held_look[i] = -1;
+            self.agents.held_whose[i] = 0;
         }
     }
 
@@ -103,6 +105,7 @@ impl World {
             }
             Source::Pile => {
                 self.watch_store(i, t);
+                self.watch_goods(i, t, self.whose_heap(t));
                 self.shrink_pile(t, amount);
             }
             Source::Pit => self.dig_up(i, t, amount),
@@ -257,18 +260,30 @@ impl World {
             _ => (HANDFUL * self.skill(i, from)).min(food.amount),
         };
         let some = food.portion(most.min(room));
+        let whose = if from == Source::Pile { self.whose_heap(t) } else { Whose::Nobody };
         self.remove(i, t, from, some.amount);
-        self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
+        self.hold_more(i, some, whose);
         self.agents.worked[i] = true;
+    }
+
+    /// Takes some food into the hands. What was another's stays that one's, in the eyes of those who know,
+    /// for as long as it can be told from the rest.
+    pub(super) fn hold_more(&mut self, i: usize, some: Food, whose: Whose) {
+        let loot = self.right(i, whose) == Right::Theirs;
+        if some.amount > self.agents.held[i] {
+            self.agents.held_whose[i] = if loot { whose.code() } else { 0 };
+        }
+        self.hold(i, self.in_hands(i).map_or(some, |held| held.with(some)));
     }
 
     pub fn drop_held(&mut self, i: usize) {
         let t = self.tile(i);
         self.tiles.dung[t] += std::mem::take(&mut self.agents.dung[i]);
         if let Some(food) = self.in_hands(i) {
-            self.lay(self.tile(i), food);
+            self.lay_for(self.tile(i), food, self.whose_laid(i));
             self.agents.held[i] = 0.0;
             self.agents.held_look[i] = -1;
+            self.agents.held_whose[i] = 0;
         }
     }
 

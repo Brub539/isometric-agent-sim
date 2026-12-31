@@ -267,6 +267,7 @@ impl World {
             self.homes.owner[h] = heir.map_or(-1, |j| self.agents.uid[j]);
             if let Some(j) = heir {
                 self.homes.family[h] = self.agents.line[j];
+                self.homes.house[h] = self.agents.house[j];
                 self.note(Kind::Inherited, self.agents.uid[j], uid, self.homes.tile[h] as usize);
             }
         }

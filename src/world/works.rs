@@ -23,6 +23,7 @@ impl World {
             self.works.owner[k] = self.agents.uid[i];
             self.works.family[k] = self.agents.line[i];
             self.works.household[k] = self.agents.home[i];
+            self.works.house[k] = self.agents.house[i];
         }
         if self.works.wood[k] + self.works.stone[k] < 1e-6 {
             self.works.clear(k);

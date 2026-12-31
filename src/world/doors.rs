@@ -55,6 +55,13 @@ impl World {
         if !self.at_home_with(i, h) {
             return;
         }
+        let empty = !(0..self.agents.len())
+            .any(|j| self.agents.energy[j] > 0.0 && self.agents.home[j] == t as i32);
+        if empty {
+            self.homes.house[h] = self.agents.house[i];
+        } else if self.homes.house[h] != self.agents.house[i] {
+            self.join_house(i, Some(self.homes.house[h]));
+        }
         self.bequeath(i);
         self.agents.home[i] = t as i32;
         self.note(Kind::MovedIn, self.agents.uid[i], self.homes.owner[h], t);
@@ -158,6 +165,10 @@ impl World {
         if had != uid && self.homes.strength[h] > 0.0 {
             self.note(Kind::Taken, uid, had, t as usize);
         }
+        if self.leaves_family(i, t as usize) {
+            self.join_house(i, None);
+        }
+        self.homes.house[h] = self.agents.house[i];
         self.bequeath(i);
         for j in 0..self.agents.len() {
             if self.parent_of(i, j) && self.agents.age[j] < ADULT {

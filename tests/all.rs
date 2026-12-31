@@ -6,6 +6,7 @@ mod gradient;
 mod groups;
 mod herds;
 mod kin;
+mod owners;
 mod page;
 mod rules;
 mod stocks;
