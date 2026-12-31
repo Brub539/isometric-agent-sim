@@ -29,8 +29,8 @@ const FENCED: usize = 12;
 /// Relatives: how many, how well they are, and how badly off the worst is. Filled in by the island.
 pub const FAMILY: usize = 13;
 
-/// The truth about everyone on an island, a row for each.
-pub fn tell(w: &World) -> Vec<Truth> {
+/// The truth about some of those on an island, in the rows of everyone.
+pub fn tell(w: &World, asked: impl Fn(usize) -> bool) -> Vec<Truth> {
     let a = &w.agents;
     let land = w.map.land.len().max(1) as f64;
     let crowd = (w.alive() as f64 * 60.0 / land) as f32;
@@ -38,7 +38,7 @@ pub fn tell(w: &World) -> Vec<Truth> {
     let herd = (0..wild.len()).filter(|&k| wild.kind[k] == GRAZER && wild.food[k] > 0.0).count();
     let herd = (herd as f64 * 60.0 / land) as f32;
     let mut all = vec![[0.0; TRUTH]; a.len()];
-    for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
+    for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && asked(i)) {
         let t = &mut all[i];
         (t[CROWDED], t[GRAZERS]) = (crowd, herd);
         t[EXPECTS] = a.pregnant[i] as f32 / PREGNANCY as f32;
@@ -56,7 +56,7 @@ pub fn tell(w: &World) -> Vec<Truth> {
     }
     for k in (0..w.works.len()).filter(|&k| w.works.gate[k] && w.works.door[k] > 0.0) {
         let Ok(f) = usize::try_from(w.tiles.plant_at[w.works.tile[k] as usize]) else { continue };
-        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && w.knows_latch(Who::Person(i), k)) {
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && asked(i) && w.knows_latch(Who::Person(i), k)) {
             let food = (w.plants.biomass[f] * PLANT_ENERGY / a.cap[i]) as f32;
             all[i][FENCED] = (all[i][FENCED] + food / 2.0).min(2.0);
         }
@@ -64,7 +64,7 @@ pub fn tell(w: &World) -> Vec<Truth> {
     for j in (0..a.len()).filter(|&j| a.energy[j] > 0.0 && a.age[j] < ADULT) {
         let full = ((a.energy[j] + a.broth[j]) / a.cap[j]).min(1.0) as f32;
         for (row, uid) in [(a.mother_row[j], a.mother[j]), (a.father_row[j], a.father[j])] {
-            let Some(p) = usize::try_from(row).ok().filter(|&p| a.uid[p] == uid) else { continue };
+            let Some(p) = usize::try_from(row).ok().filter(|&p| a.uid[p] == uid && asked(p)) else { continue };
             let t = &mut all[p];
             t[WORST_FED] = if t[CHILDREN] == 0.0 { full } else { t[WORST_FED].min(full) };
             t[CHILDREN] += 0.3;

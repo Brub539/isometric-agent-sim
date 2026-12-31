@@ -3,6 +3,7 @@
 //! family for strangers.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use crate::agent::senses::Senses;
 use crate::settings::*;
@@ -13,9 +14,54 @@ const RELATED: f32 = 0.1;
 /// And the least that is noted, to work out what children have in common.
 const NOTED: f32 = 0.05;
 
+/// Everybody is numbered in the order of their birth, so a number needs no more than this to be spread
+/// over a table.
+#[derive(Default)]
+pub struct Spread(u64);
+
+impl Hasher for Spread {
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|&b| self.write_i32(b as i32));
+    }
+    fn write_i32(&mut self, n: i32) {
+        self.0 = (self.0 ^ n as u32 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
+}
+
 /// The relatives of everyone, by who they are, and the share of genes in common.
 #[derive(Clone, Default)]
-pub struct Kin(HashMap<i32, Vec<(i32, f32)>>);
+pub struct Kin(HashMap<i32, Vec<(i32, f32)>, BuildHasherDefault<Spread>>);
+
+/// In which row whoever is alive stands, by who it is.
+#[derive(Clone, Default)]
+pub struct Rows {
+    /// The row plus one, or 0.
+    of: Vec<u32>,
+    listed: Vec<i32>,
+}
+
+impl Rows {
+    pub fn note(&mut self, w: &World) {
+        self.listed.drain(..).for_each(|uid| self.of[uid as usize] = 0);
+        let a = &w.agents;
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0) {
+            let at = a.uid[i] as usize;
+            if at >= self.of.len() {
+                self.of.resize(at + 256, 0);
+            }
+            self.of[at] = i as u32 + 1;
+            self.listed.push(a.uid[i]);
+        }
+    }
+
+    #[inline]
+    pub fn of(&self, uid: i32) -> Option<usize> {
+        (*self.of.get(usize::try_from(uid).ok()?)? as usize).checked_sub(1)
+    }
+}
 
 impl Kin {
     /// Those who have landed, from this row on: parents before their children.
@@ -75,15 +121,30 @@ impl Kin {
         &'a self,
         w: &'a World,
         j: usize,
-        rows: &'a HashMap<i32, usize>,
+        rows: &'a Rows,
     ) -> impl Iterator<Item = (usize, f32)> + 'a {
         let a = &w.agents;
         let theirs = self.0.get(&a.uid[j]).into_iter().flatten().filter(|m| m.1 >= RELATED);
         theirs.filter_map(move |&(uid, share)| {
             let child = a.mother[j] == uid || a.father[j] == uid;
-            let i = *rows.get(&uid)?;
-            Some((i, if child { 0.5 } else { share }))
+            Some((rows.of(uid)?, if child { 0.5 } else { share }))
         })
+    }
+
+    /// The other way around: those alive whose life matters to i, by their rows, and how much.
+    pub fn cares_for(&self, w: &World, i: usize, rows: &Rows, them: &mut Vec<(usize, f32)>) {
+        let (a, me) = (&w.agents, w.agents.uid[i]);
+        them.clear();
+        if rows.of(me) != Some(i) {
+            return;
+        }
+        let mine = self.0.get(&me).into_iter().flatten().filter(|m| m.1 >= RELATED);
+        them.extend(mine.filter_map(|&(uid, share)| {
+            let j = rows.of(uid)?;
+            let child = a.mother[j] == me || a.father[j] == me;
+            Some((j, if child { 0.5 } else { share }))
+        }));
+        them.sort_unstable_by_key(|t| t.0);
     }
 
     /// How near of kin those are whom the hands of i would reach, and those at the places it could go

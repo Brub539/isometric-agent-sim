@@ -546,6 +546,7 @@ const PIECES: usize = 8;
 
 /// A whole round of several teachers on all cores. The same seeds give the same training, on however
 /// many cores. `enough`: about so many decisions are made by all together, after which they learn.
+/// `slice` no longer matters: it is there for those who still say it.
 pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
     round_seen(teachers, enough, slice, |_, _| {})
 }
@@ -702,7 +703,7 @@ fn find_together(
             cuts.push(k + 1);
         }
     }
-    cuts.push(some.len());
+    cuts.resize(parts.len() + 1, some.len());
     let trainer = &teachers[0].trainer;
     let books: Vec<_> = teachers.iter().map(|t| (&t.stretches[..], &t.rows[..])).collect();
     parts.par_iter_mut().enumerate().with_max_len(1).for_each(|(k, part)| {
@@ -852,6 +853,44 @@ mod tests {
             ends.push(all(&t.grounds[0].island.people));
         }
         assert!(ends[0].len() > 100 && ends.iter().all(|end| *end == ends[0]));
+    }
+
+    /// Cut into parts and added up side by side, a step of learning is what one teacher after the other
+    /// would have found, and a second training from the same seeds is the same to the last bit.
+    #[test]
+    fn together_they_find_what_each_would_alone() {
+        let parts = (1 << PARTS.len()) - 1;
+        let first = Trainer::untrained(1, RECIPE, parts, WHOLE);
+        let new = |k| {
+            let mut trainer = Trainer::untrained(k, RECIPE, parts, WHOLE);
+            trainer.learn_from(&first);
+            Teacher::new(trainer, 2, 0.0)
+        };
+        let mut ends = vec![];
+        for _ in 0..2 {
+            let mut both: Vec<Teacher> = (0..2).map(new).collect();
+            let all = live_together(&mut both, 1_500);
+            let alone: Vec<Vec<f32>> = both.iter().map(|t| t.find(0, 1, &all)).collect();
+            let order: Vec<_> =
+                (0..2).flat_map(|who| (0..both[who].stretches.len()).map(move |k| (who, k))).collect();
+            let mut found = vec![0.0; FOUND];
+            for some in [&order[..], &order[..3], &order[..0]] {
+                let mut parts: Vec<Part> = (0..PARTS_OF_A_STEP).map(|_| Part::default()).collect();
+                find_together(&both, some, &all, &mut parts, &mut found);
+            }
+            assert!(found.iter().all(|v| *v == 0.0), "nobody was asked");
+            let mut parts: Vec<Part> = (0..PARTS_OF_A_STEP).map(|_| Part::default()).collect();
+            find_together(&both, &order, &all, &mut parts, &mut found);
+            assert_eq!(found[FOUND - 1] as f64, all.decided);
+            let size = found.iter().map(|v| v * v).sum::<f32>().sqrt();
+            let apart = (0..FOUND).map(|k| (found[k] - alone[0][k] - alone[1][k]).powi(2));
+            assert!(apart.sum::<f32>().sqrt() < 1e-3 * size);
+            both.iter_mut().for_each(|t| t.go_on(&all, 0.5));
+            round(&mut both, 1_500, 25);
+            assert!(both[0].trainer.genome == both[1].trainer.genome);
+            ends.push(both[0].trainer.genome.clone());
+        }
+        assert!(ends[0] == ends[1]);
     }
 
     #[test]
