@@ -128,6 +128,7 @@ impl World {
             MASON => home.is_some_and(|h| (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h])),
             FIREWOOD => home.is_some_and(|h| self.homes.wood[h] + 2.0 <= WOODPILE),
             COOPER => home.is_some_and(|h| self.homes.barrels[h] + 1.0 <= BARRELS && self.homes.strength[h] >= HUT),
+            PLANT_TREES => self.wants_trees(t) || self.agents.job.iter().any(|&j| j == k as i32),
             HAUL_WOOD => self.tiles.heap_wood[t] + 1.0 <= HEAP,
             HAUL_STONE => self.tiles.heap_stone[t] + 1.0 <= HEAP,
             HAUL_ORE => self.tiles.heap_ore[t] + 1.0 <= HEAP,

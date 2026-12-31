@@ -102,7 +102,7 @@ impl World {
         let near = || (-WOODS_NEAR..=WOODS_NEAR).flat_map(|b| (-WOODS_NEAR..=WOODS_NEAR).map(move |a| (a, b)));
         let tile = |(a, b): (i32, i32)| self.map.grid.tile(x + a, y + b);
         let outside = near().filter(|(a, b)| a.abs().max(b.abs()) >= 3);
-        let fit = outside.filter_map(|d| tile(d).filter(|&t| self.takes_trees(t) && self.tiles.plant_at[t] < 0).map(|t| (d.0.abs().max(d.1.abs()), t)));
+        let fit = outside.filter_map(|d| tile(d).filter(|&t| self.wants_trees(t) && self.tiles.plant_at[t] < 0).map(|t| (d.0.abs().max(d.1.abs()), t)));
         fit.min().map(|f| f.1)
     }
 
