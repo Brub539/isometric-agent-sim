@@ -5,7 +5,7 @@ import { person, village } from "./calling.js";
 import { fullName } from "./owners.js";
 import { ADULT, YEAR } from "./names.js";
 
-const MEAL_A_DAY = 2.5; // biomass that a grown person eats in a day
+export const MEAL_A_DAY = 2.5; // biomass that a grown person eats in a day
 const WINTER = [0.6, 0.95]; // of the year, as in the engine
 const SETTLE = 16;
 /** The jobs by the engine's number of a goal: what they are called on the board, and what somebody at one does. */
