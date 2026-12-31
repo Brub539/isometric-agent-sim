@@ -146,3 +146,24 @@ fn whoever_lends_a_hand_builds_for_the_other_and_they_get_to_know_each_other_fas
     assert!(stands >= HUT && w.homes.owner[h] == w.agents.uid[0], "it is for whoever they helped");
     assert!(w.agents.home[1] != t as i32);
 }
+
+#[test]
+fn some_islands_begin_with_a_store_and_work_to_be_had() {
+    let (mut stores, mut work, mut islands) = (0, 0, 0);
+    for seed in 0..12 {
+        let mut w = World::new(isosim_engine::settings::Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 }, 700 + seed);
+        w.begin_lived_in(YEAR / 4, YEAR / 2);
+        islands += 1;
+        if w.villages.len() == 0 {
+            continue;
+        }
+        stores += 1;
+        for _ in 0..4 * COUNCIL_EVERY {
+            let acts = vec![REST; w.agents.len()];
+            w.step(&acts);
+        }
+        let open = |i: usize| w.agents.energy[i] > 0.0 && !told(&w, i).work.is_empty();
+        work += (0..w.agents.len()).any(open) as i32;
+    }
+    assert!(stores * 3 >= islands && work * 2 >= stores, "{stores} stores, {work} with work, on {islands} islands");
+}

@@ -56,6 +56,13 @@ pub fn run(args: &[String]) -> Done {
     if knob("LEAN", 1.0) == 0.0 {
         recipe.stages = [isosim_engine::training::island::Stage::Landing; 4];
     }
+    // STAGES: which stages of life islands begin in, as four numbers, such as 0013.
+    if let Ok(v) = std::env::var("STAGES") {
+        let all = isosim_engine::training::island::Stage::ALL;
+        for (k, c) in v.chars().take(4).enumerate() {
+            recipe.stages[k] = all[(c as usize).saturating_sub('0' as usize).min(all.len() - 1)];
+        }
+    }
     recipe.credit.views[0].lambda = knob("LAMBDA", recipe.credit.views[0].lambda);
     recipe.credit.views[0].gamma = knob("GAMMA", recipe.credit.views[0].gamma);
     recipe.credit.far = knob("FAR", recipe.credit.far);
