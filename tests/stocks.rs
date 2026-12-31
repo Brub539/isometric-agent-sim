@@ -23,6 +23,7 @@ fn meadow(without: u32) -> (World, usize) {
 fn meadow_on(seed: u64, without: u32) -> Option<(World, usize)> {
     let set = Settings { w: 64, h: 64, founders: 8, parts: EVERYTHING & !without };
     let mut w = World::new(set, seed);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     let square = |w: &World, t: usize| -> Vec<Option<usize>> {
         let (x, y) = w.map.grid.place(t);
         let around = (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (x + dx, y + dy)));

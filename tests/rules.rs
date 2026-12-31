@@ -24,7 +24,9 @@ const EVERYTHING: u32 = ((1 << PARTS.len()) - 1) & !NATURE;
 
 fn world(founders: usize, without: u32) -> World {
     let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
-    World::new(set, 3)
+    let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
+    w
 }
 
 /// Puts the first few foragers on one tile of grass, grown, full and well, and everyone else out of

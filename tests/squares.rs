@@ -179,3 +179,26 @@ fn homes_put_beside_each_other_stand_in_a_row() {
     let next = w.best_plot(A_HOUSE, beside(&w, t, 3, 1), FITS_WITHIN, None).unwrap();
     assert!(next.lines_up(first) >= 0.7, "{first:?} and {next:?}");
 }
+
+#[test]
+fn a_shut_house_is_shut_on_all_its_squares_and_burns_down_whole() {
+    let (mut w, t) = clearing();
+    w.put_up(A_HOUSE, w.plot_around(A_HOUSE, t, 0)).unwrap();
+    let h = w.home_on(t).unwrap();
+    let grown: Vec<usize> = (0..w.agents.len()).filter(|&i| w.agents.age[i] >= ADULT).take(2).collect();
+    let (own, other) = (grown[0], grown[1]);
+    (w.agents.line[other], w.agents.mother[other], w.agents.father[other]) = (-7, -1, -1);
+    (w.agents.home[own], w.homes.owner[h], w.homes.family[h]) = (t as i32, w.agents.uid[own], w.agents.line[own]);
+    w.agents.home[other] = -1;
+    let squares: Vec<usize> = w.tiles_of(w.plot_of(h)).collect();
+    assert_eq!(squares.len(), 4);
+    assert!(squares.iter().all(|&s| w.may_enter(own, w.heart(s)) && !w.may_enter(other, w.heart(s))));
+    w.weather = [0, 0];
+    squares.iter().for_each(|&s| w.set_ablaze(s));
+    for _ in 0..400 {
+        w.burn_on();
+    }
+    assert!(w.homes.strength[h] < 0.1, "{} is left", w.homes.strength[h]);
+    w.age_homes();
+    assert!(squares.iter().all(|&s| w.home_on(s).is_none()));
+}
