@@ -181,14 +181,17 @@ impl World {
         self.count_trust(v);
     }
 
-    /// Food that is kept back for the winter, in the measure of `keep` for each of its people: all of it until
-    /// the frost comes, and then less with every day of the winter that is over.
+    /// Food that is kept back for the winter, in the measure of `keep` for each of its people: more with every day
+    /// that it comes nearer, all of it when the frost comes, and then less with every day that is over.
     pub fn kept_back(&self, v: usize) -> f64 {
         let year = (self.tick % YEAR) as f64 / YEAR as f64;
         // The year begins in the middle of spring; winter is its third quarter, centred on three quarters.
-        let left = ((WINTER_ENDS - year) / (WINTER_ENDS - WINTER_BEGINS)).clamp(0.0, 1.0);
-        let grows_again = if year > WINTER_ENDS { 0.0 } else { left };
-        self.villages.keep[v] * self.villages.people[v] as f64 * grows_again
+        let share = if year < WINTER_BEGINS {
+            year / WINTER_BEGINS
+        } else {
+            ((WINTER_ENDS - year) / (WINTER_ENDS - WINTER_BEGINS)).max(0.0)
+        };
+        self.villages.keep[v] * self.villages.people[v] as f64 * share
     }
 
     /// How much i may take from the store of its village right now, by what everybody there holds to be right:
