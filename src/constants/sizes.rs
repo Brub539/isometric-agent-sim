@@ -75,7 +75,7 @@ pub const IN_LINE: f64 = 1.5;
 /// a plant that would have to go, and a neighbour's front yard;
 pub const ON_A_PLANT: f64 = 0.6;
 /// no room to grow into a house later;
-pub const NO_ROOM_LATER: f64 = 0.5;
+pub const NO_ROOM_LATER: f64 = 1.5;
 /// a fire to build the home around;
 pub const AT_A_FIRE: f64 = 1.5;
 /// ground that another family holds;
