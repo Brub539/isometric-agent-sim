@@ -1,13 +1,13 @@
 // The page: an island that lives, a look into the brain of whoever is tapped, and what was found.
 
 import { KEPT, memory, network } from "./brain.js";
-import { Diary, clock } from "./diary.js";
+import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { Engine } from "./engine.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
 import { HUT } from "./house.js";
-import { ADULT, DAWN_TO_DUSK, DAY, LIFE_YEAR, SEASONS, YEAR } from "./names.js";
+import { ADULT, DAY, LIFE_YEAR, SEASONS, YEAR } from "./names.js";
 import { Pace } from "./pace.js";
 import { results } from "./results.js";
 import { Scene } from "./scene.js";
@@ -60,14 +60,15 @@ function begin(seed) {
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
 async function enter(told, back) {
   visiting(true);
-  $("clock").textContent = "Going there";
+  $("hour").hidden = $("sky").hidden = true;
+  $("told").textContent = "Going there";
   const until = engine.beginStory(told);
   const once = () => new Promise((go) => requestAnimationFrame(go));
   const behind = () => engine.get("tick")[0] < until;
   for (page.telling = true; behind(); await once()) {
     const start = performance.now();
     while (behind() && performance.now() - start < HASTE) engine.tick();
-    $("clock").textContent = `Going there\n${Math.round((100 * engine.get("tick")[0]) / until)}%`;
+    $("told").textContent = `Going there\n${Math.round((100 * engine.get("tick")[0]) / until)}%`;
   }
   page.telling = false;
   engine.events();
@@ -199,12 +200,6 @@ function drawBrain(ms) {
   memory(...ready($("memory")), theme(), { ticks: page.thoughts });
 }
 
-/** How far the day is. */
-function hour(tick) {
-  const at = (tick % DAY) / DAY / DAWN_TO_DUSK;
-  return at >= 1 ? "Night" : at < 0.375 ? "Morning" : at < 0.625 ? "Noon" : at < 0.875 ? "Afternoon" : "Evening";
-}
-
 /** The shares of grown people who are asleep, and under the roof of a hut or house, as a line to read. */
 function sheltered() {
   const { now, land } = view;
@@ -223,7 +218,11 @@ function tell() {
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${hour(now.tick)} ${clock(now.tick)}, ${people}${alive ? sheltered() : ""}`;
+  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}${alive ? sheltered() : ""}`;
+  $("hour").hidden = $("sky").hidden = false;
+  $("hour").firstChild.textContent = clock(now.tick);
+  $("hour").lastChild.textContent = untilTurn(now.tick);
+  $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
@@ -288,7 +287,7 @@ async function main() {
   wire();
   show("island");
   const gl = connect($("world"));
-  if (!gl) return void ($("clock").textContent = "This page needs WebGL 2");
+  if (!gl) return void ($("told").textContent = "This page needs WebGL 2");
   scene = new Scene(gl);
   training = new Training(engine, wasm, school, {
     restart: () => begin(page.seed),

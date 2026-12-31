@@ -1,6 +1,6 @@
 // What somebody does through the day, in words: one line for each new thing, with the hour.
 
-import { DAY, FOREST, MARSH, act } from "./names.js";
+import { DAWN_TO_DUSK, DAY, FOREST, MARSH, act } from "./names.js";
 
 const KEPT = 6; // lines
 const IDLE = 10; // ticks from which on a walk or a rest is worth a line
@@ -13,6 +13,14 @@ const ACT = Object.fromEntries(names.map((name) => [name, act(name)]));
 export function clock(tick) {
   const minutes = Math.floor((DAWN + (24 * (tick % DAY)) / DAY) * 60) % 1440;
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** How long it is until dark, or until light by night, in hours to read. */
+export function untilTurn(tick) {
+  const at = (tick % DAY) / DAY;
+  const [what, left] = at < DAWN_TO_DUSK ? ["dark", DAWN_TO_DUSK - at] : ["light", 1 - at];
+  const hours = Math.round(24 * left);
+  return hours ? `${what} in ${hours} h` : `${what} soon`;
 }
 
 /** What i has on its shoulder, or null. */

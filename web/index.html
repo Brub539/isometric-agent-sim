@@ -14,7 +14,11 @@
     </nav>
     <main id="stage">
       <canvas id="world" aria-label="The island. Tap someone to see their brain."></canvas>
-      <p id="clock"></p>
+      <div id="clock">
+        <p id="hour" hidden><b></b> <span></span></p>
+        <i id="sky" hidden><i></i></i>
+        <p id="told"></p>
+      </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
       <div id="controls">

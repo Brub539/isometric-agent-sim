@@ -133,8 +133,38 @@ button[aria-pressed="true"]:not(#play) {
   font-weight: 600;
   line-height: 1.35;
   text-align: right;
-  white-space: pre-line;
   pointer-events: none;
+}
+#hour b {
+  font-size: 22px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#hour span {
+  margin-left: 6px;
+}
+#told {
+  font-size: 13px;
+  white-space: pre-line;
+}
+#sky {
+  position: relative;
+  display: block;
+  height: 6px;
+  margin: 5px 0 6px;
+  border-radius: 3px;
+  /* The night takes the last two fifths of a day. */
+  background: linear-gradient(90deg, #f2b872, #ffe9a8 30%, #f2a25c 58%, #2b4a73 62%, #1b2f52);
+}
+#sky i {
+  position: absolute;
+  top: -3px;
+  width: 4px;
+  height: 12px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgb(10 34 46 / 0.6);
 }
 #map {
   position: absolute;
