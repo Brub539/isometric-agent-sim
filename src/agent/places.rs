@@ -241,19 +241,27 @@ impl World {
         Some(self.homes.tile[h] as usize).filter(|&t| t != here)
     }
 
-    /// The nearest home in sight that is somebody else's.
+    /// Is there food in the home on tile t that is worth the way? It smells, and smoke and crumbs tell of it: whoever has
+    /// the home in sight can tell.
+    pub fn worth_robbing(&self, t: usize) -> bool {
+        self.home_on(t).is_some() && self.things[t].heap as f64 > MORSEL
+    }
+
+    /// The nearest home in sight that is somebody else's and has food in it, or else the nearest without.
     fn offer_theirs(&self, i: usize, here: usize, out: &mut Senses) {
         let (x, y) = self.map.grid.centre(here);
-        let mut best = (self.sight(), None);
+        let mut best = (true, self.sight(), None);
         for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] >= WINDBREAK && self.homes.owner[h] >= 0) {
             let t = self.homes.tile[h] as usize;
             let (hx, hy) = self.map.grid.centre(t);
             let far = (hx - x).hypot(hy - y);
-            if far < best.0 && t != here && !self.belongs(i, h) && self.clear_view(here, t) {
-                best = (far, Some(t));
+            let bare = !self.worth_robbing(t);
+            let better = bare == best.0 && far < best.1 || !bare && best.0 && far < self.sight();
+            if better && t != here && !self.belongs(i, h) && self.clear_view(here, t) {
+                best = (bare, far, Some(t));
             }
         }
-        if let Some(t) = best.1 {
+        if let Some(t) = best.2 {
             self.offer(out, THEIRS_AT, (i, here), t, true);
         }
     }

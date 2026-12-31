@@ -114,3 +114,42 @@ fn nobody_eats_by_the_way_in_the_home_of_others() {
     w.larders = false;
     assert!(!w.others_larder(stranger, t));
 }
+
+/// Two homes of others in sight: only one with food in it is worth a raid, and it catches the eye even if it is farther off.
+#[test]
+fn nobody_sets_out_to_rob_a_home_of_nothing() {
+    use isosim_engine::agent::{places::THEIRS_AT, senses::Senses};
+    use isosim_engine::brain::notebook::Notebook;
+    let (mut w, _) = island();
+    let g = w.map.grid;
+    let found = (0..w.map.kind.len()).find_map(|t| {
+        let (x, y) = g.place(t);
+        let [near, far] = [g.tile(x + 2, y)?, g.tile(x + 5, y)?];
+        let flat = [t, near, far].iter().all(|&n| w.map.kind[n] == GRASS && w.home_on(n).is_none());
+        (flat && w.shape_by_hand(5, near) && w.shape_by_hand(5, far)).then_some((t, near, far))
+    });
+    let (t, near, far) = found.unwrap();
+    let homes = [near, far].map(|n| w.home_on(n).unwrap());
+    for (h, owner) in homes.into_iter().zip([1, 2]) {
+        w.homes.owner[h] = w.agents.uid[owner];
+        w.agents.home[owner] = w.homes.tile[h] as i32;
+    }
+    (w.agents.x[0], w.agents.y[0]) = g.centre(t);
+    (w.agents.age[0], w.agents.asleep[0], w.agents.home[0]) = (2 * ADULT, 0, -1);
+    (w.agents.father[0], w.agents.mother[0]) = (-1, -1);
+    w.tick = DAY / 2;
+    w.look_around();
+    let offered = |w: &World| {
+        let mut out = Senses::default();
+        w.sense(0, &mut out);
+        w.sense_places(0, &Notebook::default(), &mut 1, &mut out);
+        let at = out.goals[THEIRS_AT];
+        (at, at >= 0 && w.worth_robbing(at as usize))
+    };
+    let sees = offered(&w);
+    assert!(sees.0 >= 0 && !sees.1, "empty homes are seen and not worth it");
+    let full = w.homes.tile[homes[1]] as usize;
+    w.lay(full, Food { look: 0, amount: 2.0, toxin: 0.0, bitter: 0.0, dry: 0.0 });
+    w.look_around();
+    assert_eq!(offered(&w), (full as i32, true));
+}
