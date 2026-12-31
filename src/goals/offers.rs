@@ -120,7 +120,8 @@ impl World {
                 let j = if here { self.enemy(i).map(|e| e.0) } else { who() };
                 self.set.has(FIGHTING) && worker && j.is_some()
             }
-            RAID => self.set.has(RAIDS) && worker,
+            // Nobody sets out to rob a home of nothing.
+            RAID => self.set.has(RAIDS) && worker && self.worth_robbing(t),
             CHASE => worker && if here { self.wild_neighbour(i).is_some() } else { s.prey >= 0 },
             LIGHT_FIRE => {
                 let dry = self.weather[0] <= 0 || self.sheltered(t);
