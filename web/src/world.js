@@ -35,7 +35,7 @@ const FOLLOWED = Object.entries({
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
-  ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot earth"),
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed climbs_to climbs_for bucket pail load rock ore cut iron aims shoot earth"),
   ...table("agents", "milked"),
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
   aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",
@@ -59,7 +59,7 @@ const WORKS = "tile wood stone gate door struck house".split(" ");
 const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed".split(" ");
 const JOBS = "number village goal tile person by_day pay offers parts taken done failed".split(" ");
 const SITES = "what corner wide deep way".split(" ");
-const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
+const LAND = "level kind warmth flowx flowy pool mines dug props rungs".split(" ");
 /** The engine's names of what changes slowly, or of all the rest. */
 const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ours) === slow).map(([, theirs]) => theirs);
 
@@ -95,7 +95,7 @@ export class WorldView {
 
   /** Call after the engine has begun a new island. */
   begin() {
-    const map = Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`)]));
+    const map = Object.fromEntries(LAND.map((name) => [name, this.engine.find(`map.${name}`)]));
     const width = map.level.length ** 0.5;
     this.land = new Land({ width, height: width, ...map });
     this.shaped = this.engine.get("turns")[0];
@@ -131,7 +131,7 @@ export class WorldView {
     const shaped = this.engine.get("turns")[0];
     if (shaped !== this.shaped) {
       this.shaped = shaped;
-      this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`)])));
+      this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.find(`map.${name}`)])));
       now.wet = this.engine.get("tiles.wet");
       now.ice = this.engine.get("tiles.ice");
       this.built = null;

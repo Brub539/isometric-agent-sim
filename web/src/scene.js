@@ -10,6 +10,7 @@ import { Picture, Shade } from "./gl.js";
 import { BLOCK } from "./groups.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
+import { Ladders } from "./ladders.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
 import { Mines } from "./mines.js";
@@ -45,7 +46,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts, Pins, Buildings].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts, Ladders, Pins, Buildings].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);

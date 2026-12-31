@@ -14,6 +14,7 @@ const BARE = 1.5 * DAY; // ticks after which grass has taken back a bed
 export const RIDGES = [-1 / 3, 0, 1 / 3]; // across a tile, where the crops stand
 export const RIDGE = 0.085; // tiles above the ground
 const FURROW = 0.02;
+const THIN = 0.012; // how much of a bed is left at last
 const [DRY, WET] = ["#9c7a55", "#6b4e36"].map(rgb);
 const TURF = own("#ffffff");
 const NEARBY = [85, 110]; // tiles from the eye between which beds sink into the colour of the ground
@@ -86,10 +87,12 @@ void main() {
   vec3 p = point;
   int side = int(part) - ${BANK};
   if (side >= 0 && (int(more.x) >> side) % 2 == 0) p.y = -0.2;
-  p.y = p.y * (1.0 - far) * (0.35 + 0.65 * more.y) - 0.12 * far - 0.09 * (1.0 - more.y);
+  // An old bed gets lower and paler, but the ground under it never shows between its ridges.
+  p.y = (side >= 0 && p.y < 0.0 ? p.y : ${THIN} + p.y * (0.25 + 0.75 * more.y)) * (1.0 - far) - 0.12 * far;
   vec2 here = spot.xz + p.xz;
   settle(p, facing, 1.0);
   if (side >= 0) tone = mix(dress.rgb, vec3(0.66, 0.66, 0.42), 0.6);
+  tone = mix(tone, texture(ground, here / size).rgb, 0.75 * (1.0 - more.y));
   // Snow lies in patches on worked earth, so that a field still shows as one.
   float patches = sin(here.x * 5.3 + 1.7 * sin(here.y * 3.1)) * sin(here.y * 4.7 + 1.9 * sin(here.x * 2.3));
   float snow = texture(ground, here / size).a * smoothstep(-0.75, 0.35, patches + 9.0 * (${RIDGE} - point.y));

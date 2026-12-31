@@ -12,9 +12,10 @@ const FEW = 40; // clouds of dust
 export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
-const KILLED = ["animals", "people", "fire"];
+const KILLED = ["animals", "people", "fire", "a fall"];
 const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
 const SERIOUS = 3;
+const HARMLESS = 1; // levels that somebody may fall without raising dust
 const SAME = 10; // tiles within which two raids are told of as one
 export const RAID_SHOWS = 3; // seconds that the small map tells of one
 const SPLINTERS = 3; // from a blow
@@ -169,6 +170,7 @@ export class Past {
       else if (name === "robbed" || name === "stole") this.spill(where(who), now, time);
       else if (name === "struck") this.thud(where(whom), time);
       else if (name === "blocked") this.chip(where(who), where(whom), now, time);
+      else if (name === "fell" && whom > 2 * HARMLESS) this.thud(where(who) ?? this.land.place(t), time);
       else if (name === "drivenOut") this.thud(this.land.place(t), time);
       else if (name === "ruined" || name === "razed") this.collapse(t, now, time);
       else if (name === "breached") this.breach(t, now, time);

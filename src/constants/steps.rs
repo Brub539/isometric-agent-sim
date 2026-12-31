@@ -37,7 +37,7 @@ pub const LADDER_WOOD: f64 = 0.5;
 pub const LADDER_WORK: f64 = 1.0 / 12.0;
 pub const LADDER_LASTS: f64 = 9000.0;
 /// Tiles of level grass that a ladder has to save somebody for it to be worth making, on this one way.
-pub const LADDER_SAVES: f64 = 24.0;
+pub const LADDER_SAVES: f64 = 9.0;
 /// Tiles around in which somebody looks for a place for one, and ticks between two such looks.
 pub const LADDER_WITHIN: i32 = 4;
 pub const LOOKS_ROUND: i32 = 60;
@@ -49,7 +49,7 @@ pub const LEVELS_FIELD: i32 = 2;
 /// Where the land breaks into cliffs: how far apart such places lie, in tiles; from which height of the noise that
 /// says so, 0 to 1; over how much of that they grow to their full height; and how many levels of a hill are drawn together into one tall step there.
 pub const CLIFFS_APART: f64 = 11.0;
-pub const CLIFFS_FROM: f64 = 0.54;
+pub const CLIFFS_FROM: f64 = 0.50;
 /// Over how much more of that noise a step grows to its full height: towards its ends it gets lower.
 pub const CLIFFS_TAPER: f64 = 0.08;
 pub const CLIFF: i32 = 3;
