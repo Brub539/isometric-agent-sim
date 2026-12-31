@@ -139,8 +139,8 @@ function tellLand(at) {
   const lines = aboutTile(view.now, t) ?? groups.tell(t, land.width) ?? [];
   if (lines.length) tip(lines, ...at);
   else tip(null);
-  tellPlaces(t, lines, at);
   page.tellingLand = setTimeout(() => tip(null), READING);
+  tellPlaces(t, lines, at);
 }
 
 /** Adds how many people have a place at what was tapped. */

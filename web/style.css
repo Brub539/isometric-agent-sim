@@ -987,6 +987,10 @@ body[data-view="train"] #views,
   #controls button {
     padding: 0 9px;
   }
+  #controls > button {
+    padding: 0 5px;
+    font-size: 14px;
+  }
   #controls #play {
     padding: 0;
   }
