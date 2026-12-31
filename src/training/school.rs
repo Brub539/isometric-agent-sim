@@ -455,7 +455,12 @@ pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
 }
 
 /// The same, and somebody looks at what was decided before it is learned from.
-pub fn round_seen(teachers: &mut [Teacher], enough: usize, slice: usize, mut see: impl FnMut(&[Teacher], &Round)) -> Round {
+pub fn round_seen(
+    teachers: &mut [Teacher],
+    enough: usize,
+    slice: usize,
+    mut see: impl FnMut(&[Teacher], &Round),
+) -> Round {
     let each = enough.div_ceil(teachers.len());
     let live = |t: &mut Teacher| {
         while t.live(slice) < each {}

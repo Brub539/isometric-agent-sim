@@ -19,7 +19,7 @@ const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
 const LADEN_ODDS: f64 = 0.5;
 /// Odds that whoever carries something has a tool of iron, that a home has barrels, and wood by the wall.
-const IRON_ODDS: f64 = 0.25;
+const IRON_ODDS: f64 = 0.35;
 const BARRELS_ODDS: f64 = 0.3;
 const WOODPILE_ODDS: f64 = 0.5;
 const HEARTH_ODDS: f64 = 0.4;
@@ -127,6 +127,10 @@ impl World {
             let a = &mut self.agents;
             (a.load[i], a.rock[i], a.ore[i], a.cut[i]) = (0.0, false, false, 0.0);
             (a.tool[i], a.iron[i]) = (a.tool[i].max(0.5 + 0.5 * done), 0.0);
+            // What an iron tool is worth shows only once those who have one know what to do with it.
+            if self.rng.unit() < IRON_ODDS {
+                (self.agents.tool[i], self.agents.iron[i]) = (1.0, 1.0);
+            }
             match self.rng.below(8) {
                 0 if !self.agents.female[i] => self.begin_at(i, self.map.vein[t]),
                 1 if !self.agents.female[i] => self.begin_at(i, self.map.quarry[t]),
@@ -170,7 +174,8 @@ impl World {
         (a.load[i], a.rock[i], a.ore[i]) = (1.0, what >= 3, what == 5);
         a.cut[i] = if what == 4 { 1.0 } else { 0.0 };
         if self.rng.unit() < IRON_ODDS {
-            (a.tool[i], a.iron[i], a.points[i], a.tips[i]) = (1.0, 1.0, QUIVER * self.rng.unit(), 1.0);
+            (a.tool[i], a.iron[i], a.points[i], a.tips[i]) =
+                (1.0, 1.0, QUIVER * self.rng.unit(), 1.0);
         }
     }
 
@@ -201,7 +206,9 @@ impl World {
             })
             .filter(|&(far, dx, dy)| dx.abs().max(dy.abs()) == far)
             .filter_map(|(_, dx, dy)| self.map.grid.tile(x + dx, y + dy))
-            .find(|&t| self.map.kind[t] > FRESH && self.map.kind[t] != SNOW && self.home_on(t).is_none())
+            .find(|&t| {
+                self.map.kind[t] > FRESH && self.map.kind[t] != SNOW && self.home_on(t).is_none()
+            })
     }
 
     /// The look of some plant that grows here.

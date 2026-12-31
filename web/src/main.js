@@ -1,6 +1,7 @@
 // The page: an island that lives, a look into the brain of whoever is tapped, and what was found.
 
 import { KEPT, memory, network } from "./brain.js";
+import { Diary, clock } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { Engine } from "./engine.js";
 import { connect } from "./gl.js";
@@ -91,6 +92,8 @@ function follow(i) {
   view.select(i);
   page.thoughts = [];
   page.focus = null;
+  page.diary = new Diary();
+  $("diary").replaceChildren();
   document.body.classList.toggle("watching", i >= 0);
   if (i >= 0) {
     view.camera.fly({ far: Math.min(view.camera.goal.far, view.camera.span(NEAR)) });
@@ -118,6 +121,14 @@ function think() {
   const tick = engine.thought(view.selected);
   if (tick) page.thoughts.push(tick);
   if (page.thoughts.length > KEPT) page.thoughts.shift();
+  const { now, land, selected } = view;
+  if (page.diary.read(now, selected, land)) write();
+}
+
+/** The lines of the diary, the newest first. */
+function write() {
+  const lines = page.diary.lines.toReversed();
+  $("diary").replaceChildren(...lines.map(({ hour, text }) => el("li", {}, el("time", {}, hour), text)));
 }
 
 function show(name) {
@@ -212,7 +223,7 @@ function tell() {
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${hour(now.tick)}, ${people}${alive ? sheltered() : ""}`;
+  $("clock").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${hour(now.tick)} ${clock(now.tick)}, ${people}${alive ? sheltered() : ""}`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
