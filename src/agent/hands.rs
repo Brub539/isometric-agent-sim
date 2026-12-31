@@ -51,7 +51,9 @@ impl World {
     #[inline]
     pub fn within_reach(&self, i: usize, t: usize) -> Option<(Source, Food)> {
         let lies = (self.tiles.pile_look[t] >= 0).then(|| self.pile_on(t));
-        let f = self.tiles.plant_at[t];
+        // In the dark nobody can pick anything, and what grows here doesn't hide what lies here.
+        let sees = self.sees_to_pick() > 0.0;
+        let f = if sees { self.tiles.plant_at[t] } else { -1 };
         // A plant doesn't hide the larger heap that lies under it, such as an animal brought down.
         let grows = f >= 0 && self.leaves(f as usize) > lies.map_or(0.0, |food| food.amount);
         if grows {
@@ -59,7 +61,8 @@ impl World {
             let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
             return Some((Source::Plant(f), Food { look, amount: self.leaves(f), toxin, bitter }));
         }
-        if self.knows_pit(i, t) && self.tiles.pit[t] > lies.map_or(0.0, |food| food.amount) {
+        if sees && self.knows_pit(i, t) && self.tiles.pit[t] > lies.map_or(0.0, |food| food.amount)
+        {
             return Some((Source::Pit, self.pit_on(t)));
         }
         if let Some(food) = lies {
@@ -110,9 +113,8 @@ impl World {
     /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks what somebody brought
     /// to it, but not what one eats off the ground.
     pub fn swallow(&mut self, i: usize, food: Food, brought: bool) {
-        let cooked = brought
-            && self.set.has(FIRE)
-            && self.fire_near(self.agents.x[i], self.agents.y[i]);
+        let cooked =
+            brought && self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
         let mut worth = if food.look == MEAT { MEAT_ENERGY } else { 1.0 };
         if self.agents.tool[i] > 0.0 {
             worth *= 1.0 + TOOL_FOOD * self.edge(i);
@@ -154,8 +156,8 @@ impl World {
             return 1.0;
         }
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
-        // The skill comes late in childhood.
-        let skill = CHILD_SKILL + (1.0 - CHILD_SKILL) * grown.powi(4);
+        // From five on children find a good part of their own food [real: up to half among the Hadza].
+        let skill = CHILD_SKILL + (1.0 - CHILD_SKILL) * grown * grown;
         skill * self.sees_to_pick() * self.vigour(i)
     }
 

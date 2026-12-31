@@ -8,7 +8,7 @@ pub const MAX_AGE: i32 = 130 * LIFE_YEAR;
 pub const ADULT: i32 = 14 * LIFE_YEAR;
 
 /// How much more a body can store than one day takes [chosen; real: weeks].
-pub const FAT: f64 = 1.6;
+pub const FAT: f64 = 3.2;
 /// Units a tick: Kleiber, 3.4 W x 60 kg^0.75 = 73 W [real].
 pub const BASAL_COST: f64 = 0.158;
 /// Units a tile: 2.5 J per kg and metre on the level [real: Minetti 2002].
