@@ -14,7 +14,9 @@ impl World {
         let x = (age as f64 / (80 * LIFE_YEAR) as f64).min(1.0);
         let q = 1.0 - x;
         self.agents.mass[i] = mass;
-        self.agents.cap[i] = mass * FAT * (45.0 + 55.0 * (x * q * q * q * q / 0.08192));
+        // A small body burns more for its size [real: Kleiber 1932], and carries more fat for it.
+        let fat = FAT * (0.25 + 0.75 * grown).powf(-0.25);
+        self.agents.cap[i] = mass * fat * (45.0 + 55.0 * (x * q * q * q * q / 0.08192));
     }
 
     /// Kleiber: the resting rate goes with mass to the power 3/4.

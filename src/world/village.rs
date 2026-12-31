@@ -160,6 +160,40 @@ impl World {
         }
     }
 
+    /// Some parents have eaten and their child has not: with food in hand beside it, or some way off, or
+    /// where food grows. Each step of the way is worth something only once the next is known.
+    pub fn begin_among_the_hungry(&mut self, odds: f64) {
+        for j in 0..self.agents.len() {
+            let a = &self.agents;
+            let age = a.age[j];
+            if !(NURSING..11 * LIFE_YEAR).contains(&age) || self.rng.unit() >= odds {
+                continue;
+            }
+            let of = if self.rng.unit() < 0.5 {
+                self.agents.mother_row[j]
+            } else {
+                self.agents.father_row[j]
+            };
+            let Ok(i) = usize::try_from(of) else { continue };
+            self.agents.energy[j] = self.agents.cap[j] * (0.15 + 0.35 * self.rng.unit());
+            (self.agents.gut[j], self.agents.broth[j]) = (0.0, 0.0);
+            self.agents.energy[i] = self.agents.cap[i] * (0.7 + 0.3 * self.rng.unit());
+            let how = self.rng.below(4);
+            if how >= 2 {
+                if let Some(&t) = self.plants_near(j, 6).last() {
+                    self.begin_at(i, t as i32);
+                }
+            }
+            if how < 3 {
+                let look = self.common_food();
+                self.agents.load[i] = 0.0;
+                self.agents.held_look[i] = look as i8;
+                self.agents.held[i] = 0.3 + 0.7 * self.rng.unit();
+                (self.agents.held_toxin[i], self.agents.held_bitter[i]) = (0.0, 0.0);
+            }
+        }
+    }
+
     fn begin_at(&mut self, i: usize, t: i32) {
         if let Ok(t) = usize::try_from(t) {
             (self.agents.x[i], self.agents.y[i]) = self.map.grid.centre(t);

@@ -18,6 +18,8 @@ pub const ROOM_FOR_ONE: usize = 90;
 pub const LASTS: i32 = 3 * YEAR / 2;
 /// Ticks of the new year that are still lived where only a winter is.
 const SPRING: i32 = DAY / 4;
+/// Of the children whose milk has ended, the share that begins hungry beside a parent who has eaten.
+const HUNGRY: f64 = 0.3;
 
 /// What a decision was made from.
 #[derive(Clone)]
@@ -124,6 +126,7 @@ impl Stage {
             Stage::Midst => {
                 world.begin_lived_in(YEAR / 4, YEAR * 3 / 5);
                 world.begin_busy(1.0);
+                world.begin_among_the_hungry(HUNGRY);
             }
         }
     }

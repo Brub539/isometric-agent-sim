@@ -88,12 +88,12 @@ impl World {
         self.neighbour(i).filter(|_| self.set.has(GIFTS)).filter(takes)
     }
 
-    /// Gives a handful to someone.
+    /// Gives someone as much as it can eat.
     pub fn give(&mut self, i: usize) {
         let Some(food) = self.in_hands(i) else { return };
         let Some(j) = self.takes_from(i) else { return };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
-        let amount = HANDFUL.min(food.amount).min(room);
+        let amount = food.amount.min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
         self.use_held(i, amount);
         self.swallow(j, food.portion(amount), true);

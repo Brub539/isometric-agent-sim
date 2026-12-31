@@ -1,5 +1,6 @@
 //! What the rules of the world promise.
 
+use isosim_engine::agent::hands::Source;
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::constants::*;
 use isosim_engine::planner::Planner;
@@ -215,10 +216,11 @@ fn food_is_never_made_by_handling_it() {
     };
     hold(&mut w, 0, 0.8);
     w.agents.energy[1] *= 0.2;
+    w.agents.gut[1] = 0.5;
     let before = all(&w);
     w.give(0);
     assert!(
-        near(all(&w), before) && w.agents.gut[1] > 0.0 && w.agents.helped[1] == w.agents.uid[0]
+        near(all(&w), before) && w.agents.gut[1] > 0.5 && w.agents.helped[1] == w.agents.uid[0]
     );
     w.hit(1);
     assert!(near(all(&w), before) && w.agents.held[1] > 0.0 && w.agents.held[0] == 0.0);
@@ -226,6 +228,43 @@ fn food_is_never_made_by_handling_it() {
     assert_eq!(w.agents.hurt[1], 0.0, "whether to strike back is up to the struck");
     w.drop_held(1);
     assert!(near(all(&w), before) && w.tiles.pile[t] > 0.0);
+}
+
+#[test]
+fn by_night_nothing_can_be_picked_and_what_lies_there_can_be_eaten() {
+    let mut w = world(1, AGEING | WEATHER);
+    let t = meet(&mut w, 1);
+    if w.tiles.plant_at[t] < 0 {
+        w.sprout(t, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 1.0, SOWN);
+    }
+    let eats = |w: &mut World| {
+        w.agents.gut[0] = 0.0;
+        let source = w.within_reach(0, t).map(|(from, _)| from);
+        w.eat(0, t);
+        (source, w.agents.gut[0] > 0.0)
+    };
+    w.tick = DAY * 9 / 10;
+    assert_eq!(eats(&mut w), (None, false));
+    hold(&mut w, 0, 0.2);
+    w.drop_held(0);
+    assert_eq!(eats(&mut w), (Some(Source::Pile), true));
+}
+
+#[test]
+fn a_full_body_lasts_from_one_noon_to_the_next() {
+    for years in [4, 7, 30] {
+        let mut w = world(1, WEATHER | TEMPERATURE);
+        meet(&mut w, 1);
+        w.agents.age[0] = years * LIFE_YEAR;
+        w.resize(0);
+        w.agents.energy[0] = w.agents.cap[0];
+        w.tick = DAY / 3;
+        for _ in 0..DAY {
+            w.agents.water[0] = WATER_FULL;
+            w.step(&alone(&w, REST));
+        }
+        assert_eq!(w.agents.died[0], LIVING, "aged {years}");
+    }
 }
 
 #[test]
