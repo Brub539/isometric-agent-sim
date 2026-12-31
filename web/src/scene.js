@@ -28,8 +28,8 @@ import { clamp } from "./theme.js";
 const SHADE = 2048; // pixels along the side of the picture that the sun takes
 const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
-const FAR_OFF = [24, 48]; // tiles across the screen between which it begins to show who holds which land
-const OWN = 0.55; // how much it shows where somebody is followed: the land of their group
+const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
+const NEAR_BY = 0.5; // and how much of it shows from close by
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -50,8 +50,9 @@ export class Scene {
   begin(land) {
     this.ground?.drop();
     this.ground = new Ground(this.gl, land);
-    this.claims?.drop();
-    this.claims = new Picture(this.gl, 4, Math.ceil(land.width / BLOCK), Math.ceil(land.height / BLOCK));
+    const blocks = [land.width, land.height].map((tiles) => Math.ceil(tiles / BLOCK));
+    this.claims?.forEach((picture) => picture.drop());
+    this.claims = [4, 5].map((unit) => new Picture(this.gl, unit, ...blocks));
     this.claimed = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
@@ -76,7 +77,10 @@ export class Scene {
     }
     this.ground.look(view.now, view.mean);
     const claimed = `${view.groups.seen} ${view.selected}`;
-    if (this.claimed !== claimed) this.claims.load(view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]));
+    if (this.claimed !== claimed && view.groups.land) {
+      const land = view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]);
+      land.forEach((picture, k) => this.claims[k].load(picture));
+    }
     this.claimed = claimed;
     const still = this.still(view);
     this.solids.forEach((kind) => kind.gather(view, dt, still));
@@ -134,8 +138,9 @@ export class Scene {
       snowy: 0,
       ground: this.ground.colours,
       state: this.ground.state,
-      claims: this.claims,
-      claiming: Math.max(clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])), view.selected < 0 ? 0 : OWN),
+      claims: this.claims[0],
+      rivals: this.claims[1],
+      claiming: NEAR_BY + (1 - NEAR_BY) * clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])),
       heights: this.terrain.heights,
       shade: this.shade,
     };

@@ -380,17 +380,18 @@ pub extern "C" fn events() -> bool {
 }
 
 /// Who belongs together and who holds which land, as a watcher sees it: how many rows of people there
-/// are, the group of each or -1, then for each block of BLOCK tiles the group that holds it, -1 for
-/// nobody or -2 for several, and then for each block how fresh its signs are. Ask now and then, not
-/// every tick.
+/// are, the group of each or -1, the family of each, and then for each block of BLOCK tiles the five
+/// numbers of a `Claim`. Ask now and then, not every tick.
 #[no_mangle]
 pub extern "C" fn territory() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
         let seen = p.watcher.look(&island.world);
         p.numbers = vec![seen.people.len() as f32];
-        p.numbers.extend(seen.people.iter().chain(&seen.blocks).map(|&g| g as f32));
-        p.numbers.extend(seen.fresh);
+        p.numbers.extend(seen.people.iter().chain(&seen.families).map(|&g| g as f32));
+        for c in &seen.blocks {
+            p.numbers.extend([c.group as f32, c.how, c.rival as f32, c.part, c.family as f32]);
+        }
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

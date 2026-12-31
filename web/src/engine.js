@@ -8,6 +8,7 @@ const JOBS = 1; // and to put a load down on a tile near by
 export const PLACE = 76; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
 export const SELF = 77; // numbers it gets about its own body
+const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land
 const CHOICES = WAYS + OUT;
 
 /** One tick of a brain, layer by layer: name and how many numbers. */
@@ -112,14 +113,16 @@ export class Engine {
     return this.calls.column(...place) ? this.answer() : undefined;
   }
 
-  /** Who belongs together (a group for each row of people, or -1), and for each block of 4 by 4 tiles
-   * who holds it (-1 nobody, -2 several) and how fresh the signs there are. Measured from what people do. */
+  /** Who belongs together: a group and a family for each row of people, or -1. And for each block of 4 by 4
+   * tiles the group that has the most of it and how much, from 0 to 1, the same of its rival, and the family
+   * with the largest part. */
   territory() {
     this.calls.territory();
     const all = this.answer().slice();
-    const people = 1 + all[0];
-    const blocks = (all.length - people) / 2;
-    return { people: all.subarray(1, people), blocks: all.subarray(people, people + blocks), fresh: all.subarray(people + blocks) };
+    const [n, blocks] = [all[0], (all.length - 1 - 2 * all[0]) / CLAIM.length];
+    const of = (k) => Float32Array.from({ length: blocks }, (_, b) => all[1 + 2 * n + b * CLAIM.length + k]);
+    const claims = Object.fromEntries(CLAIM.map((name, k) => [name, of(k)]));
+    return { people: all.subarray(1, 1 + n), families: all.subarray(1 + n, 1 + 2 * n), ...claims };
   }
 
   /** The tile each forager is walking to, or -1. */

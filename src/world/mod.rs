@@ -7,6 +7,7 @@ pub mod blaze;
 pub mod climate;
 pub mod doors;
 pub mod herds;
+pub mod holds;
 pub mod homes;
 pub mod hunting;
 pub mod mines;

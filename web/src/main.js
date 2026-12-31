@@ -25,6 +25,7 @@ const NEAR = 9; // tiles across the screen around someone who is followed, at mo
 const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, seen from higher up
 const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by the shape of the screen
 const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
+const READING = 4000; // milliseconds for which it says whose land was tapped
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 8, seed: 15, thoughts: [], focus: null, map: null };
@@ -113,11 +114,25 @@ function visit(t) {
   camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt });
 }
 
-/** What a tap on the island opens: a person, or else a home, or nothing. */
+/** What a tap on the island opens: a person, or else a home, or else whose land it is there. */
 function tap(x, y) {
   const i = view.at(x, y);
-  visit(i >= 0 ? -1 : view.homeAt(x, y));
+  const home = i >= 0 ? -1 : view.homeAt(x, y);
+  // Whoever has somebody or a home open closes that first.
+  const closes = view.selected >= 0 || view.home >= 0;
+  visit(home);
   follow(i);
+  tellLand(i < 0 && home < 0 && !closes ? [x, y] : null);
+}
+
+/** Whose the land under a point of the screen is, for a while. */
+function tellLand(at) {
+  clearTimeout(page.tellingLand);
+  const { land, groups, camera } = view;
+  const t = at && land.tile(...camera.under(...at));
+  if (!groups.land || t === null || land.offshore[t] !== 0) return tip(null);
+  tip(groups.tell(t, land.width), ...at);
+  page.tellingLand = setTimeout(() => tip(null), READING);
 }
 
 function think() {

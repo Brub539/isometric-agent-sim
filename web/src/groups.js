@@ -1,19 +1,22 @@
-// Who belongs together, and whose land it is. Nobody on the island is told: it is what one sees by looking
-// at who knows whom, and at whose tracks are on the ground. The largest groups have a colour each.
+// Who belongs together, and whose land it is. Families hold land, more of a block the longer they live and
+// work there; the land of a group is that of its families. The largest groups have a colour each.
 
 import { rgb } from "./theme.js";
 
-const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243", "#d23f38"];
+const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243", "#d23f38",
+  "#2f3fa8", "#e59ac9", "#1f7a5c", "#9c5a2b"];
 const PLAIN = "#f3ead9"; // whoever keeps to themselves
 const EVERY = 20; // ticks between two looks
 const FEWEST = 3; // people that are a group
 const NOBODY = -1;
+export const HELD = 0.3; // of a block, from where on it counts as somebody's
+const DISPUTED = 0.35; // of what the first has, from where on the second is in dispute with it
 export const BLOCK = 4; // tiles along a block of land, as in the engine
 
 export class Groups {
   constructor(engine) {
     /** The colours of groups, the group of each person by uid, of each home by its tile, and of the land. */
-    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: [], seen: -Infinity });
+    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: null, seen: -Infinity });
   }
 
   /** After every tick. Adds to `now` the number of everybody's group, or -1. */
@@ -31,21 +34,30 @@ export class Groups {
   /** Looks anew. The engine follows each group through time, so that it keeps its number. */
   count(now) {
     this.seen = now.tick;
-    const { people, blocks } = this.engine.territory();
+    this.land = this.engine.territory();
+    const { people } = this.land;
     const sizes = new Map();
     for (const group of people) if (group >= 0) sizes.set(group, (sizes.get(group) ?? 0) + 1);
     this.of_ = new Map();
     people.forEach((group, i) => sizes.get(group) >= FEWEST && this.of_.set(now.uid[i], group));
-    this.land = blocks;
     this.paint([...sizes].filter(([, size]) => size >= FEWEST));
   }
 
-  /** The largest have a colour, and keep it as long as they are among them. */
+  /** The largest have a colour, and keep it until they are gone or another is much larger. */
   paint(sizes) {
-    const large = sizes.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, COLOURS.length).map(([g]) => g);
-    const kept = new Map(large.filter((g) => this.colours.has(g)).map((g) => [g, this.colours.get(g)]));
-    const free = COLOURS.filter((c) => ![...kept.values()].includes(c));
-    for (const g of large) if (!kept.has(g)) kept.set(g, free.shift());
+    const size = new Map(sizes);
+    const kept = new Map([...this.colours].filter(([g]) => size.has(g)));
+    for (const [g, n] of sizes.sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+      if (kept.has(g)) continue;
+      let colour = COLOURS.find((c) => ![...kept.values()].includes(c));
+      if (!colour) {
+        const [least] = [...kept.keys()].sort((a, b) => size.get(a) - size.get(b));
+        if (n < 2 * size.get(least)) break;
+        colour = kept.get(least);
+        kept.delete(least);
+      }
+      kept.set(g, colour);
+    }
     this.colours = kept;
   }
 
@@ -59,19 +71,50 @@ export class Groups {
     return this.colour(now.group[i]);
   }
 
-  /** The group on whose land a tile lies, or -1. `wide`: tiles along a row. */
-  holder(t, wide) {
-    const x = ((t % wide) / BLOCK) | 0;
-    return this.land[((t / wide / BLOCK) | 0) * Math.ceil(wide / BLOCK) + x] ?? NOBODY;
+  /** What is known of the block on which a tile lies. `wide`: tiles along a row. */
+  block(t, wide) {
+    return ((t / wide / BLOCK) | 0) * Math.ceil(wide / BLOCK) + (((t % wide) / BLOCK) | 0);
   }
 
-  /** The land, four bytes for each block: the colour of who holds it times how much of it shows, and that. */
-  claims(followed) {
-    const out = new Uint8Array(this.land.length * 4);
-    this.land.forEach((group, b) => {
-      if (!this.colours.has(group) || (followed !== NOBODY && group !== followed)) return;
-      out.set([...rgb(this.colours.get(group)), 255], b * 4);
-    });
-    return out;
+  /** The group on whose land a tile lies, or -1. */
+  holder(t, wide) {
+    const b = this.block(t, wide);
+    return this.land?.how[b] >= HELD ? this.land.group[b] : NOBODY;
+  }
+
+  /** Whose the land under a tile is, as lines to read. */
+  tell(t, wide) {
+    const { group, how, rival, part } = this.land;
+    const b = this.block(t, wide);
+    const size = (g) => this.land.people.reduce((n, other) => n + (other === g), 0);
+    const who = (g, much) => `${Math.round(100 * much)}% held by a group of ${size(g)}`;
+    if (group[b] < 0 || how[b] < HELD / 6) return ["Nobody's land"];
+    if (this.disputed(b)) return ["Disputed land", who(group[b], how[b]), who(rival[b], part[b])];
+    return [how[b] < HELD ? "Nobody's land yet" : "Held land", who(group[b], how[b])];
+  }
+
+  /** Two groups are after the same block. */
+  disputed(b) {
+    const { how, rival, part } = this.land;
+    return rival[b] >= 0 && how[b] + part[b] >= HELD && part[b] >= DISPUTED * how[b];
+  }
+
+  /**
+   * The land, two pictures of four bytes for each block: the colour of who has it and how much, and the same of
+   * whoever disputes it. `among`: a group whose land alone is shown, or -1. `solid`: colours at full strength
+   * whatever the fourth byte, for a canvas.
+   */
+  claims(among, solid) {
+    const { group, how, rival, part } = this.land;
+    const [first, second] = [0, 1].map(() => new Uint8Array(group.length * 4));
+    const put = (out, b, g, much) => {
+      if (g < 0 || (among !== NOBODY && g !== among && !(group[b] === among || rival[b] === among))) return;
+      out.set([...rgb(this.colour(g)).map((c) => (solid ? c : c * much)), 255 * much], b * 4);
+    };
+    for (let b = 0; b < group.length; b++) {
+      put(first, b, group[b], how[b]);
+      if (this.disputed(b)) put(second, b, rival[b], part[b]);
+    }
+    return [first, second];
   }
 }

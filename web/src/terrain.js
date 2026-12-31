@@ -2,6 +2,7 @@
 // that levelling the ground under a new home changes a few numbers and no geometry.
 
 import { LIT } from "./light.js";
+import { HELD } from "./groups.js";
 import { FINE } from "./land.js";
 import { Picture, Program, Surface, pieces } from "./gl.js";
 
@@ -42,7 +43,7 @@ const FRAGMENT = `
 in vec3 at, normal;
 in float open;
 out vec4 colour;
-uniform sampler2D claims;
+uniform sampler2D claims, rivals;
 uniform float claiming;
 ${LIT}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98);
@@ -55,10 +56,16 @@ void main() {
   vec3 stone = STONE * (0.9 + 0.12 * noise(vec2(at.y * 9.0, (at.x + at.z) * 0.7)));
   seen = mix(seen, stone, steep * 0.85);
   seen = mix(seen, WHITE, cover.a * smoothstep(0.62, 0.86, up.y + 0.1 * grain));
-  // Whose land it is: a breath of their colour, and a soft line where it ends.
-  vec4 held = texture(claims, at.xz / size);
-  float line = smoothstep(0.3, 0.5, held.a) * (1.0 - smoothstep(0.55, 0.8, held.a));
-  seen = mix(seen, held.rgb / max(held.a, 0.01), claiming * (0.3 * smoothstep(0.4, 0.7, held.a) + 0.55 * line));
+  // Whose land it is: the more of it they have the more of their colour, and a line where it is theirs. Where
+  // two are after it their colours lie side by side in stripes, the wider the more somebody has.
+  vec4 held = texture(claims, at.xz / size), rival = texture(rivals, at.xz / size);
+  float line = 1.0 - smoothstep(0.03, 0.06, abs(held.a - ${HELD}));
+  vec3 theirs = held.rgb / max(held.a, 0.01);
+  float share = rival.a / max(held.a + rival.a, 0.01);
+  float stripe = step(fract((at.x + at.z) * 0.7), share) * smoothstep(0.04, 0.1, rival.a);
+  theirs = mix(theirs, rival.rgb / max(rival.a, 0.01), stripe);
+  float much = 0.55 * smoothstep(0.04, 0.8, held.a) + 0.25 * smoothstep(0.04, 0.1, rival.a);
+  seen = mix(seen, theirs, claiming * max(much, 0.6 * line));
   // Where water was poured it is dark until that dries.
   seen *= 1.0 - 0.45 * smoothstep(0.15, 0.55, texture(state, at.xz / size).a + 0.3 * (grain - 0.5));
   seen = shine(seen, at, up, open);

@@ -6,7 +6,7 @@ import { light } from "./light.js";
 import { RAID_SHOWS } from "./past.js";
 import { Settlements } from "./settlements.js";
 
-const CLAIMS = 0.5; // how much the land shows whose it is
+const CLAIMS = 0.75; // how much the land shows whose it is
 const EDGE = 7; // pixels around the land
 const ALARM = "#d9342b"; // the ring around a raid
 const CLOSE = 5.5; // tiles across the screen around a raid, close enough for its roof to open
@@ -46,9 +46,17 @@ export class MiniMap {
   /** Paints who holds which land, a pixel for each block. */
   claim() {
     this.claimed = this.view.groups.seen;
+    if (!this.view.groups.land) return;
     const g = this.claims.getContext("2d");
     const image = g.createImageData(this.claims.width, this.claims.height);
-    image.data.set(this.view.groups.claims(-1));
+    const [first, second] = this.view.groups.claims(-1, true);
+    // Land in dispute has the colour of both, by turns.
+    for (let b = 0; b < first.length; b += 4) {
+      const both = second[b + 3] && ((b / 4) % this.claims.width) + Math.floor(b / 4 / this.claims.width);
+      const from = both % 2 ? second : first;
+      image.data.set(from.subarray(b, b + 3), b);
+      image.data[b + 3] = Math.min(255, 1.4 * from[b + 3]);
+    }
     g.putImageData(image, 0, 0);
   }
 

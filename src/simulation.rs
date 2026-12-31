@@ -14,6 +14,7 @@ use crate::rng::Rng;
 use crate::settings::*;
 use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
+use crate::world::holds::Holds;
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
@@ -74,6 +75,7 @@ pub struct World {
     pub paths: Paths,
     pub known: Known,
     pub signs: Signs,
+    pub holds: Holds,
 }
 
 impl World {
@@ -116,6 +118,7 @@ impl World {
             paths: Paths::new(&map),
             known: Known::default(),
             signs: Signs::new(set.w, set.h),
+            holds: Holds::new(set.w, set.h),
             set,
             map,
             rng,
@@ -239,6 +242,7 @@ impl World {
         self.listen();
         self.get_acquainted();
         self.leave_signs();
+        self.settle_land();
         self.move_animals();
         self.spread_illness();
         self.conceive();
