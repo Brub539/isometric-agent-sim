@@ -32,12 +32,15 @@ impl World {
         if !self.has_limits {
             return gives(&ROOM, self.homes.strength[h]).ceil() as usize;
         }
-        let what = if self.homes.village[h] >= 0 {
-            IN_STORE
-        } else {
-            [IN_WINDBREAK, IN_HUT, IN_HOUSE][crate::world::squares::home_kind(self.homes.strength[h])]
-        };
-        self.most(what)
+        self.most(self.use_of_home(h))
+    }
+
+    /// Which limit holds in home h.
+    fn use_of_home(&self, h: usize) -> usize {
+        if self.homes.village[h] >= 0 {
+            return IN_STORE;
+        }
+        [IN_WINDBREAK, IN_HUT, IN_HOUSE][crate::world::squares::home_kind(self.homes.strength[h])]
     }
 
     /// Is there room for i in home h? Small children always find some with their own, and so does everybody who
@@ -308,7 +311,7 @@ impl World {
                 Some((gx, gy)) => (dx, dy) = (gx - x, gy - y),
                 None => {
                     let wide = self.girth(i);
-                    self.crowd.each(x, y, 2.0 * GIRTH, |j| {
+                    self.crowd.each(x, y, wide + STRETCHED_OUT * GIRTH, |j| {
                         if j == i || self.agents.carried[j] || self.agents.energy[j] <= 0.0 {
                             return;
                         }
@@ -341,10 +344,11 @@ impl World {
         }
     }
 
-    /// Half the width of a body.
+    /// Half the width of a body, or of one that lies there, on the mean of its length and its width.
     #[inline]
     pub fn girth(&self, i: usize) -> f64 {
-        GIRTH * (0.42 + 0.58 * (self.agents.age[i] as f64 / ADULT as f64).min(1.0))
+        let lies = if self.agents.asleep[i] > 0 { STRETCHED_OUT } else { 1.0 };
+        lies * GIRTH * (0.42 + 0.58 * (self.agents.age[i] as f64 / ADULT as f64).min(1.0))
     }
 
     /// Moves i a little, as far as nothing is in the way, and never off its tile if it `stays` there.
@@ -368,6 +372,21 @@ impl World {
         if grid.tile(x.floor() as i32, y.floor() as i32).is_some_and(|n| free(Some(n))) {
             (self.agents.x[i], self.agents.y[i]) = (x, y);
         }
+    }
+
+    /// What there is on tile t that people share: which limit holds, how many are there by now, and how many can be.
+    pub fn places_on(&self, t: usize) -> Option<(usize, usize, usize)> {
+        if !self.has_limits || t >= self.map.kind.len() {
+            return None;
+        }
+        if let Some(h) = self.home_on(t) {
+            let mut inside = 0;
+            self.each_inside(h, |j| inside += (!self.agents.carried[j] && !self.is_small(j)) as usize);
+            return Some((self.use_of_home(h), inside, self.room_in(h)));
+        }
+        let what = if self.tiles.fire[t] > 0 { Some(AT_FIRE) } else { self.food_use(t).or(self.is_field(t).then_some(AT_BED)) };
+        let what = what.or(self.map.wood_at(t).then_some(AT_TREES))?;
+        Some((what, self.taken(what, t), self.most(what)))
     }
 
     /// The table in force can be changed on a running island. 0 for no limit at all.

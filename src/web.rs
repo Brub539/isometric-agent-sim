@@ -412,6 +412,42 @@ pub extern "C" fn resize(what: usize, across: u8, deep: u8) -> bool {
     on(|p| p.island.as_mut().is_some_and(|i| i.world.set_size(what, [across, deep])))
 }
 
+/// The table of limits: for each thing the most people at once as proposed, and what is in force now, 0 for no limit.
+/// Then the same for what is planned: how many inside, and at work.
+#[no_mangle]
+pub extern "C" fn limits() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        let shown = |k: usize| if w.has_limits && w.limits[k] < u8::MAX { w.limits[k] as f32 } else { 0.0 };
+        p.numbers = LIMITS.iter().enumerate().flat_map(|(k, limit)| [limit.most as f32, shown(k)]).collect();
+        p.numbers.extend(PLANNED_LIMITS.iter().flat_map(|&(_, inside, at_work)| [inside as f32, at_work as f32]));
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// From now on at most so many people can be there at once, or any number with 0. Whoever is there already stays.
+#[no_mangle]
+pub extern "C" fn limit(what: usize, most: u8) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_limit(what, most)))
+}
+
+/// Switches all limits off or on again, and the spot that everybody has with them.
+#[no_mangle]
+pub extern "C" fn limiting(is_on: bool) -> bool {
+    on(|p| p.island.as_mut().map(|i| i.world.has_limits = is_on).is_some())
+}
+
+/// What is on tile t that people share: which of LIMITS, how many have a place there, and how many can.
+#[no_mangle]
+pub extern "C" fn places(t: usize) -> bool {
+    on(|p| {
+        let Some((what, taken, most)) = p.island.as_ref().and_then(|i| i.world.places_on(t)) else { return false };
+        p.numbers = vec![what as f32, taken as f32, most as f32];
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
 /// Every square of the island for one building with its door that way, or any way with 4: see `World::squares_for`.
 #[no_mangle]
 pub extern "C" fn squares(what: usize, way: u8) -> bool {

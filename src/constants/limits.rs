@@ -87,6 +87,8 @@ pub const LOOKS_AROUND: i32 = 4;
 
 /// Half the width of a grown body, in tiles, as the page draws it.
 pub const GIRTH: f64 = 0.17;
+/// How many times as much room somebody takes who lies asleep.
+pub const STRETCHED_OUT: f64 = 1.6;
 /// Tiles that a body shifts in a tick to its own spot, or out of the way of others.
 pub const SHUFFLES: f64 = 0.08;
 /// Tiles from the hearth to those who sit around it.

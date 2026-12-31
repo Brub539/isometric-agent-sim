@@ -110,12 +110,69 @@ button[aria-pressed="true"]:not(#play) {
   font-size: 13px;
   white-space: normal;
 }
-:is(.shaping, .placing) #controls {
+:is(.shaping, .placing, .limiting) #controls {
   flex-wrap: wrap;
   justify-content: center;
   width: min(600px, calc(100vw - 16px));
 }
 /* The grid: which squares a building could take. */
+#limits {
+  flex: 1 1 100%;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+#limits > div:first-child {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+}
+#limits p {
+  margin: 0;
+  padding: 6px 8px;
+  font-size: 13px;
+  white-space: normal;
+}
+#limits .rows {
+  max-height: min(34dvh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#limits ul {
+  margin: 0;
+  padding: 0 8px;
+  list-style: none;
+}
+#limits li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 32px 40px;
+  gap: 4px;
+  align-items: center;
+  min-height: 40px;
+  font-size: 14px;
+  white-space: normal;
+}
+#limits .later li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 30px;
+}
+#limits li b {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#limits li button {
+  min-width: 40px;
+  min-height: 38px;
+  padding: 0;
+  font-size: 18px;
+}
+#limits button:disabled {
+  opacity: 0.4;
+}
+#limits summary {
+  padding: 10px 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
 #placing {
   flex: 1 1 100%;
   padding-bottom: 5px;
@@ -936,7 +993,7 @@ body[data-view="train"] #views,
   #controls #shaping button {
     padding: 0 2px;
   }
-  :is(.shaping, .placing) #speeds button {
+  :is(.shaping, .placing, .limiting) #speeds button {
     min-width: 36px;
     padding: 0 5px;
   }
@@ -949,10 +1006,13 @@ body[data-view="train"] #views,
   #sizes {
     grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr);
   }
-  .watching :is(#training, #shape, #grid, #meet),
+  .watching :is(#training, #shape, #grid, #limit, #meet),
   .placing #shape,
   .shaping #grid,
-  :is(.shaping, .placing) :is(#new, #training, #train, #meet) {
+  .shaping #limit,
+  .placing #limit,
+  .limiting :is(#grid, #shape),
+  :is(.shaping, .placing, .limiting) :is(#new, #training, #train, #meet) {
     display: none;
   }
 }
