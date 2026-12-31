@@ -19,7 +19,7 @@ export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illnes
 export const SENSES = {
   Food: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
   Water: [21, 79],
-  People: [10, 11, 12, 13, 14, 15, 16, 17, 18, 40, 65],
+  People: [10, 11, 12, 13, 14, 15, 16, 17, 18, 40, 65, 84, 85, 86, 87, 88, 89, 90, 91],
   Struck: [70, 71],
   Crying: [72],
   Animals: [19, 20, 55, 56, 57, 58, 69],
@@ -31,57 +31,66 @@ export const SENSES = {
   Territory: [66, 67, 68],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
+  Loads: [92, 93, 94],
+  Begun: [82, 83, 95],
 };
 
-/** What it can choose, and which of the engine's choices belong to each: places first, then acts. */
-export const ACTS = {
-  "To water": [1],
-  "To food": [2, 3, 4],
-  "To home": [5, 10],
-  "To people": [6, 7],
-  "To child": [13],
-  "To animal": [8],
-  "To fire": [9],
-  "To stone": [12],
-  "To iron": [14],
-  Onward: [11],
-  Rest: [0],
-  Eat: [15, 31],
-  Drink: [16],
-  Take: [17],
-  Give: [18],
-  Hit: [19],
-  Make: [20],
-  Fire: [21],
-  Farm: [22],
-  Build: [23],
-  Child: [24],
-  Store: [25],
-  Hunt: [26],
-  "Break in": [27],
-  Sleep: [28],
-  Hew: [29],
-  Pour: [30],
-  Dig: [32],
-  "Put down": [33], // a load, on a tile near by: an act after all others
-};
+/** What people can set out to do, by the numbers of the engine: its name, and what it reads like for somebody
+ * who is at it. */
+export const GOALS = [
+  ["Rest", "Rests"],
+  ["Sleep", "Goes to sleep"],
+  ["Drink", "Goes to drink"],
+  ["Eat", "Goes to eat"],
+  ["Gather food", "Gathers food"],
+  ["Put things by", "Puts things by"],
+  ["Feed someone", "Brings somebody food"],
+  ["Keep company", "Keeps somebody company"],
+  ["Court", "Courts"],
+  ["Explore", "Explores"],
+  ["Attack", "Goes for somebody"],
+  ["Raid", "Raids a home"],
+  ["Hunt", "Hunts"],
+  ["Light a fire", "Makes a fire"],
+  ["Firewood", "Stacks firewood"],
+  ["Tend plants", "Tends plants"],
+  ["Build a home", "Builds a home"],
+  ["Set stone", "Builds with stone"],
+  ["Raise a wall", "Raises a wall"],
+  ["Stone tool", "Makes a stone tool"],
+  ["Iron edge", "Makes an iron edge"],
+  ["Barrel", "Makes a barrel"],
+  ["Spear", "Makes a spear"],
+  ["Bow", "Makes a bow"],
+  ["Pick up", "Picks things up"],
+  ["Pour water", "Pours water"],
+  ["Handiwork", "Works with its hands"],
+  ["Take apart", "Takes a wall apart"],
+];
+export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
-/** The same in fewer rows, for a small screen. The act that is chosen shows by its own name. */
-export const ACTS_SHORT = {
-  Go: Object.keys(ACTS).filter((name) => ACTS[name].every((n) => n >= 1 && n <= 14)).flatMap((name) => ACTS[name]),
-  Rest: [...ACTS.Rest, ...ACTS.Sleep],
-  Eat: ACTS.Eat,
-  Drink: ACTS.Drink,
-  Take: ACTS.Take,
-  Store: ACTS.Store,
-  Farm: ACTS.Farm,
-  Make: [...ACTS.Make, ...ACTS.Hew, ...ACTS.Dig],
-  Build: [...ACTS.Build, ...ACTS["Put down"]],
-  Fire: [...ACTS.Fire, ...ACTS.Pour],
-  Hunt: ACTS.Hunt,
-  Fight: [...ACTS.Hit, ...ACTS["Break in"]],
-  Give: ACTS.Give,
-  Child: ACTS.Child,
+/** What somebody does on the way to a goal, in the order of the engine. */
+export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there"];
+
+/** The rows of the picture of a brain: a name, and the goals that belong to it. The last row, to go on, comes after all goals. */
+export const CHOICES = Object.fromEntries([...GOALS.map(([name], k) => [name, [k]]), ["Go on", [GOALS.length]]]);
+
+const kinds = (...names) => names.map(goal);
+/** The same in fewer rows, for a small screen. The one that is chosen shows by its own name. */
+export const CHOICES_SHORT = {
+  "Go on": [GOALS.length],
+  Rest: kinds("Rest", "Sleep"),
+  Eat: kinds("Eat"),
+  Drink: kinds("Drink"),
+  Gather: kinds("Gather food", "Pick up", "Put things by"),
+  Tend: kinds("Tend plants"),
+  People: kinds("Keep company", "Feed someone", "Court"),
+  Explore: kinds("Explore"),
+  Hunt: kinds("Hunt"),
+  Fight: kinds("Attack", "Raid", "Take apart"),
+  Fire: kinds("Light a fire", "Firewood", "Pour water"),
+  Build: kinds("Build a home", "Set stone", "Raise a wall"),
+  Make: kinds("Stone tool", "Iron edge", "Barrel", "Spear", "Bow", "Handiwork"),
 };
 
 /** Moments that people are asked about, in the order of `MOMENTS` in the engine: when, and what is counted. */
@@ -101,12 +110,9 @@ export const MOMENTS = [
   ["When badly hurt", "rest or sleep"],
 ];
 
-const EATS = 9; // the first act after the steps
-
-/** The number of an act in `agents.last_action`, by its name above. Places to go to come first among the choices, and steps first among the acts. */
+/** What a body does in one tick, by the number in `agents.last_action`. The steps in eight directions come before. */
+const ACTS = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Sleep", "Hew", "Pour", "Eat held", "Dig", "Set down", "Put down", "Prop"];
 export function act(name) {
-  return ACTS[name][0] - ACTS.Eat[0] + EATS;
+  return 9 + ACTS.indexOf(name);
 }
-
-/** Setting a load into the ground as a pillar: the last act of all. */
-export const PROP = act("Put down") + 1;
+export const PROP = act("Prop"); // sets a load into the ground as a pillar

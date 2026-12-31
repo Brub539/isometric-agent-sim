@@ -110,6 +110,49 @@ impl World {
         self.agents.failed[i] = u8::MAX;
     }
 
+    /// The nearest place that is right for this goal, and whoever it is about: for whoever tells i to do it.
+    pub fn place_for(&self, i: usize, goal: u8) -> Option<(usize, Option<usize>)> {
+        let (a, t) = (&self.agents, self.tile(i));
+        let far = |n: usize| {
+            let ((x, y), (u, v)) = (self.map.grid.place(t), self.map.grid.place(n));
+            (x - u).pow(2) + (y - v).pow(2)
+        };
+        let at = |v: i32| usize::try_from(v).ok().map(|t| (t, None));
+        let nearest = |fit: &dyn Fn(usize) -> bool| {
+            (0..self.map.kind.len()).filter(|&n| fit(n)).min_by_key(|&n| far(n)).map(|n| (n, None))
+        };
+        let person = |fit: &dyn Fn(usize) -> bool| {
+            let near = (0..a.len()).filter(|&j| j != i && a.energy[j] > 0.0 && fit(j) && self.apart2(i, j) < 36.0);
+            let near = near.min_by(|&p, &q| self.apart2(i, p).total_cmp(&self.apart2(i, q)));
+            near.map(|j| (self.tile(j), Some(j)))
+        };
+        let leaves = |n: usize| usize::try_from(self.tiles.plant_at[n]).is_ok_and(|f| self.leaves(f) > 0.3);
+        let stood = |n: usize| self.home_on(n).is_none_or(|h| self.belongs(i, h));
+        match goal {
+            WATER => nearest(&|n| self.tiles.wet[n]),
+            MEAL | GATHER | TEND => nearest(&|n| leaves(n) && stood(n)),
+            FEED => person(&|j| a.gut[j] < 0.5 * a.mass[j]),
+            ATTACK | VISIT => person(&|_| true),
+            CHASE => {
+                let game = (0..self.animals.len()).filter(|&k| self.animals.food[k] > 0.0 && self.animals.kind[k] == GRAZER);
+                let game = game.map(|k| (self.gap2(i, k), k)).filter(|k| k.0 < 100.0);
+                game.min_by(|p, q| p.0.total_cmp(&q.0)).map(|(_, k)| (self.animal_tile(k), Some(k)))
+            }
+            FIREWOOD | MASON | COOPER | PUT_BY => at(a.home[i]),
+            SETTLE => at(a.home[i]).or(Some((t, None))),
+            TOOL => at(self.map.stones[t]),
+            SMITH => at(self.map.vein[t]),
+            BOW_MAKING => at(self.map.wood[t]),
+            SPEAR_MAKING => nearest(&|n| self.map.trees_at(n)),
+            LIGHT_FIRE => at(self.map.wood[t]),
+            WALL => {
+                let (x, y) = self.map.grid.place(t);
+                (1..AROUND).filter_map(|k| self.map.grid.tile(x + STEP_X[k], y + STEP_Y[k])).find(|&n| self.may_raise(i, n)).map(|n| (n, None))
+            }
+            _ => Some((t, None)),
+        }
+    }
+
     /// The row of the person that the goal of i is about, if that one is still alive.
     pub fn goal_person(&self, i: usize) -> Option<usize> {
         let a = &self.agents;

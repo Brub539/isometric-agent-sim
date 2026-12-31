@@ -38,6 +38,7 @@ const PERHAPS = Object.entries({
   ...table("agents", "spear bow shield arrows facing nocks drawn climbed bucket pail load rock ore cut iron aims shoot earth"),
   ...table("agents", "milked"),
   ...table("tiles", "blaze doused trees old fallen tilled rich dung worn"),
+  aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",
   ajar: "homes.ajar",
   beams: "homes.timber",
   blocks: "homes.rock",

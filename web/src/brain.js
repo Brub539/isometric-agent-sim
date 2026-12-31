@@ -1,13 +1,13 @@
 // One brain as it runs: what it senses, its hidden units, its memory and what it is about to do.
 
-import { HIDDEN, MEMORY, OUT, PLACE, SELF, WAYS } from "./engine.js";
-import { ACTS, ACTS_SHORT, SENSES } from "./names.js";
+import { HIDDEN, MEMORY, PLACE, SELF } from "./engine.js";
+import { CHOICES, CHOICES_SHORT, GOALS, SENSES, goal } from "./names.js";
 import { write } from "./charts.js";
 import { clamp, css, mix, rgb } from "./theme.js";
 
 const SENSE = Object.entries(SENSES);
-const ACT = Object.entries(ACTS);
-const FEWER = Object.entries(ACTS_SHORT);
+const ACT = Object.entries(CHOICES);
+const FEWER = Object.entries(CHOICES_SHORT);
 const ROW = 15; // pixels that a row of the acts needs to be read
 const INPUTS = [...SENSE.map(([name]) => name), "Body"];
 const COLUMNS = Math.ceil(HIDDEN / 16); // that the hidden units stand in
@@ -17,9 +17,10 @@ const ASIDE = 34; // pixels from one column to the next, at most
 const LINKS = { sense: 14, act: 8, recall: 6, store: 6 };
 const FOCUSED = 3; // times as many for the unit that was tapped
 
-const goes = (act) => act >= 1 && act <= WAYS;
-/** The place whose hidden units decided: the one it sets out for, or the one underfoot. */
-const chosenPlace = (tick) => (goes(tick.said[0]) ? tick.said[0] : 0);
+/** The place whose hidden units decided: the one that it chose something for. */
+const chosenPlace = (tick) => tick.said[1];
+/** What it chose, as a number in CHOICES: a goal, or to go on. */
+const choice = (tick) => (tick.said[2] ? GOALS.length : tick.said[0]);
 
 /** Every signal of one tick: what a unit sends times the weight it is sent through. */
 function signals(tick, weights, rows) {
@@ -43,11 +44,8 @@ function signals(tick, weights, rows) {
       out.store.push({ from: `hidden${k}`, to: `memory${m}`, sum: store });
     }
     rows.forEach(([, all], a) => {
-      const acts = all.filter((act) => act < WAYS + OUT); // the last is decided for each tile near by
-      if (!acts.length) return;
-      const sum = goes(acts[0])
-        ? sends[k] * weights.step[k]
-        : acts.reduce((n, act) => n + tick.hidden[k] * weights.acts[k * OUT + (act && act - WAYS)], 0) / acts.length;
+      const goals = all.map((g) => (g < GOALS.length ? g : tick.said[0])); // to go on is to want the same again
+      const sum = goals.reduce((n, g) => n + sends[k] * weights.goals[g * (HIDDEN + 1) + k], 0) / goals.length;
       out.act.push({ from: `hidden${k}`, to: `act${a}`, sum });
     });
   }
@@ -146,8 +144,8 @@ export function network(g, w, h, theme, { tick, weights, focus, time }) {
 function drawActs(g, w, theme, at, tick, unit, rows) {
   rows.forEach(([row, acts], a) => {
     const chance = acts.reduce((sum, act) => sum + tick.probs[act], 0);
-    const chosen = acts.includes(tick.said[0]);
-    const name = chosen && rows === FEWER ? ACT.find(([, own]) => own.includes(tick.said[0]))[0] : row;
+    const chosen = acts.includes(choice(tick));
+    const name = chosen && rows === FEWER ? ACT[choice(tick)][0] : row;
     const [x, y] = at[`act${a}`];
     unit(`act${a}`, 7, chance);
     const font = chosen ? "bold" : undefined;
@@ -170,11 +168,11 @@ function drawActs(g, w, theme, at, tick, unit, rows) {
 }
 
 const EVENTS = [
-  ["Ate", "#f4b400", (tick) => tick.said[0] === ACTS.Eat[0]],
-  ["Drank", "#15b8b0", (tick) => tick.said[0] === ACTS.Drink[0]],
+  ["Ate", "#f4b400", (tick) => tick.said[0] === goal("Eat")],
+  ["Drank", "#15b8b0", (tick) => tick.said[0] === goal("Drink")],
   ["Hurt", "#e5484d", (tick) => tick.me[7] > 0.05],
 ];
-export const KEPT = 120; // ticks of thought to look back on
+export const KEPT = 120; // decisions to look back on
 
 /** Its memory over the last ticks, a row for each unit, under what happened to it. */
 export function memory(g, w, h, theme, { ticks }) {

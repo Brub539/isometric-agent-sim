@@ -7,7 +7,7 @@ import { el, ready, theme } from "./dom.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
 import { HUT } from "./house.js";
-import { ADULT, DAY, LIFE_YEAR, SEASONS, YEAR } from "./names.js";
+import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal } from "./names.js";
 import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
@@ -150,7 +150,8 @@ async function ponder(i) {
 
 function think() {
   const tick = engine.thought(view.selected);
-  if (tick) page.thoughts.push(tick);
+  // It is only asked now and then: in between it does what it set out to do.
+  if (tick && tick.said[3] !== page.thoughts.at(-1)?.said[3]) page.thoughts.push(tick);
   if (page.thoughts.length > KEPT) page.thoughts.shift();
   const { now, land, selected } = view;
   if (page.diary.read(now, selected, land)) write();
@@ -257,7 +258,28 @@ function tell() {
   $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  $("aim").textContent = aim(now, selected);
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
+}
+
+/** What somebody set out to do, and how far it is with that. */
+function aim(now, i) {
+  if (now.asleep[i] > 0) return "Asleep";
+  const step = STEPS[now.stage[i]];
+  return `${GOALS[now.aim[i]][1]}${step ? `, ${step}` : ""}${now.ordered[i] ? " because you asked" : ""}`;
+}
+
+/** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */
+const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants"];
+
+async function askFor(name) {
+  const { selected, uid } = view;
+  if (selected < 0) return;
+  const call = ["order", selected, goal(name)];
+  const came = (await engine.more(call)) && engine.ask(...call)?.[0] > 0;
+  if (view.uid !== uid) return;
+  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : "There is nowhere near to do that";
+  told = performance.now() + 1500; // let that be read
 }
 
 function tip(lines, x, y) {
@@ -274,6 +296,11 @@ function wire() {
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);
+  $("ask").replaceChildren(el("option", { value: "" }, "Ask them to…"), ...ASKS.map((name) => el("option", { value: name }, name)));
+  $("ask").onchange = () => {
+    if ($("ask").value) askFor($("ask").value);
+    $("ask").value = "";
+  };
   for (const b of $("views").children) b.onclick = () => show(b.value);
   const choose = (speed) => {
     page.speed = speed;

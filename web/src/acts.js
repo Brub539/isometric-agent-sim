@@ -38,6 +38,8 @@ export const POSES = {
   [act("Pour")]: (k) => POURS(k),
   [act("Dig")]: (k) => ({ lean: 0.3 + 0.45 * chop(k * 0.8), crouch: 0.2, left: [0.34, 0.36 - 0.12 * chop(k * 0.8)], right: [0.46, 0.55 - 0.45 * chop(k * 0.8)] }), // with a spade
   [PROP]: (k) => ({ lean: 0.3, crouch: 0.15 + 0.15 * chop(k), left: [0.4, 0.75 - 0.35 * chop(k)], right: [0.4, 0.75 - 0.35 * chop(k)] }), // drives a pillar in
+  [act("Eat held")]: (k) => ({ ...IDLE, lean: 0.08, right: [0.3 + 0.04 * wave(k), 0.36 + 0.24 * wave(k)] }),
+  [act("Set down")]: (k) => ({ lean: 0.3 + 0.4 * wave(k), crouch: 0.3 * wave(k), left: [0.4, 0.4 - 0.25 * wave(k)], right: [0.4, 0.4 - 0.25 * wave(k)] }), // a load, onto the ground
   [act("Put down")]: (k) => ({ ...working(k, 0.35), lean: 0.5 }), // sets a load down in its place
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift

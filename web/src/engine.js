@@ -2,19 +2,16 @@
 
 export const HIDDEN = 64;
 export const MEMORY = 16;
-export const WAYS = 14; // places it can choose to go to
-export const OUT = 19; // acts done on the spot, rest among them
-const JOBS = 2; // and to put a load down on a tile near by, or to set it in as a pillar
-export const PLACE = 82; // numbers a brain gets about one place
-const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 78; // numbers it gets about its own body
+const PLACES = 17; // the tile underfoot, fifteen where it could go, and what it is at already
+export const PLACE = 96; // numbers a brain gets about one place
+export const SELF = 94; // numbers it gets about its own body
+export const GOALS = 28; // what it can set out to do
 const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land
-const CHOICES = WAYS + OUT;
 
-/** One tick of a brain, layer by layer: name and how many numbers. */
+/** One time that a brain was asked, layer by layer: name and how many numbers. */
 const THOUGHT = [
-  ["said", 1],
-  ["probs", CHOICES],
+  ["said", 4], // the goal, the place it is about, whether that is what it was at already, and the tick
+  ["probs", GOALS + 1], // how likely each goal was, and to go on
   ["places", PLACES * PLACE],
   ["me", SELF],
   ["hidden", PLACES * HIDDEN],
@@ -25,12 +22,9 @@ const THOUGHT = [
 /** Its connections, table by table: name, rows, columns. */
 const TABLES = [
   ["senses", PLACE + SELF + MEMORY, HIDDEN],
-  ["acts", HIDDEN, OUT],
-  ["actBias", 1, OUT],
-  ["step", 1, HIDDEN],
   ["memory", HIDDEN, MEMORY],
   ["keep", 1, MEMORY],
-  ["jobs", JOBS, HIDDEN],
+  ["goals", GOALS, HIDDEN + 1], // the last is what it is given to anyway
 ];
 
 /** The way in and out of the compiled world. It uses nothing from around it, so that a worker can have its text. */
@@ -144,16 +138,13 @@ export class Engine extends Door {
     return Array.from({ length: all.length / 4 }, (_, k) => Array.from(all.subarray(k * 4, k * 4 + 4)));
   }
 
-  /** What went through one brain in the last tick, by the names of THOUGHT. */
+  /** What went through one brain when it was last asked, by the names of THOUGHT. */
   thought(i) {
     const all = this.ask("thought", i);
     if (!all) return null;
     const out = {};
     let at = 0;
     for (const [name, n] of THOUGHT) out[name] = all.subarray(at, (at += n));
-    // All that can be done to walls near by counts as one choice, the last: whatever is left.
-    out.probs = [...out.probs, Math.max(0, 1 - out.probs.reduce((a, b) => a + b))];
-    out.said[0] = Math.min(out.said[0], CHOICES);
     return out;
   }
 

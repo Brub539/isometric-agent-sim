@@ -246,6 +246,20 @@ aside h1::before {
   background: var(--group);
   box-shadow: 0 0 0 1px rgb(127 145 152 / 0.6); /* somebody without a group is pale */
 }
+#aim {
+  margin: -8px 0 0;
+  font-weight: 600;
+}
+#ask {
+  align-self: start;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
 #diary {
   display: grid;
   gap: 2px;

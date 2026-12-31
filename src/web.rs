@@ -420,18 +420,21 @@ pub extern "C" fn goals() -> bool {
     })
 }
 
-/// Tells the person in this row to do something: a goal by its number, the tile that it is about, and the row
-/// of a person or of an animal, or -1. False if nobody is there.
+/// Tells the person in this row to go for a goal, by its number, at the nearest place that is right for it.
+/// Answers 1 if they set out, and 0 if there is no such place, or nobody.
 #[no_mangle]
-pub extern "C" fn order(i: usize, goal: u8, at: usize, who: i32) -> bool {
+pub extern "C" fn order(i: usize, goal: usize) -> bool {
     on(|p| {
         let Some(island) = &mut p.island else { return false };
         let a = &island.world.agents;
-        let there = i < a.len() && a.energy[i] > 0.0 && (goal as usize) < GOALS;
-        if there && at < island.world.map.kind.len() {
-            island.order(i, goal, at, usize::try_from(who).ok());
+        let there = i < a.len() && a.energy[i] > 0.0 && goal < GOALS;
+        let place = if there { island.world.place_for(i, goal as u8) } else { None };
+        if let Some((at, who)) = place {
+            island.world.agents.asleep[i] = 0;
+            island.order(i, goal as u8, at, who);
         }
-        there
+        p.numbers = vec![place.is_some() as u8 as f32];
+        tell(&mut p.answer, p.numbers[..].column())
     })
 }
 
@@ -445,10 +448,23 @@ pub extern "C" fn thought(i: usize) -> bool {
         } else {
             [0.0; CHOICES]
         };
+        // What was chosen: the goal, the place among those it was told of, whether it went on with what it was at, and
+        // when. Then how likely each goal was, and last to go on.
+        let c = b.choice.act as usize;
+        let (goal, place, on) = match chosen(c) {
+            Choose::Goal(goal, q) => (goal, q, false),
+            Choose::Ground(goal, _) => (goal, 0, false),
+            Choose::GoOn => (b.senses.at, AT_IT, true),
+        };
+        let mut goals = [0.0; GOALS + 1];
+        for (c, chance) in chances.iter().enumerate() {
+            goals[if c == GO_ON { GOALS } else { goal_of(c, b.senses.at) as usize }] += chance;
+        }
+        let asked = p.island.as_ref().map_or(0, |c| c.world.agents.goal_asked[i]);
         let out = &mut p.numbers;
         out.clear();
-        out.push(b.choice.act as f32);
-        out.extend(&chances);
+        out.extend([goal as f32, place as f32, on as u8 as f32, asked as f32]);
+        out.extend(goals);
         out.extend(b.senses.places.as_flattened());
         out.extend(b.senses.me);
         out.extend(b.thought.hidden.as_flattened());
