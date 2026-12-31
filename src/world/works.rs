@@ -215,7 +215,7 @@ impl World {
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
         (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
         self.agents.cut[i] = 0.0;
-        self.blunt(i, TOOL_WEAR);
+        self.blunt(i, self.trial[2]);
         self.agents.worked[i] = true;
         WORK_COST
     }

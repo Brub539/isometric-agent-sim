@@ -65,6 +65,7 @@ impl World {
         let lit = self.light();
         let every = self.every(PLANT_EVERY) as usize;
         let ticks = every as f64;
+        let rests = self.trial[0] * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
         let last = self.plants.len();
         for f in (self.tick as usize % every..last).step_by(every) {
             let b = self.plants.biomass[f];
@@ -76,13 +77,18 @@ impl World {
                 self.uproot(f);
                 continue;
             }
-            let grows = ticks * self.growing(t, lit);
+            let grows = ticks * self.growing(t, lit) * (1.0 - rests);
             self.grow(f, grows);
             self.swell(f, grows);
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
             let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);
             self.plants.biomass[f] -= bites * leaves;
+            if rests > 0.0 {
+                let left = (self.plants.biomass[f] - ROOTS).max(0.0);
+                self.plants.biomass[f] -= (self.trial[1] * ticks * rests).min(1.0) * left;
+                self.mark(t);
+            }
             self.plants.care[f] *= 1.0 - ticks / CARE_LASTS;
             if self.rng.unit() < SEEDS * ticks * b * lit / MEAN_LIGHT {
                 self.cast_seed(f);
