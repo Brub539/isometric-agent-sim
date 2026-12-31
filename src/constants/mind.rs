@@ -73,7 +73,8 @@ pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
 pub const BURNT: u8 = 9;
-pub const FELL: u8 = 10;
+// 10 and 11 are taken: drowning and disease come with other parts of the world.
+pub const FELL: u8 = 12;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;

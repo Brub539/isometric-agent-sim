@@ -57,7 +57,7 @@ fn main() {
                         n[22] += (a.fell[i] == 4.0) as u8 as f64;
                         n[23] += !jumps as u8 as f64;
                     }
-                    if a.died[i] != LIVING && a.energy[i] <= 0.0 { n[9 + a.died[i] as usize] += 1.0; n[9] += 1.0; continue; }
+                    if a.died[i] != LIVING && a.energy[i] <= 0.0 { n[9 + if a.died[i] == FELL { 10 } else { a.died[i] as usize }] += 1.0; n[9] += 1.0; continue; }
                     if a.energy[i] <= 0.0 { continue; }
                     lives += 1.0;
                     n[24] += (a.climbed[i] > 0.0) as u8 as f64;

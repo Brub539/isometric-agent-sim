@@ -33,7 +33,7 @@ fn thing(w: &World, i: usize) -> Option<(usize, usize)> {
 }
 
 #[derive(Clone)]
-struct Sums { n: Vec<[f64; TOP + 1]>, worst: Vec<(usize, u64, i32, usize)>, alive: Vec<f64>, close: f64, awake: f64, dead: [f64; 10], young: f64, small_starved: f64, days: f64, home: f64, huts: f64, grown: f64, kids: f64, did: HashMap<u8, f64>, heads: f64, why: HashMap<(u8, u8, bool, bool), f64>, still: f64, still_close: f64, wades: f64, heaps: f64, homes: f64 }
+struct Sums { n: Vec<[f64; TOP + 1]>, worst: Vec<(usize, u64, i32, usize)>, alive: Vec<f64>, close: f64, awake: f64, dead: [f64; 13], young: f64, small_starved: f64, days: f64, home: f64, huts: f64, grown: f64, kids: f64, did: HashMap<u8, f64>, heads: f64, why: HashMap<(u8, u8, bool, bool), f64>, still: f64, still_close: f64, wades: f64, heaps: f64, homes: f64 }
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -44,7 +44,7 @@ fn main() {
     let runs: Vec<Sums> = (0..n).into_par_iter().map(|seed| {
         let set = Settings { w: size, h: size, founders: people, parts: EVERY_PART };
         let mut p = Population::new(set, 7 + seed, all.clone(), Customs { frozen: true, ..Customs::default() });
-        let mut s = Sums { n: vec![[0.0; TOP + 1]; KINDS.len()], worst: vec![(0, 0, 0, 0); KINDS.len()], alive: vec![], close: 0.0, awake: 0.0, dead: [0.0; 10], young: 0.0, small_starved: 0.0, days: 0.0, home: 0.0, huts: 0.0, grown: 0.0, kids: 0.0, did: HashMap::new(), heads: 0.0, why: HashMap::new(), still: 0.0, still_close: 0.0, wades: 0.0, heaps: 0.0, homes: 0.0 };
+        let mut s = Sums { n: vec![[0.0; TOP + 1]; KINDS.len()], worst: vec![(0, 0, 0, 0); KINDS.len()], alive: vec![], close: 0.0, awake: 0.0, dead: [0.0; 13], young: 0.0, small_starved: 0.0, days: 0.0, home: 0.0, huts: 0.0, grown: 0.0, kids: 0.0, did: HashMap::new(), heads: 0.0, why: HashMap::new(), still: 0.0, still_close: 0.0, wades: 0.0, heaps: 0.0, homes: 0.0 };
         let mut gone = std::collections::HashSet::new();
         for tick in 0..days * DAY {
             p.tick();
