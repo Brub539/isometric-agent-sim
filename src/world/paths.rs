@@ -117,6 +117,8 @@ impl Desk {
 }
 
 thread_local! {
+    /// Who waits at which cost, on the way to a goal far off.
+    static LISTS: RefCell<Vec<Vec<u32>>> = const { RefCell::new(vec![]) };
     static DESK: RefCell<Box<Desk>> = RefCell::new(Box::new(Desk::new()));
 }
 
@@ -136,15 +138,19 @@ pub struct Paths {
     past_walls: RefCell<Past>,
     /// The doors that somebody can open, and where they are.
     doors: Vec<(u32, i32, i32)>,
-    /// What the steps cost before anyone changed anything. Ways to goals far off go by that, so that they
-    /// are the same whenever somebody first asks.
+    /// What the steps onto each tile cost before anyone changed anything. Ways to goals far off go by
+    /// that, so that they are the same whenever somebody first asks.
     bare: std::sync::Arc<[Costs]>,
-    /// Ways from anywhere to a tile further off than `REACH`, for each such goal: cost and step.
+    /// Ways from anywhere to a tile further off than `REACH`, for each such goal.
     far: RefCell<HashMap<u32, FarWays>>,
 }
 
-/// What the way to a goal costs from every tile, and the first step of it.
-type FarWays = Box<[(u16, u8)]>;
+/// What the way to a goal costs from every tile, and the first step of it: as far as they have been
+/// worked out, which is up to the cost `done`.
+struct FarWays {
+    done: u16,
+    ways: Box<[(u16, u8)]>,
+}
 /// Most such goals that are kept.
 const FAR_KEPT: usize = 600;
 
@@ -343,9 +349,10 @@ impl Paths {
         let to = RefCell::new((0..tiles).map(|_| None).collect());
         let steps: Vec<Costs> = (0..tiles).map(all).collect();
         let least = Paths::least([NO_WAY; 2], &steps);
+        let onto = Paths::turned(land.grid, &steps);
         Paths {
-            onto: Paths::turned(land.grid, &steps),
-            bare: steps.as_slice().into(),
+            bare: onto.as_slice().into(),
+            onto,
             steps,
             least,
             past: vec![],
@@ -446,37 +453,61 @@ impl Paths {
         if kept.len() > FAR_KEPT {
             kept.clear();
         }
-        let ways = kept.entry(there as u32).or_insert_with(|| self.spread_far(land, there));
-        Some(ways[here]).filter(|w| w.0 != NO_WAY).map(in_tiles)
+        let far = kept.entry(there as u32).or_insert_with(|| {
+            let mut ways = vec![(NO_WAY, 0); land.kind.len()].into_boxed_slice();
+            ways[there].0 = 0;
+            FarWays { done: 0, ways }
+        });
+        if far.done != NO_WAY && (far.done == 0 || far.ways[here].0 > far.done) {
+            self.spread_far(land.grid, far, here);
+        }
+        Some(far.ways[here]).filter(|w| w.0 != NO_WAY).map(in_tiles)
     }
 
-    fn spread_far(&self, land: &Land, goal: usize) -> FarWays {
-        let mut ways = vec![(NO_WAY, 0); land.kind.len()].into_boxed_slice();
-        let mut next = std::collections::BinaryHeap::from([std::cmp::Reverse((0u16, goal as u32))]);
-        ways[goal].0 = 0;
-        while let Some(std::cmp::Reverse((cost, t))) = next.pop() {
-            if cost > ways[t as usize].0 {
-                continue;
-            }
-            let (x, y) = land.grid.place(t as usize);
-            for a in 1..AROUND {
-                // From the tile that step a leads out of.
-                let Some(from) = land.grid.tile(x - STEP_X[a], y - STEP_Y[a]) else { continue };
-                let step = self.bare[from][a];
-                if step == NO_WAY || cost as u32 + step as u32 >= NO_WAY as u32 {
+    /// Goes on from where it was, a little further than to the tile of who asks. Of two ways that cost the
+    /// same the step with the lower number is taken, so it doesn't matter who asks first.
+    fn spread_far(&self, grid: Grid, far: &mut FarWays, here: usize) {
+        let FarWays { done, ways } = far;
+        let mut lists = LISTS.take();
+        lists.resize(DEAREST, vec![]);
+        let from = if *done == 0 { 0 } else { *done + 1 };
+        let mut waiting = 0;
+        for (t, _) in ways.iter().enumerate().filter(|(_, w)| (from..NO_WAY).contains(&w.0)) {
+            lists[ways[t].0 as usize % DEAREST].push(t as u32);
+            waiting += 1;
+        }
+        *done = NO_WAY;
+        let mut now = from;
+        while waiting > 0 && now <= *done {
+            let mut some = std::mem::take(&mut lists[now as usize % DEAREST]);
+            waiting -= some.len();
+            for t in some.drain(..).map(|t| t as usize) {
+                if ways[t].0 != now {
                     continue;
                 }
-                let all = cost + step;
-                if (all, a as u8) < ways[from] {
-                    let better = all < ways[from].0;
-                    ways[from] = (all, a as u8);
-                    if better {
-                        next.push(std::cmp::Reverse((all, from as u32)));
+                if t == here {
+                    *done = now.saturating_add(now / 2).min(NO_WAY - 1).max(1);
+                }
+                for (a, &step) in self.bare[t].iter().enumerate() {
+                    let sum = now.saturating_add(step);
+                    if sum == NO_WAY {
+                        continue;
                     }
+                    // The tile that step a leads out of.
+                    let back = STEP_Y[a] as isize * grid.w as isize + STEP_X[a] as isize;
+                    let known = &mut ways[t.wrapping_add_signed(-back)];
+                    if sum < known.0 {
+                        lists[sum as usize % DEAREST].push(t.wrapping_add_signed(-back) as u32);
+                        waiting += 1;
+                    }
+                    *known = (*known).min((sum, a as u8));
                 }
             }
+            lists[now as usize % DEAREST] = some;
+            now += 1;
         }
-        ways
+        lists.iter_mut().for_each(Vec::clear);
+        LISTS.set(lists);
     }
 
     /// What the way from here to there costs, in tiles of level grass, and the first step of it.
