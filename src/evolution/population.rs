@@ -212,7 +212,7 @@ impl Population {
     pub fn teach(&mut self, genome: &Genome) {
         self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
         for brain in self.brains.iter_mut().flatten() {
-            brain.genome.copy_from_slice(&genome[..]);
+            brain.genome = genome.clone();
         }
     }
 

@@ -7,6 +7,7 @@
 //! and so a slow core holds nobody up.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use rayon::prelude::*;
 
@@ -347,9 +348,9 @@ impl Teacher {
             let mut step = vec![0.0; GENES];
             t.policy_steps.step(&mut step, g, t.recipe.rate);
             t.even.step(&mut step);
-            t.genome.iter_mut().zip(step).for_each(|(w, s)| *w += s);
+            Arc::make_mut(&mut t.genome).iter_mut().zip(step).for_each(|(w, s)| *w += s);
         } else if t.listening == 0 {
-            t.policy_steps.step(&mut t.genome[..], g, t.recipe.rate);
+            t.policy_steps.step(&mut Arc::make_mut(&mut t.genome)[..], g, t.recipe.rate);
         }
         t.critic_steps.step(&mut t.critic, &rest[..critic::SIZE], 2.0 * t.recipe.rate);
     }

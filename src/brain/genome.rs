@@ -1,5 +1,7 @@
 //! The genes of a brain: each is the strength of one connection.
 
+use std::sync::Arc;
+
 use crate::constants::*;
 use crate::rng::Rng;
 
@@ -31,7 +33,14 @@ pub const KEEP: usize = STORE + HIDDEN * MEMORY;
 pub const PUT: usize = KEEP + MEMORY;
 pub const GENES: usize = PUT + JOBS * HIDDEN;
 
-pub type Genome = Box<[f32; GENES]>;
+/// Whoever has the same brain shares one copy of it. In training that is everybody, and with a copy
+/// for each of them most of thinking was waiting for memory.
+pub type Genome = Arc<[f32; GENES]>;
+
+/// A genome from as many numbers.
+pub fn of(genes: &[f32]) -> Genome {
+    Arc::new(genes.try_into().unwrap())
+}
 
 /// Share of the genes that change from parent to child, and by how much next to the spread of a
 /// first brain.
@@ -58,17 +67,13 @@ pub fn keep(gene: f32) -> f32 {
 }
 
 pub fn random(dice: &mut Rng) -> Genome {
-    let mut g = Box::new([0.0; GENES]);
-    for (k, v) in g.iter_mut().enumerate() {
-        *v = spread(k) * dice.normal() as f32;
-    }
-    g
+    Arc::new(std::array::from_fn(|k| spread(k) * dice.normal() as f32))
 }
 
 /// A hidden unit comes from one parent with all its connections, so that what works together stays
 /// together.
 pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
-    let mut child = a.clone();
+    let mut child = **a;
     let from_b: [bool; HIDDEN] = std::array::from_fn(|_| dice.unit() < 0.5);
     for k in (0..HIDDEN).filter(|&k| from_b[k]) {
         for row in 0..INPUTS {
@@ -89,10 +94,11 @@ pub fn cross(a: &Genome, b: &Genome, dice: &mut Rng) -> Genome {
             child[k] = b[k];
         }
     }
-    child
+    Arc::new(child)
 }
 
 pub fn mutate(g: &mut Genome, m: Mutation, dice: &mut Rng) {
+    let g = Arc::make_mut(g);
     // Skips from one change to the next instead of tossing a coin for every gene.
     let skip = |dice: &mut Rng| ((1.0 - dice.unit()).ln() / (1.0 - m.odds).ln()) as usize;
     let mut k = skip(dice);

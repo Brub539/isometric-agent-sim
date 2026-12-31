@@ -1,6 +1,8 @@
 //! Proximal policy optimisation (Schulman et al. 2017) on living islands, where everyone shares one
 //! network. Here is what is learned, and how it is weighed; who lives and learns when, see `school`.
 
+use std::sync::Arc;
+
 use super::adam::Adam;
 use super::critic;
 use super::even::Even;
@@ -105,8 +107,9 @@ impl Trainer {
     pub fn untrained(seed: u64, recipe: Recipe, parts: u32, mind: u32) -> Self {
         let mut dice = Rng::from_seed(seed);
         let mut genome = random(&mut dice);
-        genome[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
-        genome[PUT..].iter_mut().for_each(|v| *v *= 0.1);
+        let first = Arc::make_mut(&mut genome);
+        first[ACT..STORE].iter_mut().for_each(|v| *v *= 0.1);
+        first[PUT..].iter_mut().for_each(|v| *v *= 0.1);
         Trainer {
             critic: critic::begin(&mut dice),
             policy_steps: Adam::new(GENES),
@@ -126,7 +129,7 @@ impl Trainer {
 
     /// Goes on from a brain whose critic is lost.
     pub fn go_on_from(&mut self, brain: &[f32]) {
-        self.genome.copy_from_slice(brain);
+        self.genome = of(brain);
         self.listening = 1;
     }
 
@@ -148,7 +151,7 @@ impl Trainer {
         let (critic, rest) = rest.split_at(critic::SIZE);
         let (policy_steps, rest) = rest.split_at(Adam::saved(GENES));
         let (critic_steps, rest) = rest.split_at(Adam::saved(critic::SIZE));
-        self.genome.copy_from_slice(genome);
+        self.genome = of(genome);
         self.critic.copy_from_slice(critic);
         self.policy_steps.load(policy_steps);
         self.critic_steps.load(critic_steps);
