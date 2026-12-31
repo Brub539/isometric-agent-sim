@@ -901,10 +901,10 @@ fn a_shelter_stands_beside_a_plant_or_a_neighbour_and_one_can_move_on() {
     if w.tiles.plant_at[u] < 0 {
         w.sprout(u, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, SOWN);
     }
-    let plant = w.tiles.plant_at[u];
     building(&mut w, t, WINDBREAK);
+    assert!(w.tiles.plant_at[u] >= 0, "what grows beside it goes on growing");
     building(&mut w, u, WINDBREAK);
-    assert_eq!(w.tiles.plant_at[u], plant, "a tile is wide enough for both");
+    assert!(w.tiles.plant_at[u] < 0, "a home has its square to itself");
     assert_eq!(w.agents.home[0], u as i32);
     let old = w.home_on(t).unwrap();
     assert!(w.homes.owner[old] < 0 && w.may_enter(1, t), "what one leaves stands open");

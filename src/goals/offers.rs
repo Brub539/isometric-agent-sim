@@ -163,7 +163,8 @@ impl World {
     /// Is there room for a home on tile t? A body that looks at a place sees that.
     fn may_begin_home(&self, t: usize) -> bool {
         if self.on_grid {
-            self.could_found(t)
+            // Whoever would live by a field gets a place beside it.
+            self.could_found(t) || self.is_field(t) && self.best_plot(A_WINDBREAK, t, FITS_WITHIN, None).is_some()
         } else {
             self.tiles.work[t] < 0
         }

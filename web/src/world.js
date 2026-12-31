@@ -49,6 +49,7 @@ const SELDOM = 8; // ticks between two such looks
 const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");
+const SITES = "what corner wide deep way".split(" ");
 const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
 /** The engine's names of what changes slowly, or of all the rest. */
 const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ours) === slow).map(([, theirs]) => theirs);
@@ -56,7 +57,7 @@ const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ou
 /** All that a look asks of the engine: lists and calls, and after how many ticks it asks for them again, or
  * which number of the engine has to change before it does. */
 export const WANTS = [
-  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS)], calls: ["goals", "events"] },
+  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("sites", SITES)], calls: ["goals", "events"] },
   { every: SELDOM, lists: [...named(true), "map.kind"], calls: [] },
   { every: BELONGS, lists: [], calls: ["territory"] },
   { when: "turns", lists: [...columns("map", LAND), "tiles.wet", "tiles.ice"], calls: [] }, // the ground has changed
@@ -116,6 +117,7 @@ export class WorldView {
       const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
+    this.readSites(SITES.map((name) => this.engine.find(`sites.${name}`)));
     // The ground and the waters are what people make of them.
     const shaped = this.engine.get("turns")[0];
     if (shaped !== this.shaped) {
@@ -143,11 +145,19 @@ export class WorldView {
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const s = this.selected;
     if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
-    const plots = [...this.standing.all.values()];
+    const plots = [...this.standing.all.values(), ...this.sites];
     const homes = plots.map(({ corner, wide, deep }) => `${corner} ${wide} ${deep}`).join();
     if (homes === this.built) return;
     this.built = homes;
     this.land.build(plots);
+  }
+
+  /** Other buildings than homes. The list is the same one until something about them changes. */
+  readSites([what, corner, wide, deep, way]) {
+    const all = Array.from(what ?? [], (_, k) => ({ what: what[k], corner: corner[k], wide: wide[k], deep: deep[k], way: way[k] })).filter((site) => site.wide > 0);
+    const name = JSON.stringify(all);
+    if (name === this.sited) return;
+    Object.assign(this, { sites: all, sited: name });
   }
 
   /** Notes what happened between people: see EVENTS in names.js. */

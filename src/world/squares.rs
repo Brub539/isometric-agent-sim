@@ -192,7 +192,7 @@ impl World {
     }
 
     /// Does somebody work the ground of tile t?
-    fn is_field(&self, t: usize) -> bool {
+    pub(crate) fn is_field(&self, t: usize) -> bool {
         self.tiles.tilled[t] > WORKED
     }
 
@@ -647,5 +647,52 @@ impl World {
         }
         self.sites.clear(s);
         true
+    }
+
+    /// From now on this building takes so many squares. What stands already keeps its size.
+    pub fn set_size(&mut self, what: usize, size: [u8; 2]) -> bool {
+        let good = what < BUILDINGS && size.iter().all(|n| (1..=LONGEST).contains(n));
+        if good {
+            self.sizes[what] = size;
+        }
+        good
+    }
+
+    /// This building around tile t: with its door that way, or with 4 the best of the four ways, or if none is
+    /// free the way that the ground falls.
+    pub fn plot_for(&self, what: usize, t: usize, way: u8) -> Plot {
+        if way < 4 {
+            return self.plot_around(what, t, way);
+        }
+        self.best_around(what, t).unwrap_or_else(|| self.plot_around(what, t, self.downhill(t)))
+    }
+
+    /// For somebody who watches: what each square of the island is to this building. In one number, from its lowest bit
+    /// on: five bits for why the square itself won't do, one for whether the whole building fits around it, and
+    /// sixteen for its soft patches.
+    pub fn squares_for(&self, what: usize, way: u8) -> Vec<f32> {
+        let ways = if way < 4 { way..way + 1 } else { 0..4 };
+        let one = |t: usize| {
+            let why = match self.why_not(what, t, None) {
+                Why::Free if self.tiles.fire[t] > 0 => Why::Fire,
+                why => why,
+            };
+            let fits = || ways.clone().any(|way| self.fits_on(what, self.plot_around(what, t, way), None).is_ok());
+            let fits = why == Why::Free && fits();
+            (why as u32 | (fits as u32) << 5 | (self.soft_patches(t) as u32) << 6) as f32
+        };
+        (0..self.map.kind.len()).map(one).collect()
+    }
+
+    /// For somebody who watches: whether this building fits around tile t. Why not or 0, the tile that is to blame, how
+    /// many of its patches are firm and how many should be, which family holds the ground or -1, then the
+    /// plot: x, y, squares along x and y, and the way of its door.
+    pub fn judge(&self, what: usize, t: usize, way: u8) -> Vec<f32> {
+        let plot = self.plot_for(what, t, way);
+        let (why, to_blame) = self.fits_on(what, plot, None).err().unwrap_or((Why::Free, t));
+        let held = self.holds_at(t).iter().max_by(|a, b| a.how.total_cmp(&b.how)).filter(|h| h.how >= HOLDS);
+        let told = [why as u8 as f32, to_blame as f32, self.firm(to_blame) as f32, SIZES[what].firm as f32];
+        let lies = [plot.x, plot.y, plot.wide, plot.deep, plot.way as i32].map(|v| v as f32);
+        [&told[..], &[held.map_or(-1.0, |h| h.family as f32)], &lies].concat()
     }
 }

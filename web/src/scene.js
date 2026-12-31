@@ -3,6 +3,7 @@
 
 import { Animals } from "./animals.js";
 import { Dung } from "./dung.js";
+import { Buildings } from "./buildings.js";
 import { Fires } from "./fires.js";
 import { Food } from "./food.js";
 import { Picture, Shade } from "./gl.js";
@@ -42,7 +43,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Buildings].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
@@ -56,6 +57,9 @@ export class Scene {
     this.claims?.forEach((picture) => picture.drop());
     this.claims = [4, 5].map((unit) => new Picture(this.gl, unit, ...blocks));
     this.claimed = undefined;
+    this.squares?.drop();
+    this.squares = new Picture(this.gl, 6, land.width, land.height);
+    this.ruled = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
     this.calm = CALM;
@@ -90,6 +94,10 @@ export class Scene {
       land.forEach((picture, k) => this.claims[k].load(picture));
     }
     this.claimed = claimed;
+    if (view.grid?.picture && this.ruled !== view.grid.version) {
+      this.ruled = view.grid.version;
+      this.squares.load(view.grid.picture);
+    }
     const still = this.still(view);
     this.solids.forEach((kind) => kind.gather(view, dt, still));
     const scene = this.describe(view);
@@ -149,6 +157,8 @@ export class Scene {
       claims: this.claims[0],
       rivals: this.claims[1],
       claiming: NEAR_BY + (1 - NEAR_BY) * clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])),
+      squares: this.squares,
+      gridding: view.grid?.on && view.grid.picture ? 1 : 0,
       heights: this.terrain.heights,
       shade: this.shade,
     };

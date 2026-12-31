@@ -6,6 +6,8 @@ import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
+import { Placing } from "./placing.js";
+import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
 import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal } from "./names.js";
 import { Pace } from "./pace.js";
@@ -31,7 +33,7 @@ const READING = 4000; // milliseconds for which it says whose land was tapped
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null };
-let engine, view, scene, training, pulse, shaping;
+let engine, view, scene, training, pulse, shaping, placing, sizes;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
@@ -110,6 +112,7 @@ function visit(t) {
 
 /** What a tap on the island opens: a person, or else a home, or else whose land it is there. */
 function tap(x, y) {
+  if (placing.on) return placing.judge(view.camera.tileAt(x, y));
   if (shaping.tool) return shape(view.camera.tileAt(x, y));
   const i = view.at(x, y);
   const home = i >= 0 ? -1 : view.homeAt(x, y);
@@ -138,6 +141,13 @@ async function shape(t) {
   if (!came) return;
   look();
   if (shaping.tool === tool) shaping.tell(t, view.land, came);
+}
+
+/** Shows at once what came of a change, and whether it was made. */
+function seen(came) {
+  if (!came) return false;
+  look();
+  return came.done;
 }
 
 /** Asks for the brain of forager i. Its connections stay as they are for life; its thoughts come with every look. */
@@ -172,6 +182,7 @@ function show(name) {
 function look() {
   view.look();
   view.mark(engine.events());
+  placing?.look(false, view.now.tick);
   if (view.selected >= 0) think();
   else if (document.body.classList.contains("watching")) follow(-1);
 }
@@ -295,6 +306,16 @@ const tells = (what) => parent !== window && parent.postMessage(what, "*");
 
 function wire() {
   shaping = new Shaping($("shaping"), $("shape"), () => (view.marked = -1));
+  placing = view.grid = new Placing($("placing"), $("grid"), {
+    more: (...calls) => engine.more(...calls),
+    ask: (...call) => engine.ask(...call),
+    width: () => view.land.width,
+    build: async (call) => seen(await engine.build(call, about())),
+    shape: async (what, t) => seen(await engine.shape(what, t, about())),
+  }, () => {});
+  const only = (one, other, close) => one.addEventListener("click", () => one.getAttribute("aria-pressed") === "true" && other.getAttribute("aria-pressed") === "true" && close());
+  only($("grid"), $("shape"), () => shaping.choose(null));
+  only($("shape"), $("grid"), () => placing.open(false));
   $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
   $("new").onclick = () => {
     begin(Math.floor(Math.random() * 1e6));

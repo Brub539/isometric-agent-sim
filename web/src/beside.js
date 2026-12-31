@@ -19,6 +19,7 @@ const ALONE = { longest: 12, most: 1 }; // on the page's own thread, which has t
  * beginStory: told                      an island out of the training: its tick, and `until` which it was lived
  * live: { ticks, longest, about, bare } so many ticks at most, and a look, or bare: only which tick it is
  * shape: { what, t, about }              somebody shapes the ground from outside: what came of it, and a look
+ * build: { call, about }                 the same by any other call that answers whether it was done
  * ask: about                            more calls: [name, ...arguments]
  */
 function keeper(port, Door) {
@@ -64,6 +65,7 @@ function keeper(port, Door) {
       return { ...now, lived, alive, took: performance.now() - begun };
     },
     shape: ({ what, t, about }) => ({ ...door.shape(what, t), ...look(true, about) }),
+    build: ({ call: [name, ...rest], about }) => ({ done: door.calls[name](...rest) > 0, ...look(true, about) }),
     ask: (about) => ({ answers: asked(about) }),
   };
   let last = Promise.resolve();
@@ -187,9 +189,18 @@ export class Beside extends Engine {
    * Shapes tile t: see `shape` in engine.js. What the island has lived ahead of the page goes by at once, so that
    * the page sees what comes of it. Null if there is another island by then.
    */
-  async shape(what, t, about) {
+  shape(what, t, about) {
+    return this.change({ shape: { what, t, about } });
+  }
+
+  /** The same for another call of the engine that changes something: [name, ...arguments]. */
+  build(call, about) {
+    return this.change({ build: { call, about } });
+  }
+
+  async change(message) {
     const { island } = this;
-    const { done, firm, ...look } = await this.say({ shape: { what, t, about } });
+    const { done, firm, ...look } = await this.say(message);
     if (island !== this.island) return null;
     const past = this.ahead.map(({ answers }) => answers.events);
     look.answers.events = Float32Array.from([...past, look.answers.events].flatMap((list) => [...(list ?? [])]));

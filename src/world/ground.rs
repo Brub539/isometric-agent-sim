@@ -15,9 +15,19 @@ impl World {
     /// How many of the 4 by 4 patches of tile t carry something. Those along water and along the edge of
     /// a cliff give way, open water carries nothing, and each pillar holds up four.
     pub fn firm(&self, t: usize) -> u32 {
+        if self.map.floored(t) {
+            return PATCHES;
+        }
+        let held = PILLAR_HOLDS * self.map.props[t] as u32;
+        (PATCHES - self.soft_patches(t).count_ones() + held).min(PATCHES)
+    }
+
+    /// Which of the patches of tile t are soft, a bit for each, whatever pillars there are among them. None under a
+    /// floor.
+    pub fn soft_patches(&self, t: usize) -> u16 {
         let map = &self.map;
         if map.floored(t) {
-            return PATCHES;
+            return 0;
         }
         let mut soft = if map.kind[t] <= FRESH { u16::MAX } else { 0 };
         let (x, y) = map.grid.place(t);
@@ -28,7 +38,7 @@ impl World {
                 soft |= EDGES[a];
             }
         }
-        (PATCHES - soft.count_ones() + PILLAR_HOLDS * map.props[t] as u32).min(PATCHES)
+        soft
     }
 
     /// The strongest home that the ground on tile t carries.

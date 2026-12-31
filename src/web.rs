@@ -8,6 +8,7 @@ use crate::brain::genome::{of, Mutation, GENES};
 use crate::brain::network::odds;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
+use crate::constants::{BUILDINGS, SIZES as TAKES};
 use crate::evolution::groups::Watcher;
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
@@ -16,6 +17,7 @@ use crate::simulation::World;
 use crate::training::island::{ROOM_FOR_ONE, SIZES};
 use crate::training::ppo::*;
 use crate::training::school::*;
+use crate::world::board::BOARD;
 
 const ALL: u32 = (1 << PARTS.len()) - 1;
 
@@ -381,6 +383,77 @@ pub extern "C" fn shape(what: usize, t: usize) -> bool {
 #[no_mangle]
 pub extern "C" fn firm(t: usize) -> u32 {
     on(|p| p.island.as_ref().map_or(0, |i| i.world.firm(t)))
+}
+
+/// The table of sizes: for each building the squares across and deep today or 0 0, those proposed and those in
+/// force, the patches that must be firm, whether it has a door, and the squares it keeps from any roof.
+#[no_mangle]
+pub extern "C" fn sizes() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers.clear();
+        for (size, now) in TAKES.iter().zip(&island.world.sizes) {
+            let both = [size.today.unwrap_or([0, 0]), size.proposed, *now];
+            p.numbers.extend(both.as_flattened().iter().map(|&n| n as f32));
+            p.numbers.extend([size.firm as f32, size.door as u8 as f32, size.apart as f32]);
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// From now on this building takes so many squares. What stands already keeps its size.
+#[no_mangle]
+pub extern "C" fn resize(what: usize, across: u8, deep: u8) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_size(what, [across, deep])))
+}
+
+/// Every square of the island for one building with its door that way, or any way with 4: see `World::squares_for`.
+#[no_mangle]
+pub extern "C" fn squares(what: usize, way: u8) -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers = island.world.squares_for(what, way);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Would this building stand around tile t, with its door that way? See `World::judge`.
+#[no_mangle]
+pub extern "C" fn judge(what: usize, t: usize, way: u8) -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers = island.world.judge(what, t, way);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Puts it up there, by the same rules. False if it does not fit.
+#[no_mangle]
+pub extern "C" fn put_up(what: usize, t: usize, way: u8) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let plot = island.world.plot_for(what, t, way);
+        island.world.put_up(what, plot).is_ok()
+    })
+}
+
+/// An island with nobody on it, and one of everything laid out beside a stream, with the sizes given: two numbers
+/// for each building. Answers with six for each thing: what, its corner or -1 where there was no room, squares along
+/// x and y, the way of its door and its middle square.
+///
+/// # Safety
+/// `sizes` must point at twice BUILDINGS numbers.
+#[no_mangle]
+pub unsafe extern "C" fn lay_out(sizes: *const f32) -> bool {
+    let sizes = std::slice::from_raw_parts(sizes, 2 * BUILDINGS);
+    let sizes = std::array::from_fn(|k| [sizes[2 * k] as u8, sizes[2 * k + 1] as u8]);
+    on(|p| {
+        let set = Settings { w: 128, h: 128, founders: 34, parts: ALL };
+        let mut island = Population::new(set, BOARD.0, vec![], Customs { mind: WHOLE, ..Customs::default() });
+        p.numbers = island.world.lay_out(sizes);
+        p.island = Some(island);
+        tell(&mut p.answer, p.numbers[..].column())
+    })
 }
 
 /// What happened between people since the last call.
