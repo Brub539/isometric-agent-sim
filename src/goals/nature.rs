@@ -28,10 +28,11 @@ impl World {
     /// and its strength come on top.
     pub fn pace_at(&self, i: usize, trade: usize) -> f64 {
         let a = &self.agents;
+        let ground = self.on_own_ground(i, KNOWS_GROUND);
         if !self.set.has(NATURE) {
-            return 1.0;
+            return ground;
         }
-        between(PRACTICE, a.practice[i][trade])
+        ground * between(PRACTICE, a.practice[i][trade])
             * between(HASTE, a.careful[i])
             * (1.0 - TIRED_WORKS * self.weary(i))
     }

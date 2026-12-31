@@ -3,10 +3,10 @@
 export const HIDDEN = 64;
 export const MEMORY = 16;
 const PLACES = 17; // the tile underfoot, fifteen where it could go, and what it is at already
-export const PLACE = 96; // numbers a brain gets about one place
-export const SELF = 94; // numbers it gets about its own body
-export const GOALS = 28; // what it can set out to do
-const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land
+export const PLACE = 100; // numbers a brain gets about one place
+export const SELF = 97; // numbers it gets about its own body
+export const GOALS = 29; // what it can set out to do
+const CLAIM = ["group", "how", "rival", "part", "family", "postat", "posted", "post"]; // what is known of a block of land
 
 /** One time that a brain was asked, layer by layer: name and how many numbers. */
 const THOUGHT = [
@@ -117,8 +117,8 @@ export class Engine extends Door {
   }
 
   /** Who belongs together: a group and a family for each row of people, or -1. And for each block of 4 by 4
-   * tiles the group that has the most of it and how much, from 0 to 1, the same of its rival, and the family
-   * with the largest part. */
+   * tiles the group that has the most of it and how much, from 0 to 1, the same of its rival, the family
+   * with the largest part, and the post there: its tile, whose it is and how plain. */
   territory() {
     const all = this.ask("territory");
     const [n, blocks] = [all[0], (all.length - 1 - 2 * all[0]) / CLAIM.length];

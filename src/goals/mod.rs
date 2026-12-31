@@ -145,6 +145,7 @@ impl World {
             BOW_MAKING => at(self.map.wood[t]),
             SPEAR_MAKING => nearest(&|n| self.map.trees_at(n)),
             LIGHT_FIRE => at(self.map.wood[t]),
+            MARK_LAND => nearest(&|n| self.may_post(i, n)),
             WALL => {
                 let (x, y) = self.map.grid.place(t);
                 (1..AROUND).filter_map(|k| self.map.grid.tile(x + STEP_X[k], y + STEP_Y[k])).find(|&n| self.may_raise(i, n)).map(|n| (n, None))

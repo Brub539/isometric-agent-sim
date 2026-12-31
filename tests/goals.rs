@@ -4,6 +4,8 @@ use isosim_engine::constants::*;
 use isosim_engine::goals::{Do, JobEnd};
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
+use isosim_engine::world::posts::Post;
+use isosim_engine::world::Kind;
 
 const ALL: u32 = (1 << PARTS.len()) - 1;
 
@@ -13,7 +15,9 @@ fn morning(seed: u64) -> (World, Vec<usize>) {
     w.begin_lived_in(YEAR / 4, YEAR / 4 + DAY);
     w.tick = YEAR / 4 / DAY * DAY + 60;
     w.look_around();
-    let some = (0..w.agents.len()).filter(|&i| w.agents.age[i] >= ADULT && w.agents.home[i] >= 0).collect();
+    let some = (0..w.agents.len())
+        .filter(|&i| w.agents.age[i] >= ADULT && w.agents.home[i] >= 0)
+        .collect();
     (w, some)
 }
 
@@ -50,7 +54,11 @@ fn share(goal: u8, before: fn(&mut World, usize), there: fn(&World, usize) -> bo
             before(&mut w, i);
             all += 1;
             if told(&mut w, i, goal, 600).is_some() {
-                assert!(there(&w, i), "{} is said to be done and is not there", GOAL_KINDS[goal as usize].0);
+                assert!(
+                    there(&w, i),
+                    "{} is said to be done and is not there",
+                    GOAL_KINDS[goal as usize].0
+                );
                 done += 1;
             }
         }
@@ -67,7 +75,8 @@ fn whoever_is_told_to_make_a_barrel_or_an_iron_edge_mostly_gets_there_from_nothi
         w.homes.strength[h] = SOUND_HUT;
         (w.homes.barrels[h], w.homes.wood[h]) = (0.0, 0.0);
     };
-    let barrels = |w: &World, i: usize| w.homes.barrels[w.home_on(w.agents.home[i] as usize).unwrap()] > 0.9;
+    let barrels =
+        |w: &World, i: usize| w.homes.barrels[w.home_on(w.agents.home[i] as usize).unwrap()] > 0.9;
     let barrel = share(COOPER, bare, barrels);
     assert!(barrel > 0.6, "barrels {barrel}");
     let iron = share(SMITH, bare, |w, i| w.agents.iron[i] > 0.0);
@@ -141,4 +150,85 @@ fn practice_makes_quick_and_is_forgotten() {
         w.step(&rest);
     }
     assert!(w.agents.practice[i][WOODWORK] < 0.98);
+}
+
+/// Everybody else is out of the way, and i stands on open ground of nobody.
+fn alone(seed: u64) -> (World, usize, usize) {
+    let (mut w, some) = morning(seed);
+    let i = some[0];
+    let t = (0..w.map.kind.len()).find(|&t| w.may_post(i, t) && w.map.trees_at(t)).unwrap();
+    let (x, y) = w.map.grid.centre(t);
+    for j in (0..w.agents.len()).filter(|&j| j != i) {
+        w.agents.energy[j] = 0.0;
+    }
+    (w.agents.x[i], w.agents.y[i], w.agents.home[i]) = (x, y, -1);
+    w.look_around();
+    (w, i, t)
+}
+
+#[test]
+fn people_can_mark_land_as_theirs() {
+    let theirs = |w: &World, i: usize| {
+        let at = w.agents.goal_at[i] as usize;
+        w.post_at(at).is_some_and(|p| p.family == w.household_of(i) && p.sound >= 0.95)
+    };
+    assert!(share(MARK_LAND, |_, _| {}, theirs) > 0.9);
+}
+
+#[test]
+fn a_post_keeps_land_while_nobody_is_there_until_it_falls() {
+    let (mut w, i, t) = alone(41);
+    let family = w.household_of(i);
+    let far = (0..w.posts.len()).find(|&b| b != w.block_of(t) && w.posts[b].family < 0).unwrap();
+    w.agents.energy[i] = 0.0;
+    for b in [w.block_of(t), far] {
+        w.holds.use_land(b, family, 0.6);
+    }
+    let b = w.block_of(t);
+    w.posts[b] = Post { tile: t as i32, family, sound: 1.0 };
+    let has = |w: &World, b: usize| {
+        w.holds.0[b].iter().find(|h| h.family == family).map_or(0.0, |h| h.how)
+    };
+    (0..3 * DAY).for_each(|_| w.step(&vec![REST; w.agents.len()]));
+    assert!(has(&w, b) > 0.45 && has(&w, far) < 0.25, "{} and {}", has(&w, b), has(&w, far));
+    (0..12 * DAY).for_each(|_| w.step(&vec![REST; w.agents.len()]));
+    assert!(w.posts[b].family < 0 && has(&w, b) < 0.3);
+}
+
+#[test]
+fn whoever_wants_its_own_post_there_takes_the_other_down_first() {
+    let (mut w, i, t) = alone(42);
+    let b = w.block_of(t);
+    w.posts[b] = Post { tile: t as i32, family: 9999, sound: 1.0 };
+    let (mut torn, mut set) = (None, None);
+    w.order(i, MARK_LAND, t, None);
+    for tick in 0..400 {
+        well(&mut w, i);
+        let mut acts = vec![REST; w.agents.len()];
+        match w.pursue(i) {
+            Do::Act(act) => acts[i] = act,
+            Do::Done => break,
+            Do::Stuck => panic!("stuck"),
+        }
+        w.step(&acts);
+        for e in &w.events {
+            match e.kind {
+                Kind::Unposted => torn = Some(tick),
+                Kind::Posted => set = Some(tick),
+                _ => {}
+            }
+        }
+    }
+    assert!(torn.unwrap() + 5 <= set.unwrap());
+    assert_eq!(w.posts[b].family, w.household_of(i));
+}
+
+#[test]
+fn whoever_knows_the_ground_works_and_picks_faster_there() {
+    let (mut w, i, t) = alone(43);
+    let strange = (w.pace_at(i, WOODWORK), w.on_own_ground(i, KNOWS_GROUND));
+    w.holds.use_land(w.block_of(t), w.household_of(i), 1.0);
+    let own = (w.pace_at(i, WOODWORK), w.on_own_ground(i, KNOWS_GROUND));
+    assert_eq!(strange.1, 1.0);
+    assert!(own.0 > 1.3 * strange.0 && own.1 > 1.3, "{strange:?} and {own:?}");
 }

@@ -5,6 +5,7 @@ use super::*;
 use crate::agent::hands::Source;
 use crate::agent::weapons::Craft;
 use crate::world::mines::Ware;
+use crate::world::posts::POST_DONE;
 
 /// Ticks for which one waits for an answer when courting, and for an animal or a person to come into reach.
 const COURTS_FOR: i32 = 24;
@@ -55,6 +56,7 @@ impl World {
             EMPTY_PAIL => self.by_hand(i, POUR, 1),
             HANDIWORK => self.by_hand(i, MAKE, 12),
             UNDO => self.by_hand(i, BREAK, 4),
+            MARK_LAND => self.mark_land(i, at),
             _ => Do::Done,
         };
         if let Do::Act(9..) = next {
@@ -73,6 +75,29 @@ impl World {
     }
 
     /// One act on what is here, so many times.
+    /// Fetches a stake, takes down what others put up there, and sets up or renews its own.
+    fn mark_land(&mut self, i: usize, at: usize) -> Do {
+        let family = self.household_of(i);
+        if self.post_at(at).is_some_and(|p| p.family == family && p.sound >= POST_DONE) {
+            return Do::Done;
+        }
+        if let Some(next) = self.fetch(i, Ware::Wood, POST_WOOD) {
+            // The rest of the stake is enough once it is begun.
+            if !(self.tile(i) == at && self.can_post(i, at)) {
+                return next;
+            }
+        }
+        self.now_does(i, CARRIES);
+        if let Some(next) = self.go(i, at) {
+            return next;
+        }
+        if self.wants_to_make(i, Craft::Post) {
+            self.work(i, MAKE)
+        } else {
+            Do::Stuck
+        }
+    }
+
     fn by_hand(&mut self, i: usize, act: u8, times: i32) -> Do {
         let did = self.agents.goal_did[i];
         if did >= times || did > 0 && !self.can(i, act) {

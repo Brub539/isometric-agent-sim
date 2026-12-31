@@ -394,7 +394,7 @@ pub extern "C" fn events() -> bool {
 }
 
 /// Who belongs together and who holds which land, as a watcher sees it: how many rows of people there
-/// are, the group of each or -1, the family of each, and then for each block of BLOCK tiles the five
+/// are, the group of each or -1, the family of each, and then for each block of BLOCK tiles the eight
 /// numbers of a `Claim`. Ask now and then, not every tick.
 #[no_mangle]
 pub extern "C" fn territory() -> bool {
@@ -404,7 +404,9 @@ pub extern "C" fn territory() -> bool {
         p.numbers = vec![seen.people.len() as f32];
         p.numbers.extend(seen.people.iter().chain(&seen.families).map(|&g| g as f32));
         for c in &seen.blocks {
+            let (at, whose, sound) = c.post;
             p.numbers.extend([c.group as f32, c.how, c.rival as f32, c.part, c.family as f32]);
+            p.numbers.extend([at as f32, whose as f32, sound]);
         }
         tell(&mut p.answer, p.numbers[..].column())
     })

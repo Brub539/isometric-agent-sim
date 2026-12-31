@@ -188,7 +188,8 @@ impl World {
             let ground = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
             let settle = homeless && ground && self.home_on(t).is_none() && self.tiles.work[t] < 0;
             let wall = walls && self.may_wall(i, t);
-            if !settle && !wall {
+            let post = self.may_post(i, t);
+            if !settle && !wall && !post {
                 continue;
             }
             let mut place = [0.0; PLACE];
@@ -196,7 +197,7 @@ impl World {
             self.see_near(i, here, t, 6.0 / (6.0 + steps as f32), &mut place);
             place[P_WOOD] = self.map.wood_at(t) as u8 as f32;
             place[P_OTHERS] = self.others_at(i, t);
-            out.near.push(Near { tile: t as u32, place, can: [settle, wall] });
+            out.near.push(Near { tile: t as u32, place, can: [settle, wall, post] });
             seen[n] = t;
             n += 1;
             if n == SITES {

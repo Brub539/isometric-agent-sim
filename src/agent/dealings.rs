@@ -141,7 +141,8 @@ impl World {
         let a = &self.agents;
         let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
         let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
-        let power = self.power(i);
+        // Whoever is struck on land that it knows gives way less.
+        let power = self.power(i) * self.on_own_ground(i, STANDS_GROUND) / self.on_own_ground(j, STANDS_GROUND);
         self.turn_to(i, there);
         let wound = self.parry(j, BLOW * power, here, me);
         self.agents.hurt[j] += wound;

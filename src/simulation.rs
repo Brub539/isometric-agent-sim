@@ -15,6 +15,7 @@ use crate::settings::*;
 use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
 use crate::world::holds::Holds;
+use crate::world::posts::{Post, NO_POST};
 use crate::world::signs::Signs;
 use crate::world::terrain::{Grid, Land};
 use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
@@ -91,6 +92,8 @@ pub struct World {
     pub known: Known,
     pub signs: Signs,
     pub holds: Holds,
+    /// The post in each block of land.
+    pub posts: Vec<Post>,
 }
 
 impl World {
@@ -143,6 +146,7 @@ impl World {
             paths: Paths::new(&map),
             known: Known::default(),
             signs: Signs::new(set.w, set.h),
+            posts: vec![NO_POST; set.w.div_ceil(BLOCK) * set.h.div_ceil(BLOCK)],
             holds: Holds::new(set.w, set.h),
             set,
             map,

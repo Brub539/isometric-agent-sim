@@ -80,7 +80,7 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 /// The last is what one is at already.
 pub const PLACES: usize = 2 + WAYS;
-pub const PLACE: usize = 96;
+pub const PLACE: usize = 100;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -179,6 +179,12 @@ pub const P_HEAP_STONE: usize = 93;
 pub const P_HEAP_ORE: usize = 94;
 /// How much wood that home still takes until its next step stands.
 pub const P_LACKS: usize = 95;
+/// How much of the land there its own family has, and the family of others that has the most; and how plain a
+/// post there is that says so, of its own or of others.
+pub const P_OWN_LAND: usize = 96;
+pub const P_THEIR_LAND: usize = 97;
+pub const P_OWN_POST: usize = 98;
+pub const P_THEIR_POST: usize = 99;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -208,7 +214,7 @@ pub const P_DAMP: usize = 80;
 pub const P_JOINS: usize = 81;
 
 /// And what it feels of itself.
-pub const SELF: usize = 94;
+pub const SELF: usize = 97;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -324,6 +330,11 @@ pub const S_PATIENT: usize = 87;
 pub const S_CAREFUL: usize = 88;
 /// How practised it is in each trade.
 pub const S_TRADES: usize = 89;
+/// The hour, from 0 at dawn to 1 at the next, and how much of a day is left until it is dark, or by night until
+/// it is light.
+pub const S_HOUR: usize = 94;
+pub const S_UNTIL_DARK: usize = 95;
+pub const S_UNTIL_LIGHT: usize = 96;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -374,7 +385,9 @@ pub const PITS: u32 = 1 << 27;
 pub const EARTHWORKS: u32 = 1 << 28;
 /// People differ: what they have practised, and how careful, bold and patient they are.
 pub const NATURE: u32 = 1 << 29;
-pub const PARTS: [&str; 30] = [
+/// Land is worth something to the family that holds it, and posts say whose it is.
+pub const LAND: u32 = 1 << 30;
+pub const PARTS: [&str; 31] = [
     "ageing",
     "night",
     "temperature",
@@ -405,4 +418,5 @@ pub const PARTS: [&str; 30] = [
     "pits",
     "earthworks",
     "nature",
+    "land",
 ];

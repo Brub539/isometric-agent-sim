@@ -4,6 +4,7 @@
 //! that of its families together. Where two of them use the same block both have a part of it, and it
 //! is in dispute until one lets go.
 
+use super::posts::Post;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -45,11 +46,15 @@ impl Holds {
         all[k].how += won;
     }
 
-    fn fade(&mut self, left: f32) {
-        for h in self.0.iter_mut().flatten() {
-            h.how *= left;
-            if h.how < 0.005 {
-                *h = NONE;
+    /// Time takes so much from every hold, and less where a post of that family stands.
+    fn fade(&mut self, some: f32, posts: &[Post]) {
+        for (all, post) in self.0.iter_mut().zip(posts) {
+            for h in all {
+                let kept = if h.family == post.family { POST_KEEPS * post.sound } else { 0.0 };
+                h.how *= 1.0 - some * (1.0 - kept);
+                if h.how < 0.005 {
+                    *h = NONE;
+                }
             }
         }
     }
@@ -82,10 +87,12 @@ impl World {
                 let (b, family) = (self.block_of(t), self.household_of(i));
                 self.holds.use_land(b, family, much as f32);
             }
+            self.posts_speak(every);
         }
         let wear = self.every(WEAR_EVERY);
         if self.tick % wear == 0 {
-            self.holds.fade(1.0 - wear as f32 * LETS_GO);
+            self.holds.fade(wear as f32 * LETS_GO, &self.posts);
+            self.wear_posts(wear);
         }
     }
 

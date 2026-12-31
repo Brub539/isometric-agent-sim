@@ -25,6 +25,8 @@ pub enum Craft {
     Bow,
     /// Out of a hide, from a kill that lies here or is in the hands.
     Shield,
+    /// Out of a piece of wood that one carries: a post that says whose land it is.
+    Post,
 }
 
 impl World {
@@ -115,6 +117,8 @@ impl World {
             (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
             (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
+            // Nobody puts one up by the way: only whoever has set out to.
+            (a.makes[i] == 1 + Craft::Post as u8 && self.can_post(i, t), Craft::Post),
         ];
         let makes = a.makes[i];
         let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
@@ -144,6 +148,7 @@ impl World {
             Craft::Iron => return self.smelt(i, t),
             Craft::Blocks => return self.dress(i),
             Craft::Barrel => return self.cooper(i, t),
+            Craft::Post => return self.work_on_post(i, t),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }

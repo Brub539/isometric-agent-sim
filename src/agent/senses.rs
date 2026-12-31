@@ -292,6 +292,12 @@ impl World {
         o[S_SEASON] = self.warm_days() as f32;
         o[S_TURNS] = self.turning() as f32;
         o[S_SUN] = self.sun_side() as f32;
+        if self.set.has(NIGHT) {
+            let hour = (self.tick % DAY) as f64 / DAY as f64;
+            o[S_HOUR] = hour as f32;
+            o[S_UNTIL_DARK] = (DAYLIGHT - hour).max(0.0) as f32;
+            o[S_UNTIL_LIGHT] = if hour < DAYLIGHT { 0.0 } else { (1.0 - hour) as f32 };
+        }
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;

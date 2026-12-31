@@ -158,7 +158,7 @@ impl World {
         let grown = (self.agents.age[i] as f64 / ADULT as f64).min(1.0);
         // From five on children find a good part of their own food [real: up to half among the Hadza].
         let skill = CHILD_SKILL + (1.0 - CHILD_SKILL) * grown * grown;
-        skill * self.sees_to_pick() * self.vigour(i)
+        skill * self.sees_to_pick() * self.vigour(i) * self.on_own_ground(i, KNOWS_GROUND)
     }
 
     /// How well i can tell food from the rest in this light, next to full day. The glow of a fire is not enough for that.

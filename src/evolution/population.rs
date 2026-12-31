@@ -8,7 +8,7 @@ use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
 use crate::brain::packed::Packed;
-use crate::brain::{lean, Bent, Brain, PLACES_KNOWN, TASTES};
+use crate::brain::{lean, Bent, Brain, HOURS, PLACES_KNOWN, TASTES};
 use crate::goals::Do;
 use crate::agent::senses::Senses;
 use crate::rng::Rng;
@@ -52,6 +52,9 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
         }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    if mind & HOURS == 0 {
+        s.me[S_HOUR..=S_UNTIL_LIGHT].fill(0.0);
+    }
     world.sense_goal(i, world.tile(i), world.agents.goal_why[i], &mut s);
     kin.feel(world, i, &mut s);
     brain.senses = s;

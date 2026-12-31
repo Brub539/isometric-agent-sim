@@ -78,7 +78,7 @@ impl World {
             let (hx, hy) = self.map.grid.centre(self.homes.tile[h] as usize);
             self.raided(h) && (hx - self.agents.x[i]).hypot(hy - self.agents.y[i]) <= EARSHOT
         });
-        self.frightened(i) as u32 | (raided as u32) << 1 | self.cry(i) << 2
+        self.frightened(i) as u32 | (raided as u32) << 1 | self.cry(i) << 2 | (self.trespassed(i) as u32) << 4
     }
 
     /// i has thought about how things are.
@@ -113,10 +113,10 @@ impl World {
         }
         if (self.tick + i as i32) % LOOKS_UP == 0 {
             let (old, new) = (was >> ALARMS, self.alarms_now(i));
-            if new & !old & 3 != 0 {
+            if new & !old & 0b10011 != 0 {
                 return Some(STARTLED);
             }
-            if new >> 2 > old >> 2 {
+            if new >> 2 & 3 > old >> 2 & 3 {
                 return Some(CALLED);
             }
             self.agents.minds[i] = self.agents.minds[i] & ((1 << ALARMS) - 1) | new << ALARMS;

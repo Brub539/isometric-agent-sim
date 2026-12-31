@@ -55,7 +55,7 @@ impl World {
     }
 
     /// Whoever strikes another is less of a friend to them, so quarrels can break up a group.
-    pub(super) fn estrange(&mut self, i: usize, j: usize) {
+    pub(crate) fn estrange(&mut self, i: usize, j: usize) {
         let how = self.known.get(i, j);
         self.known.set(i, j, how * AFTER_BLOWS);
     }

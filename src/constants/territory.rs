@@ -42,6 +42,26 @@ pub const LONG_ARM: f64 = 16.0;
 /// What a tick takes from a family's hold: half is gone after two days in which nobody came.
 pub const LETS_GO: f32 = 0.00043;
 
+/// What land is worth to whoever holds it. On ground that the family has altogether, somebody finds, picks,
+/// cuts and stalks faster by this share, since it knows where everything is, and strikes harder by this one,
+/// since it knows where to stand [chosen; residents mostly win against intruders in animals, Kokko 2006].
+pub const KNOWS_GROUND: f64 = 0.4;
+pub const STANDS_GROUND: f64 = 0.4;
+/// Somebody sees to it when strangers walk on land of which its family has at least so much.
+pub const OWN_LAND: f32 = 0.3;
+/// A notched post says whose land it is while nobody is there: ticks of work with a sharp edge, and the share
+/// of a load of wood that goes into it.
+pub const POST_WORK: f64 = 10.0;
+pub const POST_WOOD: f64 = 0.25;
+/// What a sound post does for the hold of a family next to somebody who lives there, and how much of what
+/// time takes from that hold it keeps.
+pub const POST_SPEAKS: f64 = 0.3;
+pub const POST_KEEPS: f32 = 0.75;
+/// What weather takes from a post in a tick: it is half gone after three days [chosen]. Below the second it
+/// says nothing more, and falls.
+pub const POST_WEARS: f32 = 0.00029;
+pub const POST_FALLS: f32 = 0.1;
+
 /// What stands somewhere, a home, a wall or a single load, is as plain a sign of its owner as this.
 pub const STANDS_FOR: f32 = 0.8;
 /// So many people in view count as a crowd.

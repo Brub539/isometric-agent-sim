@@ -17,6 +17,7 @@ pub mod passage;
 pub mod paths;
 pub mod pits;
 pub mod plants;
+pub mod posts;
 pub mod plots;
 pub mod relief;
 pub mod rivers;
@@ -226,6 +227,9 @@ pub enum Kind {
     Dug,
     Heaped,
     Propped,
+    /// A post was put up that says whose land it is, or one of others was taken down.
+    Posted,
+    Unposted,
 }
 
 table! {

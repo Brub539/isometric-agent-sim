@@ -328,6 +328,7 @@ impl World {
         near: f32,
         place: &mut [f32; PLACE],
     ) {
+        self.see_land(i, t, near, place);
         if !self.set.has(EARTHWORKS) {
             return;
         }

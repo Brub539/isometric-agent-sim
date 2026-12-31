@@ -10,7 +10,7 @@ export const YEAR = 4800; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped", "posted", "unposted"];
 
 /** What people die of, in the order of the engine. */
 export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire"];
@@ -28,7 +28,7 @@ export const SENSES = {
   Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64, 73, 74, 76, 77, 78, 80],
   Weapons: [41, 42, 43, 44, 45, 46],
   Walls: [47, 48, 49, 50, 51, 52, 53, 54, 81],
-  Territory: [66, 67, 68],
+  Territory: [66, 67, 68, 96, 97, 98, 99],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
   Loads: [92, 93, 94],
@@ -66,6 +66,7 @@ export const GOALS = [
   ["Pour water", "Pours water"],
   ["Handiwork", "Works with its hands"],
   ["Take apart", "Takes a wall apart"],
+  ["Mark the land", "Marks its land"],
 ];
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
@@ -89,7 +90,7 @@ export const CHOICES_SHORT = {
   Hunt: kinds("Hunt"),
   Fight: kinds("Attack", "Raid", "Take apart"),
   Fire: kinds("Light a fire", "Firewood", "Pour water"),
-  Build: kinds("Build a home", "Set stone", "Raise a wall"),
+  Build: kinds("Build a home", "Set stone", "Raise a wall", "Mark the land"),
   Make: kinds("Stone tool", "Iron edge", "Barrel", "Spear", "Bow", "Handiwork"),
 };
 

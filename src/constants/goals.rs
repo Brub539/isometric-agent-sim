@@ -34,8 +34,9 @@ pub const PICK_UP: u8 = 24;
 pub const EMPTY_PAIL: u8 = 25;
 pub const HANDIWORK: u8 = 26;
 pub const UNDO: u8 = 27;
+pub const MARK_LAND: u8 = 28;
 /// What each is called, and what sort of thing it is, for whoever watches.
-pub const GOAL_KINDS: [(&str, u8); 28] = [
+pub const GOAL_KINDS: [(&str, u8); 29] = [
     ("rest", CALM),
     ("sleep", CALM),
     ("drink", CALM),
@@ -64,6 +65,7 @@ pub const GOAL_KINDS: [(&str, u8); 28] = [
     ("pour water", BUILDS),
     ("work by hand", CRAFTS),
     ("take a wall apart", FIGHT),
+    ("mark the land", BUILDS),
 ];
 pub const GOALS: usize = GOAL_KINDS.len();
 
@@ -160,7 +162,7 @@ pub const OPTIONS: [(u8, usize); 59] = [
 /// The choice to go on with what one is at, after all of these.
 pub const GO_ON: usize = OPTIONS.len();
 /// Goals that need a piece of ground, out of some that lie near by, and how many of those one weighs.
-pub const ON_GROUND: [u8; 2] = [SETTLE, WALL];
+pub const ON_GROUND: [u8; 3] = [SETTLE, WALL, MARK_LAND];
 pub const SITES: usize = 8;
 /// Tiles from which those are taken.
 pub const SITE_REACH: i32 = 4;

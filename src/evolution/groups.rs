@@ -97,6 +97,8 @@ pub struct Claim {
     pub rival: i32,
     pub part: f32,
     pub family: i32,
+    /// The post that stands there: on which tile, the group of whose family, and how plain it is.
+    pub post: (i32, i32, f32),
 }
 
 /// The land, block by block. A family belongs to the group in which most of its people are. Who has
@@ -129,9 +131,13 @@ pub fn land(w: &World, groups: &[i32]) -> Vec<Claim> {
         sums.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
         let (how, group) = sums.first().copied().unwrap_or((0.0, -1));
         let (part, rival) = sums.get(1).copied().unwrap_or((0.0, -1));
-        Claim { group, how, rival, part, family: first.1 }
+        Claim { group, how, rival, part, family: first.1, post: (-1, -1, 0.0) }
     };
-    w.holds.0.iter().map(claim).collect()
+    let mut all: Vec<Claim> = w.holds.0.iter().map(claim).collect();
+    for (c, p) in all.iter_mut().zip(&w.posts).filter(|(_, p)| p.family >= 0) {
+        c.post = (p.tile, of.get(&p.family).map_or(-1, |f| f.1), p.sound);
+    }
+    all
 }
 
 /// Follows groups through time, so that one keeps its number while its people come and go. When a
@@ -186,6 +192,7 @@ impl Watcher {
         let mut blocks = land(w, &now);
         for c in &mut blocks {
             (c.group, c.rival) = (named(&c.group), named(&c.rival));
+            c.post.1 = named(&c.post.1);
         }
         let family = |i: usize| if people[i] >= 0 { w.household_of(i) } else { -1 };
         Seen { families: (0..people.len()).map(family).collect(), people, blocks }
