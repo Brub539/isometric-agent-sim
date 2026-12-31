@@ -85,6 +85,15 @@ impl World {
         }
     }
 
+    /// Does the food on tile t lie in the home of others, where i has no business? Nobody takes that by the way, as one picks what
+    /// grows: whoever is old enough to work has to set out to rob them. Small children eat wherever they are.
+    pub fn others_larder(&self, i: usize, t: usize) -> bool {
+        self.larders
+            && self.agents.age[i] >= crate::goals::offers::WORKS_FROM
+            && self.tiles.pile[t] > 0.0
+            && self.home_on(t).is_some_and(|h| self.homes.owner[h] >= 0 && self.store_of(h).is_none() && !self.belongs(i, h))
+    }
+
     /// Whose the food is that lies on tile t.
     pub fn whose_heap(&self, t: usize) -> Whose {
         Whose::from(self.tiles.pile_whose[t])

@@ -41,6 +41,8 @@ pub struct World {
     pub keeps_growth: bool,
     /// Do fields ripen all at once at the end of summer? Else what is tended can be eaten all year.
     pub harvests: bool,
+    /// Food in the home of others is theirs: to take it is a raid, and no meal that one happens on.
+    pub larders: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -132,6 +134,7 @@ impl World {
             on_grid: !told("GRID", "0"),
             keeps_growth: !told("GROWTH", "0"),
             harvests: !told("HARVEST", "0"),
+            larders: !told("LARDERS", "0"),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],

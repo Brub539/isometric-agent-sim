@@ -7,8 +7,8 @@ use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use rayon::prelude::*;
 
-const ROWS: [&str; 17] = ["grown people", "children", "worked tiles with a plant", "how worked and cared for %", "grain that stands", "grain cut", "ripe grain eaten off the field %", "food at home", "of that grain", "food in village stores",
-    "food lying elsewhere", "food in hands", "grown starved", "children starved", "died otherwise", "time tending %", "time gathering, putting by %"];
+const ROWS: [&str; 26] = ["grown people", "children", "worked tiles with a plant", "how worked and cared for %", "grain that stands", "grain cut", "ripe grain eaten off the field %", "food at home", "of that grain", "food in village stores",
+    "food lying elsewhere", "food in hands", "grown starved", "children starved", "died otherwise", "time tending %", "time gathering, putting by %", "brought home", "taken from home by its own", "by others", "gone otherwise", "by others: from windbreaks", "from huts and houses", "by others: relatives", "by others: of the village", "brought into huts and houses"];
 
 fn tell(p: &mut Population, sow: bool, reap: bool, share: f64, store: bool) {
     let w = &mut p.world;
@@ -63,23 +63,45 @@ fn main() {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let n = var("N").parse::<u64>().unwrap_or(12);
     let (told, store, share) = (var("TELL"), var("INTO") == "store", var("SHARE").parse().unwrap_or(1.0));
-    let runs: Vec<(Vec<[f64; 17]>, [[f64; 6]; 2])> = (0..n).into_par_iter().map(|seed| {
+    let runs: Vec<(Vec<[f64; 26]>, [[f64; 6]; 2])> = (0..n).into_par_iter().map(|seed| {
         let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
         let mut p = Population::new(set, 61_000 + seed, all.clone(), Customs { frozen: true, ..Customs::default() });
         let mut out = vec![];
         // Those who are told and the others: days lived grown, starved, children born, days of children lived, children starved, dead of all else.
         let mut two = [[0.0; 6]; 2];
         for _ in 0..2 * days {
-            let mut o = [0.0; 17];
+            let mut o = [0.0; 26];
             let (mut lived, mut tends, mut brings) = (0.0, 0.0, 0.0);
             for _ in 0..DAY / 2 {
                 p.think();
                 tell(&mut p, told == "sow" || told == "both", told == "reap" || told == "both", share, store);
+                let piles: Vec<(usize, f64)> = (0..p.world.homes.len()).filter(|&h| p.world.homes.strength[h] > 0.0 && p.world.store_of(h).is_none()).map(|h| p.world.homes.tile[h] as usize).map(|t| (t, p.world.tiles.pile[t])).collect();
                 let (had, ripe) = (grain(&p.world), p.world.is_ripe());
                 p.act();
                 let w = &p.world;
                 if ripe { o[5] += (had - grain(w)).max(0.0) }
                 let a = &w.agents;
+                for (t, was) in piles {
+                    let less = was - w.tiles.pile[t];
+                    let hut = w.roof(t) >= HUT;
+                    if less < -1e-9 { o[17] -= less; if hut { o[25] -= less } }
+                    if less <= 1e-9 { continue }
+                    let who = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && w.tile(i) == t && matches!(a.last_action[i], EAT | TAKE));
+                    let who: Vec<usize> = who.collect();
+                    let line = w.home_on(t).map_or(-1, |h| w.homes.family[h]);
+                    let part = less / who.len().max(1) as f64;
+                    for &i in who.iter().filter(|&&i| w.home_on(t).is_some_and(|h| !w.belongs(i, h))) {
+                        o[if hut { 22 } else { 21 }] += part;
+                        o[23] += if a.line[i] == line { part } else { 0.0 };
+                        let own = w.home_on(t).and_then(|h| w.row_of(w.homes.owner[h]));
+                        o[24] += if a.line[i] != line && a.village[i] >= 0 && own.is_some_and(|j| a.village[j] == a.village[i]) { part } else { 0.0 };
+                    }
+                    let mine: Vec<bool> = who.iter().map(|&i| w.home_on(t).is_some_and(|h| w.belongs(i, h))).collect();
+                    if mine.is_empty() { o[20] += less } else {
+                        let own = mine.iter().filter(|&&m| m).count() as f64 / mine.len() as f64;
+                        o[18] += own * less; o[19] += (1.0 - own) * less;
+                    }
+                }
                 for i in 0..a.len() {
                     let g = |uid: i32| among(uid, share) as usize;
                     let (own, of) = (g(a.uid[i]), g(a.mother[i]));
