@@ -244,6 +244,7 @@ impl World {
                 self.map.kind[t] > FRESH
                     && self.map.kind[t] != SNOW
                     && self.home_on(t).is_none()
+                    && (!self.on_grid || self.could_found(t))
                     && self.carries_home(t) >= HOUSE
             })
     }
