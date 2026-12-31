@@ -85,6 +85,16 @@ impl Plot {
         self.squares().map(move |(x, y)| (x + dx, y + dy)).filter(move |&s| !self.covers(s))
     }
 
+    /// The ground around it with room to walk: a wall goes along its edge.
+    fn yard(self) -> Self {
+        Plot { x: self.x - YARD, y: self.y - YARD, wide: self.wide + 2 * YARD, deep: self.deep + 2 * YARD, ..self }
+    }
+
+    fn on_edge(self, (x, y): (i32, i32)) -> bool {
+        let ends = x == self.x || y == self.y || x == self.x + self.wide - 1 || y == self.y + self.deep - 1;
+        self.covers((x, y)) && ends
+    }
+
     pub fn covers(self, (x, y): (i32, i32)) -> bool {
         (self.x..self.x + self.wide).contains(&x) && (self.y..self.y + self.deep).contains(&y)
     }
@@ -437,20 +447,43 @@ impl World {
 
     /// And the tile for the next piece of a wall: where it goes on with a piece that stands there, rather than
     /// beside it or across a corner from it.
-    /// The next square of the field on tile t that i could sow, if it has seed left.
-    pub fn next_to_sow(&self, i: usize, t: usize) -> Option<usize> {
-        let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
-        let seed = self.in_hands(i).is_some_and(|f| f.look != MEAT && f.amount >= 2.0 * SEEDLING);
-        if !self.on_grid || !seed || !self.is_field(t) {
-            return None;
+    /// Does tile t belong to a block of ground that somebody works, bare and still to be dug?
+    pub fn joins_field(&self, t: usize) -> bool {
+        self.on_grid
+            && self.tiles.tilled[t] < DUG
+            && self.vacant(t)
+            && self.carries_plant(t)
+            && self.map.kind[t] > FRESH
+            && self.block_of_field(t).any(|n| n != t && self.is_field(n) && self.map.level[n] == self.map.level[t])
+    }
+
+    /// A bare square of the same field as t that has been dug and has no plant yet, or else tile n.
+    pub(super) fn loose_beside(&self, t: usize, n: usize) -> usize {
+        if !self.on_grid {
+            return n;
         }
+        self.block_of_field(t).find(|&m| m != t && self.is_field(m) && self.vacant(m)).unwrap_or(n)
+    }
+
+    /// The squares that lie in one block with tile t, if fields take several.
+    fn block_of_field(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
+        let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
         let (x, y) = self.map.grid.place(t);
         let (x0, y0) = (x / wide * wide, y / deep * deep);
-        let block = (0..deep).flat_map(|b| (0..wide).map(move |a| (x0 + a, y0 + b)));
-        let free = block.filter_map(|(x, y)| self.map.grid.tile(x, y)).filter(|&n| {
-            self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n)
-        });
-        free.min_by_key(|&n| {
+        let all = (0..deep).flat_map(move |b| (0..wide).map(move |a| (x0 + a, y0 + b)));
+        all.filter_map(|(x, y)| self.map.grid.tile(x, y))
+    }
+
+    /// The next square of the field on tile t: one to sow, for whoever has seed left, or one to dig.
+    pub fn next_in_field(&self, i: usize, t: usize) -> Option<usize> {
+        if !self.on_grid || !self.is_field(t) {
+            return None;
+        }
+        let seed = self.in_hands(i).is_some_and(|f| f.look != MEAT && f.amount >= 2.0 * SEEDLING);
+        let (x, y) = self.map.grid.place(t);
+        let sows = |n: usize| seed && self.map.level[n] == self.map.level[t] && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n);
+        let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.level[n] == self.map.level[t];
+        self.block_of_field(t).filter(|&n| n != t && (grows(n) || sows(n) || self.joins_field(n))).min_by_key(|&n| {
             let (u, v) = self.map.grid.place(n);
             (u - x).abs() + (v - y).abs()
         })
@@ -488,23 +521,51 @@ impl World {
         best.1
     }
 
+    /// Where a fence goes that i would put around the plant on tile t: there, or around the one of its field that
+    /// lies next to another fence.
+    fn fence_place(&self, i: usize, t: usize) -> usize {
+        let fenced = |n: usize| {
+            let mut any = false;
+            self.map.grid.sides(n, |m| any |= self.work_on(m).is_some_and(|k| self.works.gate[k]));
+            any
+        };
+        let others = || self.block_of_field(t).filter(|&n| self.tiles.plant_at[n] >= 0 && self.may_raise(i, n));
+        if fenced(t) { t } else { others().find(|&n| self.work_on(n).is_none() && fenced(n)).unwrap_or(t) }
+    }
+
+    /// Where a load goes that i would set down as a wall on tile t. A piece that stands there grows. Else it
+    /// goes on with a wall near by, in one line if it can, or begins one around the yard of a home.
     pub fn wall_place(&self, i: usize, t: usize) -> usize {
-        if !self.on_grid || self.work_on(t).is_some() || self.tiles.plant_at[t] >= 0 {
+        if !self.on_grid || self.work_on(t).is_some() {
             return t;
         }
-        let (x, y) = self.map.grid.place(t);
-        let mut best = (0.0, t);
-        for a in 0..AROUND {
-            let Some(n) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
-            if self.work_on(n).is_some() || self.tiles.plant_at[n] >= 0 || !self.may_raise(i, n) {
-                continue;
-            }
-            let mut joins = 0;
-            self.map.grid.sides(n, |s| joins += self.work_on(s).is_some_and(|k| !self.works.gate[k]) as i32);
-            // One that joins closes a gap or goes on with a line. More than two make a heap.
-            let cost = if a == 0 { 0.0 } else { 0.5 } - if (1..=2).contains(&joins) { 1.0 } else { 0.0 };
-            if cost < best.0 {
-                best = (cost, n);
+        let grid = self.map.grid;
+        let (x, y) = grid.place(t);
+        if self.tiles.plant_at[t] >= 0 {
+            return self.fence_place(i, t);
+        }
+        let wall = |x: i32, y: i32| grid.tile(x, y).is_some_and(|n| self.work_on(n).is_some_and(|k| !self.works.gate[k]));
+        let yards: Vec<Plot> = self.neighbours(t).into_iter().map(Plot::yard).collect();
+        let mut best = (f64::INFINITY, t);
+        for dy in -JOINS_WITHIN..=JOINS_WITHIN {
+            for dx in -JOINS_WITHIN..=JOINS_WITHIN {
+                let (nx, ny) = (x + dx, y + dy);
+                let Some(n) = grid.tile(nx, ny) else { continue };
+                let mut cost = FAR_TO_JOIN * dx.abs().max(dy.abs()) as f64;
+                if cost - JOINS - GOES_ON - AROUND_A_YARD >= best.0 || self.work_on(n).is_some() || self.tiles.plant_at[n] >= 0 || !self.may_raise(i, n) {
+                    continue;
+                }
+                let sides = WAYS_OUT.map(|(dx, dy)| wall(nx + dx, ny + dy));
+                // One side goes on with a wall and two close a gap. More make a heap.
+                if (1..=2).contains(&sides.iter().filter(|&&s| s).count()) {
+                    cost -= JOINS;
+                    let on = |k: usize| sides[k] && wall(nx + 2 * WAYS_OUT[k].0, ny + 2 * WAYS_OUT[k].1);
+                    cost -= if (0..4).any(on) { GOES_ON } else { 0.0 };
+                }
+                cost -= if yards.iter().any(|yard| yard.on_edge((nx, ny))) { AROUND_A_YARD } else { 0.0 };
+                if cost < best.0 {
+                    best = (cost, n);
+                }
             }
         }
         best.1

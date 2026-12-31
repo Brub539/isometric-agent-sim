@@ -82,3 +82,17 @@ pub const AT_A_FIRE: f64 = 1.5;
 pub const ON_THEIR_LAND: f64 = 1.0;
 /// and a door that opens downhill, or onto a trodden path.
 pub const OUTLOOK: f64 = 0.3;
+
+/// How dug up a bare square of a field is when it is ready for seed.
+pub const DUG: f64 = 0.5;
+
+/// Tiles around the spot chosen for a piece of wall within which it goes on with another one, or around a yard.
+pub const JOINS_WITHIN: i32 = 4;
+/// Tiles between a home and the wall around its yard.
+pub const YARD: i32 = 2;
+/// What makes a place better for it, in the same measure: each tile that it lies off the spot, a wall beside it, one
+/// that it goes on with in a straight line, and the edge of a yard.
+pub const FAR_TO_JOIN: f64 = 0.25;
+pub const JOINS: f64 = 1.5;
+pub const GOES_ON: f64 = 0.3;
+pub const AROUND_A_YARD: f64 = 0.8;

@@ -8,7 +8,7 @@ const SIDES: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)]; // as Land.do
 
 fn look(w: &World) -> Vec<f64> {
     let g = w.map.grid;
-    let mut n = vec![0.0; 40];
+    let mut n = vec![0.0; 44];
     let level = |t: usize| w.map.level[t] as i32;
     for h in 0..w.homes.len() {
         let s = w.homes.strength[h];
@@ -78,12 +78,29 @@ fn look(w: &World) -> Vec<f64> {
     let sides = |t: usize| { let (x, y) = g.place(t); SIDES.iter().filter(|s| bed(x + s.0, y + s.1)).count() };
     n[37] = (0..w.tiles.tilled.len()).filter(|&t| w.tiles.tilled[t] > 0.1 && sides(t) >= 2).count() as f64;
     n[38] = (0..w.tiles.tilled.len()).filter(|&t| w.tiles.tilled[t] > 0.1 && sides(t) == 0).count() as f64;
+    // why the rest of the block of a bed that lies alone is no field: a plant that nobody tends, bare ground that
+    // would do, ground that would not, and beds whose block is whole
+    let [wide, deep] = w.sizes[5].map(|v| v as i32);
+    for t in (0..w.tiles.tilled.len()).filter(|&t| w.tiles.tilled[t] > 0.1) {
+        let (x, y) = g.place(t);
+        let block: Vec<usize> = (0..deep).flat_map(|b| (0..wide).map(move |a| (x / wide * wide + a, y / deep * deep + b))).filter_map(|(x, y)| g.tile(x, y)).collect();
+        let bare = block.iter().filter(|&&m| w.tiles.tilled[m] <= 0.1).count();
+        n[41] += (bare == 0) as u8 as f64;
+        if sides(t) > 0 { continue }
+        n[39] += block.iter().any(|&m| m != t && w.joins_field(m)) as u8 as f64;
+        n[40] += block.iter().any(|&m| m != t && w.tiles.plant_at[m] >= 0 && w.tiles.tilled[m] <= 0.1) as u8 as f64;
+    }
+    for k in 0..w.works.len() {
+        if w.works.wood[k] + w.works.stone[k] <= 0.0 || w.works.gate[k] { continue; }
+        let (x, y) = g.place(w.works.tile[k] as usize);
+        n[42] += !SIDES.iter().any(|&(a, b)| g.tile(x + a, y + b).is_some_and(|m| w.tiles.work[m] >= 0)) as u8 as f64;
+    }
     n[35] = w.map.props.iter().filter(|&&v| v > 0).count() as f64;
     n
 }
-const NAMES: [&str; 39] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
+const NAMES: [&str; 43] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
   "door blocked", "  by a home", "  by a wall", "  by water", "  by a cliff", "plant on the same tile", "no way out on any side", "room for 2x2", "room for 2x1", "tiles to nearest home (sum)",
-  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped", "homes in line with another", "beds with two beside", "beds alone"];
+  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped", "homes in line with another", "beds with two beside", "beds alone", "  and more could be dug there", "  and a wild plant is there", "beds in a whole block", "walls without a door, alone"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

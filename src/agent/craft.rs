@@ -95,7 +95,12 @@ impl World {
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
             let Some(food) = seeds.filter(|_| self.vacant(t) && self.carries_plant(t)) else {
-                return self.raise_trees(i, t);
+                if !self.joins_field(t) {
+                    return self.raise_trees(i, t);
+                }
+                self.till(t, self.edge(i));
+                self.agents.worked[i] = true;
+                return WORK_COST;
             };
             self.till(t, self.edge(i));
             self.use_held(i, SEEDLING);

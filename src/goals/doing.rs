@@ -386,8 +386,8 @@ impl World {
         let plant = usize::try_from(self.tiles.plant_at[at]).ok();
         let cared = plant.map_or(did > 0, |f| self.plants.care[f] > 0.97);
         if did >= TENDS_FOR || did > 0 && cared && self.tiles.tilled[at] > 0.9 {
-            // Whoever still has seed goes on in the same field, square by square.
-            if let Some(next) = self.next_to_sow(i, at) {
+            // The rest of the field comes next, square by square.
+            if let Some(next) = self.next_in_field(i, at) {
                 (self.agents.goal_at[i], self.agents.goal_did[i]) = (next as i32, 0);
                 return self.go(i, next).unwrap_or(Do::Done);
             }

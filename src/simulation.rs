@@ -503,7 +503,7 @@ impl World {
                 let seeds = holds >= 0 && holds != MEAT as i8 && self.agents.held[i] >= SEEDLING;
                 let sows = seeds && self.vacant(t) && self.carries_plant(t);
                 let garden = self.tiles.plant_at[t] >= 0 || sows;
-                self.set.has(FARMING) && (garden || self.raises_trees(i, t))
+                self.set.has(FARMING) && (garden || self.joins_field(t) || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
             PUT_DOWN => self.agents.load[i] > 0.0,
