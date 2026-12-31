@@ -157,7 +157,7 @@ export class Sizes {
       el("header", {}, el("h1", {}, "How large should each building be?"), el("div", { class: "row", role: "group", "aria-label": "All sizes at once" }, ...this.presets)),
       el("h2", {}, "Built today"),
       ...this.lines.slice(0, PLANNED).map(({ line }) => line),
-      el("h2", {}, "Planned"),
+      el("h2", {}, "Planned, nobody builds these yet"),
       ...this.lines.slice(PLANNED).map(({ line }) => line),
       el("footer", {}, el("button", { class: "act", onclick: () => this.copy() }, "Copy my sizes"), el("button", { onclick: () => this.live(this.sizes) }, "New island with these"), this.said),
     );

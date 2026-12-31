@@ -659,6 +659,11 @@ body[data-view="island"].watching #brain {
   grid-template-columns: minmax(0, 1fr) 400px;
   height: 100dvh;
 }
+#sizes .wait {
+  grid-column: 1 / -1;
+  place-self: center;
+  color: var(--soft);
+}
 #sizes .stage {
   position: relative;
 }

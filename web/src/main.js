@@ -23,6 +23,7 @@ import { Training } from "./training.js";
 import { WANTS, WorldView } from "./world.js";
 
 const $ = (id) => document.getElementById(id);
+const FIRST = "sizes"; // what one sees when the page opens
 const SPEEDS = [1, 4, 16, 32, 64, 128];
 const USUAL = 8; // ticks a second
 const SLOWER = 0.9; // of the speed that was chosen: from here on it says how fast it really goes
@@ -448,10 +449,10 @@ async function main() {
   const school = open(brains.buffer, engine.genes);
   results($("results"), findings, school.brains.at(-1), tip);
   $("views").children[2].hidden = !findings.cards.length;
-  show("island");
   const gl = connect($("world"));
   if (!gl) {
     wire();
+    show("island");
     return void ($("told").textContent = "This page needs WebGL 2");
   }
   scene = new Scene(gl);
@@ -466,6 +467,7 @@ async function main() {
   });
   await begin(page.seed);
   wire();
+  show(FIRST);
   requestAnimationFrame(frame);
 }
 

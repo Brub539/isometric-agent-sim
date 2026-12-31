@@ -76,6 +76,8 @@ pub const IN_LINE: f64 = 1.5;
 pub const ON_A_PLANT: f64 = 0.6;
 /// no room to grow into a house later;
 pub const NO_ROOM_LATER: f64 = 0.5;
+/// a fire to build the home around;
+pub const AT_A_FIRE: f64 = 1.5;
 /// ground that another family holds;
 pub const ON_THEIR_LAND: f64 = 1.0;
 /// and a door that opens downhill, or onto a trodden path.
