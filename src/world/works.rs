@@ -4,6 +4,7 @@ use super::mines::Ware;
 use super::passage::Who;
 use super::terrain::SIDES;
 use super::Kind;
+use crate::agent::views::Views;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -31,6 +32,7 @@ impl World {
         }
         if before != (self.rise(t), self.work_on(t).is_some_and(|k| self.works.gate[k])) {
             self.way_changed(t);
+            self.stir(t);
         }
     }
 
@@ -76,6 +78,14 @@ impl World {
 
     /// Ways and views around tile t have to be worked out anew.
     pub fn way_changed(&mut self, t: usize) {
+        self.see_past(t, false);
+        self.find_ways_past(t);
+        self.mark(t);
+        self.find_yards(t);
+    }
+
+    /// Works out anew what is seen from tile t and past it.
+    pub(super) fn see_past(&mut self, t: usize, ground: bool) {
         let World { map, tiles, works, views, .. } = self;
         let rise = |t: usize| match tiles.work[t] {
             k if k >= 0 => (works.wood[k as usize] + works.stone[k as usize]).ceil() as i32,
@@ -85,10 +95,17 @@ impl World {
             k if k >= 0 && works.gate[k as usize] => 0,
             _ => rise(t),
         };
-        views.changed(map.grid, &map.level, t, rise, floor);
-        self.find_ways_past(t);
-        self.mark(t);
-        self.find_yards(t);
+        views.changed(map.grid, &map.level, (t, ground), rise, floor);
+    }
+
+    /// The same for all tiles.
+    pub(super) fn see_anew(&mut self) {
+        self.views = Views::new(self.map.grid, &self.map.level);
+        for t in 0..self.tiles.work.len() {
+            if self.tiles.work[t] >= 0 {
+                self.see_past(t, false);
+            }
+        }
     }
 
     /// How much warmer walls beside tile t keep it: most of all one where the wind comes from. A fence
@@ -171,7 +188,11 @@ impl World {
             let (wood, stone) = (self.works.wood[k], self.works.stone[k]);
             if wood + stone > 0.0 {
                 let rot = |part: f64, rate: f64| if part > 0.0 { rate * ticks } else { 0.0 };
-                self.wear_work(k, rot(wood, WOOD_ROTS), rot(stone, STONE_WEARS), -1);
+                let mut soaked = false;
+                let t = self.works.tile[k] as usize;
+                self.map.grid.sides(t, |n| soaked |= self.tiles.wet[n]);
+                let wood_rots = WOOD_ROTS * if soaked { SOAKED_ROTS } else { 1.0 };
+                self.wear_work(k, rot(wood, wood_rots), rot(stone, STONE_WEARS), -1);
             }
         }
     }
@@ -187,7 +208,10 @@ impl World {
         let a = &self.agents;
         let free = a.held[i] <= 0.0 && a.load[i] < 1.0 && a.pail[i] <= 0.0;
         let ware = self.ware_at(i, t);
-        self.set.has(WALLS) && free && ware.is_some() && (a.load[i] <= 0.0 || self.ware_of(i) == ware)
+        self.set.has(WALLS)
+            && free
+            && ware.is_some()
+            && (a.load[i] <= 0.0 || self.ware_of(i) == ware)
     }
 
     /// Wins some of a load.
@@ -201,7 +225,7 @@ impl World {
         }
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
         (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
-        self.agents.cut[i] = 0.0;
+        (self.agents.earth[i], self.agents.cut[i]) = (false, 0.0);
         self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         WORK_COST
@@ -227,18 +251,25 @@ impl World {
     /// Can i put its load down on tile n from where it stands, or could it from beside it?
     pub fn fits(&self, i: usize, n: usize) -> bool {
         let a = &self.agents;
-        if !self.set.has(WALLS) || a.load[i] < 1.0 || a.ore[i] {
+        if !self.set.has(WALLS) || a.load[i] < 1.0 {
             return false;
+        }
+        match self.ware_of(i) {
+            Some(Ware::Earth) => return self.takes_earth(i, n),
+            Some(Ware::Ore) => return false,
+            _ => {}
         }
         let (wood, stone) =
             self.work_on(n).map_or((0.0, 0.0), |k| (self.works.wood[k], self.works.stone[k]));
         let room =
             wood + stone + 1.0 <= MOST_LOADS + 0.5 && (a.rock[i] || wood + 1.0 <= MOST_WOOD + 0.5);
-        room && self.may_raise(i, n)
+        let tower = wood + stone + 1.0 > TOWER && self.set.has(EARTHWORKS);
+        let stands = !tower || self.firm(n) >= FIRM_HUT;
+        room && stands && !self.map.floored(n) && self.may_raise(i, n)
     }
 
     /// Is tile n ground to build on, with nobody on it but i?
-    fn may_raise(&self, i: usize, n: usize) -> bool {
+    pub(super) fn may_raise(&self, i: usize, n: usize) -> bool {
         let free = self.map.kind[n] != SEA && self.tiles.home[n] < 0 && self.tiles.fire[n] <= 0;
         let (x, y) = self.map.grid.centre(n);
         let mut taken = false;
@@ -261,15 +292,16 @@ impl World {
 
     /// What i does next about putting its load down on tile n: walk there, or work. None when there is
     /// nothing more to do.
-    pub fn go_on_with(&mut self, i: usize, n: usize) -> Option<u8> {
-        if !self.fits(i, n) {
+    pub fn go_on_with(&mut self, i: usize, n: usize, job: u8) -> Option<u8> {
+        let fits = if job == PROP { self.can_prop(i, n) } else { self.fits(i, n) };
+        if !fits {
             return None;
         }
         if self.agents.aims[i] != n as i32 {
             (self.agents.aims[i], self.agents.laid[i]) = (n as i32, 0.0);
         }
         if self.at_hand(self.tile(i), n) {
-            return Some(LAY);
+            return Some(job);
         }
         self.step_towards(i, n)
     }
@@ -289,6 +321,10 @@ impl World {
             return WORK_COST;
         }
         (self.agents.laid[i], self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0, 0.0);
+        if self.agents.earth[i] && self.agents.rock[i] {
+            self.lay_earth(i, n);
+            return WORK_COST;
+        }
         let old = self.work_on(n);
         let around = n == here || self.tiles.plant_at[n] >= 0;
         let door = old.map_or(around, |k| self.works.gate[k]);
@@ -335,9 +371,11 @@ impl World {
         if self.knows_latch(Who::Person(i), k) {
             let free = self.agents.held[i] <= 0.0
                 && (self.agents.load[i] <= 0.0
-                    || self.agents.rock[i] == rock && self.agents.load[i] < 1.0);
+                    || self.ware_of(i) == Some(if rock { Ware::Stone } else { Ware::Wood })
+                        && self.agents.load[i] < 1.0);
             if free {
                 (self.agents.rock[i], self.agents.ore[i]) = (rock, false);
+                self.agents.earth[i] = false;
                 self.agents.load[i] = (self.agents.load[i] + UNTIES).min(1.0);
             }
             let (wood, stone) = if rock { (0.0, UNTIES) } else { (UNTIES, 0.0) };
@@ -362,7 +400,7 @@ impl World {
     }
 
     /// Works out anew which ground around tile t is closed to strangers, and how large it is.
-    fn find_yards(&mut self, t: usize) {
+    pub(super) fn find_yards(&mut self, t: usize) {
         let (x, y) = self.map.grid.place(t);
         let near: Vec<usize> =
             (0..AROUND).filter_map(|a| self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a])).collect();

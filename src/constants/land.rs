@@ -42,8 +42,8 @@ pub const STORM_ODDS: f64 = 1.0 / 2400.0;
 pub const DROUGHT_ODDS: f64 = 1.0 / 7000.0;
 /// Fresh water, counted in tiles that are full. Lost to heat from each in a tick, at 25 C;
 /// gained in a tick for each tile of land that drains into it.
-pub const EVAPORATION: f64 = 0.002;
-pub const RAINFED: f64 = 0.000125;
+pub const EVAPORATION: f64 = 0.0004;
+pub const RAINFED: f64 = 0.00025;
 /// Draughts of a body (100 fill it) in one full tile, and in what a garden gets in a tick.
 pub const POOLFUL: f64 = 3000.0;
 pub const BUCKET: f64 = 10.0;

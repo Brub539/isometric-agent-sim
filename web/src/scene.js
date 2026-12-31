@@ -12,6 +12,7 @@ import { Homes } from "./homes.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
 import { Mines } from "./mines.js";
+import { Pillars } from "./pillars.js";
 import { People } from "./people.js";
 import { Pins } from "./pins.js";
 import { Plants } from "./plants.js";
@@ -31,6 +32,7 @@ const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
 const NEAR_BY = 0.5; // and how much of it shows from close by
+const CALM = 0.3; // seconds at least between two times that turned waters are drawn anew
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -41,7 +43,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pins].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Pins].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
@@ -57,6 +59,7 @@ export class Scene {
     this.claimed = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
+    this.calm = CALM;
     this.built = this.seen = undefined;
   }
 
@@ -71,10 +74,15 @@ export class Scene {
 
   draw(view, dt) {
     const { gl } = this;
-    if (this.built !== view.built) {
-      this.built = view.built;
+    if (this.built !== view.built || this.moved !== view.land.moved) {
+      Object.assign(this, { built: view.built, moved: view.land.moved });
       this.terrain.level();
       this.ground.stale();
+    }
+    this.calm += dt;
+    if (view.land.turned.size && this.calm > CALM) {
+      this.water.turn(view.land);
+      this.calm = 0;
     }
     this.ground.look(view.now, view.mean);
     const claimed = `${view.groups.seen} ${view.selected}`;

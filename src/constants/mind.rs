@@ -40,11 +40,14 @@ pub const HEW: u8 = 23;
 pub const POUR: u8 = 24;
 /// Eats out of the hand.
 pub const EAT_HELD: u8 = 25;
-pub const N_ACTIONS: usize = 26;
-/// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
-/// all acts that need no such choice.
+/// Digs a load of earth out of the tile it stands on.
+pub const DIG: u8 = 26;
+pub const N_ACTIONS: usize = 27;
+/// What can be done to a tile near by that one chooses: to put down what one carries, or to set it into
+/// the ground as a pillar. These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
-pub const JOBS: usize = 1;
+pub const PROP: u8 = LAY + 1;
+pub const JOBS: usize = 2;
 
 /// What a choice stands for: something plain, or a job on one of the tiles near by.
 pub enum Choose {
@@ -102,7 +105,7 @@ pub const SIGHT: i32 = 8;
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
 pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 76;
+pub const PLACE: usize = 82;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -205,8 +208,18 @@ pub const P_BLAZE: usize = 62;
 pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
+/// How much higher than here the ground is there, how much of it is firm enough to build on, the pillars in
+/// it, how much water runs by, how wet the soil is, and how many of the sides are one's own home or
+/// something that one's family raised.
+pub const P_HEIGHT: usize = 76;
+pub const P_FIRM: usize = 77;
+pub const P_PROPS: usize = 78;
+pub const P_RUNS: usize = 79;
+pub const P_DAMP: usize = 80;
+pub const P_JOINS: usize = 81;
+
 /// And what it feels of itself.
-pub const SELF: usize = 77;
+pub const SELF: usize = 78;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -310,6 +323,8 @@ pub const S_ORE: usize = 73;
 pub const S_CUT: usize = 74;
 pub const S_IRON: usize = 75;
 pub const S_POINTS: usize = 76;
+/// How much of a load of earth.
+pub const S_EARTH: usize = 77;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -356,7 +371,9 @@ pub const STOCKS: u32 = 1 << 25;
 pub const GROUPS: u32 = 1 << 26;
 /// Food can be buried, and only who knows the place finds it again.
 pub const PITS: u32 = 1 << 27;
-pub const PARTS: [&str; 28] = [
+/// People dig, build up ground, set pillars and turn rivers.
+pub const EARTHWORKS: u32 = 1 << 28;
+pub const PARTS: [&str; 29] = [
     "ageing",
     "night",
     "temperature",
@@ -385,4 +402,5 @@ pub const PARTS: [&str; 28] = [
     "stocks",
     "groups",
     "pits",
+    "earthworks",
 ];

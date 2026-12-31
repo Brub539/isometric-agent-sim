@@ -17,6 +17,7 @@ pub enum Ware {
     Wood,
     Stone,
     Ore,
+    Earth,
 }
 
 impl Land {
@@ -87,6 +88,7 @@ impl World {
         let a = &self.agents;
         (a.load[i] > 0.0).then_some(match (a.rock[i], a.ore[i]) {
             (false, _) => Ware::Wood,
+            _ if a.earth[i] => Ware::Earth,
             (_, false) => Ware::Stone,
             _ => Ware::Ore,
         })

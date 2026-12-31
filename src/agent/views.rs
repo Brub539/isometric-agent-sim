@@ -112,12 +112,13 @@ impl Views {
         Views { rows }
     }
 
-    /// Works out anew whatever is seen past tile t, or from it, after it was raised or lowered.
+    /// Works out anew whatever is seen past tile t, or from it, after it was raised or lowered. `ground`: the
+    /// ground itself was, so that it is also seen otherwise.
     pub fn changed(
         &mut self,
         g: Grid,
         level: &[i8],
-        t: usize,
+        (t, ground): (usize, bool),
         rise: impl Fn(usize) -> i32,
         floor: impl Fn(usize) -> i32,
     ) {
@@ -136,7 +137,11 @@ impl Views {
         };
         all_around().filter(|&far| in_sight(far)).for_each(|far| look((x, y), far));
         for near in all_around() {
-            behind()[cell(near)].iter().for_each(|&far| look((x - near.0, y - near.1), far));
+            let from = (x - near.0, y - near.1);
+            behind()[cell(near)].iter().for_each(|&far| look(from, far));
+            if ground && in_sight(near) {
+                look(from, near);
+            }
         }
     }
 

@@ -89,6 +89,36 @@ button[aria-pressed="true"]:not(#play) {
 #speeds {
   display: flex;
 }
+/* Tools to shape the land, over the other buttons while they are open. */
+#shaping {
+  flex: 1 1 100%;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+}
+#shaping div {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+}
+#shaping button {
+  padding: 0 2px;
+  font-size: 14px;
+}
+#shaping p {
+  min-height: 40px;
+  padding: 6px 8px 0;
+  font-size: 13px;
+  white-space: normal;
+}
+.shaping #controls {
+  flex-wrap: wrap;
+  justify-content: center;
+  width: min(600px, calc(100vw - 16px));
+}
+#speeds button {
+  min-width: 40px;
+  padding: 0 9px;
+}
 #play {
   width: 46px;
   padding: 0;
@@ -627,10 +657,24 @@ body[data-view="train"] #views,
   #house {
     bottom: 126px;
   }
+  #controls button {
+    padding: 0 9px;
+  }
+  #controls #play {
+    padding: 0;
+  }
+  #controls #shaping button {
+    padding: 0 2px;
+  }
+  .shaping #speeds button {
+    min-width: 36px;
+    padding: 0 5px;
+  }
   .watching #controls {
     bottom: 8px;
   }
-  .watching #training {
+  .watching :is(#training, #shape),
+  .shaping :is(#new, #training, #train) {
     display: none;
   }
 }

@@ -72,8 +72,10 @@ impl World {
     /// not become theirs.
     fn at_home_with(&self, i: usize, h: usize) -> bool {
         let (a, t) = (&self.agents, self.homes.tile[h] as i32);
-        let mut lives = (0..a.len()).filter(|&j| j != i && a.energy[j] > 0.0 && a.home[j] == t).peekable();
-        lives.peek().is_none() || lives.any(|j| self.akin(i, j) || self.parent_of(i, j) || self.parent_of(j, i))
+        let mut lives =
+            (0..a.len()).filter(|&j| j != i && a.energy[j] > 0.0 && a.home[j] == t).peekable();
+        lives.peek().is_none()
+            || lives.any(|j| self.akin(i, j) || self.parent_of(i, j) || self.parent_of(j, i))
     }
 
     /// How many grown members of its household are in home h and could stand up to someone.
@@ -127,8 +129,9 @@ impl World {
     pub(super) fn needs_work(&self, i: usize, h: usize) -> bool {
         let wood = self.has_wood(i, 1e-3) || self.map.wood_at(self.homes.tile[h] as usize);
         let strength = self.homes.strength[h];
-        wood && strength < SOUND_HUT - SLIGHT
-            || strength < HOUSE && strength >= HUT && (wood || self.has_blocks(i))
+        let most = self.carries_home(self.homes.tile[h] as usize);
+        wood && strength < SOUND_HUT.min(most) - SLIGHT
+            || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i))
             || wood && self.homes.door[h] < self.sound_door(h)
             || self.homes.wood[h] > 0.0 && self.homes.door[h] < self.sound_door(h) + BAR
     }

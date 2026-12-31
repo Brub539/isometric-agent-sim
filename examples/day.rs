@@ -48,7 +48,7 @@ fn main() {
                 let now = (w.ware_of(i).filter(|_| a.load[i] >= 1.0), a.cut[i]);
                 let was = had.insert(a.uid[i], now).unwrap_or(now);
                 if !live { continue; }
-                if now.0.is_some() && was.0 != now.0 { *o.num.entry(match now.0.unwrap() { Ware::Wood => "loads of wood", Ware::Stone => "loads of stone", Ware::Ore => "loads of ore" }).or_default() += 1.0; }
+                if now.0.is_some() && was.0 != now.0 { *o.num.entry(match now.0.unwrap() { Ware::Wood => "loads of wood", Ware::Earth => "loads of earth", Ware::Stone => "loads of stone", Ware::Ore => "loads of ore" }).or_default() += 1.0; }
                 if now.1 >= 1.0 && was.1 < 1.0 { *o.num.entry("stones cut").or_default() += 1.0; }
                 let k = if a.asleep[i] > 0 { 0 } else { WHAT.iter().position(|x| x.1.contains(&a.last_action[i])).unwrap_or(1) };
                 o.hours[at][k] += 1.0;

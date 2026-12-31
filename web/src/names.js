@@ -10,7 +10,7 @@ export const YEAR = 4800; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "pilfered", "dedicated"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped", "pilfered", "dedicated"];
 
 /** What people die of, in the order of the engine. */
 export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire"];
@@ -18,16 +18,16 @@ export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illnes
 /** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
   Food: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
-  Water: [21],
+  Water: [21, 79],
   People: [10, 11, 12, 13, 14, 15, 16, 17, 18, 40, 65],
   Struck: [70, 71],
   Crying: [72],
   Animals: [19, 20, 55, 56, 57, 58, 69],
   Homes: [25, 26, 27, 38, 39, 75],
   Fire: [22, 62],
-  Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64, 73, 74],
+  Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64, 73, 74, 76, 77, 78, 80],
   Weapons: [41, 42, 43, 44, 45, 46],
-  Walls: [47, 48, 49, 50, 51, 52, 53, 54],
+  Walls: [47, 48, 49, 50, 51, 52, 53, 54, 81],
   Territory: [66, 67, 68],
   Near: [31, 32],
   Recalled: [33, 34, 35, 36, 37],
@@ -62,7 +62,8 @@ export const ACTS = {
   Sleep: [28],
   Hew: [29],
   Pour: [30],
-  "Put down": [32], // a load, on a tile near by: an act after all others
+  Dig: [32],
+  "Put down": [33], // a load, on a tile near by: an act after all others
 };
 
 /** The same in fewer rows, for a small screen. The act that is chosen shows by its own name. */
@@ -74,7 +75,7 @@ export const ACTS_SHORT = {
   Take: ACTS.Take,
   Store: ACTS.Store,
   Farm: ACTS.Farm,
-  Make: [...ACTS.Make, ...ACTS.Hew],
+  Make: [...ACTS.Make, ...ACTS.Hew, ...ACTS.Dig],
   Build: [...ACTS.Build, ...ACTS["Put down"]],
   Fire: [...ACTS.Fire, ...ACTS.Pour],
   Hunt: ACTS.Hunt,
@@ -106,3 +107,6 @@ const EATS = 9; // the first act after the steps
 export function act(name) {
   return ACTS[name][0] - ACTS.Eat[0] + EATS;
 }
+
+/** Setting a load into the ground as a pillar: the last act of all. */
+export const PROP = act("Put down") + 1;

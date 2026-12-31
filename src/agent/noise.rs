@@ -28,7 +28,7 @@ impl World {
         let does = match a.last_action[i] {
             _ if !a.worked[i] => 0.02,
             HIT | BREAK => 1.0,
-            HUNT | HEW | BUILD | LAY | MAKE => 0.5,
+            HUNT | HEW | DIG | BUILD | LAY | PROP | MAKE => 0.5,
             1..=8 => 0.1 + 0.2 * a.load[i],
             _ => 0.1,
         };

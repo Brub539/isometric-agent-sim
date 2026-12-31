@@ -26,7 +26,7 @@ pub(super) fn carry_on(world: &mut World, i: usize, brain: &mut Brain, act: u8) 
     }
     let next = match (usize::try_from(brain.prey), usize::try_from(brain.goal)) {
         (Ok(prey), _) => world.quarry(i, prey).and_then(|goal| world.step_towards(i, goal)),
-        (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, goal),
+        (_, Ok(goal)) if brain.job != REST => world.go_on_with(i, goal, brain.job),
         (_, Ok(goal)) => world.step_towards(i, goal),
         _ if act == BUILD && world.has_built(i) => None,
         _ => Some(act).filter(|&act| world.can(i, act)),
@@ -53,7 +53,7 @@ pub(super) fn set_out(world: &mut World, i: usize, brain: &mut Brain, choice: us
         Choose::Job(job, k) => {
             let goal = brain.senses.near[k].tile as usize;
             brain.job = job;
-            (world.go_on_with(i, goal).unwrap_or(REST), goal as i32)
+            (world.go_on_with(i, goal, job).unwrap_or(REST), goal as i32)
         }
     };
     (brain.goal, brain.prey) = (goal, -1);
@@ -79,7 +79,7 @@ fn lasts(world: &World, i: usize, brain: &Brain, act: u8) -> u8 {
         LAY_BY if world.home_on(world.tile(i)).is_none() => 1,
         _ if brain.prey >= 0 => CHASE,
         _ if brain.job != REST => JOB,
-        HEW => HAUL,
+        HEW | DIG => HAUL,
         BUILD => WALLS_UP,
         MAKE => WALK,
         _ if brain.goal >= 0 => WALK,

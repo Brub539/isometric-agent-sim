@@ -332,7 +332,7 @@ impl Known {
 
 /// What a step costs in time and effort, next to one tile of level grass.
 pub fn effort(land: &Land, from: usize, to: usize, diagonal: bool) -> f64 {
-    let kind = land.kind[from] as usize;
+    let kind = land.footing_kind(from) as usize;
     let hill = match land.level[to] - land.level[from] {
         1 => UPHILL,
         -1 => DOWNHILL,
@@ -584,6 +584,21 @@ impl World {
         let places = gates.map(|k| (k, self.map.grid.place(self.works.tile[k] as usize)));
         self.paths.doors = places.map(|(k, (x, y))| (k as u32, x, y)).collect();
         self.paths.changed(self.map.grid, t, self.tiles.work[t] >= 0, &old);
+    }
+
+    /// Tile t is higher or lower now, or it has become water, dry land or a floor. That changes the ways to
+    /// goals far off too.
+    pub(super) fn move_ways(&mut self, t: usize) {
+        self.soften_ways(t);
+        let paths = &mut self.paths;
+        let bare = std::sync::Arc::make_mut(&mut paths.bare);
+        let (x, y) = self.map.grid.place(t);
+        for (dx, dy) in (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (dx, dy))) {
+            if let Some(n) = self.map.grid.tile(x + dx, y + dy) {
+                bare[n] = paths.onto[n];
+            }
+        }
+        paths.far.get_mut().clear();
     }
 
     /// Finds all ways anew, because the ground has changed.

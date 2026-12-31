@@ -13,7 +13,6 @@ impl World {
             self.tiles.moist[t] = self.map.rain[t];
             self.tiles.rich[t] = if dry { 0.35 + 0.5 * self.map.rain[t] } else { 0.0 };
             self.tiles.grass[t] = if self.has_grass(t) { 0.5 } else { 0.0 };
-            self.tiles.trees[t] = self.map.woody[t] as u8 as f64;
             self.mark(t);
         }
     }
@@ -29,9 +28,10 @@ impl World {
             return;
         }
         self.renew_water();
+        self.settle_earth();
         let (wetness, ticks) = (self.wetness(), self.every(SOIL_EVERY) as f64);
         for t in 0..self.map.kind.len() {
-            let aim = (self.map.rain[t] * wetness).min(1.0);
+            let aim = self.seeps_in(t, wetness).min(1.0);
             self.tiles.moist[t] += ticks * SOAKS * (aim - self.tiles.moist[t]);
             if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += ticks * RENEWAL * (1.0 - self.tiles.rich[t]);
@@ -45,6 +45,20 @@ impl World {
                 self.grow_grass(t);
             }
         }
+    }
+
+    /// How wet the ground on tile t would become: from the rain of these days, or out of a river or lake
+    /// near by for as long as there is water in it.
+    fn seeps_in(&self, t: usize, wetness: f64) -> f64 {
+        if self.map.props[t] >= BED {
+            return BED_MOIST;
+        }
+        let rain = UPLAND * self.map.first.rain[t] * wetness;
+        let Ok(k) = usize::try_from(self.map.spring[t]).map(|n| self.map.pool[n] as usize) else {
+            return rain;
+        };
+        let full = (2.0 * self.waters[k] / self.map.pools[k].tiles.len() as f64).min(1.0);
+        rain.max(self.map.bank[t] * wetness.max(1.0) * full)
     }
 
     fn grow_grass(&mut self, t: usize) {

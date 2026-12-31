@@ -18,8 +18,8 @@ export class Layout {
     Object.assign(this, { land, all: [], by: new Map(), known: "" });
   }
 
-  /** After every tick. */
-  read(now, time) {
+  /** After every look, `gap` ticks after the last. */
+  read(now, time, gap) {
     const { works } = now;
     if (!works?.tile.length && !this.all.length) return;
     const { tile = [], wood = [], stone = [], gate = [], door = [], struck = [] } = works ?? {};
@@ -29,7 +29,7 @@ export class Layout {
     Object.assign(this, { known, house: now.house });
     this.all.forEach((piece) => {
       piece.door = door[piece.row];
-      if (struck[piece.row] === now.tick) piece.blow = time;
+      if (struck[piece.row] > now.tick - gap) piece.blow = time;
     });
   }
 

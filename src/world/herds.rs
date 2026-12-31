@@ -110,7 +110,9 @@ impl World {
         let (x, y) = self.map.grid.place(here);
         let ring = |r: i32| {
             let edge = move |dx: i32, dy: i32| dx.abs().max(dy.abs()) == r;
-            (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (dx, dy))).filter(move |&(dx, dy)| edge(dx, dy))
+            (-r..=r)
+                .flat_map(move |dy| (-r..=r).map(move |dx| (dx, dy)))
+                .filter(move |&(dx, dy)| edge(dx, dy))
         };
         (0..=HOUR_REACH).find_map(|r| {
             ring(r).filter_map(|(dx, dy)| self.map.grid.tile(x + dx, y + dy)).find(|&t| like(t))

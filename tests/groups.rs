@@ -33,7 +33,9 @@ fn people(n: usize, apart: usize, without: u32) -> (World, usize) {
             })
         })
     };
-    let t = (0..w.map.kind.len()).find(|&t| flat(&w, t)).unwrap();
+    let firm = |t: usize| flat(&w, t) && w.carries_home(t) == HOUSE;
+    let all = 0..w.map.kind.len();
+    let t = all.clone().find(|&t| firm(t)).or(all.clone().find(|&t| flat(&w, t))).unwrap();
     for i in 0..w.agents.len() {
         let a = &mut w.agents;
         (a.line[i], a.mother[i], a.father[i]) = (a.uid[i], -1, -1);

@@ -3,11 +3,11 @@
 export const HIDDEN = 64;
 export const MEMORY = 16;
 export const WAYS = 14; // places it can choose to go to
-export const OUT = 18; // acts done on the spot, rest among them
-const JOBS = 1; // and to put a load down on a tile near by
-export const PLACE = 76; // numbers a brain gets about one place
+export const OUT = 19; // acts done on the spot, rest among them
+const JOBS = 2; // and to put a load down on a tile near by, or to set it in as a pillar
+export const PLACE = 82; // numbers a brain gets about one place
 const PLACES = 1 + WAYS; // the tile underfoot, then where it could go
-export const SELF = 77; // numbers it gets about its own body
+export const SELF = 78; // numbers it gets about its own body
 const CLAIM = ["group", "how", "rival", "part", "family"]; // what is known of a block of land
 const CHOICES = WAYS + OUT;
 
@@ -33,21 +33,22 @@ const TABLES = [
   ["jobs", JOBS, HIDDEN],
 ];
 
-const TYPES = {
-  "1,1": Int8Array,
-  "1,0": Uint8Array,
-  "2,0": Uint16Array,
-  "4,1": Int32Array,
-  "4,0": Uint32Array,
-  "8,1": BigInt64Array,
-  "4,2": Float32Array,
-  "8,2": Float64Array,
-};
+/** The way in and out of the compiled world. It uses nothing from around it, so that a worker can have its text. */
+export class Door {
+  static TYPES = {
+    "1,1": Int8Array,
+    "1,0": Uint8Array,
+    "2,0": Uint16Array,
+    "4,1": Int32Array,
+    "4,0": Uint32Array,
+    "8,1": BigInt64Array,
+    "4,2": Float32Array,
+    "8,2": Float64Array,
+  };
 
-export class Engine {
   static async load(bytes) {
     const { instance } = await WebAssembly.instantiate(bytes, {});
-    return new Engine(instance.exports);
+    return new this(instance.exports);
   }
 
   constructor(calls) {
@@ -59,34 +60,28 @@ export class Engine {
   answer() {
     const memory = this.calls.memory;
     const [at, n, size, kind] = new Uint32Array(memory.buffer, this.calls.answer(), 4);
-    return new TYPES[`${size},${kind}`](memory.buffer, at, n);
+    return new Door.TYPES[`${size},${kind}`](memory.buffer, at, n);
   }
 
   /** Lends a list to the engine for one call. */
   lend(numbers, use) {
     const { take, give_back, memory } = this.calls;
-    const at = take(numbers.length * 4);
-    new Float32Array(memory.buffer, at, numbers.length).set(numbers);
-    use(at);
-    give_back(at, numbers.length * 4);
+    const at = take(numbers.byteLength);
+    new numbers.constructor(memory.buffer, at, numbers.length).set(numbers);
+    const result = use(at);
+    give_back(at, numbers.byteLength);
+    return result;
   }
 
   /** Begins a square island where about so many people land, all with much the same brain. */
   begin({ size, people, seed }, brain) {
     this.lend(brain, (at) => this.calls.begin(size, people, seed, at));
-    this.width = this.height = this.get("map.level").length ** 0.5;
   }
 
   /** Begins an island that a teacher has had. Returns the tick up to which its story is to be told again. */
   beginStory({ story, brains }) {
-    const { take, give_back, memory, open_story } = this.calls;
-    const at = take(story.length * 8);
-    new Float64Array(memory.buffer, at, story.length).set(story);
-    let until;
-    this.lend(brains, (b) => (until = open_story(at, story.length, b, brains.length)));
-    give_back(at, story.length * 8);
-    this.width = this.height = this.get("map.level").length ** 0.5;
-    return until;
+    const open = (at, b) => this.calls.open_story(at, story.length, b, brains.length);
+    return this.lend(story, (at) => this.lend(brains, (b) => open(at, b)));
   }
 
   /** Runs the world; returns how many are alive. */
@@ -94,14 +89,7 @@ export class Engine {
     return this.calls.tick(times);
   }
 
-  /** One list of the world by its name in the engine. */
-  get(name) {
-    const found = this.find(name);
-    if (!found) throw new Error(`a world has no ${name}`);
-    return found;
-  }
-
-  /** The same, or undefined where this world has none. */
+  /** One list of the world by its name in the engine, or undefined where this world has none. */
   find(name) {
     let place = this.names[name];
     if (!place) {
@@ -110,15 +98,35 @@ export class Engine {
       new Uint8Array(this.calls.memory.buffer, at, bytes.length).set(bytes);
       place = this.names[name] = [at, bytes.length];
     }
-    return this.calls.column(...place) ? this.answer() : undefined;
+    return this.calls.column(...place) ? this.answer().slice() : undefined;
+  }
+
+  /** Shapes tile t from outside: see SHAPES in shaping.js. Tells whether the rules of the island allowed it, and
+   * how many of the 4 by 4 patches of that tile are firm now. */
+  shape(what, t) {
+    return { done: this.calls.shape(what, t) > 0, firm: this.calls.firm(t) };
+  }
+
+  /** What the engine answers to one of its calls, or null. */
+  ask(call, ...about) {
+    return this.calls[call](...about) ? this.answer().slice() : null;
+  }
+}
+
+/** The same, with what it answers put into words. */
+export class Engine extends Door {
+  /** One list of the world by its name in the engine. */
+  get(name) {
+    const found = this.find(name);
+    if (!found) throw new Error(`a world has no ${name}`);
+    return found;
   }
 
   /** Who belongs together: a group and a family for each row of people, or -1. And for each block of 4 by 4
    * tiles the group that has the most of it and how much, from 0 to 1, the same of its rival, and the family
    * with the largest part. */
   territory() {
-    this.calls.territory();
-    const all = this.answer().slice();
+    const all = this.ask("territory");
     const [n, blocks] = [all[0], (all.length - 1 - 2 * all[0]) / CLAIM.length];
     const of = (k) => Float32Array.from({ length: blocks }, (_, b) => all[1 + 2 * n + b * CLAIM.length + k]);
     const claims = Object.fromEntries(CLAIM.map((name, k) => [name, of(k)]));
@@ -127,21 +135,19 @@ export class Engine {
 
   /** The tile each forager is walking to, or -1. */
   goals() {
-    this.calls.goals();
-    return this.answer();
+    return this.ask("goals");
   }
 
   /** What happened between people since the last call: [kind, who, whom, tile], see EVENTS in names.js. */
   events() {
-    this.calls.events();
-    const all = this.answer();
+    const all = this.ask("events");
     return Array.from({ length: all.length / 4 }, (_, k) => Array.from(all.subarray(k * 4, k * 4 + 4)));
   }
 
   /** What went through one brain in the last tick, by the names of THOUGHT. */
   thought(i) {
-    if (!this.calls.thought(i)) return null;
-    const all = this.answer().slice();
+    const all = this.ask("thought", i);
+    if (!all) return null;
     const out = {};
     let at = 0;
     for (const [name, n] of THOUGHT) out[name] = all.subarray(at, (at += n));
@@ -153,8 +159,8 @@ export class Engine {
 
   /** Its connections as they are now, by the names of TABLES, each a row-by-row list. */
   weights(i) {
-    if (!this.calls.wires(i)) return null;
-    const all = this.answer().slice();
+    const all = this.ask("wires", i);
+    if (!all) return null;
     const out = {};
     let at = 0;
     for (const [name, rows, columns] of TABLES) out[name] = all.subarray(at, (at += rows * columns));

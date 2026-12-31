@@ -164,15 +164,30 @@ function attributes(gl, first, sizes, every) {
 export class Surface {
   constructor(gl, sizes, corners, triangles) {
     this.gl = gl;
-    this.count = triangles.length;
     this.shape = gl.createVertexArray();
+    this.buffers = [gl.createBuffer(), gl.createBuffer()];
+    this.load(new Float32Array(corners), new Uint32Array(triangles));
     gl.bindVertexArray(this.shape);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
     attributes(gl, 0, sizes, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(triangles), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+  }
+
+  /** Puts others in the place of all its corners and triangles. */
+  load(corners, triangles) {
+    const { gl } = this;
+    this.count = triangles.length;
+    gl.bindVertexArray(this.shape);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
+    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers[1]);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+
+  drop() {
+    this.gl.deleteVertexArray(this.shape);
+    this.buffers.forEach((buffer) => this.gl.deleteBuffer(buffer));
   }
 
   /** Draws the triangles from corner `first` of the list on. */
@@ -195,7 +210,7 @@ export class Surface {
   }
 }
 
-const PIECE = 10; // tiles along the side of the pieces of a surface that are left out when out of sight
+export const PIECE = 10; // tiles along the side of the pieces of a surface that are left out when out of sight
 
 /** Has `lay` add the triangles of each tile to the list, piece by piece. Returns where each piece lies in it. */
 export function pieces({ width, height }, triangles, lay) {

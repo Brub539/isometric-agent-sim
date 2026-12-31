@@ -282,3 +282,12 @@ fn stone_and_ore_go_into_the_store_and_so_does_wood() {
     w.store(1, t);
     assert!(w.homes.wood[h] > before);
 }
+
+#[test]
+fn whoever_watches_can_have_a_family_give_its_hut_to_the_village() {
+    let (mut w, t) = people(2);
+    assert!(!w.shape_by_hand(6, t), "no home is there");
+    hut(&mut w, 0);
+    assert!(w.shape_by_hand(6, t) && !w.shape_by_hand(6, t), "once is enough");
+    assert_eq!(w.agents.village[0], 0);
+}
