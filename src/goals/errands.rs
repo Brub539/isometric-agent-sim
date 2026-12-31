@@ -26,9 +26,150 @@ impl World {
         self.craft(i, self.tile(i)) == Some(what)
     }
 
+    /// The thing that i is on the way to, for what it does next, and which limit holds there.
+    fn heads_for(&self, i: usize, there: usize) -> Option<usize> {
+        let a = &self.agents;
+        match a.goal_step[i] {
+            FETCHES_WOOD => return Some(AT_TREES),
+            FETCHES_STONE | SHARPENS => return Some(AT_ROCK),
+            FETCHES_ORE => return Some(AT_ORE),
+            FETCHES_FOOD if self.home_on(there).is_none() => return self.food_use(there),
+            _ => {}
+        }
+        match a.goal[i] {
+            MEAL if self.home_on(there).is_none() => self.food_use(there),
+            GATHER if a.goal_did[i] == 0 && self.home_on(there).is_none() => self.food_use(there),
+            TEND => self.use_of(i, FARM, there),
+            SETTLE | MASON => self.use_of(i, BUILD, there),
+            _ => None,
+        }
+    }
+
+    /// Takes one of the places at the thing that i goes to, once it is near. False if all are taken, as far as i
+    /// can see from where it is.
+    fn has_place_ahead(&mut self, i: usize, there: usize) -> bool {
+        if !self.has_limits {
+            return true;
+        }
+        let Some(what) = self.heads_for(i, there) else { return true };
+        let ((x, y), (tx, ty)) = (self.map.grid.place(self.ground(i)), self.map.grid.place(there));
+        if (x - tx).abs().max((y - ty).abs()) <= KEPT_FROM {
+            return self.take_place(i, what, there) || self.is_dying_for(i, what);
+        }
+        (self.tick + i as i32) % LOOKS_UP != 0
+            || self.has_room(i, what, there)
+            || self.is_dying_for(i, what)
+            || !self.clear_view(self.ground(i), there)
+    }
+
+    /// Whoever set out for something in the open and finds all places there taken turns to another of its kind close by:
+    /// the next bed, plant or heap. What it is at then is that.
+    pub(super) fn finds_it_full(&mut self, i: usize, at: usize) -> Option<Do> {
+        if !self.has_limits || !matches!(self.agents.goal[i], TEND | MEAL | GATHER) || self.home_on(at).is_some() {
+            return None;
+        }
+        let goal = self.agents.goal[i];
+        if goal == GATHER && self.agents.goal_did[i] > 0 {
+            return None; // it goes by what it sees from there on
+        }
+        let what = if goal == TEND { self.use_of(i, FARM, at) } else { self.food_use(at) }?;
+        if self.has_room(i, what, at) || self.is_dying_for(i, what) {
+            return None;
+        }
+        if !self.clear_view(self.tile(i), at) {
+            return None;
+        }
+        match self.another_like(i, goal, at) {
+            Some(n) => {
+                (self.agents.goal_at[i], self.agents.goal_did[i]) = (n as i32, 0);
+                None
+            }
+            None => Some(Do::Stuck),
+        }
+    }
+
+    /// The nearest thing with a free place that does as well as the one on tile t.
+    pub(crate) fn another_like(&self, i: usize, goal: u8, t: usize) -> Option<usize> {
+        if goal == TEND {
+            let level = self.map.level[t];
+            return self.nearest_around(t, LOOKS_AROUND, |n| {
+                let bed = self.is_field(n) && self.tiles.plant_at[n] >= 0 && self.plants.care[self.tiles.plant_at[n] as usize] < 0.9;
+                (bed || self.map.level[n] == level && self.joins_field(n)) && self.use_of(i, FARM, n).is_some_and(|what| self.has_room(i, what, n))
+            });
+        }
+        let looks = self.things[t].plant;
+        self.nearest_around(t, LOOKS_AROUND, |n| {
+            let thing = self.things[n];
+            let alike = thing.leaves > 0.15 && (looks == crate::agent::views::NOTHING || thing.plant == looks) || thing.heap > 0.15;
+            alike && self.home_on(n).is_none() && self.food_use(n).is_some_and(|what| self.has_room(i, what, n))
+        })
+    }
+
+    /// i stands at a thing where others have all the places. It goes on with another close by.
+    pub(super) fn looks_elsewhere(&mut self, i: usize, act: u8) -> Do {
+        let t = self.tile(i);
+        let other = match act {
+            HEW => {
+                let Some(ware) = self.ware_at(i, t) else { return Do::Stuck };
+                let what = [AT_TREES, AT_ROCK, AT_ORE, AT_ROCK][ware as usize];
+                self.nearest_around(t, LOOKS_AROUND, |n| {
+                    let wins = match ware {
+                        Ware::Wood => self.map.wood_at(n),
+                        Ware::Stone => self.map.mines[n] == crate::world::mines::BOULDERS || self.map.kind[n] == ROCK,
+                        Ware::Ore => self.map.mines[n] == crate::world::mines::IRON,
+                        Ware::Earth => false,
+                    };
+                    wins && self.home_on(n).is_none() && self.has_room(i, what, n)
+                })
+            }
+            EAT | TAKE | FARM => self.another_like(i, if act == FARM { TEND } else { GATHER }, t),
+            _ => None,
+        };
+        match other {
+            Some(n) => {
+                if matches!(self.agents.goal[i], TEND | MEAL | GATHER) {
+                    self.agents.goal_at[i] = n as i32;
+                }
+                self.go(i, n).unwrap_or(Do::Stuck)
+            }
+            None => Do::Stuck,
+        }
+    }
+
+    /// To where i would rest: to its place at a fire, onto dry ground, or just beside others who rest there already.
+    pub(super) fn go_to_rest(&mut self, i: usize, at: usize) -> Option<Do> {
+        if !self.has_limits || self.home_on(at).is_some() || self.home_on(self.tile(i)).is_some() {
+            return self.go(i, at);
+        }
+        let here = self.ground(i);
+        let ((x, y), (ax, ay)) = (self.map.grid.place(here), self.map.grid.place(at));
+        let far = (x - ax).abs().max((y - ay).abs());
+        if self.tiles.fire[at] > 0 && far <= KEPT_FROM && !self.take_place(i, AT_FIRE, at) && here != at {
+            return Some(Do::Stuck);
+        }
+        if far <= 1 && self.is_shore(here) {
+            return None;
+        }
+        if self.swims(at) || self.tiles.wet[at] {
+            // Nobody rests in the water who can see the shore.
+            let shore = self.nearest_around(here, LOOKS_AROUND, |n| self.is_shore(n) && self.clear_view(here, n));
+            return match shore {
+                Some(n) if self.tile(i) != n => {
+                    self.agents.goal_at[i] = n as i32;
+                    self.go(i, n)
+                }
+                _ => None,
+            };
+        }
+        self.go(i, at)
+    }
+
     /// The next step to a tile, or None when i is there.
     pub(super) fn go(&mut self, i: usize, there: usize) -> Option<Do> {
         let there = self.heart(there);
+        if !self.has_place_ahead(i, there) {
+            return Some(Do::Stuck);
+        }
         self.agents.goal_to[i] = there as i32;
         if self.tile(i) == there {
             self.agents.detour[i] = -1;
@@ -297,6 +438,9 @@ impl World {
                 return;
             }
             let thing = self.things[t];
+            if self.has_limits && self.taken(AT_PLANT, t) > 0 && self.home_on(t).is_none() && self.food_use(t).is_some_and(|what| !self.has_room(i, what, t)) {
+                return;
+            }
             if sees && fits(thing.plant) {
                 weigh(t, thing.leaves as f64, far);
             }

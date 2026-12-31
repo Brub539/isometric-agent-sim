@@ -79,6 +79,7 @@ impl World {
     /// hunt, of an animal.
     pub fn begin_goal(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
         self.job_ends(i, false);
+        self.leave_place(i);
         // What and about where is chosen by now. How it fits in there is worked out.
         let at = match goal {
             SETTLE => self.home_place(i, self.heart(at)),
@@ -128,7 +129,19 @@ impl World {
         let a = &self.agents;
         let same = a.goal[i] == a.goal[j] && a.goal_at[i] == a.goal_at[j];
         let prey = a.goal[j] != CHASE || usize::try_from(a.goal_row[j]).is_ok_and(|k| k < self.animals.len() && self.animals.food[k] > 0.0);
-        a.goal_at[j] >= 0 && a.asleep[j] <= 0 && !same && prey && SHARED.contains(&a.goal[j])
+        a.goal_at[j] >= 0 && a.asleep[j] <= 0 && !same && prey && SHARED.contains(&a.goal[j]) && self.has_room_beside(i, j)
+    }
+
+    /// Is there still a place for i at what j is at?
+    fn has_room_beside(&self, i: usize, j: usize) -> bool {
+        let (goal, t) = (self.agents.goal[j], self.agents.goal_at[j] as usize);
+        let what = match goal {
+            TEND => self.use_of(i, FARM, t),
+            GATHER => return self.food_use(t).is_none_or(|what| self.has_room(i, what, t) || self.another_like(i, GATHER, t).is_some()),
+            SETTLE | MASON => self.use_of(i, BUILD, t),
+            _ => None,
+        };
+        what.is_none_or(|what| self.has_room(i, what, t) || goal == TEND && self.another_like(i, TEND, t).is_some())
     }
 
     /// Somebody from outside tells i to do this. It goes at it like anybody else, and gives up only when it

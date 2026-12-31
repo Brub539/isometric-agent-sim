@@ -15,6 +15,7 @@ pub mod holds;
 pub mod homes;
 pub mod hunting;
 pub mod jobs;
+pub mod limits;
 pub mod mines;
 pub mod owners;
 pub mod passage;

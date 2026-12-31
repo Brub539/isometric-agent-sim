@@ -202,6 +202,11 @@ table! {
         /// for whatever the material gives, else 1 and up in the order of `Craft`.
         mine: i32 = -1,
         makes: u8 = 0,
+        /// The tile where a place is kept for it, or that plus the size of the island for one around the fire there, or
+        /// -1; which one it is; and until when it is kept. See world/limits.rs.
+        spot: i32 = -1,
+        spot_no: u8 = 0,
+        spot_till: i32 = 0,
         /// The job that somebody else offered and that this is for, or -1.
         job: i32 = -1,
         /// Uid of whoever it lends a hand to, or -1.

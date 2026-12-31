@@ -99,6 +99,9 @@ impl World {
                 return true;
             }
         }
+        if self.has_limits {
+            return (self.belongs(i, h) || !self.shut(h)) && self.finds_room(i, h);
+        }
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
         inside < gives(&ROOM, self.homes.strength[h]) && (self.belongs(i, h) || !self.shut(h))
