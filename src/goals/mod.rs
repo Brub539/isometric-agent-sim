@@ -78,6 +78,12 @@ impl World {
     /// hunt, of an animal.
     pub fn begin_goal(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
         self.job_ends(i, false);
+        // What and about where is chosen by now. How it fits in there is worked out.
+        let at = match goal {
+            SETTLE => self.home_place(i, self.heart(at)),
+            WALL => self.wall_place(i, at),
+            _ => self.heart(at),
+        };
         let had = self.stands_at(i, goal, at);
         let uid = who.map_or(-1, |j| if goal == CHASE { self.animals.uid[j] } else { self.agents.uid[j] });
         let tick = self.tick;

@@ -31,7 +31,7 @@ const FOLLOWED = Object.entries({
   sown: "plants.from",
   ...table("plants", "look biomass care"),
   ...table("tiles", "wet ice moist fire pile_look pile home"),
-  ...table("homes", "strength owner door wood barrels"),
+  ...table("homes", "strength owner door wood barrels corner wide deep way"),
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
@@ -129,7 +129,7 @@ export class WorldView {
     if (!last) this.land.kind.set(this.engine.get("map.kind"));
     this.fields.read(now);
     this.burns.read(now);
-    this.standing.read(now);
+    this.standing.read(now, this.sizes);
     now.goal = this.engine.goals();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
     this.before = this.now && now.tick - this.now.tick <= LONG ? this.now : now;
@@ -143,10 +143,11 @@ export class WorldView {
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
     const s = this.selected;
     if (s >= 0 && (now.uid[s] !== this.uid || now.energy[s] <= 0)) this.select(-1);
-    const homes = now.house.filter((_, h) => now.strength[h] > 0).join();
+    const plots = [...this.standing.all.values()];
+    const homes = plots.map(({ corner, wide, deep }) => `${corner} ${wide} ${deep}`).join();
     if (homes === this.built) return;
     this.built = homes;
-    this.land.build([...now.house].filter((t, h) => now.strength[h] > 0));
+    this.land.build(plots);
   }
 
   /** Notes what happened between people: see EVENTS in names.js. */
@@ -179,9 +180,9 @@ export class WorldView {
     this.clear += ((this.selected >= 0 || this.home >= 0 ? 1 : 0) - this.clear) * ease;
     const { x, y } = this.camera.now;
     const looks = this.camera.spans < SEES_IN;
-    const watched = this.selected >= 0 ? this.land.tile(...this.where(this.selected)) : -1;
+    const watched = this.selected >= 0 ? this.under(this.land.tile(...this.where(this.selected))) : -1;
     for (const t of this.now.house) {
-      const [cx, cy] = this.land.centre(t);
+      const [cx, cy] = this.land.place(t);
       const near = looks && Math.hypot(cx - x, cy - y) < NEAR_MIDDLE;
       const goal = t === this.home || t === watched || near ? 1 : 0;
       const open = this.openness(t);
@@ -230,9 +231,15 @@ export class WorldView {
     return this.now.strength[this.now.home[t]] > 0;
   }
 
+  /** The tile that everything in the building on tile t lies on, or t itself. */
+  under(t) {
+    const h = this.now.home[t];
+    return h >= 0 ? this.now.house[h] : t;
+  }
+
   /** How far the roof over tile t is lifted, from 0 to 1. */
   openness(t) {
-    return this.open.get(t) ?? 0;
+    return this.open.get(this.under(t)) ?? 0;
   }
 
   /** Everyone alive under each roof, by its tile. */
@@ -242,7 +249,7 @@ export class WorldView {
     this.counted = now;
     const all = (this.within = new Map());
     for (let i = 0; i < now.px.length; i++) {
-      const t = land.tile(now.px[i], now.py[i]);
+      const t = this.under(land.tile(now.px[i], now.py[i]));
       if (now.energy[i] <= 0 || now.carried[i] || !this.shelter(t)) continue;
       if (all.has(t)) all.get(t).push(i);
       else all.set(t, [i]);
@@ -279,7 +286,7 @@ export class WorldView {
   homeAt(sx, sy) {
     const { land, now, camera } = this;
     const far = (t) => {
-      const [x, y] = land.centre(t);
+      const [x, y] = land.place(t);
       const [a, b, away] = camera.screen(x, land.at(x, y) + 0.4, y);
       return Math.hypot(a - sx, b - sy) - Math.max(REACH * 0.7, 0.75 / (camera.pixel * away));
     };
@@ -300,7 +307,7 @@ export class WorldView {
   /** What is being looked at, and how far the trees before it have made way, from 0 to 1. */
   interest() {
     if (this.selected >= 0) this.point = this.moves.place(this.selected);
-    else if (this.home >= 0) this.point = this.land.centre(this.home);
+    else if (this.home >= 0) this.point = this.land.place(this.home);
     return [...(this.point ?? [0, 0]), this.clear];
   }
 }

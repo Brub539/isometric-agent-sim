@@ -25,6 +25,8 @@ impl World {
     /// The next thing that i does for its goal.
     pub fn pursue(&mut self, i: usize) -> Do {
         let Ok(at) = usize::try_from(self.agents.goal_at[i]) else { return Do::Done };
+        // A building may have spread over it since.
+        let at = self.heart(at);
         self.now_does(i, WALKS);
         let next = match self.agents.goal[i] {
             IDLE => self.idle(i, at),
@@ -419,13 +421,13 @@ impl World {
 
     /// Would any work on home h make it better, whatever that takes?
     fn needs_any_work(&self, _i: usize, h: usize) -> bool {
-        self.homes.strength[h] < HOUSE - SLIGHT || self.homes.door[h] < self.sound_door(h)
+        self.homes.strength[h] < self.at_best(h) - SLIGHT || self.homes.door[h] < self.sound_door(h)
     }
 
     fn set_stone(&mut self, i: usize, at: usize) -> Do {
         let Some(h) = self.home_on(at).filter(|&h| self.belongs(i, h)) else { return Do::Stuck };
         let more = self.homes.strength[h] - self.agents.goal_had[i];
-        if more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS || self.homes.strength[h] >= HOUSE {
+        if more > 0.9 * (HOUSE - SOUND_HUT) / HOUSE_LOADS || self.homes.strength[h] >= self.at_best(h) {
             return Do::Done;
         }
         if self.has_blocks(i) {

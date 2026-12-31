@@ -16,8 +16,9 @@ use crate::world::climate::climate_of;
 use crate::world::paths::Paths;
 use crate::world::holds::Holds;
 use crate::world::signs::Signs;
+use crate::world::squares::usual_size;
 use crate::world::terrain::{Grid, Land};
-use crate::world::{Animals, Arms, Event, Homes, Plants, Tiles, Works};
+use crate::world::{Animals, Arms, Event, Homes, Plants, Sites, Tiles, Works};
 
 /// A copy goes on just as the world itself would.
 #[derive(Clone)]
@@ -30,6 +31,11 @@ pub struct World {
     pub homes: Homes,
     pub arms: Arms,
     pub works: Works,
+    pub sites: Sites,
+    /// Squares across and deep that each building takes, by its number in SIZES, and whether the grid is in
+    /// force: without it people build as they did before there was one.
+    pub sizes: [[u8; 2]; BUILDINGS],
+    pub on_grid: bool,
     /// How many tiles the closed ground has that each tile belongs to, or 0. Empty without walls.
     pub yards: Vec<u16>,
     pub agents: Agents,
@@ -109,6 +115,9 @@ impl World {
             homes: Homes::new(0),
             arms: Arms::new(0),
             works: Works::new(0),
+            sites: Sites::new(0),
+            sizes: std::array::from_fn(|k| usual_size(k, given("PROPOSED", 0.0) > 0.0)),
+            on_grid: given("GRID", 1.0) > 0.0,
             yards: vec![],
             agents: Agents::new(0),
             events: vec![],
@@ -184,6 +193,7 @@ impl World {
             "homes" => self.homes.column(name),
             "arms" => self.arms.column(name),
             "works" => self.works.column(name),
+            "sites" => self.sites.column(name),
             "plants" => self.plants.column(name),
             "tiles" => self.tiles.column(name),
             "map" => {
@@ -193,9 +203,23 @@ impl World {
         }
     }
 
+    /// The tile that i is on, as far as what it can do there goes: in a building of several squares that is its
+    /// heart, wherever i stands in it.
     #[inline(always)]
     pub fn tile(&self, i: usize) -> usize {
+        self.heart(self.ground(i))
+    }
+
+    /// The square under the feet of i.
+    #[inline(always)]
+    pub fn ground(&self, i: usize) -> usize {
         self.agents.y[i] as usize * self.set.w + self.agents.x[i] as usize
+    }
+
+    /// Where the things of a building lie that stands on tile t, or t itself.
+    #[inline(always)]
+    pub fn heart(&self, t: usize) -> usize {
+        usize::try_from(self.tiles.heart[t]).unwrap_or(t)
     }
 
     pub fn alive(&self) -> usize {
@@ -327,7 +351,7 @@ impl World {
     }
 
     fn act(&mut self, i: usize, a: u8, lit: f64) {
-        let t = self.tile(i);
+        let (t, stands) = (self.tile(i), self.ground(i));
         // A sleeper does nothing, not even in the tick in which it surfaces.
         let a = if self.agents.asleep[i] > 0 { REST } else { a };
         // A climb counts only while one keeps at it.
@@ -350,12 +374,12 @@ impl World {
         if let Some(m) = mother {
             (self.agents.x[i], self.agents.y[i]) = (self.agents.x[m], self.agents.y[m]);
         } else if (1..=8).contains(&a) {
-            cost = self.walk(i, t, a as usize);
+            cost = self.walk(i, stands, a as usize);
         } else if !self.set.has(SLEEPING) {
             self.agents.tired[i] = (self.agents.tired[i] - RESTING).max(0.0);
         }
         if mother.is_none() {
-            self.float(i, t);
+            self.float(i, stands);
         }
         self.nock(i, a);
         cost += self.use_hands(i, a);
@@ -424,7 +448,7 @@ impl World {
         let holds = self.agents.held_look[i];
         match act {
             1..=8 => {
-                let ((x, y), a) = (self.map.grid.place(t), act as usize);
+                let ((x, y), a) = (self.map.grid.place(self.ground(i)), act as usize);
                 self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a])
             }
             EAT => {

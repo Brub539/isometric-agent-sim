@@ -583,7 +583,8 @@ impl World {
         let gates = (0..self.works.len()).filter(|&k| self.works.gate[k]);
         let places = gates.map(|k| (k, self.map.grid.place(self.works.tile[k] as usize)));
         self.paths.doors = places.map(|(k, (x, y))| (k as u32, x, y)).collect();
-        self.paths.changed(self.map.grid, t, self.tiles.work[t] >= 0, &old);
+        let there = self.tiles.work[t] >= 0 || self.closed_site(t);
+        self.paths.changed(self.map.grid, t, there, &old);
     }
 
     /// Tile t is higher or lower now, or it has become water, dry land or a floor. That changes the ways to
@@ -612,7 +613,7 @@ impl World {
     pub(super) fn renew_ways(&mut self) {
         self.paths = Paths::new(&self.map);
         for t in 0..self.tiles.work.len() {
-            if self.tiles.work[t] >= 0 {
+            if self.tiles.work[t] >= 0 || self.closed_site(t) {
                 self.find_ways_past(t);
             }
         }

@@ -4,7 +4,7 @@ import { Model, Rows } from "./gl.js";
 import { programs } from "./solids.js";
 import { clamp } from "./theme.js";
 
-export const HOME = 16; // numbers for each part of a home
+export const HOME = 20; // numbers for each part of a home
 const WINDBREAK = 1; // strength of one that is finished
 export const HUT = 2; // strength from which there are walls and a roof
 const SOUND = 2.25; // strength of a hut that is finished
@@ -18,6 +18,9 @@ export const TALL = 6 * LAYER; // the walls of a house
 export const WATTLE = { reach: 0.46, tall: 0.42 }; // the walls of a hut, which are round
 export const HALF = 0.62; // of the width of a home, in tiles
 export const DOOR = 0.2; // and of its door
+/** Tiles across and deep that a hut and a house take with their eaves, as they are modelled. */
+export const HUT_SPAN = [1.24, 1.24];
+export const HOUSE_SPAN = [2 * (HALF + 0.19), 2 * (HALF + 0.15)];
 
 /**
  * What stands on a home's tile, in the steps of the engine: a windbreak, a hut, or a house that is set around
@@ -41,11 +44,13 @@ export function built(now, h) {
 /** What all parts know: two numbers of their own, how far open and how far tilted. */
 export const STATE = `
 layout(location = 6) in vec4 state;
+layout(location = 8) in vec4 plan; // how much wider, higher and deeper it is than its model
 float grown(float index, float have) { return clamp(have - index, 0.0, 1.0); }
 void stand(vec3 p, vec3 n) {
   float size = visible(spot.w, 9.0);
+  p *= plan.xyz;
   p.x += p.y * state.w;
-  settle(p, n, size);
+  settle(p, normalize(n / plan.xyz), size);
 }
 `;
 

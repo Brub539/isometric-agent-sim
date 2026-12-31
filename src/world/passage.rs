@@ -76,6 +76,7 @@ impl World {
             Who::Animal(_) => self.set.has(WALLS) && self.roof(to) >= HUT,
             Who::Kin(..) => false,
         };
+        let shut = shut || self.closed_site(to) && !self.closed_site(from);
         let (low, high) = (self.map.level[from] as f64, self.map.level[to] as f64);
         let (mine, hurdle) = (self.footing(from), self.hurdle(to, who));
         // A cliff stays one, unless what one stands on makes up for it.

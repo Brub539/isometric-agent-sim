@@ -109,7 +109,7 @@ export class Plants {
     });
   }
 
-  gather({ now, land, camera, standing }, dt, still) {
+  gather({ now, land, camera }, dt, still) {
     if (still) return;
     this.near = camera.now.far < CROPS;
     this.sparse = camera.now.far > FEWER;
@@ -121,8 +121,6 @@ export class Plants {
       const young = now.biomass[f] < SHOOT;
       const { rows } = this.kinds[young ? SHOOTS : now.look[f]];
       const bears = clamp((now.biomass[f] - RIPE[0]) / (RIPE[1] - RIPE[0]));
-      const garden = standing.garden(t);
-      if (garden) return this.beside(land, now.tilled?.[t] > WORKED ? garden : garden.slice(0, 1), t, now.biomass[f], bears, rows);
       if (now.beds.has(t)) return this.crop(land, t, now.biomass[f], bears, rows);
       if (now.biomass[f] < FIRST) return;
       const [x, y] = [cx, cy].map((c, k) => c + 0.4 * chance(t, 1 + k) - 0.2);
@@ -131,13 +129,6 @@ export class Plants {
       rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4) * 6.28, bears, 0, 0, 0);
     });
     this.kinds.forEach(({ model, rows }) => model.load(rows, camera));
-  }
-
-  /** What shares its tile with a home stands before it, beside the door: one wild plant, or a few that are looked after. */
-  beside(land, places, t, biomass, bears, rows) {
-    const size = (places.length > 1 ? 0.8 : 1) * (0.24 + 0.2 * clamp(biomass / 1.2));
-    const green = mix(DARK, PALE, chance(t, 3));
-    places.forEach(([x, y], k) => rows.add(x, land.at(x, y), y, size, ...green, chance(t, 4 + k) * 6.28, bears, 1, 0, 0));
   }
 
   /** Whatever somebody looks after stands in rows on the ridges of its bed, see plots.js. */

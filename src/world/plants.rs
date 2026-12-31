@@ -151,6 +151,8 @@ impl World {
             && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
+            && !(self.on_grid && (self.tiles.home[t] >= 0 || self.site_on(t).is_some()))
+            && !self.before_a_door(t)
     }
 
     fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {

@@ -28,12 +28,13 @@ impl World {
 
     /// The next step to a tile, or None when i is there.
     pub(super) fn go(&mut self, i: usize, there: usize) -> Option<Do> {
+        let there = self.heart(there);
         self.agents.goal_to[i] = there as i32;
-        let here = self.tile(i);
-        if here == there {
+        if self.tile(i) == there {
             self.agents.detour[i] = -1;
             return None;
         }
+        let here = self.ground(i);
         let (blocked, detour) = (self.agents.blocked[i], self.agents.detour[i]);
         self.agents.bumps[i] = if blocked { self.agents.bumps[i] + 1 } else { 0 };
         if self.agents.bumps[i] > BUMPS {

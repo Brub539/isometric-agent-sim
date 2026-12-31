@@ -115,15 +115,15 @@ export class Doors {
     this.kinds = [this.leaves, this.wood, this.food];
   }
 
-  /** One home: `place` is its spot and dress, `eaves` how high they are, `door` how high the door is, and `inward` how much nearer to the middle all is than in a house. */
-  add(home, place, { eaves, door, inward }, open, tilt, distant) {
+  /** One home: `place` is its spot and dress, `plan` how it is drawn out, `eaves` how high they are, `door` how high the door is, and `inward` how much nearer to the middle all is than in a house. */
+  add(home, place, plan, { eaves, door, inward }, open, tilt, distant) {
     const { sound, opens, planks, jolt, wood, food, look } = home;
     const swing = opens * WIDE_OPEN;
-    this.leaves.rows.add(...place, door, inward, open, tilt, sound * BOARDS, swing, planks * PLANKS, jolt);
+    this.leaves.rows.add(...place, door, inward, open, tilt, sound * BOARDS, swing, planks * PLANKS, jolt, ...plan);
     if (distant) return;
-    if (wood >= 0.5) this.wood.rows.add(...place, Math.min(LOGS, wood), 0, open, tilt, 0, 0, 0, 0);
+    if (wood >= 0.5) this.wood.rows.add(...place, Math.min(LOGS, wood), inward, open, tilt, 0, 0, 0, 0, ...plan);
     if (food < BUNDLE * 0.05 || open > 0.97) return;
     const hung = [...place.slice(0, 4), ...FOOD[look], place[7]];
-    this.food.rows.add(...hung, eaves, Math.min(BUNDLES, food / BUNDLE), open, tilt, inward, 0, 0, 0);
+    this.food.rows.add(...hung, eaves, Math.min(BUNDLES, food / BUNDLE), open, tilt, inward, 0, 0, 0, ...plan);
   }
 }

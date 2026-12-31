@@ -100,7 +100,7 @@ impl World {
         if trees <= 0.0 && !wild || trees >= 1.0 && wild {
             return;
         }
-        let taken = self.tiles.home[t] >= 0 || self.tiles.tilled[t] > WORKED;
+        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t);
         let sown = trees < SEED_TREES && wild && !taken && (reeds || self.seeds_reach(t));
         let g = if sown { SEED_TREES } else { trees };
         let most = if wild { 1.0 } else { (self.tiles.moist[t] / TREES_WANT).min(1.0) };

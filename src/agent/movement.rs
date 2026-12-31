@@ -23,9 +23,9 @@ impl World {
 
     fn try_move(&mut self, i: usize, nx: f64, ny: f64) -> bool {
         let there = self.map.grid.tile(nx.floor() as i32, ny.floor() as i32);
-        let free = there.is_some_and(|there| self.passes(self.tile(i), there, Who::Person(i)));
+        let free = there.is_some_and(|there| self.passes(self.ground(i), there, Who::Person(i)));
         if free {
-            self.through_door(i, self.tile(i), there.unwrap());
+            self.through_door(i, self.ground(i), there.unwrap());
             (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }
         free
@@ -38,7 +38,7 @@ impl World {
             - self.burden(i, LOAD_SLOWS)
             - dung
             - PAIL_SLOWS * self.agents.pail[i];
-        let path = 1.0 + PATHS_HELP * self.tiles.worn[self.tile(i)];
+        let path = 1.0 + PATHS_HELP * self.tiles.worn[self.ground(i)];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
         BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
@@ -77,8 +77,8 @@ impl World {
             }
         }
         self.agents.moved[i] = far;
-        if self.tile(i) != t {
-            self.tread(i, self.tile(i));
+        if self.ground(i) != t {
+            self.tread(i, self.ground(i));
         }
         self.agents.worked[i] = true;
         self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);

@@ -112,7 +112,7 @@ impl World {
             }
             MASON => {
                 let stone = self.map.quarry[self.tile(i)] >= 0 || self.ware_of(i) == Some(Ware::Stone);
-                let wants = own().is_some_and(|h| (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h]));
+                let wants = own().is_some_and(|h| (HUT..self.at_best(h) - SLIGHT).contains(&self.homes.strength[h]));
                 worker && wants && stone && (sharp || stones)
             }
             TOOL => worker && a.tool[i] < 0.8 && (a.iron[i] <= 0.0 || a.tool[i] < CARVES) && if here { self.stones_at(t) } else { true },
@@ -143,7 +143,7 @@ impl World {
     }
 
     fn lacks_wood(&self, h: usize) -> bool {
-        self.homes.strength[h] < HOUSE - SLIGHT || self.homes.door[h] < self.sound_door(h)
+        self.homes.strength[h] < self.at_best(h) - SLIGHT || self.homes.door[h] < self.sound_door(h)
     }
 
     /// Could i begin a home on this tile, or go on with its own?
@@ -155,9 +155,18 @@ impl World {
         let free = match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => housed <= 0.0 && self.lacks_wood(h),
             Some(h) => housed < self.homes.strength[h] && self.guards(h) == 0 && !self.shut(h),
-            None => self.tiles.work[t] < 0 && housed < HUT,
+            None => housed < HUT && self.may_begin_home(t),
         };
         self.set.has(HOMES) && a.age[i] >= WORKS_FROM && dry && wood && free
+    }
+
+    /// Is there room for a home on tile t? A body that looks at a place sees that.
+    fn may_begin_home(&self, t: usize) -> bool {
+        if self.on_grid {
+            self.could_found(t)
+        } else {
+            self.tiles.work[t] < 0
+        }
     }
 
     /// Some tiles near by, drawn by lot: ground to build on. With another draw each time everybody gets to
@@ -186,7 +195,7 @@ impl World {
                 continue;
             }
             let ground = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
-            let settle = homeless && ground && self.home_on(t).is_none() && self.tiles.work[t] < 0;
+            let settle = homeless && ground && self.home_on(t).is_none() && self.may_begin_home(t);
             let wall = walls && self.may_wall(i, t);
             if !settle && !wall {
                 continue;

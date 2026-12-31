@@ -104,7 +104,7 @@ function visit(t) {
   view.home = t;
   if (t < 0) return;
   const { camera, land } = view;
-  const [x, y] = land.centre(t);
+  const [x, y] = land.place(t);
   camera.fly({ x, y, far: camera.span(INDOORS.spans), tilt: INDOORS.tilt });
 }
 

@@ -13,7 +13,6 @@ const MEAT = "#b8434a";
 /** The colour of food by its look, from 0 to 1. The last is meat. */
 export const FOOD = [...FRUIT, MEAT].map((hex) => rgb(hex).map((c) => c / 255));
 const SIZE = 0.17; // of a heap that holds one unit of biomass, in tiles
-const CORNER = 0.74; // tiles from the middle of a home to its corner
 
 function heap() {
   const solid = new Solid();
@@ -37,10 +36,7 @@ export class Food {
       if (now.pile_look[t] < 0) return;
       const indoors = now.home[t] >= 0;
       const size = SIZE * Math.cbrt(now.pile[t]);
-      const way = land.outlook(t) + (3 * Math.PI) / 4; // to a corner at the back of the home
-      const home = standing.of(t);
-      const out = indoors ? (CORNER - size) * home.size : 0;
-      const [x, y] = [home.x + out * Math.sin(way), home.y + out * Math.cos(way)];
+      const [x, y] = indoors ? standing.store(t) : land.centre(t);
       if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...FOOD[now.pile_look[t]], t);
     });
     for (const { from, to, part, look } of moves.handovers()) {

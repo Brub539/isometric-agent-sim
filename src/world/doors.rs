@@ -30,7 +30,8 @@ impl World {
     /// Whoever of the household goes through a shut door opens it, in or out, and for a moment it is
     /// open to everybody: to the friend one goes out to meet, and to whoever lurks beside it.
     pub(crate) fn through_door(&mut self, i: usize, from: usize, to: usize) {
-        if from == to || !self.set.has(GROUPS) {
+        let within = self.tiles.home[from] >= 0 && self.tiles.home[from] == self.tiles.home[to];
+        if from == to || within || !self.set.has(GROUPS) {
             return;
         }
         if let Some(h) = self.home_on(to).filter(|&h| !self.belongs(i, h)) {
@@ -84,6 +85,12 @@ impl World {
     /// has to see to it that those who break in go out again.
     pub fn may_enter(&self, i: usize, t: usize) -> bool {
         let Some(h) = self.home_on(t) else { return true };
+        if self.tiles.heart[t] >= 0 || self.homes.wide[h] > 1 || self.homes.deep[h] > 1 {
+            // From one of its squares to the next there is nothing in the way.
+            if self.home_on(self.ground(i)) == Some(h) {
+                return true;
+            }
+        }
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
         inside < gives(&ROOM, self.homes.strength[h]) && (self.belongs(i, h) || !self.shut(h))
@@ -92,7 +99,7 @@ impl World {
     /// The home of others next to i whose door is shut.
     pub fn strange_home(&self, i: usize) -> Option<usize> {
         let mut found = None;
-        self.map.grid.sides(self.tile(i), |n| found = found.or(self.home_on(n)));
+        self.map.grid.sides(self.ground(i), |n| found = found.or(self.home_on(n)));
         found.filter(|&h| self.shut(h) && !self.belongs(i, h))
     }
 
@@ -121,7 +128,7 @@ impl World {
     pub(super) fn needs_work(&self, i: usize, h: usize) -> bool {
         let wood = self.has_wood(i, 1e-3) || self.map.wood_at(self.homes.tile[h] as usize);
         let strength = self.homes.strength[h];
-        let most = self.carries_home(self.homes.tile[h] as usize);
+        let most = self.could_be(h);
         wood && strength < SOUND_HUT.min(most) - SLIGHT
             || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i))
             || wood && self.homes.door[h] < self.sound_door(h)
@@ -179,11 +186,21 @@ impl World {
         if self.home_on(t).is_none() || self.agents.hurt[j] < DRIVEN_OUT {
             return;
         }
-        let (x, y) = self.map.grid.place(t);
-        let out = (1..AROUND).find(|&a| self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]));
-        let Some(a) = out else { return };
-        self.agents.x[j] += STEP_X[a] as f64;
-        self.agents.y[j] += STEP_Y[a] as f64;
+        // Straight on in the first direction in which that leads out of it.
+        let (x, y) = self.map.grid.place(self.ground(j));
+        let leads = |a: usize, far: i32| {
+            let (nx, ny) = (x + far * STEP_X[a], y + far * STEP_Y[a]);
+            let n = self.map.grid.tile(nx, ny)?;
+            let step = self.map.passable(nx - STEP_X[a], ny - STEP_Y[a], nx, ny);
+            step.then_some(self.tiles.home[n] == self.tiles.home[t])
+        };
+        let out = (1..=LONGEST as i32).find_map(|far| {
+            let clear = |a: &usize| (1..far).all(|k| leads(*a, k) == Some(true)) && leads(*a, far) == Some(false);
+            (1..AROUND).find(clear).map(|a| (a, far as f64))
+        });
+        let Some((a, far)) = out else { return };
+        self.agents.x[j] += far * STEP_X[a] as f64;
+        self.agents.y[j] += far * STEP_Y[a] as f64;
         self.note(Kind::DrivenOut, self.agents.uid[i], self.agents.uid[j], t);
     }
 }

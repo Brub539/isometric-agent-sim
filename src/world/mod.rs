@@ -22,6 +22,7 @@ pub mod relief;
 pub mod rivers;
 pub mod signs;
 pub mod soil;
+pub mod squares;
 pub mod sunlight;
 pub mod terrain;
 pub mod trees;
@@ -57,6 +58,10 @@ table! {
         home: i32 = -1,
         /// The row of the wall, door or tower that stands here, or -1.
         work: i32 = -1,
+        /// The row of a planned building that stands here, or -1.
+        site: i32 = -1,
+        /// The tile that everything in the building here lies on, if it is another one, or -1.
+        heart: i32 = -1,
         /// Ticks that a fire here still burns.
         fire: i32 = 0,
         /// How hard it burns here, from 0 to 1, with a fire that nobody tends.
@@ -129,6 +134,12 @@ table! {
         struck: i32 = -1000,
         /// The tick until which it stands open, because somebody inside opened it.
         ajar: i32 = -1000,
+        /// The squares it stands on: the one with the least x and y, how many along x and along y, and which
+        /// way its door looks: 0 along y, 1 along x, 2 against y, 3 against x.
+        corner: u32 = 0,
+        wide: u8 = 1,
+        deep: u8 = 1,
+        way: u8 = 0,
     }
 }
 
@@ -161,6 +172,18 @@ table! {
         /// The tick of the last blow on it.
         struck: i32 = -1000,
         since: i32 = 0,
+    }
+}
+
+table! {
+    /// Planned buildings that somebody who watches has put on the island, to see how they look there. Nobody
+    /// uses them yet. One without squares is an empty row.
+    Sites {
+        what: u8 = 0,
+        corner: u32 = 0,
+        wide: u8 = 0,
+        deep: u8 = 0,
+        way: u8 = 0,
     }
 }
 
