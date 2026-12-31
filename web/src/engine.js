@@ -68,8 +68,9 @@ export class Door {
   }
 
   /** Begins a square island where about so many people land, all with much the same brain. */
-  begin({ size, people, seed }, brain) {
+  begin({ size, people, seed, sizes }, brain) {
     this.lend(brain, (at) => this.calls.begin(size, people, seed, at));
+    sizes?.forEach(([across, deep], what) => this.calls.resize(what, across, deep));
   }
 
   /** Begins an island that a teacher has had. Returns the tick up to which its story is to be told again. */

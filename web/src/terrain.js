@@ -89,7 +89,7 @@ out vec4 colour;
 uniform sampler2D claims, rivals;
 uniform float claiming;
 uniform sampler2D squares;
-uniform float gridding, far;
+uniform float gridding;
 ${LIT}
 ${GRID}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98);

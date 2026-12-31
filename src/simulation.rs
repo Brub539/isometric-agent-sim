@@ -98,6 +98,8 @@ pub struct World {
 
 impl World {
     pub fn new(set: Settings, seed: u64) -> Self {
+        // For trials: GRID=0 is a world without the grid, PROPOSED=1 one with the sizes that were proposed.
+        let told = |name: &str, what: &str| std::env::var(name).is_ok_and(|v| v == what);
         let mut rng = Rng::from_seed(seed);
         let grid = Grid { w: set.w, h: set.h };
         let map = Land::generate(grid, &mut rng);
@@ -110,8 +112,8 @@ impl World {
             arms: Arms::new(0),
             works: Works::new(0),
             sites: Sites::new(0),
-            sizes: std::array::from_fn(|k| usual_size(k, given("PROPOSED", 0.0) > 0.0)),
-            on_grid: given("GRID", 1.0) > 0.0,
+            sizes: std::array::from_fn(|k| usual_size(k, told("PROPOSED", "1"))),
+            on_grid: !told("GRID", "0"),
             yards: vec![],
             agents: Agents::new(0),
             events: vec![],

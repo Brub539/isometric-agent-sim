@@ -57,10 +57,9 @@ function land() {
   play(true);
 }
 
-async function begin(seed) {
-  page.seed = seed;
-  page.leaving = true;
-  if (await engine.begin({ ...ISLAND, seed }, training.brain)) land();
+async function begin(seed, sizes = page.sizes) {
+  Object.assign(page, { seed, sizes, leaving: true });
+  if (await engine.begin({ ...ISLAND, seed, sizes }, training.brain)) land();
 }
 
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
@@ -174,6 +173,7 @@ function write() {
 }
 
 function show(name) {
+  if (name === "sizes") sizes.show();
   document.body.dataset.view = name;
   for (const b of $("views").children) b.setAttribute("aria-pressed", String(b.value === name));
 }
@@ -197,6 +197,7 @@ function frame(ms) {
   const dt = Math.min(0.1, (ms - last) / 1000);
   last = ms;
   if (document.body.dataset.view === "train") training.draw(ms);
+  if (document.body.dataset.view === "sizes") sizes.draw(dt);
   if (document.body.dataset.view !== "island" || page.leaving) return;
   const blend = page.playing && !pulse.over ? pulse.go(dt, page.speed * USUAL, about(), look) : 1;
   const { clientWidth: wide, clientHeight: high } = $("world");
@@ -379,7 +380,7 @@ async function main() {
   const findings = JSON.parse(new TextDecoder().decode(found));
   const school = open(brains.buffer, engine.genes);
   results($("results"), findings, school.brains.at(-1), tip);
-  $("views").hidden = !findings.cards.length;
+  $("views").children[2].hidden = !findings.cards.length;
   show("island");
   const gl = connect($("world"));
   if (!gl) {
@@ -387,6 +388,10 @@ async function main() {
     return void ($("told").textContent = "This page needs WebGL 2");
   }
   scene = new Scene(gl);
+  sizes = new Sizes($("sizes"), wasm, (all) => {
+    show("island");
+    begin(Math.floor(Math.random() * 1e6), structuredClone(all));
+  });
   training = new Training(engine, wasm, school, {
     restart: () => begin(page.seed),
     enter,
