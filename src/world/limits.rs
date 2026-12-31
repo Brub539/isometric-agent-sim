@@ -157,6 +157,11 @@ impl World {
         }
     }
 
+    /// Does i have one of the places there already?
+    pub(crate) fn has_place_at(&self, i: usize, what: usize, t: usize) -> bool {
+        self.agents.spot[i] == self.key(what, t) as i32
+    }
+
     /// i takes a place there, or keeps the one it has. False if it is full. One who has set out for it but isn't there
     /// yet gives way to somebody with a better claim. Nobody who is at work does.
     pub fn take_place(&mut self, i: usize, what: usize, t: usize) -> bool {
