@@ -15,6 +15,9 @@ const STORED: f64 = 6.0;
 /// Odds that a family has fences around plants near by, how many at most, and up to how high, in loads
 /// of wood; and that somebody grown carries a load of it.
 const FENCES_ODDS: f64 = 0.5;
+/// Odds that a family has worked the ground around some of the plants near its home, and how many at most.
+const FIELDS_ODDS: f64 = 0.7;
+const FIELD_TILES: usize = 12;
 const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
 const LADEN_ODDS: f64 = 0.5;
@@ -66,8 +69,9 @@ impl World {
             }
             if self.rng.unit() < STORES_ODDS {
                 let amount = STORED * self.rng.unit();
+                let dry = if self.harvests { self.rng.unit() } else { 0.0 };
                 let look = self.common_food();
-                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0 });
+                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0, dry });
             }
             if self.rng.unit() < HEARTH_ODDS {
                 self.tiles.fire[t] = FUEL_FULL;
@@ -76,9 +80,34 @@ impl World {
             self.mark(t);
         }
         self.begin_with_store();
+        self.begin_with_fields();
         self.begin_with_fences();
         self.begin_busy(BUSY_ODDS);
         self.look_around();
+    }
+
+    /// Where fields have a harvest, some families have tended theirs since spring, and the grain stands as high as it
+    /// does at this time of the year.
+    fn begin_with_fields(&mut self) {
+        if !self.harvests || !self.set.has(FARMING) {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            let grown = self.agents.age[i] >= ADULT;
+            if !grown || !self.agents.female[i] || self.rng.unit() >= FIELDS_ODDS {
+                continue;
+            }
+            let some = 1 + self.rng.below(FIELD_TILES);
+            let (care, worked) = (0.3 + 0.6 * self.rng.unit(), 0.5 + 0.5 * self.rng.unit());
+            for t in self.plants_near(i, some) {
+                let f = self.tiles.plant_at[t] as usize;
+                (self.plants.care[f], self.tiles.tilled[t]) = (care, worked);
+                if self.ripeness() > 0.0 {
+                    self.plants.grain[f] = EARS * care * worked * self.ripeness();
+                }
+                self.mark(t);
+            }
+        }
     }
 
     /// Neighbours know each other, and on some islands the hut that most of them live around is their store by now,
@@ -103,7 +132,7 @@ impl World {
         let (t, look) = (self.villages.tile[v] as usize, self.common_food());
         let some = MOST_STORED * self.rng.unit();
         let whose = self.whose_store(v);
-        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0 }, whose);
+        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0, dry: 0.0 }, whose);
         // Some of them have brought a part of it.
         for i in 0..self.agents.len() {
             if self.agents.village[i] == v as i32 && self.agents.age[i] >= ADULT && self.rng.unit() < 0.3 {

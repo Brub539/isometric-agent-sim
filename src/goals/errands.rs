@@ -297,7 +297,8 @@ impl World {
                 return;
             }
             let thing = self.things[t];
-            if sees && fits(thing.plant) {
+            let grain = self.agents.held_dry[i] > MOSTLY && looks >= 0 && self.grain_on(t);
+            if sees && (fits(thing.plant) || grain) {
                 weigh(t, thing.leaves as f64, far);
             }
             if fits(thing.pile) {

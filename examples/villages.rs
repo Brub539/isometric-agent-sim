@@ -63,7 +63,7 @@ fn main() {
                 for v in 0..p.world.villages.len() {
                     if p.world.villages.number[v] >= 0 && p.world.storehouse(v).is_some() {
                         let (t, whose) = (p.world.villages.tile[v] as usize, p.world.whose_store(v));
-                        p.world.lay_for(t, isosim_engine::agent::hands::Food { look, amount: gift, toxin: 0.0, bitter: 0.0 }, whose);
+                        p.world.lay_for(t, isosim_engine::agent::hands::Food { look, amount: gift, toxin: 0.0, bitter: 0.0, dry: 0.0 }, whose);
                     }
                 }
             }

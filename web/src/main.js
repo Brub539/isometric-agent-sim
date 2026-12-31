@@ -5,13 +5,13 @@ import { Beside } from "./beside.js";
 import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
-import { DEDICATE, FOUND, OFFERS, SAYS, WAGES, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
+import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, WAGES, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { MiniMap } from "./minimap.js";
 import { Placing } from "./placing.js";
 import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
-import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal } from "./names.js";
+import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal, ripeness } from "./names.js";
 import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { results } from "./results.js";
@@ -33,6 +33,8 @@ const INDOORS = { spans: 3.2, tilt: 0.85 }; // and around a home that is open, s
 const LANDING = { wide: 17, tall: 9.5 }; // and around a band when it lands, by the shape of the screen
 const CROWDED = 480; // pixels of height below which the small map would cover too much of the island
 const READING = 4000; // milliseconds for which it says whose land was tapped
+const CLOSE = 2.5; // tiles between plants of one field
+const FIELDS = 6; // how many one can go to
 const MAP = 140; // pixels along the side of the small map
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null };
@@ -263,13 +265,20 @@ function slower() {
   return `\nGoing at ${real < 10 ? real.toFixed(1) : Math.round(real)}×, the most this device can`;
 }
 
+/** What the fields are at, in the days when that matters. */
+function fields(now) {
+  const all = now.grain?.reduce((sum, some, k) => sum + (now.biomass[k] > 0 ? some : 0), 0) ?? 0;
+  return all > 5 && ripeness(now.tick) === 1 ? "\nThe grain is ripe" : "";
+}
+
 function tell() {
   const { now, selected } = view;
   const alive = now.energy.reduce((n, e) => n + (e > 0), 0);
   const season = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const people = alive ? `${alive} alive` : "Everyone has died";
-  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}\n${people}${alive ? sheltered() : ""}${slower()}`;
+  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}${fields(now)}\n${people}${alive ? sheltered() : ""}${slower()}`;
   $("hour").hidden = $("sky").hidden = false;
+  $("fields").hidden = !now.grain;
   $("hour").firstChild.textContent = clock(now.tick);
   $("hour").lastChild.textContent = untilTurn(now.tick);
   $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
@@ -351,6 +360,49 @@ async function meet() {
   tellHome();
 }
 
+/** Fields that lie close together, the largest first: where, how many tiles, and the grain that stands there. */
+function fieldsOf(now, land) {
+  const all = [...now.plant.keys()].filter((f) => now.biomass[f] > 0 && now.grain[f] > 0.2);
+  const around = all.map((f) => ({ at: land.centre(now.plant[f]), grain: now.grain[f] }));
+  const groups = [];
+  while (around.length) {
+    const [group, edge] = [[], [around.pop()]];
+    while (edge.length) {
+      const one = edge.pop();
+      group.push(one);
+      for (let k = around.length - 1; k >= 0; k--) {
+        const [x, y] = around[k].at;
+        if (Math.abs(x - one.at[0]) < CLOSE && Math.abs(y - one.at[1]) < CLOSE) edge.push(...around.splice(k, 1));
+      }
+    }
+    const mean = (k) => group.reduce((s, g) => s + g.at[k], 0) / group.length;
+    groups.push({ x: mean(0), y: mean(1), tiles: group.length, grain: group.reduce((s, g) => s + g.grain, 0) });
+  }
+  return groups.sort((a, b) => b.tiles - a.tiles);
+}
+
+/** Goes from field to field. */
+function toFields() {
+  const { now, land, camera } = view;
+  const all = fieldsOf(now, land);
+  const { left, top } = $("fields").getBoundingClientRect();
+  const says = (...lines) => {
+    tip(lines, left, top);
+    clearTimeout(page.tellingLand);
+    page.tellingLand = setTimeout(() => tip(null), 2 * READING);
+  };
+  if (!all.length) return says("No grain stands now.", "People work the fields from spring on.");
+  page.field = ((page.field ?? -1) + 1) % Math.min(all.length, FIELDS);
+  const { x, y, tiles, grain } = all[page.field];
+  follow(-1);
+  view.follow = false;
+  camera.fly({ x, y, far: camera.span(Math.max(9, 3 * Math.sqrt(tiles))) });
+  const days = Math.round(grain / MEAL_A_DAY);
+  const feeds = days < 1 ? "less than a day" : `${days} day${days === 1 ? "" : "s"}`;
+  const when = ripeness(now.tick) === 1 ? "ripe now" : "green until the end of summer";
+  says(`${tiles} tile${tiles === 1 ? "" : "s"} of grain, ${when}`, `Food for one person for ${feeds}`);
+}
+
 /** The planner's own offers: what it pays at most. */
 function setWage(name) {
   for (const b of $("wages").children) b.setAttribute("aria-pressed", String(b.textContent === name));
@@ -396,6 +448,7 @@ function wire() {
     view.camera.fly({ x, y, far: view.camera.span(Math.max(NEAR, 2.6 * reach)) });
   };
   $("meet").onclick = meet;
+  $("fields").onclick = toFields;
   $("dedicate").onclick = () => askVillage(DEDICATE, SAYS.Dedicate);
   $("offers").replaceChildren(...Object.keys(OFFERS).map((name) => el("button", { onclick: () => askVillage(OFFERS[name], SAYS[name]) }, name)));
   $("wages").replaceChildren(...Object.keys(WAGES).map((name) => el("button", { "aria-pressed": String(name === "Usual pay"), onclick: () => setWage(name) }, name)));
