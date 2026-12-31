@@ -76,6 +76,10 @@ pub fn run(args: &[String]) -> Done {
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)
         .unwrap_or_else(|_| Trainer::untrained(seed, recipe, parts, mind).state());
+    if state.len() != STATE {
+        let out = out.display();
+        return Err(format!("{out} holds the training of an older brain: name another folder").into());
+    }
     // START: a trained brain to go on from, in another world or with other wants. The judge learns
     // alone for a while first, since it knows nothing yet.
     let start = std::env::var_os("START").filter(|_| !saved.exists());
