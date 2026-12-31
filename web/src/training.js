@@ -38,8 +38,8 @@ export class Training {
    */
   constructor(engine, wasm, saved, { restart, enter, show }) {
     Object.assign(this, { wasm, saved, restart, enter, show, phase: "setup", from: "nothing" });
-    this.genes = engine.calls.genes_each();
-    this.keepsake = new Keepsake(engine.calls.state_each());
+    this.genes = engine.genes;
+    this.keepsake = new Keepsake(engine.state);
     this.mine = this.keepsake.read("mine"); // the brain that was kept last
     this.before = this.keepsake.read("before"); // and the one before it
     const open = this.keepsake.read("open"); // a training that never came to an end

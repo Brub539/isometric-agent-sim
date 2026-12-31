@@ -89,6 +89,10 @@ button[aria-pressed="true"]:not(#play) {
 #speeds {
   display: flex;
 }
+#speeds button {
+  min-width: 40px;
+  padding: 0 9px;
+}
 #play {
   width: 46px;
   padding: 0;
