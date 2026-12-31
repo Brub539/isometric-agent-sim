@@ -136,19 +136,17 @@ impl Land {
 
     /// Is there wood or reeds on a tile or beside it?
     pub fn wood_at(&self, t: usize) -> bool {
-        let (x, y) = self.grid.place(t);
-        (0..AROUND).any(|a| {
-            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
-            there.is_some_and(|n| self.woody[n])
-        })
+        self.around(t).any(|n| self.woody[n])
+    }
+
+    /// A tile and the eight beside it, as far as there are any.
+    fn around(&self, t: usize) -> impl Iterator<Item = usize> + use<> {
+        let (grid, (x, y)) = (self.grid, self.grid.place(t));
+        (0..AROUND).filter_map(move |a| grid.tile(x + STEP_X[a], y + STEP_Y[a]))
     }
 
     fn grows(&self, t: usize, kind: u8) -> bool {
-        let (x, y) = self.grid.place(t);
-        (0..AROUND).any(|a| {
-            let there = self.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
-            there.is_some_and(|n| self.woody[n] && self.kind[n] == kind)
-        })
+        self.around(t).any(|n| self.woody[n] && self.kind[n] == kind)
     }
 
     /// Do reeds grow on this very tile?
@@ -189,7 +187,8 @@ impl Land {
                 before[(y + 1) * (w + 1) + x + 1] = before[y * (w + 1) + x + 1] + row;
             }
         }
-        let far = nearest_first().iter().map(|p| p.0.abs().max(p.1.abs())).max().unwrap_or(0) as usize;
+        let far =
+            nearest_first().iter().map(|p| p.0.abs().max(p.1.abs())).max().unwrap_or(0) as usize;
         let any = |t: usize| {
             let (x, y) = (t % w, t / w);
             let (left, right) = (x.saturating_sub(far), (x + far + 1).min(w));
@@ -206,24 +205,37 @@ impl Land {
         nearest_first().iter().find_map(there).map_or(-1, |n| n as i32)
     }
 
-    /// Wood ran out on tile t, or there is some again.
+    /// Wood ran out on tile t, or there is some again. It changes something only for whoever is within sight
+    /// of a tile that has wood beside it for the first time, or no longer.
     pub fn wood_changed(&mut self, t: usize, woody: bool) {
+        self.woody[t] = false;
+        let mut changed: Vec<usize> = self.around(t).collect();
+        changed.retain(|&n| self.kind[n] > FRESH && !self.wood_at(n));
         self.woody[t] = woody;
-        let (x, y) = self.grid.place(t);
-        let reach = SIGHT + 1;
-        for ny in y - reach..=y + reach {
-            for nx in x - reach..=x + reach {
-                if let Some(n) = self.grid.tile(nx, ny) {
-                    let had = usize::try_from(self.wood[n]);
-                    // Nothing changes for whoever has a nearer place that is as good as before.
-                    let same = had.is_ok_and(|w| self.wood_at(w));
-                    if woody || !same {
-                        self.wood[n] =
-                            self.nearest_of(n, |m| self.kind[m] > FRESH && self.wood_at(m));
-                    }
-                }
+        if changed.is_empty() {
+            return;
+        }
+        let ((x, y), reach) = (self.grid.place(t), SIGHT + 1);
+        let square =
+            (y - reach..=y + reach).flat_map(|ny| (x - reach..=x + reach).map(move |nx| (nx, ny)));
+        for (nx, ny) in square {
+            let Some(n) = self.grid.tile(nx, ny) else { continue };
+            let had = usize::try_from(self.wood[n]).ok();
+            if woody {
+                let all = changed.iter().copied().chain(had);
+                let near = all.filter_map(|m| Some((self.rank(n, m)?, m))).min();
+                self.wood[n] = near.map_or(-1, |(_, m)| m as i32);
+            } else if had.is_some_and(|m| changed.contains(&m)) {
+                self.wood[n] = self.nearest_of(n, |m| self.kind[m] > FRESH && self.wood_at(m));
             }
         }
+    }
+
+    /// How early tile m comes in the search from tile t, as nearest_first has it. None beyond sight.
+    fn rank(&self, t: usize, m: usize) -> Option<(i32, i32, i32)> {
+        let ((x, y), (to_x, to_y)) = (self.grid.place(t), self.grid.place(m));
+        let (dx, dy) = (to_x - x, to_y - y);
+        (dx.abs().max(dy.abs()) <= SIGHT).then_some((dx * dx + dy * dy, dy, dx))
     }
 
     fn look_beside(&mut self, fresh: &[bool]) {
@@ -346,4 +358,29 @@ fn terraces(f: &[f64], sea: f64) -> Vec<i8> {
         LEVELS.min(1 + (t * (0.80 + 0.20 * t) * LEVELS as f64) as i32) as i8
     };
     f.iter().map(step).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The nearest wood, kept up to date one tile at a time, is what a search of the whole island finds.
+    #[test]
+    fn wood_that_comes_and_goes_is_found_as_if_looked_for_anew() {
+        let mut rng = Rng::from_seed(5);
+        let mut land = Land::generate(Grid { w: 40, h: 48 }, &mut rng);
+        for k in 0..600 {
+            let t = rng.below(land.kind.len());
+            // First it is all cut down, then it grows back.
+            let woody = k % 7 == 0 || k > 400;
+            if land.woody[t] != woody {
+                land.wood_changed(t, woody);
+            }
+            if k % 60 == 59 {
+                let wood = land.wood.clone();
+                land.find_wood();
+                assert!(wood == land.wood, "after {k} changes");
+            }
+        }
+    }
 }
