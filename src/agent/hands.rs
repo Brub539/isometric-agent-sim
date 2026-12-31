@@ -98,6 +98,7 @@ impl World {
             self.agents.held[i] = 0.0;
             self.agents.held_look[i] = -1;
             self.agents.held_whose[i] = 0;
+            self.agents.held_dry[i] = 0.0;
         }
     }
 
@@ -219,12 +220,17 @@ impl World {
         0.0
     }
 
+    /// Can i hold this together with what is in its hands already? Food of one look, or grain of any.
+    pub fn goes_with(&self, i: usize, food: Food) -> bool {
+        self.agents.held_look[i] == food.look as i8 || self.agents.held_dry[i] > MOSTLY && food.dry > MOSTLY
+    }
+
     /// Could i take some of the food that is in its reach?
     pub fn takes_food(&self, i: usize, food: Option<(Source, Food)>) -> bool {
         let holds = self.agents.held_look[i];
         food.is_some_and(|(from, food)| {
             from != Source::Hands
-                && (holds < 0 || holds == food.look as i8)
+                && (holds < 0 || self.goes_with(i, food))
                 && self.agents.held[i] < self.arms_full(i)
         })
     }
@@ -274,7 +280,7 @@ impl World {
         let Some((from, food)) = self.within_reach(i, t) else { return };
         let room = (self.arms_full(i) - self.agents.held[i]).max(0.0);
         let holds = self.agents.held_look[i];
-        if from == Source::Hands || room <= 0.0 || (holds >= 0 && holds != food.look as i8) {
+        if from == Source::Hands || room <= 0.0 || (holds >= 0 && !self.goes_with(i, food)) {
             return;
         }
         // Picking goes by the handful. What lies in a heap is gathered up in one go.
@@ -312,6 +318,7 @@ impl World {
             self.agents.held[i] = 0.0;
             self.agents.held_look[i] = -1;
             self.agents.held_whose[i] = 0;
+            self.agents.held_dry[i] = 0.0;
         }
     }
 

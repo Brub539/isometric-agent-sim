@@ -129,7 +129,7 @@ export function act(name) {
 export const PROP = act("Prop"); // sets a load into the ground as a pillar
 
 /** Parts of the year from which and until which grain stands ripe, as in the engine, and how ripe it is at a tick. */
-const [RIPE_FROM, RIPE_TO] = [0.42, 0.58];
+const [RIPE_FROM, RIPE_TO] = [0.345, 0.58];
 export const ripeness = (tick) => {
   const year = (tick % YEAR) / YEAR;
   return year < RIPE_TO ? Math.min(1, year / RIPE_FROM) : 1;

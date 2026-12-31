@@ -35,6 +35,11 @@ impl World {
         }
     }
 
+    /// Does ripe grain stand on tile t, more than there are leaves?
+    pub fn grain_on(&self, t: usize) -> bool {
+        self.harvests && usize::try_from(self.tiles.plant_at[t]).is_ok_and(|f| self.grain_share(f) > MOSTLY)
+    }
+
     /// How much of plant f a gatherer finds to be grain, from 0 to 1.
     pub(crate) fn grain_share(&self, f: usize) -> f64 {
         let all = self.food_on(f);

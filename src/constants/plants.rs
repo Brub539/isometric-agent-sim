@@ -117,9 +117,9 @@ pub const PIT_SEEN: f64 = 3.0;
 pub const LOOSE_EARTH: i32 = 60;
 pub const KNOWN_PITS: usize = 4;
 
-/// Parts of the year from which and until which grain stands ripe: the last days of summer and the first of autumn, about
-/// two months of a real year. And the share of what still stands after that which falls in a tick.
-pub const RIPE_FROM: f64 = 0.42;
+/// Parts of the year from which and until which grain stands ripe: the end of summer and the first half of autumn, so that
+/// there are two days of light to bring it in. And the share of what still stands after that which falls in a tick.
+pub const RIPE_FROM: f64 = 0.345;
 pub const RIPE_TO: f64 = 0.58;
 pub const SHEDS: f64 = 0.01;
 /// The most grain that a plant bears which is fully cared for in fully worked ground, and how fast its ears fill, next to
@@ -130,3 +130,7 @@ pub const EARS_FILL: f64 = 0.002;
 /// storing; ears that lie in the wet sprout or mould within weeks].
 pub const DRY_ROTS: f64 = 0.05;
 pub const DAMP_ROTS: f64 = 0.6;
+/// How many times as much of grain as of leaves somebody carries, bound in sheaves [real: a back load of 25 kg of grain feeds
+/// for more than a month, one of leaves and berries for days]. And the share of grain from which food counts as grain.
+pub const SHEAVES: f64 = 3.0;
+pub const MOSTLY: f64 = 0.5;
