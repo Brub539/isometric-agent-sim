@@ -6,7 +6,7 @@ import { rgb } from "./theme.js";
 const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243", "#d23f38",
   "#2f3fa8", "#e59ac9", "#1f7a5c", "#9c5a2b"];
 const PLAIN = "#f3ead9"; // whoever keeps to themselves
-const EVERY = 20; // ticks between two looks
+export const BELONGS = 20; // ticks from one look at who belongs together to the next
 const FEWEST = 3; // people that are a group
 const NOBODY = -1;
 export const HELD = 0.3; // of a block, from where on it counts as somebody's
@@ -21,7 +21,7 @@ export class Groups {
 
   /** After every tick. Adds to `now` the number of everybody's group, or -1. */
   look(now) {
-    if (Math.abs(now.tick - this.seen) >= EVERY) this.count(now);
+    if (Math.floor(now.tick / BELONGS) !== Math.floor(this.seen / BELONGS)) this.count(now);
     // A child belongs where its mother does.
     now.group = now.uid.map((uid, i) => (now.energy[i] > 0 ? (this.of_.get(uid) ?? this.of_.get(now.mother[i]) ?? NOBODY) : NOBODY));
     now.house.forEach((t, h) => {

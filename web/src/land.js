@@ -45,8 +45,8 @@ export class Land {
     Object.assign(this, map);
     /** By the tiles that carry a floor on pillars: how high it lies. */
     this.floors = new Map();
-    /** How often the ground and the waters have been seen to change. */
-    [this.moved, this.turned] = [0, 0];
+    /** How often the ground has been seen to change, and the tiles whose waters have, until they are drawn. */
+    [this.moved, this.turned] = [0, new Set()];
     this.side = this.width * FINE + 1;
     this.rows = this.height * FINE + 1;
     this.ways = []; // which way doors open, once somebody has asked
@@ -71,15 +71,14 @@ export class Land {
    * different are worked out anew, and homes there have to be built again. */
   reshape(map) {
     const other = (names) => (t) => names.some((name) => this[name][t] !== map[name][t]);
-    const [ground, water, pools] = [other(["level", "dug", "props"]), other(["flowx", "flowy"]), other(["pool"])];
+    const [ground, water] = [other(["level", "dug", "props"]), other(["flowx", "flowy"])];
     const wet = (kind) => kind === FRESH || kind === SEA;
     const flooded = (t) => wet(this.kind[t]) !== wet(map.kind[t]);
     const all = Array.from(this.kind.keys());
-    const turned = all.filter((t) => flooded(t) || pools(t) || (water(t) && wet(map.kind[t])));
     const changed = all.filter((t) => ground(t) || flooded(t) || water(t));
+    for (const t of all) if (flooded(t) || (wet(map.kind[t]) && (ground(t) || water(t)))) this.turned.add(t);
     Object.assign(this, map);
     this.count();
-    if (turned.length || changed.some((t) => wet(map.kind[t]))) this.turned++;
     if (!changed.length) return;
     this.moved++;
     this.ways = [];

@@ -5,7 +5,7 @@ import { el } from "./dom.js";
 import { FRESH, SEA } from "./names.js";
 
 /** Each tool, and what the engine calls what it does. */
-const SHAPES = { Wall: 0, Dig: 1, Raise: 2, Pillars: 3, House: 5, Clear: 4 };
+export const SHAPES = { Wall: 0, Dig: 1, Raise: 2, Pillars: 3, House: 5, Clear: 4 };
 /** What needs how many firm patches of 16, as in the engine. */
 const NEEDS = [[16, "a full house"], [12, "a hut or a tower"], [8, "a windbreak or a field"]];
 
@@ -28,8 +28,8 @@ const REFUSED = {
 
 export class Shaping {
   /** `box`: where the tools go. `button`: opens and closes them. `closed` is called when they close. */
-  constructor(box, button, engine, closed) {
-    Object.assign(this, { box, button, engine, closed, tool: null });
+  constructor(box, button, closed) {
+    Object.assign(this, { box, button, closed, tool: null });
     this.tools = Object.keys(SHAPES).map((name) => el("button", { onclick: () => this.choose(name) }, name));
     this.word = el("p", { role: "status" });
     box.replaceChildren(el("div", { role: "group", "aria-label": "Shape the land" }, ...this.tools), this.word);
@@ -47,15 +47,9 @@ export class Shaping {
     else this.closed();
   }
 
-  /** A tap on tile t. True if the island allowed it: then it has to be looked at anew before `tell`. */
-  use(t) {
-    return this.engine.shape(SHAPES[this.tool], t);
-  }
-
-  /** Says what came of it, and what the ground carries now. */
-  tell(t, land, done) {
+  /** Says what came of a tap on tile t, and what the ground carries now: see `shape` in beside.js. */
+  tell(t, land, { done, firm }) {
     const { tool } = this;
-    const firm = this.engine.firm(t);
     this.word.textContent = [!done && REFUSED[tool], done && tool === "Wall" ? "The water looks for its way now." : carries(firm, land, t), done && tool === "Dig" && above(land, t)]
       .filter(Boolean)
       .join(" ");

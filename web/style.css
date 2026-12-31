@@ -115,6 +115,10 @@ button[aria-pressed="true"]:not(#play) {
   justify-content: center;
   width: min(600px, calc(100vw - 16px));
 }
+#speeds button {
+  min-width: 40px;
+  padding: 0 9px;
+}
 #play {
   width: 46px;
   padding: 0;
@@ -617,6 +621,10 @@ body[data-view="train"] #views,
   }
   #controls #shaping button {
     padding: 0 2px;
+  }
+  .shaping #speeds button {
+    min-width: 36px;
+    padding: 0 5px;
   }
   .watching #controls {
     bottom: 8px;

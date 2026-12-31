@@ -127,13 +127,14 @@ export class Animals {
   }
 
   /** Where animal a is at this moment, which way it looks and how fast it goes. */
-  move({ now, before, blend }, a, dt) {
+  move({ now, before, blend, gap }, a, dt) {
     const known = before.afood[a] > 0;
     const step = [now.ax[a] - before.ax[a], now.ay[a] - before.ay[a]];
     const far = Math.hypot(...step);
-    const k = known && far < JUMP ? blend - 1 : 0;
+    const same = known && far < JUMP * gap;
+    const k = same ? blend - 1 : 0;
     const [x, y] = [now.ax[a] + step[0] * k, now.ay[a] + step[1] * k];
-    const moves = known && far > 0.01 && far < JUMP;
+    const moves = same && far > 0.01;
     const way = moves ? Math.atan2(step[0], step[1]) : null;
     const body = (this.bodies[a] ||= { a, heading: way ?? a, steps: a * 0.37, speed: 0, down: 0 });
     [body.x, body.y] = [x, y];

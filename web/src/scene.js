@@ -31,6 +31,7 @@ const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
 const NEAR_BY = 0.5; // and how much of it shows from close by
+const CALM = 0.3; // seconds at least between two times that turned waters are drawn anew
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -57,8 +58,8 @@ export class Scene {
     this.claimed = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
+    this.calm = CALM;
     this.built = this.seen = undefined;
-    this.turned = land.turned;
   }
 
   /** Fits the canvas to its box. `share` of its full resolution is enough while time is short. */
@@ -77,9 +78,10 @@ export class Scene {
       this.terrain.level();
       this.ground.stale();
     }
-    if (this.turned !== view.land.turned) {
-      this.turned = view.land.turned;
-      this.water.begin(view.land);
+    this.calm += dt;
+    if (view.land.turned.size && this.calm > CALM) {
+      this.water.turn(view.land);
+      this.calm = 0;
     }
     this.ground.look(view.now, view.mean);
     const claimed = `${view.groups.seen} ${view.selected}`;

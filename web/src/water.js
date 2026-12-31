@@ -4,11 +4,13 @@ import { DROP } from "./ground.js";
 import { FINE, SEA_LEVEL } from "./land.js";
 import { LIT } from "./light.js";
 import { FRESH, SEA } from "./names.js";
-import { Program, Surface, pieces } from "./gl.js";
+import { PIECE, Program, Surface } from "./gl.js";
 import { HEIGHTS } from "./terrain.js";
 
 const OPEN = 2; // tiles from the coast from which on the sea is drawn in whole tiles
 const BEYOND = 260; // tiles that the sea goes on past the map
+const AROUND = 2; // tiles from one that has turned to the farthest whose waters look different, see `reshape` in land.js
+const WIDE = 6; // numbers of a corner
 
 const VERTEX = `
 layout(location = 0) in vec4 place; // x, y, height, and how fresh it is
@@ -67,13 +69,10 @@ export class Water {
   }
 
   begin(land) {
-    const net = { corners: [], triangles: [] };
+    this.surface?.drop();
+    this.surface = new Surface(this.gl, [4, 2], [], []);
+    const far = { corners: [], triangles: [] }; // the open sea around the map, which is always drawn
     const { width: w, height: h } = land;
-    this.pieces = pieces(land, net.triangles, (x, y) => {
-      if (land.offshore[y * w + x] >= OPEN) sheet(net, [x, y, 1, 1], 1, () => [SEA_LEVEL, 0, 0, 0]);
-      else if (wetNear(land, x, y)) sheet(net, [x, y, 1, 1], FINE, (u, v) => full(land, u, v));
-    });
-    this.beyond = net.triangles.length; // from there on the open sea around the map, which is always drawn
     const long = w + 2 * BEYOND;
     for (const strip of [
       [-BEYOND, -BEYOND, long, BEYOND],
@@ -81,9 +80,57 @@ export class Water {
       [-BEYOND, 0, BEYOND, h],
       [w, 0, BEYOND, h],
     ])
-      sheet(net, strip, 1, () => [SEA_LEVEL, 0, 0, 0]);
-    this.surface?.drop();
-    this.surface = new Surface(this.gl, [4, 2], net.corners, net.triangles);
+      sheet(far, strip, 1, () => [SEA_LEVEL, 0, 0, 0]);
+    this.parts = new Map([[-1, packed(far)]]);
+    for (let y = 0; y < h; y += PIECE) for (let x = 0; x < w; x += PIECE) this.lay(land, x, y);
+    this.join();
+  }
+
+  /** Lays the waters anew around the tiles where the land says that they have turned. */
+  turn(land) {
+    const { width: w, height: h, turned } = land;
+    const pieces = new Set();
+    const first = (at) => at - (at % PIECE);
+    for (const t of turned) {
+      const [x, y] = [t % w, (t / w) | 0];
+      for (const v of [Math.max(0, y - AROUND), Math.min(h - 1, y + AROUND)])
+        for (const u of [Math.max(0, x - AROUND), Math.min(w - 1, x + AROUND)]) pieces.add(first(v) * w + first(u));
+    }
+    turned.clear();
+    for (const t of pieces) this.lay(land, t % w, (t / w) | 0);
+    this.join();
+  }
+
+  /** The waters of the piece of land that begins at a tile. */
+  lay(land, x0, y0) {
+    const { width: w, height: h } = land;
+    const net = { corners: [], triangles: [] };
+    for (let y = y0; y < Math.min(h, y0 + PIECE); y++)
+      for (let x = x0; x < Math.min(w, x0 + PIECE); x++) {
+        if (land.offshore[y * w + x] >= OPEN) sheet(net, [x, y, 1, 1], 1, () => [SEA_LEVEL, 0, 0, 0]);
+        else if (wetNear(land, x, y)) sheet(net, [x, y, 1, 1], FINE, (u, v) => full(land, u, v));
+      }
+    this.parts.set(y0 * w + x0, { x: x0 + PIECE / 2, y: y0 + PIECE / 2, ...packed(net) });
+  }
+
+  /** Makes one surface of all pieces, with the sea beyond the map last. */
+  join() {
+    const parts = [...this.parts.values()];
+    parts.push(parts.shift());
+    const long = (name) => parts.reduce((n, part) => n + part[name].length, 0);
+    const [corners, triangles] = [new Float32Array(long("corners")), new Uint32Array(long("triangles"))];
+    let [corner, first] = [0, 0];
+    this.pieces = [];
+    for (const part of parts) {
+      corners.set(part.corners, corner * WIDE);
+      for (let k = 0; k < part.triangles.length; k++) triangles[first + k] = part.triangles[k] + corner;
+      this.pieces.push({ x: part.x, y: part.y, first, count: part.triangles.length });
+      corner += part.corners.length / WIDE;
+      first += part.triangles.length;
+    }
+    this.beyond = this.pieces.pop().first;
+    this.pieces = this.pieces.filter(({ count }) => count);
+    this.surface.load(corners, triangles);
   }
 
   /** `sees` says whether a round piece of land is in sight. */
@@ -97,6 +144,8 @@ export class Water {
     gl.disable(gl.BLEND);
   }
 }
+
+const packed = ({ corners, triangles }) => ({ corners: new Float32Array(corners), triangles: new Uint32Array(triangles) });
 
 /** Whether there is water on a tile or on one that touches it. */
 function wetNear({ width, height, kind }, x, y) {
@@ -114,7 +163,7 @@ function full(land, x, y) {
 
 /** Adds a piece of water, cut into `n` parts along each side. */
 function sheet({ corners, triangles }, [x, y, wide, high], n, at) {
-  const first = corners.length / 6;
+  const first = corners.length / WIDE;
   for (let j = 0; j <= n; j++)
     for (let i = 0; i <= n; i++) {
       const [u, v] = [x + (i * wide) / n, y + (j * high) / n];

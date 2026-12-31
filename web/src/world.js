@@ -3,7 +3,7 @@
 
 import { Camera } from "./camera.js";
 import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
-import { Groups } from "./groups.js";
+import { BELONGS, Groups } from "./groups.js";
 import { HUT } from "./house.js";
 import { Land } from "./land.js";
 import { Layout } from "./layout.js";
@@ -45,12 +45,28 @@ const PERHAPS = Object.entries({
 /** What changes so slowly that a look now and then is enough. */
 const SLOW = new Set("moist wet ice trees old fallen tilled rich dung worn".split(" "));
 const SELDOM = 8; // ticks between two such looks
+const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
 const ARMS = "tile spear bow shield arrows".split(" "); // those on the ground
 const WORKS = "tile wood stone gate door struck".split(" ");
 const LAND = "level kind warmth flowx flowy pool mines dug props".split(" ");
+/** The engine's names of what changes slowly, or of all the rest. */
+const named = (slow) => [...FOLLOWED, ...PERHAPS].filter(([ours]) => SLOW.has(ours) === slow).map(([, theirs]) => theirs);
+
+/** All that a look asks of the engine: lists and calls, and after how many ticks it asks for them again, or
+ * which number of the engine has to change before it does. */
+export const WANTS = [
+  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS)], calls: ["goals", "events"] },
+  { every: SELDOM, lists: [...named(true), "map.kind"], calls: [] },
+  { every: BELONGS, lists: [], calls: ["territory"] },
+  { when: "turns", lists: [...columns("map", LAND), "tiles.wet", "tiles.ice"], calls: [] }, // the ground has changed
+];
 
 function table(name, columns) {
   return Object.fromEntries(columns.split(" ").map((column) => [column, `${name}.${column}`]));
+}
+
+function columns(name, all) {
+  return all.map((column) => `${name}.${column}`);
 }
 
 /** The places in a list that hold more than nothing. */
@@ -68,10 +84,10 @@ export class WorldView {
 
   /** Call after the engine has begun a new island. */
   begin() {
-    const e = this.engine;
-    const map = Object.fromEntries(LAND.map((name) => [name, e.get(`map.${name}`).slice()]));
-    this.land = new Land({ width: e.width, height: e.height, ...map });
-    this.shaped = e.get("turns")[0];
+    const map = Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`)]));
+    const width = map.level.length ** 0.5;
+    this.land = new Land({ width, height: width, ...map });
+    this.shaped = this.engine.get("turns")[0];
     this.camera = new Camera(this.land);
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
@@ -86,26 +102,26 @@ export class WorldView {
     this.select(-1);
   }
 
-  /** Takes a new look at the world. Call after every tick. */
+  /** Takes a new look at the world, some ticks after the last. */
   look() {
     const now = { tick: this.engine.get("tick")[0] };
     const last = this.now && now.tick > this.now.tick && Math.floor(now.tick / SELDOM) === Math.floor(this.now.tick / SELDOM) ? this.now : null;
-    const read = (ours, theirs) => (last && SLOW.has(ours) ? last[ours] : this.engine.find(theirs)?.slice());
+    const read = (ours, theirs) => (last && SLOW.has(ours) ? last[ours] : this.engine.find(theirs));
     for (const [ours, theirs] of FOLLOWED) now[ours] = read(ours, theirs);
     for (const [ours, theirs] of PERHAPS) now[ours] = read(ours, theirs);
     // The tiles with a fire, with one that got away and with food on them. Most have none.
     now.places = { fire: filled(now.fire), blaze: filled(now.blaze), pile: filled(now.pile) };
     for (const [name, columns] of [["works", WORKS], ["arms", ARMS]]) {
-      const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)?.slice()]);
+      const table = columns.map((column) => [column, this.engine.find(`${name}.${column}`)]);
       if (table[0][1]?.length) now[name] = Object.fromEntries(table);
     }
     // The ground and the waters are what people make of them.
     const shaped = this.engine.get("turns")[0];
     if (shaped !== this.shaped) {
       this.shaped = shaped;
-      this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`).slice()])));
-      now.wet = this.engine.get("tiles.wet").slice();
-      now.ice = this.engine.get("tiles.ice").slice();
+      this.land.reshape(Object.fromEntries(LAND.map((name) => [name, this.engine.get(`map.${name}`)])));
+      now.wet = this.engine.get("tiles.wet");
+      now.ice = this.engine.get("tiles.ice");
       this.built = null; // homes have to level their ground again
     }
     // Woods that people cut become grass, and grass where trees were planted becomes a wood.
@@ -113,12 +129,13 @@ export class WorldView {
     this.fields.read(now);
     this.burns.read(now);
     this.standing.read(now);
-    now.goal = this.engine.goals().slice();
+    now.goal = this.engine.goals();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
-    this.before = this.now && now.tick - this.now.tick <= 3 ? this.now : now;
+    this.before = this.now && now.tick - this.now.tick <= LONG ? this.now : now;
+    this.gap = Math.max(1, now.tick - this.before.tick);
     this.now = now;
     this.groups.look(now);
-    this.layout.read(now, this.moves.time);
+    this.layout.read(now, this.moves.time, this.gap);
     this.past.look(this.before, now, this.moves.time, this.groups);
     for (const [i, at] of this.past.poured) this.moves.pour(now, i, at);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
@@ -235,7 +252,7 @@ export class WorldView {
   /** Where forager i is at this moment. */
   where(i) {
     const { before: a, now: b, blend } = this;
-    const far = Math.abs(a.px[i] - b.px[i]) + Math.abs(a.py[i] - b.py[i]) > 4;
+    const far = Math.abs(a.px[i] - b.px[i]) + Math.abs(a.py[i] - b.py[i]) > 4 * this.gap;
     if (a.uid[i] !== b.uid[i] || far) return [b.px[i], b.py[i]];
     return [a.px[i] + (b.px[i] - a.px[i]) * blend, a.py[i] + (b.py[i] - a.py[i]) * blend];
   }
