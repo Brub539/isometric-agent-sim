@@ -165,16 +165,15 @@ impl World {
         if had != uid && self.homes.strength[h] > 0.0 {
             self.note(Kind::Taken, uid, had, t as usize);
         }
-        if self.leaves_family(i, t as usize) {
-            self.join_house(i, None);
-        }
-        self.homes.house[h] = self.agents.house[i];
+        self.make_home(i, h);
         self.bequeath(i);
         for j in 0..self.agents.len() {
             if self.parent_of(i, j) && self.agents.age[j] < ADULT {
                 self.agents.home[j] = t as i32;
             } else if self.agents.home[j] == t as i32 && self.agents.line[j] != line {
                 self.agents.home[j] = -1;
+            } else if self.agents.home[j] == t as i32 {
+                self.agents.house[j] = self.agents.house[i];
             }
         }
         (self.homes.owner[h], self.homes.family[h]) = (uid, line);

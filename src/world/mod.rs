@@ -102,6 +102,8 @@ table! {
         family: i32 = -1,
         /// The people who live here together, see `Agents::house`.
         house: i32 = -1,
+        /// The tick in which one of them was last seen here.
+        kept: i32 = 0,
         since: i32 = 0,
         /// What the door still withstands: above what is sound for these walls it is barred.
         door: f64 = 0.0,

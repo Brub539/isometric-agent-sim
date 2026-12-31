@@ -143,3 +143,31 @@ fn a_spear_that_somebody_puts_down_is_its_own_until_the_claim_lapses() {
     go(&mut w, ESTATES_EVERY as usize + 1, &[REST, REST]);
     assert_eq!(Whose::from(w.arms.whose[k]), Whose::Nobody);
 }
+
+#[test]
+fn a_home_is_a_familys_until_it_has_stayed_away_for_a_day() {
+    let (mut w, t) = people(2);
+    hut(&mut w, 0);
+    let h = w.home_on(t).unwrap();
+    // The door is broken and nobody is in.
+    place(&mut w, 0, t + 1);
+    w.homes.door[h] = 0.0;
+    (w.agents.load[1], w.agents.rock[1]) = (1.0, false);
+    assert!(w.may_enter(1, t) && !w.can_build(1, t), "whoever walks in does not own it yet");
+    w.homes.kept[h] = w.tick - GIVEN_UP - 1;
+    assert!(w.can_build(1, t));
+    w.build(1, t);
+    assert_eq!(w.homes.house[h], w.agents.house[1]);
+    assert_eq!(w.agents.house[0], 0, "those who lost it are still a family");
+}
+
+#[test]
+fn whoever_is_seen_to_steal_is_less_of_a_friend() {
+    let (mut w, t) = people(3);
+    w.tiles.plant_at[t] = -1;
+    (0..2).for_each(|j| w.known.set(j, 2, 0.8));
+    w.lay_for(t, FOOD, Whose::House(0));
+    w.take(2, t);
+    assert!((w.knows(0, 2) - 0.8 * AFTER_THEFT).abs() < 1e-6);
+    assert_eq!(w.knows(1, 2), 0.8, "it was not taken from this one");
+}

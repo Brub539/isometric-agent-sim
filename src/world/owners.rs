@@ -119,13 +119,43 @@ impl World {
         }
     }
 
-    /// Does anybody grown of the family of i live in another home than the one on tile t?
-    pub(super) fn leaves_family(&self, i: usize, t: usize) -> bool {
+    /// Home h is the family's of i from now on. A windbreak is a camp and changes nothing in a family, but
+    /// whoever has a hut or house of its own while others keep the old one is a family of its own.
+    pub(super) fn make_home(&mut self, i: usize, h: usize) {
+        let (t, was) = (self.homes.tile[h] as i32, self.agents.house[i]);
+        if self.homes.strength[h] >= HUT && self.leaves_family(i, t as usize) {
+            self.join_house(i, None);
+            for j in 0..self.agents.len() {
+                if self.agents.house[j] == was && self.agents.home[j] == t {
+                    self.agents.house[j] = self.agents.house[i];
+                }
+            }
+        }
+        (self.homes.house[h], self.homes.kept[h]) = (self.agents.house[i], self.tick);
+    }
+
+    /// Whoever of the family is at home keeps it theirs.
+    pub(super) fn keep_home(&mut self, h: usize) {
+        let mut kept = false;
+        self.each_inside(h, |j| kept |= self.agents.house[j] == self.homes.house[h]);
+        if kept {
+            self.homes.kept[h] = self.tick;
+        }
+    }
+
+    /// A home is another's until its family has died out, or has not come back for a day. So whoever breaks
+    /// into one has it only by keeping them out for so long.
+    pub fn given_up(&self, h: usize) -> bool {
+        self.homes.owner[h] < 0 || self.tick - self.homes.kept[h] > GIVEN_UP
+    }
+
+    /// Does anybody grown of the family of i live under another roof than the one on tile t?
+    fn leaves_family(&self, i: usize, t: usize) -> bool {
         let a = &self.agents;
         (0..a.len()).any(|j| {
             let same = j != i && a.energy[j] > 0.0 && a.house[j] == a.house[i];
             let elsewhere = a.home[j] >= 0 && a.home[j] != t as i32;
-            same && a.age[j] >= ADULT && elsewhere && self.roof(a.home[j].max(0) as usize) > 0.0
+            same && a.age[j] >= ADULT && elsewhere && self.roof(a.home[j].max(0) as usize) >= HUT
         })
     }
 
@@ -180,5 +210,22 @@ impl World {
             _ => -1,
         };
         self.note(Kind::Pilfered, self.agents.uid[i], whom, t);
+        self.see_thief(i, whose);
+    }
+
+    /// Whoever of the owners sees it happen thinks less of the thief from then on.
+    fn see_thief(&mut self, i: usize, whose: Whose) {
+        let here = self.tile(i);
+        let mut saw = vec![];
+        self.each_near(i, self.sight(), |j| {
+            let owns = !matches!(self.right(j, whose), Right::Theirs | Right::Free);
+            if owns && self.agents.asleep[j] <= 0 && self.clear_view(self.tile(j), here) {
+                saw.push(j);
+            }
+        });
+        for j in saw {
+            let how = self.known.get(i, j);
+            self.known.set(i, j, how * AFTER_THEFT);
+        }
     }
 }

@@ -409,6 +409,8 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
     break_in(&mut w, h);
     w.agents.x[0] += 5.0;
     let before = w.comfort(1);
+    assert_eq!(build!(w, 1, t), 0.0, "its family may come back");
+    w.homes.kept[h] = w.tick - GIVEN_UP - 1;
     assert!(build!(w, 1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
     assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");

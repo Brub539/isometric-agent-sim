@@ -66,7 +66,7 @@ impl World {
                 housed <= 0.0 && self.needs_work(i, h)
             }
             Some(h) => {
-                let free = self.may_enter(i, t) && self.guards(h) == 0;
+                let free = self.may_enter(i, t) && self.guards(h) == 0 && self.given_up(h);
                 housed < self.homes.strength[h] && free
             }
             // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
@@ -142,6 +142,7 @@ impl World {
         self.homes.strength[h] = after;
         if after >= HUT && before < HUT {
             self.homes.door[h] = self.sound_door(h);
+            self.make_home(i, h);
         }
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
@@ -240,6 +241,7 @@ impl World {
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
             self.count_loads(h);
             self.wear_door(h);
+            self.keep_home(h);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
                 self.tiles.home[t] = -1;
