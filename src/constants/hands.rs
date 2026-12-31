@@ -13,7 +13,7 @@ pub const WORK_COST: f64 = 0.08;
 /// Sharpness that a tick of work gives a stone tool, from 0 to 1, and what a tick of use takes
 /// away.
 pub const SHARPEN: f64 = 0.1;
-pub const TOOL_WEAR: f64 = 0.004;
+pub const TOOL_WEAR: f64 = 0.010;
 /// How much more an edge of iron does than one of stone, and the share of the wear it is spared.
 pub const IRON_EDGE: f64 = 2.0;
 pub const IRON_LASTS: f64 = 0.9;

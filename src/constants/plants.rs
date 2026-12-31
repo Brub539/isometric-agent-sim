@@ -50,6 +50,12 @@ pub const FROST_BITES: f64 = 0.015;
 /// the winter and not many [chosen: without it few people starve as surely as many, and sooner or
 /// later every people dies out].
 pub const FROSTPROOF: f64 = 0.10;
+/// How far plants rest in the middle of winter, wherever they stand, from 0 for not at all to 1 for
+/// altogether: they grow so much less, and lose WITHERS of their leaves in a tick, down to the ROOTS. At 1
+/// nothing can be picked for a day and a half. [chosen: in milder winters nobody hunts, builds or
+/// puts anything by, and in harder ones more than a third of the children starve]
+pub const WINTER_REST: f64 = 0.5;
+pub const WITHERS: f64 = 0.004;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.

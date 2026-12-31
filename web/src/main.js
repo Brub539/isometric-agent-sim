@@ -259,6 +259,7 @@ function tell() {
   if (selected < 0) return;
   $("who").textContent = `Age ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   $("aim").textContent = aim(now, selected);
+  $("ask").hidden = now.age[selected] < ADULT / 2; // children can't be asked yet
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
 }
 
@@ -272,13 +273,15 @@ function aim(now, i) {
 /** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */
 const ASKS = ["Iron edge", "Barrel", "Bow", "Spear", "Stone tool", "Build a home", "Set stone", "Raise a wall", "Firewood", "Light a fire", "Gather food", "Put things by", "Hunt", "Tend plants"];
 
+const NEEDS_HOME = new Set(["Barrel", "Set stone", "Firewood", "Put things by"]);
+
 async function askFor(name) {
-  const { now, selected, uid } = view;
+  const { selected, uid } = view;
   if (selected < 0) return;
   const call = ["order", selected, goal(name)];
   const came = (await engine.more(call)) && engine.ask(...call)?.[0] > 0;
   if (view.uid !== uid) return;
-  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : now.age[selected] < ADULT / 2 ? "They are too young for that" : "There is nowhere near to do that";
+  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : NEEDS_HOME.has(name) ? "They need a home of their own for that" : "There is nowhere near to do that";
   told = performance.now() + 1500; // let that be read
 }
 

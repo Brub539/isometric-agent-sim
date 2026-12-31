@@ -195,7 +195,7 @@ impl World {
     }
 
     pub(crate) fn wear_tool(&mut self, i: usize) -> f64 {
-        self.blunt(i, self.trial[2]);
+        self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         STRIKE_COST
     }
