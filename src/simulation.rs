@@ -43,6 +43,8 @@ pub struct World {
     pub harvests: bool,
     /// Food in the home of others is theirs: to take it is a raid, and no meal that one happens on.
     pub larders: bool,
+    /// Whoever watches has told everybody to work in the fields.
+    pub told_to_farm: bool,
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -135,6 +137,7 @@ impl World {
             keeps_growth: !told("GROWTH", "0"),
             harvests: !told("HARVEST", "0"),
             larders: !told("LARDERS", "0"),
+            told_to_farm: false,
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],

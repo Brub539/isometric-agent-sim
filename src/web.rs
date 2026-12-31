@@ -346,6 +346,9 @@ pub extern "C" fn tick(times: usize) -> usize {
     on(|p| {
         let Some(island) = &mut p.island else { return 0 };
         for _ in 0..times {
+            if island.world.told_to_farm {
+                island.world.send_to_fields();
+            }
             island.tick();
             if let Some(tale) = &mut p.tale {
                 tale.go_on(island);
@@ -496,6 +499,17 @@ pub extern "C" fn goals() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
         p.numbers = island.world.agents.goal_to.iter().map(|&t| t as f32).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Tells everybody to farm, or leaves it to them again. Answers whether they are told now.
+#[no_mangle]
+pub extern "C" fn farm(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.told_to_farm = yes > 0 && island.world.harvests;
+        p.numbers = vec![island.world.told_to_farm as u8 as f32];
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

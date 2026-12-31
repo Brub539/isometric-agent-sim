@@ -123,4 +123,47 @@ impl World {
         let grain = if self.sheltered(t) { DRY_ROTS } else { DAMP_ROTS };
         1.0 - dry * (1.0 - grain)
     }
+
+    /// What there is to do for i in the fields now, for whoever tells everybody to farm: to tend what grows near its home
+    /// from spring on, and to bring the grain home once it is ripe. None if it is at that, or in no state for it.
+    fn field_work(&self, i: usize) -> Option<(u8, usize)> {
+        let a = &self.agents;
+        let well = (a.energy[i] + a.broth[i]) / a.cap[i] >= 0.4 && a.water[i] >= 0.4 * WATER_FULL && a.tired[i] <= 0.7;
+        if a.energy[i] <= 0.0 || a.age[i] < ADULT || a.asleep[i] > 0 || !well || self.light() < 0.3 {
+            return None;
+        }
+        let at = |goal: u8| a.goal[i] == goal && a.goal_at[i] >= 0;
+        let home = usize::try_from(a.home[i]).ok();
+        let (x, y) = self.map.grid.place(home.unwrap_or(self.tile(i)));
+        let (u, v) = self.map.grid.place(self.tile(i));
+        let far = |f: usize, both: bool| {
+            let (p, q) = self.map.grid.place(self.plants.tile[f] as usize);
+            (x - p).pow(2) + (y - q).pow(2) + if both { (u - p).pow(2) + (v - q).pow(2) } else { 0 }
+        };
+        let grows = (0..self.plants.len()).filter(|&f| self.plants.biomass[f] > 0.1);
+        if self.is_ripe() {
+            if at(PUT_BY) || at(GATHER) && a.held[i] <= 0.7 * self.arms_full(i) {
+                return None;
+            }
+            if a.held[i] > 0.7 * self.arms_full(i) {
+                return home.map(|t| (PUT_BY, t));
+            }
+            let f = grows.filter(|&f| self.plants.grain[f] > 0.3).min_by_key(|&f| far(f, true))?;
+            return Some((GATHER, self.plants.tile[f] as usize));
+        }
+        if at(TEND) || self.tick % YEAR > (RIPE_FROM * YEAR as f64) as i32 {
+            return None;
+        }
+        let f = grows.filter(|&f| self.plants.care[f] < 0.7).min_by_key(|&f| far(f, false)).filter(|&f| far(f, false) < 60)?;
+        Some((TEND, self.plants.tile[f] as usize))
+    }
+
+    /// Whoever watches has told everybody to farm: those with time go to the fields.
+    pub fn send_to_fields(&mut self) {
+        for i in 0..self.agents.len() {
+            if let Some((goal, t)) = self.field_work(i).filter(|_| self.told_to_farm && self.harvests) {
+                self.order(i, goal, t, None);
+            }
+        }
+    }
 }

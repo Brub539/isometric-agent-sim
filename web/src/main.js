@@ -53,6 +53,7 @@ async function load(name) {
 
 /** Everything on the page starts anew with an island that has just begun. */
 function land() {
+  $("farm").setAttribute("aria-pressed", "false");
   view.begin();
   scene.begin(view.land);
   pulse.stop();
@@ -278,7 +279,7 @@ function tell() {
   const people = alive ? `${alive} alive` : "Everyone has died";
   $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}${fields(now)}\n${people}${alive ? sheltered() : ""}${slower()}`;
   $("hour").hidden = $("sky").hidden = false;
-  $("fields").hidden = !now.grain;
+  $("fields").hidden = $("farm").hidden = !now.grain;
   $("hour").firstChild.textContent = clock(now.tick);
   $("hour").lastChild.textContent = untilTurn(now.tick);
   $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
@@ -403,6 +404,18 @@ function toFields() {
   says(`${tiles} tile${tiles === 1 ? "" : "s"} of grain, ${when}`, `Food for one person for ${feeds}`);
 }
 
+/** Tells everybody to work the fields and to bring the grain home, or leaves it to them again. */
+async function farm() {
+  const yes = $("farm").getAttribute("aria-pressed") !== "true";
+  const call = ["farm", yes ? 1 : 0];
+  const told = (await engine.more(call)) && engine.ask(...call)?.[0] > 0;
+  $("farm").setAttribute("aria-pressed", String(told));
+  const { left, top } = $("farm").getBoundingClientRect();
+  tip(told ? ["Everyone tends fields until late summer,", "then brings the grain home."] : ["They choose for themselves again."], left, top);
+  clearTimeout(page.tellingLand);
+  page.tellingLand = setTimeout(() => tip(null), READING);
+}
+
 /** The planner's own offers: what it pays at most. */
 function setWage(name) {
   for (const b of $("wages").children) b.setAttribute("aria-pressed", String(b.textContent === name));
@@ -449,6 +462,7 @@ function wire() {
   };
   $("meet").onclick = meet;
   $("fields").onclick = toFields;
+  $("farm").onclick = farm;
   $("dedicate").onclick = () => askVillage(DEDICATE, SAYS.Dedicate);
   $("offers").replaceChildren(...Object.keys(OFFERS).map((name) => el("button", { onclick: () => askVillage(OFFERS[name], SAYS[name]) }, name)));
   $("wages").replaceChildren(...Object.keys(WAGES).map((name) => el("button", { "aria-pressed": String(name === "Usual pay"), onclick: () => setWage(name) }, name)));
