@@ -26,12 +26,12 @@ fn look(w: &World) -> Vec<f64> {
         n[7] += sides.iter().any(|&m| w.map.kind[m] <= FRESH) as u8 as f64;
         n[8] += sides.iter().any(|&m| (level(m) - level(t)).abs() > 1) as u8 as f64;
         n[9] += sides.iter().any(|&m| w.map.trees_at(m)) as u8 as f64;
-        // the door: down the hill
+        // the way it opens
         let at = |(a, b): (i32, i32)| g.tile((x + a).clamp(0, g.w as i32 - 1), (y + b).clamp(0, g.h as i32 - 1)).unwrap();
-        let mut best = 0;
-        let falls = |k: usize| level(at(SIDES[(k + 2) % 4])) - level(at(SIDES[k]));
-        for k in 0..4 { if falls(k) > falls(best) { best = k; } }
-        let front = at(SIDES[best]);
+        let plot = w.plot_of(h);
+        let out = plot.front().next().unwrap();
+        let front = at((out.0 - x, out.1 - y));
+        n[36] += (0..w.homes.len()).any(|j| j != h && w.homes.strength[j] > 0.0 && plot.lines_up(w.plot_of(j)) >= 0.7) as u8 as f64;
         let blocked = w.tiles.home[front] >= 0 || w.tiles.work[front] >= 0 || w.map.kind[front] <= FRESH;
         n[10] += blocked as u8 as f64;
         n[11] += (w.tiles.home[front] >= 0) as u8 as f64;
@@ -77,9 +77,9 @@ fn look(w: &World) -> Vec<f64> {
     n[35] = w.map.props.iter().filter(|&&v| v > 0).count() as f64;
     n
 }
-const NAMES: [&str; 36] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
+const NAMES: [&str; 37] = ["windbreaks", "huts", "houses", "home within 8 tiles around", "home on a side", "wall on a side", "ground not wholly firm", "water on a side", "cliff on a side", "trees on a side",
   "door blocked", "  by a home", "  by a wall", "  by water", "  by a cliff", "plant on the same tile", "no way out on any side", "room for 2x2", "room for 2x1", "tiles to nearest home (sum)",
-  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped"];
+  "walls", "alone", "only corner to corner", "with a door", "beside a home", "more than a load", "more than 3", "loads", "in water", "alive", "closed ground", "people with home", "fires", "fires in homes", "tilled", "propped", "homes in line with another"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();

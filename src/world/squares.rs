@@ -118,7 +118,7 @@ impl Plot {
 
     /// How well two buildings line up: 1 for side by side with their doors in one row and a square between them, or face
     /// to face across a lane; below 0 for two that stand against each other anyhow.
-    fn lines_up(self, other: Plot) -> f64 {
+    pub fn lines_up(self, other: Plot) -> f64 {
         let (gx, gy) = self.gaps(other);
         let (beside, ahead) = if self.way % 2 == 0 { (gx, gy) } else { (gy, gx) };
         if self.way == other.way && self.line() == other.line() && (0..=1).contains(&beside) {
