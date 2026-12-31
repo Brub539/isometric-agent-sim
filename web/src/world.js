@@ -75,7 +75,7 @@ export class WorldView {
     this.camera = new Camera(this.land);
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
-    Object.assign(this, { now: null, home: -1, open: new Map(), layout: new Layout(this.land) });
+    Object.assign(this, { now: null, home: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.fields = new Fields();
@@ -270,11 +270,12 @@ export class WorldView {
     return best !== undefined && far(best) < 0 ? best : -1;
   }
 
-  /** The ring around whoever is followed: where, how wide, and half as thick as its line. */
+  /** The ring around whoever is followed, or around the tile that was shaped last: where, how wide, and half as thick as its line. */
   ring() {
+    const pixel = this.camera.pixel * this.camera.now.far;
+    if (this.selected < 0 && this.marked >= 0) return [...this.land.centre(this.marked), 0.66, Math.max(0.03, 1.2 * pixel)];
     if (this.selected < 0) return [0, 0, -99, 1e-3];
     const [x, y] = this.moves.place(this.selected);
-    const pixel = this.camera.pixel * this.camera.now.far;
     return [x, y, Math.max(0.3, 9 * pixel), Math.max(0.02, 1.2 * pixel)];
   }
 

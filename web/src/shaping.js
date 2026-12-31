@@ -19,7 +19,7 @@ const SAYS = {
 };
 const REFUSED = {
   Wall: "No wall fits there.",
-  Dig: "That can't be dug: rock, water, a building, or already as low as it goes.",
+  Dig: "That can't be dug: it is water, rock or built on, or as low as it goes.",
   Raise: "That can't be raised: a building or a cliff is in the way.",
   Pillars: "Pillars reach only one plot out from land, or from another floor.",
   House: "No home fits here.",
@@ -27,9 +27,9 @@ const REFUSED = {
 };
 
 export class Shaping {
-  /** `box`: where the tools go. `button`: opens and closes them. */
-  constructor(box, button, engine) {
-    Object.assign(this, { box, button, engine, tool: null });
+  /** `box`: where the tools go. `button`: opens and closes them. `closed` is called when they close. */
+  constructor(box, button, engine, closed) {
+    Object.assign(this, { box, button, engine, closed, tool: null });
     this.tools = Object.keys(SHAPES).map((name) => el("button", { onclick: () => this.choose(name) }, name));
     this.word = el("p", { role: "status" });
     box.replaceChildren(el("div", { role: "group", "aria-label": "Shape the land" }, ...this.tools), this.word);
@@ -40,20 +40,25 @@ export class Shaping {
   choose(name) {
     this.tool = name;
     this.box.hidden = !name;
+    document.body.classList.toggle("shaping", !!name);
     this.button.setAttribute("aria-pressed", String(!!name));
     for (const b of this.tools) b.setAttribute("aria-pressed", String(b.textContent === name));
     if (name) this.word.textContent = SAYS[name];
+    else this.closed();
   }
 
-  /** A tap on tile t. */
-  use(t, land) {
-    const { tool, engine } = this;
-    const done = engine.shape(SHAPES[tool], t);
-    const firm = engine.firm(t);
+  /** A tap on tile t. True if the island allowed it: then it has to be looked at anew before `tell`. */
+  use(t) {
+    return this.engine.shape(SHAPES[this.tool], t);
+  }
+
+  /** Says what came of it, and what the ground carries now. */
+  tell(t, land, done) {
+    const { tool } = this;
+    const firm = this.engine.firm(t);
     this.word.textContent = [!done && REFUSED[tool], done && tool === "Wall" ? "The water looks for its way now." : carries(firm, land, t), done && tool === "Dig" && above(land, t)]
       .filter(Boolean)
       .join(" ");
-    return done;
   }
 }
 

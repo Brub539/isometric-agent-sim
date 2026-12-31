@@ -101,7 +101,8 @@ button[aria-pressed="true"]:not(#play) {
   gap: 2px;
 }
 #shaping button {
-  padding: 0 4px;
+  padding: 0 2px;
+  font-size: 14px;
 }
 #shaping p {
   min-height: 40px;
@@ -109,7 +110,7 @@ button[aria-pressed="true"]:not(#play) {
   font-size: 13px;
   white-space: normal;
 }
-#controls:has(#shaping:not([hidden])) {
+.shaping #controls {
   flex-wrap: wrap;
   justify-content: center;
   width: min(600px, calc(100vw - 16px));
@@ -608,10 +609,20 @@ body[data-view="train"] #views,
     justify-content: center;
     max-width: calc(100vw - 16px);
   }
+  #controls button {
+    padding: 0 9px;
+  }
+  #controls #play {
+    padding: 0;
+  }
+  #controls #shaping button {
+    padding: 0 2px;
+  }
   .watching #controls {
     bottom: 8px;
   }
-  .watching #training {
+  .watching :is(#training, #shape),
+  .shaping :is(#new, #training, #train) {
     display: none;
   }
 }

@@ -124,7 +124,10 @@ function tap(x, y) {
 
 /** Uses the tool that was picked on tile t, and shows at once what comes of it. */
 function shape(t) {
-  if (shaping.use(t, view.land)) view.look();
+  const done = shaping.use(t);
+  if (done) view.look();
+  view.marked = t;
+  shaping.tell(t, view.land, done);
 }
 
 function think() {
@@ -240,7 +243,7 @@ function tip(lines, x, y) {
 }
 
 function wire() {
-  shaping = new Shaping($("shaping"), $("shape"), engine);
+  shaping = new Shaping($("shaping"), $("shape"), engine, () => (view.marked = -1));
   $("play").onclick = () => play(!page.playing);
   $("new").onclick = () => begin(Math.floor(Math.random() * 1e6));
   $("close").onclick = () => follow(-1);
