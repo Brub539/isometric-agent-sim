@@ -120,7 +120,10 @@ impl World {
     /// Has i a rough stone and something to cut it with?
     pub fn can_dress(&self, i: usize) -> bool {
         let a = &self.agents;
-        self.ware_of(i) == Some(Ware::Stone) && a.load[i] >= 1.0 && a.cut[i] < 1.0 && a.tool[i] >= CARVES
+        self.ware_of(i) == Some(Ware::Stone)
+            && a.load[i] >= 1.0
+            && a.cut[i] < 1.0
+            && a.tool[i] >= CARVES
     }
 
     /// Cuts a rough stone into blocks that fit.
@@ -134,9 +137,7 @@ impl World {
 
     /// Has i a load of ore, and a fire to smelt it in?
     pub fn can_smelt(&self, i: usize, t: usize) -> bool {
-        self.ware_of(i) == Some(Ware::Ore)
-            && self.agents.load[i] >= 1.0
-            && self.forge(t).is_some()
+        self.ware_of(i) == Some(Ware::Ore) && self.agents.load[i] >= 1.0 && self.forge(t).is_some()
     }
 
     /// Smelts the ore. What comes out becomes the edge of its tool, or points for arrows if it has that.
@@ -171,7 +172,8 @@ impl World {
         let home = self.home_on(t).filter(|&h| self.belongs(i, h));
         self.agents.tool[i] >= CARVES
             && self.ware_of(i) == Some(Ware::Wood)
-            && home.is_some_and(|h| self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
+            && home
+                .is_some_and(|h| self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
     }
 
     pub fn cooper(&mut self, i: usize, t: usize) -> f64 {

@@ -15,7 +15,7 @@ pub const WORK_COST: f64 = 0.08;
 pub const SHARPEN: f64 = 0.1;
 pub const TOOL_WEAR: f64 = 0.004;
 /// How much more an edge of iron does than one of stone, and the share of the wear it is spared.
-pub const IRON_EDGE: f64 = 1.0;
+pub const IRON_EDGE: f64 = 2.0;
 pub const IRON_LASTS: f64 = 0.9;
 /// Ticks at a fire in which a load of ore becomes iron, and ticks of the fire that each of them takes;
 /// and the ticks in which a sharp tool cuts a rough stone into blocks.

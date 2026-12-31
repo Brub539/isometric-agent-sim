@@ -186,6 +186,24 @@ aside h1::before {
   background: var(--group);
   box-shadow: 0 0 0 1px rgb(127 145 152 / 0.6); /* somebody without a group is pale */
 }
+#diary {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 600;
+}
+#diary li:not(:first-child) {
+  color: var(--soft);
+  font-weight: 400;
+}
+#diary time {
+  display: inline-block;
+  min-width: 56px;
+  color: var(--soft);
+  font-variant-numeric: tabular-nums;
+}
 #network {
   width: 100%;
   flex: 1 1 60%;
@@ -526,6 +544,9 @@ body[data-view="train"] #views,
   }
   #memory {
     flex-basis: 120px;
+  }
+  #diary li:nth-child(n + 4) {
+    display: none;
   }
   #controls {
     flex-wrap: wrap;

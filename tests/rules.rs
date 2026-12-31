@@ -86,7 +86,14 @@ fn lay_up(w: &mut World, t: usize) {
     let blocks = w.roof(t) >= SOUND_HUT;
     (w.agents.load[0], w.agents.rock[0], w.agents.ore[0]) = (1.0, blocks, false);
     w.agents.cut[0] = blocks as u8 as f64;
-    assert!(w.build(0, t) > 0.0, "stuck at {} of {HOUSE}, on {} with a home at {} and {}", w.roof(t), w.map.kind[t], w.agents.home[0], w.agents.load[0]);
+    assert!(
+        w.build(0, t) > 0.0,
+        "stuck at {} of {HOUSE}, on {} with a home at {} and {}",
+        w.roof(t),
+        w.map.kind[t],
+        w.agents.home[0],
+        w.agents.load[0]
+    );
 }
 
 fn near(a: f64, b: f64) -> bool {
