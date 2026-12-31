@@ -32,12 +32,15 @@ void main() {
   float size = visible(spot.w, 9.0);
   float awake = 1.0 - pose.w;
   if (part == ${SPEAR}.0) {
-    // Upright by the side, or levelled at somebody.
+    // Slung across the back, so that a crowd isn't a thicket of spears; levelled at somebody; or beside whoever sleeps.
     p = gear.x > 0.0 ? p : vec3(0);
-    float a = gear.w * 1.15, s = sin(a), c = cos(a);
-    p.yz = vec2(p.y * c - p.z * s, p.z * c + p.y * s);
-    n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
-    p += vec3(0.31, hands.w, hands.z + 0.12 * gear.w);
+    float up = max(smoothstep(0.0, 0.5, gear.w), pose.w), a = gear.w * 1.15, s = sin(a), c = cos(a);
+    vec3 q = vec3(p.x, p.y * c - p.z * s, p.z * c + p.y * s) + vec3(0.31, hands.w, hands.z + 0.12 * gear.w);
+    vec3 m = vec3(n.x, n.y * c - n.z * s, n.z * c + n.y * s);
+    vec2 slant = vec2(0.82, 0.57);
+    p.y -= 0.25;
+    p = mix(vec3(p.x * slant.y + p.y * slant.x, p.y * slant.y - p.x * slant.x + 0.47, p.z - 0.33), q, up);
+    n = mix(vec3(n.x * slant.y + n.y * slant.x, n.y * slant.y - n.x * slant.x, n.z), m, up);
   }
   if (part == ${BOW}.0) {
     // On the back, or in the left hand.
