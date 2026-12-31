@@ -2,6 +2,7 @@
 //! of the size, and the network never has to look at what is missing.
 
 use crate::agent::senses::Senses;
+use crate::brain::math::pick;
 use crate::constants::*;
 
 #[derive(Clone, Default)]
@@ -40,8 +41,7 @@ impl Packed {
     }
 
     fn add(&mut self, all: &[f32]) {
-        let there = all.iter().enumerate().filter(|(_, &x)| x != 0.0);
-        self.facts.extend(there.map(|(k, &x)| (k as u16, x)));
+        pick(all, 0, &mut self.facts);
         self.ends.push(self.facts.len() as u16);
     }
 
@@ -63,6 +63,11 @@ impl Packed {
     #[inline(always)]
     pub fn offers(&self, q: usize) -> bool {
         self.offered >> q & 1 == 1
+    }
+
+    /// How many places are on offer, the one underfoot among them.
+    pub fn places(&self) -> usize {
+        self.offered.count_ones() as usize
     }
 
     /// How many tiles near by there are.

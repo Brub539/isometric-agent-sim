@@ -93,7 +93,7 @@ fn critic_gradient_matches_nudges() {
     let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY], &[0.4; TRUTH]);
     w.iter_mut().for_each(|w| *w += 0.05);
     let mut grad = vec![0.0; critic::SIZE];
-    critic::learn(&w, &[&x], &[[2.0, 1.0]], (1.0, true), &mut grad);
+    critic::learn(&w, (&[&x], &critic::turn(&[&x])), &[[2.0, 1.0]], (1.0, true), &mut grad);
     let some: Vec<usize> = (0..400).map(|_| dice.below(critic::SIZE)).collect();
     let loss = |w: &[f32]| {
         let [near, far] = critic::value(w, &x).map(|v| v as f64);

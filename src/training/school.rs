@@ -13,9 +13,10 @@ use rayon::prelude::*;
 
 use super::critic;
 use super::island::{Island, Moment, Stage, Terms, LASTS, ROOM_FOR_ONE, SIZES};
-use super::lesson::relive;
+use super::lesson::{self, relive, Path};
 use super::ppo::*;
 use crate::brain::genome::{Genome, GENES};
+use crate::brain::math::Turned;
 use crate::evolution::moments::{put, MOMENTS};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
@@ -88,6 +89,23 @@ impl Ground {
     }
 }
 
+/// Some decisions in a row out of one life: which life, where they begin, and their facts turned around
+/// for the brain and for the critic. All of it is looked at several times, and the facts stay as they
+/// are.
+struct Stretch {
+    row: usize,
+    at: usize,
+    told: Turned,
+    viewed: Turned,
+}
+
+impl Stretch {
+    fn of(row: usize, at: usize, some: &[Moment]) -> Self {
+        let views: Vec<_> = some.iter().map(|m| &m.scene.view[..]).collect();
+        Stretch { row, at, told: lesson::turn(some), viewed: critic::turn(&views) }
+    }
+}
+
 pub struct Teacher {
     pub trainer: Trainer,
     /// Share of the islands that begin from a moment some time before everyone died on another one.
@@ -102,7 +120,7 @@ pub struct Teacher {
     turn: usize,
     /// What was decided in this round, a row for each life, and where the stretches of them begin.
     rows: Vec<Vec<Moment>>,
-    stretches: Vec<(u32, u32)>,
+    stretches: Vec<Stretch>,
     /// Share of people left on islands that ended lately.
     pub kept: f64,
     /// People over two years with full winters, as a share of those who landed, on each such island
@@ -284,7 +302,8 @@ impl Teacher {
         }
         self.stretches.clear();
         for (r, row) in self.rows.iter().enumerate() {
-            self.stretches.extend((0..row.len()).step_by(STRETCH).map(|at| (r as u32, at as u32)));
+            let all = row.chunks(STRETCH).enumerate();
+            self.stretches.extend(all.map(|(k, some)| Stretch::of(r, k * STRETCH, some)));
         }
         let all = || self.rows.iter().flatten().map(|m| m.advantage as f64);
         self.round.decided = all().count() as f64;
@@ -319,19 +338,19 @@ impl Teacher {
         let (c, about) = rest.split_at_mut(critic::SIZE);
         let t = &self.trainer;
         let n = self.stretches.len();
-        let mut path = vec![];
-        for &(row, at) in &self.stretches[k * n / of..(k + 1) * n / of] {
-            let row = &self.rows[row as usize];
-            let stretch = &row[at as usize..(at as usize + STRETCH).min(row.len())];
+        let mut path = Path::default();
+        for Stretch { row, at, told, viewed } in &self.stretches[k * n / of..(k + 1) * n / of] {
+            let row = &self.rows[*row];
+            let stretch = &row[*at..(at + STRETCH).min(row.len())];
             about[0] += relive(
                 &t.genome,
-                stretch,
+                (stretch, told),
                 &t.recipe,
                 (mean as f32, spread as f32, 1.0),
                 &mut path,
                 g,
             );
-            judge(&t.critic, stretch, &t.recipe, 1.0, c);
+            judge(&t.critic, (stretch, viewed), &t.recipe, 1.0, c);
             about[1] += stretch.len() as f32;
         }
         found
@@ -449,7 +468,12 @@ pub fn round(teachers: &mut [Teacher], enough: usize, slice: usize) -> Round {
 }
 
 /// The same, and somebody looks at what was decided before it is learned from.
-pub fn round_seen(teachers: &mut [Teacher], enough: usize, slice: usize, mut see: impl FnMut(&[Teacher], &Round)) -> Round {
+pub fn round_seen(
+    teachers: &mut [Teacher],
+    enough: usize,
+    slice: usize,
+    mut see: impl FnMut(&[Teacher], &Round),
+) -> Round {
     let each = enough.div_ceil(teachers.len());
     let live = |t: &mut Teacher| {
         while t.live(slice) < each {}

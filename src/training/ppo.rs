@@ -6,9 +6,10 @@ use std::sync::Arc;
 use super::adam::Adam;
 use super::critic;
 use super::even::Even;
-use super::usual::Usual;
 use super::island::{Credit, Horizon, Moment, Stage};
+use super::usual::Usual;
 use crate::brain::genome::*;
+use crate::brain::math::Turned;
 use crate::rng::Rng;
 
 #[derive(Clone, Copy)]
@@ -76,10 +77,16 @@ pub const STRETCH: usize = 32;
 pub const STATE: usize = GENES + critic::SIZE + Adam::saved(GENES) + Adam::saved(critic::SIZE) + 2;
 
 /// Adds the gradient of the critic for one stretch.
-pub(super) fn judge(critic: &[f32], stretch: &[Moment], r: &Recipe, share: f32, c: &mut [f32]) {
+pub(super) fn judge(
+    critic: &[f32],
+    (stretch, turned): (&[Moment], &Turned),
+    r: &Recipe,
+    share: f32,
+    c: &mut [f32],
+) {
     let views: Vec<_> = stretch.iter().map(|m| &m.scene.view[..]).collect();
     let aims: Vec<_> = stretch.iter().map(|m| m.aim).collect();
-    critic::learn(critic, &views, &aims, (share, r.credit.far > 0.0), c);
+    critic::learn(critic, (&views, turned), &aims, (share, r.credit.far > 0.0), c);
 }
 
 pub struct Trainer {
