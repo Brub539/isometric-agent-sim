@@ -49,7 +49,7 @@ impl World {
 
     /// Odds that a seed takes root on t, if nothing else is against it.
     fn welcome(&self, t: usize) -> f64 {
-        GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3)
+        self.growth(t) * (self.tiles.moist[t] + 0.3)
     }
 
     /// How well the light, the water and the nutrients of a tile let a plant grow, around 0.5.
@@ -140,7 +140,7 @@ impl World {
     /// Can anything take root here?
     pub fn vacant(&self, t: usize) -> bool {
         self.tiles.plant_at[t] < 0
-            && GROWTH[self.map.kind[t] as usize] > 0.0
+            && self.growth(t) > 0.0
             && self.tiles.fire[t] <= 0
             && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0

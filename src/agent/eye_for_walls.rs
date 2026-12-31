@@ -90,8 +90,8 @@ impl World {
                 if steps > 1 && !self.clear_view(here, t) {
                     continue;
                 }
-                let can = [self.fits(i, t)];
-                if !can[0] || steps < 2 && !self.at_hand(here, t) {
+                let can = [self.fits(i, t), self.can_prop(i, t)];
+                if !(can[0] || can[1]) || steps < 2 && !self.at_hand(here, t) {
                     continue;
                 }
                 let mut place = [0.0; PLACE];
@@ -118,5 +118,6 @@ impl World {
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(t) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(t) as u8 as f32;
         self.see_walls(here, t, near, place);
+        self.see_ground(i, here, t, near, place);
     }
 }

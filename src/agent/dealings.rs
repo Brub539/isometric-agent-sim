@@ -37,7 +37,7 @@ impl World {
         match self.home_on(t) {
             Some(h) => self.belongs(i, h),
             None => {
-                let dry = self.map.kind[t] > FRESH;
+                let dry = self.map.kind[t] > FRESH || self.map.floored(t);
                 self.set.has(HERDS) && dry && (lies < 0 || lies == self.agents.held_look[i])
             }
         }

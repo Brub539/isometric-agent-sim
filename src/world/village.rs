@@ -207,7 +207,10 @@ impl World {
             .filter(|&(far, dx, dy)| dx.abs().max(dy.abs()) == far)
             .filter_map(|(_, dx, dy)| self.map.grid.tile(x + dx, y + dy))
             .find(|&t| {
-                self.map.kind[t] > FRESH && self.map.kind[t] != SNOW && self.home_on(t).is_none()
+                self.map.kind[t] > FRESH
+                    && self.map.kind[t] != SNOW
+                    && self.home_on(t).is_none()
+                    && self.carries_home(t) >= HOUSE
             })
     }
 

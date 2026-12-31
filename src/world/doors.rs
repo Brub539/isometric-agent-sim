@@ -119,8 +119,9 @@ impl World {
     pub(super) fn needs_work(&self, i: usize, h: usize) -> bool {
         let wood = self.has_wood(i, 1e-3) || self.map.wood_at(self.homes.tile[h] as usize);
         let strength = self.homes.strength[h];
-        wood && strength < SOUND_HUT - SLIGHT
-            || strength < HOUSE && strength >= HUT && (wood || self.has_blocks(i))
+        let most = self.carries_home(self.homes.tile[h] as usize);
+        wood && strength < SOUND_HUT.min(most) - SLIGHT
+            || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i))
             || wood && self.homes.door[h] < self.sound_door(h)
             || self.homes.wood[h] > 0.0 && self.homes.door[h] < self.sound_door(h) + BAR
     }
