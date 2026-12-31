@@ -234,3 +234,43 @@ fn the_page_names_the_limits_in_the_order_of_the_table() {
         assert_eq!(*name, SIZES[SIZES.len() - PLANNED_LIMITS.len() + k].name);
     }
 }
+
+#[test]
+fn whoever_finds_others_at_the_nearest_tree_cuts_the_next_one() {
+    use isosim_engine::goals::Do;
+    let mut w = morning(5);
+    let who = grown(&w);
+    let i = who[2];
+    // The edge of a wood: from here one tree is nearest.
+    let from = (0..w.map.kind.len()).find(|&t| {
+        let near = usize::try_from(w.map.wood[t]).ok().filter(|&n| n != t && w.home_on(n).is_none());
+        w.may_post(i, t) && near.is_some_and(|n| (0..4).filter(|&d| [1, -1, 64, -64].get(d).is_some_and(|s| w.map.wood_at((n as i32 + s).max(0) as usize))).count() >= 2)
+    });
+    let from = from.unwrap();
+    let tree = w.map.wood[from] as usize;
+    put(&mut w, i, from);
+    for &j in &who[..2] {
+        put(&mut w, j, tree);
+    }
+    (w.agents.held[i], w.agents.held_look[i], w.agents.load[i], w.agents.pail[i]) = (0.0, -1, 0.0, 0.0);
+    w.order(i, MARK_LAND, from, None);
+    for _ in 0..120 {
+        for &j in &who[..2] {
+            put(&mut w, j, tree);
+            assert!(w.take_place(j, AT_TREES, tree));
+        }
+        (w.agents.water[i], w.agents.energy[i]) = (80.0, w.agents.cap[i]);
+        let mut acts = vec![REST; w.agents.len()];
+        match w.pursue(i) {
+            Do::Act(act) => acts[i] = act,
+            Do::Done => break,
+            Do::Stuck => panic!("gave up beside a wood with room in it"),
+        }
+        w.step(&acts);
+        assert!(w.tile(i) != tree || w.agents.load[i] <= 0.0);
+        if w.agents.load[i] > 0.0 {
+            return;
+        }
+    }
+    panic!("no wood");
+}

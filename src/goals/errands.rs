@@ -15,6 +15,11 @@ pub(super) const SHARPER: u8 = 4;
 /// Bumping into something for so many ticks in a row means there is no way.
 const BUMPS: u8 = 6;
 
+/// Which limit holds where this is won.
+fn for_ware(ware: Ware) -> usize {
+    [AT_TREES, AT_ROCK, AT_ORE, AT_ROCK][ware as usize]
+}
+
 impl World {
     pub(super) fn now_does(&mut self, i: usize, step: u8) {
         self.agents.goal_step[i] = step;
@@ -105,22 +110,37 @@ impl World {
         })
     }
 
+    /// The nearest place to tile t where this can be won and nobody has to wait for a turn.
+    fn ware_with_room(&self, i: usize, ware: Ware, t: usize) -> Option<usize> {
+        let what = for_ware(ware);
+        self.nearest_around(t, LOOKS_AROUND, |n| {
+            let wins = match ware {
+                Ware::Wood => self.map.wood_at(n),
+                Ware::Stone => self.map.mines[n] == crate::world::mines::BOULDERS || self.map.kind[n] == ROCK,
+                Ware::Ore => self.map.mines[n] == crate::world::mines::IRON,
+                Ware::Earth => false,
+            };
+            wins && self.home_on(n).is_none() && (self.has_place_at(i, what, n) || self.has_room(i, what, n))
+        })
+    }
+
+    /// Where i goes for this: to `there`, or if it sees that others have all the places there, to the next one.
+    fn or_beside(&self, i: usize, ware: Ware, there: usize) -> usize {
+        let what = for_ware(ware);
+        let free = !self.has_limits || self.has_place_at(i, what, there) || self.has_room(i, what, there);
+        if free || !self.clear_view(self.ground(i), there) {
+            return there;
+        }
+        self.ware_with_room(i, ware, there).unwrap_or(there)
+    }
+
     /// i stands at a thing where others have all the places. It goes on with another close by.
     pub(super) fn looks_elsewhere(&mut self, i: usize, act: u8) -> Do {
         let t = self.tile(i);
         let other = match act {
             HEW => {
                 let Some(ware) = self.ware_at(i, t) else { return Do::Stuck };
-                let what = [AT_TREES, AT_ROCK, AT_ORE, AT_ROCK][ware as usize];
-                self.nearest_around(t, LOOKS_AROUND, |n| {
-                    let wins = match ware {
-                        Ware::Wood => self.map.wood_at(n),
-                        Ware::Stone => self.map.mines[n] == crate::world::mines::BOULDERS || self.map.kind[n] == ROCK,
-                        Ware::Ore => self.map.mines[n] == crate::world::mines::IRON,
-                        Ware::Earth => false,
-                    };
-                    wins && self.home_on(n).is_none() && self.has_room(i, what, n)
-                })
+                self.ware_with_room(i, ware, t)
             }
             EAT | TAKE | FARM => self.another_like(i, if act == FARM { TEND } else { GATHER }, t),
             _ => None,
@@ -324,7 +344,7 @@ impl World {
             (Some(h), Some(g)) => Some(if far(h) <= far(g) + 4 { h } else { g }),
             (h, g) => h.or(g),
         };
-        match there {
+        match there.map(|n| self.or_beside(i, ware, n)) {
             Some(n) => self.go(i, n).or(Some(Do::Stuck)),
             None => Some(Do::Stuck),
         }
