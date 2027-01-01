@@ -17,11 +17,11 @@ There are three brains, from three different starts. They learned on earlier bui
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
 | Whatever is possible, by lot | 11 | 10 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 71 | 71 | 68 | 70 |
-| **Trained brains**, mean of three | **159** | **156** | **149** | **150** |
-| Each of the three | 167, 148, 161 | 174, 143, 150 | 157, 140, 149 | 160, 144, 147 |
+| People who follow [rules written by hand](src/planner) | 72 | 71 | 68 | 69 |
+| **Trained brains**, mean of three | **162** | **156** | **146** | **150** |
+| Each of the three | 173, 154, 159 | 164, 150, 155 | 156, 137, 143 | 160, 144, 145 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (153 against 70). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (70 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 153 instead of 169, mostly since nobody has children in a shortage any more.
+Counting all sizes the same, that is more than twice as many as with the rules (154 against 70). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (70 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 154 instead of 169, mostly since nobody has children in a shortage any more.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -45,6 +45,24 @@ All of them are from before villages had limits and homes lasted. A village now 
 
 A finished home that people live in stands up to the weather eight times as long as an empty one, and catches fire from a third of the sparks (`LASTING=0` turns both off). Breaking in is as hard as ever. After four years on 36 islands 75% of people have a finished home instead of 40%, and they spend 4.1% of their waking time on homes instead of 5.0%. About as many live (152 against 125, give or take 18), and the time saved has not made more specialists.
 
+### Planners, miners and guards
+
+The one whom a village trusts most plans for it, with others beside it as the village grows. Out of what troubles the people it knows, what it has been through itself, its character and the places it has heard of, it chooses what the village opens next: a granary, ironworks, a mine, a watchtower, oxen or stone houses. For that it calls those who suit the work best, and the village feeds them. News of work goes from mouth to mouth, and whoever stops asks somebody else to go on. Counted on 12 islands of 128 tiles, in the third year:
+
+| | Without all that | With it |
+| --- | ---: | ---: |
+| People alive on an island | 286 | 242 (give or take 39) |
+| the same a year later | 183 | 210 |
+| Grown people with an iron tool | 4.9% | 13.9% |
+| Grown people who starve, in 100 of their days | 5.3 | 3.9 |
+| the same a year later | 3.2 | 4.2 |
+| Begun village work that gets finished | 56% | 58% |
+| Grown people who work as farmers | 54% | 45% |
+| and as carriers | 4.5% | 11.5% |
+| and as masons, smiths or hunters | 0.4% | 2.0% |
+
+Villages differ more from each other, and two planners in the same place would mostly choose differently. But none of this is learned: the choice is a rule that weighs, and whoever is called goes to work without its brain being asked. `PLANNERS=0`, `PASSES=0` and `MINERS=0` turn the three parts off, and the first two can be changed on the page.
+
 ### What they have learned
 
 Something counts as learned only if it is chosen clearly more often than by lot in the situations where it pays, and less where it doesn't. To find out, the same moment is put to the same person twice with one thing changed (`isosim moments`):
@@ -67,9 +85,9 @@ Much that people can do brings them nothing so far, and they hardly choose it. M
 
 - **Villages shrink after two years.** People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 183 people live on an island instead of 289 (give or take 53), and 84 children grow up for every 100 adults who die instead of 91.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Hardly anybody is a specialist.** In ten days 1 or 2 of 100 grown people come to live by one trade, and next to no village gets a smithy. The development map shows what each trade lacks.
+- **Hardly anybody is a specialist.** In ten days 2 or 3 of 100 grown people come to live by one trade. With planners alone 8 in 100 were masons and two islands in five had a smithy, but since work is passed on people take what is nearest: 1 in 100 and one island in nine. The development map shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
-- **Nobody mines or burns charcoal by choice.** Caves, ore and coal are there, and told to people can work them.
+- **Nobody mines or burns charcoal by their own choice.** Villages send miners now, and fourteen in a hundred grown people carry an iron tool in the third year, but most ore stays at the mine, and thirst ends many trips.
 - **Broken doors stay broken.** Homes stand longer now, but hardly anybody mends what thieves broke: after four years 44% of finished homes have a broken door.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
 - **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 43 of 48 islands, and on 36 without this rule and without animals that fight back. Without people they last everywhere.
@@ -107,7 +125,7 @@ A brain is asked some 26 times a day. It chooses one of 58 goals and the place o
 - **Seen through.** Whoever looks after a field or builds a home goes back to it after a drink, a meal, a night or a fright without choosing again. What somebody leaves undone who dies or falls ill is taken up by those they live with. Real hunger, danger and a crying child come first: then they are asked.
 - **Asked again** when it is done, can't be gone on with, or something happens: a need gets worse, a blow, a child that cries, a hunter, strangers at home.
 - **Together.** When somebody sets out to drive a herd, the code says who walks where: behind it, at its sides, and at the pen.
-- **By custom** a village comes about where eight grown people of three families or more live around an empty hut. That becomes their store. Whoever the others know best offers work for what is missing, a plan keeps lanes free and homes with homes, and whoever did a piece of village work well is asked first the next time. Nobody has to bring anything or take any work.
+- **By custom** a village comes about where eight grown people of three families or more live around an empty hut. That becomes their store. Whoever the others trust most offers work for what is missing and chooses what the village opens next, a plan keeps lanes free and homes with homes, and whoever did a piece of village work well is asked first the next time. Nobody has to bring anything, and whoever thinks little of the planner doesn't come when called.
 - **Within limits** that grow with its people, a village begins no more fields, homes, pens, walls or buildings. Fields beyond them go wild. Nobody is told what to do instead.
 - **By themselves** families see to their animals in their spare time, people who tire in deep water make for the nearest shore, bodies fall asleep on the spot when they are worn out, and doors fall shut.
 

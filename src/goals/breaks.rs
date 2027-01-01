@@ -64,7 +64,9 @@ impl World {
 
     /// Is a hunter so near that i takes fright, or an animal that has turned on people?
     fn frightened(&self, i: usize) -> bool {
-        let reach = between(FRIGHT, self.agents.bold[i]).min(self.sight());
+        // Whoever was sent goes on until one is really close.
+        let bold = if self.miners && self.agents.sent[i] { 1.0 } else { self.agents.bold[i] };
+        let reach = between(FRIGHT, bold).min(self.sight());
         let mut there = false;
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let live = self.is_dangerous(a) && self.animals.food[a] > 0.0;
@@ -115,7 +117,12 @@ impl World {
     /// Why i looks up from what it is at in this tick, if it does.
     pub fn stirred(&mut self, i: usize) -> Option<u8> {
         let a = &self.agents;
-        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] {
+        // Whoever was sent to the mine stays at it, but for real danger.
+        let stays = self.miners && a.sent[i];
+        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays {
+            if stays && !self.is_below(i) {
+                self.beset(i);
+            }
             self.startled[0] += (self.agents.job[i] >= 0) as u32;
             return Some(STARTLED);
         }
@@ -132,25 +139,41 @@ impl World {
         }
         let (was, now) = (a.minds[i], self.minds_now(i));
         let mut eased = was;
+        // Nobody gets up from a meal or from work because something begins to pinch: that waits until this is done. Cold does
+        // not, and whoever feels sick stops eating: those who ate on died of it.
+        let at_table = matches!(a.goal[i], MEAL | WATER | COLLECT);
+        let at_work = self.steady && self.is_at_work(i);
+        let digs = matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
+        let waits = |k: usize, new: u32| new == 1 && self.steady && (at_table && matches!(k, 0 | 1 | 3 | 5) || at_work && k == 5);
+        // Only thirst is heeded in time by whoever guards, or is still on the way: it kills within a day.
+        let thirsts = stays && (a.goal[i] == GUARD || !self.is_below(i));
         for k in 0..NEEDS {
             let (old, new) = (was >> (3 * k) & 7, now >> (3 * k) & 7);
             // Whoever was sent somewhere does not turn back at the first pang.
-            if new > old && (new > 1 || !a.sent[i]) {
+            if new > old && waits(k, new) {
+                continue;
+            }
+            if new > old && (new > 1 || !a.sent[i] || k == 1 && thirsts) {
                 return Some(IN_NEED);
             }
             // What got better can get worse again.
             eased = eased & !(7 << (3 * k)) | new << (3 * k);
         }
         self.agents.minds[i] = eased;
-        if (was ^ now) >> FROM_HERE & 3 != 0 {
+        // Whoever was sent leaves off when it gets dark, and lets the weather be weather.
+        let hour = if stays { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
+        if hour != 0 {
             return Some(NEW_HOUR);
         }
         if (self.tick + i as i32) % LOOKS_UP == 0 && !self.is_below(i) {
             let (old, new) = (was >> ALARMS, self.alarms_now(i));
             // Strangers on their land and a smell of the dead don't stop those who are at work: that waits until the step is done.
-            let heeds = if self.has_chores && self.is_at_work(i) { 0b0100011 } else { 0b1110011 };
+            let heeds = if stays || self.has_chores && self.is_at_work(i) || self.steady && (at_table || digs) { 0b0100011 } else { 0b1110011 };
             if new & !old & heeds != 0 {
                 let what = (new & !old & heeds).trailing_zeros() as usize;
+                if stays && what == 0 {
+                    self.beset(i);
+                }
                 self.startled[1 + what] += (self.agents.job[i] >= 0) as u32;
                 return Some(STARTLED);
             }
@@ -159,12 +182,19 @@ impl World {
             }
             self.agents.minds[i] = self.agents.minds[i] & ((1 << ALARMS) - 1) | new << ALARMS;
         }
-        if self.is_called(i) || self.is_warned(i) {
+        if self.is_called(i) || self.is_warned(i) || self.is_hailed(i) {
             return Some(CALLED);
         }
         let a = &self.agents;
         // Nobody is restless who sees the work grow under their hands.
         (self.tick - a.got_on[i] >= self.sticks_to(i)).then_some(RESTLESS)
+    }
+
+    /// i was struck or chased off where its village had sent it. The next ones don't go alone.
+    fn beset(&mut self, i: usize) {
+        if let Some(v) = self.village_of(i) {
+            self.villages.beset[v] = self.tick;
+        }
     }
 
     /// Did somebody just give to i, or does somebody court it who was not courting before?
@@ -174,7 +204,8 @@ impl World {
             let near = self.apart2(i, j) <= MATE_REACH * MATE_REACH;
             near && a.wants[j] == WOOING - 1 && a.meets[j] == a.uid[i] && a.goal[i] != COURT
         });
-        courted || a.helped[i] >= 0
+        // Whoever was sent to work is not courted away from it.
+        courted && !(self.miners && a.sent[i] && a.goal[i] != GUARD) || a.helped[i] >= 0
     }
 
     /// Ticks for which i stays with something before it asks itself whether to go on.
@@ -184,6 +215,7 @@ impl World {
         let long = match a.goal[i] {
             NAP => return i32::MAX,
             MINE | SHORE_UP | LAY_TRACK if a.job[i] >= 0 || a.sent[i] => return i32::MAX,
+            GUARD if self.miners && a.sent[i] => return i32::MAX,
             IDLE | VISIT => long * LINGERS,
             ATTACK | RAID => long * FIGHTS_ON,
             // Who is hired walks to the work and back again before asking whether to go on.

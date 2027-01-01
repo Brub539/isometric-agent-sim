@@ -431,11 +431,15 @@ pub const HUNTING: usize = 4;
 /// Carrying goods for others, and running the store and the work of a village.
 pub const HAULING: usize = 5;
 pub const STEWARDSHIP: usize = 6;
-pub const TRADES: usize = 7;
+/// Digging, props and rails.
+pub const MINING: usize = 7;
+/// Going along with those who work where it is dangerous, and standing watch there.
+pub const GUARDING: usize = 8;
+pub const TRADES: usize = 9;
 /// Those that a mind is told of so far.
 pub const FELT_TRADES: usize = 5;
 /// What somebody is whose trade it is.
-pub const TRADE_NAMES: [&str; TRADES] = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward"];
+pub const TRADE_NAMES: [&str; TRADES] = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard"];
 /// Everybody gets this good at anything by the way. Only who has it for a trade gets beyond, and from here on is a master.
 pub const BY_THE_WAY: f64 = 0.3;
 pub const MASTER: f64 = 0.7;

@@ -97,6 +97,7 @@ export function aboutHome(now, h, hour) {
   if (now.pile_look[t] >= 0) inside.push(lasts(now.pile[t]));
   if (now.wood?.[h] >= 1) inside.push(`${Math.floor(now.wood[h])} of ${WOODPILE} loads of firewood`);
   if (now.barrels?.[h] >= 1) inside.push(some(Math.floor(now.barrels[h]), "barrel"));
+  if (now.kettle?.[h] > 0) inside.push("a copper kettle that boils the poison out of food");
   const ore = now.lying?.filter(([at, , loads]) => at === t && loads >= 1) ?? [];
   for (const [, rock, loads] of ore) inside.push(some(Math.floor(loads), `load of ${ROCKS[rock][0].toLowerCase()}`, `loads of ${ROCKS[rock][0].toLowerCase()}`));
   const k = now.arms ? now.arms.tile.findIndex((at, row) => at === t && weapons(now.arms, row)) : -1;

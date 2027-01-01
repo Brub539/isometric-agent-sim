@@ -124,6 +124,8 @@ pub const ROOF_STANDS: [f64; ROCKS] = [
 pub const ROOM_FALLS: f64 = 5.0;
 /// Odds that a weak roof without props comes down on whoever breaks the next block from under it.
 pub const SHAKES: f64 = 0.04;
+/// The share of such blows that a master of the trade knows how to avoid.
+pub const SOUNDS_THE_ROOF: f64 = 0.7;
 /// Props rot, and give way to a roof so many times later than none do.
 pub const PROPS_HOLD: f64 = 40.0;
 /// The wound that a fall of rock deals at the least and at the most.
@@ -187,6 +189,20 @@ pub const BLADES_REACH: f64 = 20.0;
 pub const POUCHES: f64 = 10.0;
 /// Barrels that the pots out of a load of clay are worth. They are burnt in the hearth.
 pub const POTS: f64 = 1.0;
+/// Kettles out of a load of copper from below: one for the home of the smith, the others for homes of the village that have
+/// none. Copper is too soft for a good blade, and the best there is to cook in.
+pub const KETTLES: usize = 8;
+/// Ticks that one lasts [chosen: three years], and tiles from home within which one eats out of it.
+pub const KETTLE_LASTS: f64 = 14_400.0;
+pub const KETTLE_REACH: i32 = 4;
+/// Ticks between two looks whether one stands in a home where nobody lives any more.
+pub const KETTLE_MOVES: i32 = 40;
+/// The share of the poison that long boiling takes out of food [real: acorns, cassava and many roots are only eaten
+/// boiled or leached], and loads of wood that cooking one unit of food burns.
+pub const KETTLE_SAFER: f64 = 0.95;
+pub const KETTLE_BURNS: f64 = 0.01;
+/// Tiles from home within which trees have to stand for twigs to do instead.
+pub const TWIGS_NEAR: i32 = 3;
 /// Points for arrows in a load of flint, and what a flint edge is next to iron.
 pub const FLINT_POINTS: f64 = 8.0;
 pub const FLINT_EDGE: f64 = 0.2;

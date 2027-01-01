@@ -5,7 +5,7 @@ use super::*;
 use super::doing::FOOD_FROM;
 use crate::agent::places::*;
 use crate::agent::senses::{Near, Offer, Senses};
-use crate::world::council::{trade_of, usual};
+use crate::world::council::usual;
 use crate::world::owners::Right;
 use crate::world::mines::Ware;
 
@@ -390,7 +390,7 @@ impl World {
         let (a, goal) = (&self.agents, self.jobs.goal[k]);
         let housed = usize::try_from(a.home[i]).is_ok_and(|t| self.roof(t) >= HUT);
         let worth = if self.jobs.turns[k] && housed { HAS_ALL } else { 1.0 };
-        let pace = trade_of(goal).map_or(1.0, |trade| self.skill_pace(i, trade));
+        let pace = self.trade_in(goal).map_or(1.0, |trade| self.skill_pace(i, trade));
         place[P_PAY] = (worth * wage / 4.0).min(1.5) as f32;
         place[P_TAKES] = (usual(goal).0 / pace / 200.0).min(1.5) as f32;
         place[P_BY_TIME] = self.jobs.by_day[k] as u8 as f32;

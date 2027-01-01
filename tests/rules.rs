@@ -834,7 +834,7 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     let parts = EVERY_PART;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
-    for seed in 1..105 {
+    for seed in 1..135 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
         // For each child: what it was paid in all, by the tick for being alive and well, and how much
         // its relatives counted last. It is paid for those by themselves.

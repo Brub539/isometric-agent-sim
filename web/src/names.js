@@ -113,8 +113,14 @@ export const GOALS = [
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
 /** The trades, by the numbers of the engine, how many there are of each person's skills, and from which on one is a master. */
-export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward"];
+export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard"];
 export const MASTER = 0.7;
+/** Who plans for a village, what it can open, what of its troubles a choice is for, and what its people have to know for each level:
+ * the same as in constants/planners.rs. */
+export const PLANNERS = ["Head planner", "Food planner", "Storekeeper", "Building planner", "Craft planner", "Watch leader", "Health planner", "Explorer"];
+export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses"];
+export const TROUBLES = ["people go hungry", "the store is empty", "food spoils", "the fields take all their time", "their tools are blunt", "they were robbed", "hunters come close", "fires broke out", "their roofs are bad", "people fall ill"];
+export const KNOWS_FOR = [0, 50, 75, 100, 130, 160];
 /** The goods, by the numbers of the engine. */
 export const GOODS = ["food", "wood", "stone", "ore", "earth", "salt", "bait", "rods", "coal", "copper", "gold", "barrels", "clay", "flint", "rich iron", "gems"];
 

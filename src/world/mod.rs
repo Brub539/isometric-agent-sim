@@ -1,7 +1,7 @@
 //! The island: land, water, weather, plants and animals.
 
 use crate::columns::table;
-use crate::constants::{BOAT_KINDS, LOTS, NOBODY};
+use crate::constants::{BOAT_KINDS, GOALS, LOTS, N_PLANNERS, NOBODY};
 
 pub mod alarms;
 pub mod animals;
@@ -15,6 +15,7 @@ pub mod burial;
 pub mod buckets;
 pub mod circle;
 pub mod climate;
+pub mod calls;
 pub mod chores;
 pub mod cores;
 pub mod council;
@@ -24,6 +25,8 @@ pub mod fish;
 pub mod floods;
 mod growth;
 pub mod harvest;
+pub mod judge;
+pub mod lore;
 pub mod haze;
 pub mod hay;
 pub mod heaps;
@@ -52,6 +55,7 @@ pub mod paths;
 pub mod pens;
 pub mod pits;
 pub mod plan;
+pub mod planners;
 pub mod plants;
 pub mod posts;
 pub mod plots;
@@ -203,6 +207,8 @@ table! {
         barrels: f64 = 0.0,
         /// Salt for the food that lies here, in pouches.
         salt: f64 = 0.0,
+        /// A copper kettle on the hearth, from 1 when it is new down to 0 when there is none.
+        kettle: f64 = 0.0,
         /// Firewood by the wall, in loads.
         wood: f64 = 0.0,
         /// Loads of wood and of stone in the walls of a house, HOUSE_LOADS together when it is done.
@@ -329,8 +335,34 @@ table! {
         shared: f64 = 0.0,
         paid: f64 = 0.0,
         robbed: f64 = 0.0,
+        /// The tick in which its planner last heard that something was done: see world/calls.rs.
+        told: i32 = -1000,
+        /// When somebody was last struck or chased off on the way to a mine.
+        beset: i32 = i32::MIN / 2,
         /// Food that it hands out in a day, as of late.
         feeds: f64 = 0.0,
+        /// The ways of constants/planners.rs that are open to it, a bit for each; how many it chose itself; which one it is at now,
+        /// or -1, and since when.
+        ways: u32 = 0,
+        /// Those that came to nothing, and how often the work of the present one had been done when it began.
+        in_vain: u32 = 0,
+        plan_had: f32 = 0.0,
+        /// How many of its people were hungry when it made that choice, and since when it is done with it.
+        hungry_then: f32 = 0.0,
+        plan_ended: i32 = -100000,
+        chose: i32 = 0,
+        plan: i32 = -1,
+        plan_since: i32 = 0,
+        /// What its people know how to do, and how often each kind of work was done there.
+        lore: f64 = 0.0,
+        learnt: [f32; GOALS] = [0.0; GOALS],
+        /// The uids of its planners, in the order of PLANNERS, or -1; and since when the first of them is that.
+        seats: [i32; N_PLANNERS] = [-1; N_PLANNERS],
+        sits_since: i32 = -1,
+        /// Whom the head teaches what it knows.
+        heir: i32 = -1,
+        /// What the last choice came from: the trouble, and then what made the difference, see world/judge.rs.
+        why: [i32; 3] = [-1; 3],
     }
 }
 
@@ -350,10 +382,15 @@ table! {
         from: i32 = -1,
         /// It is not paid with food but in turns: whoever does it is served the sooner.
         turns: bool = false,
+        /// What it is for: the row in OPENINGS that somebody was called for, or -1 for everyday work.
+        way: i8 = -1,
         /// The skill of the best in the village whose trade it is, or -1: see `World::is_asked`.
         skill: f64 = 0.0,
         /// Work without an end is paid by the time, SHIFT ticks of it with the full wage; else each piece is.
         by_day: bool = false,
+        /// The way of the village that it is a step of, or -1, and how much the village needs it, from 0 to 1: see world/calls.rs.
+        step: i32 = -1,
+        press: f32 = 0.0,
         /// The ore that is meant, for work in a mine: see `agents.seam`.
         seam: i32 = -1,
         /// The most that is paid for a piece or a shift, and what is offered now: more the longer nobody comes.
@@ -556,6 +593,13 @@ pub enum Kind {
     Driven,
     /// An animal turned on somebody and struck: `who` is -2 less its row, `whom` a person, or -2 less the row of another animal.
     Charged,
+    /// Somebody plans for a village now: `whom` is which side, see PLANNERS. Its head chose what to open next, and that came to
+    /// something or to nothing: `whom` is which of OPENINGS. And somebody was called for the work of one.
+    Seated,
+    Chose,
+    PlanDone,
+    PlanFailed,
+    Called,
 }
 
 table! {

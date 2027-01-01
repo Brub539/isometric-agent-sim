@@ -6,6 +6,7 @@ import { clock } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { ANIMALS, DAY, YEAR } from "./names.js";
 import { css, rgb } from "./theme.js";
+import { WANTS_IT, reason } from "./village.js";
 
 const patches = (n) => `${n} ${n === 1 ? "patch" : "patches"}`;
 /** Where an illness came from, by the numbers of the engine. */
@@ -51,6 +52,9 @@ const WHAT = {
   FirstHerd: { big: true, says: ([who, kind]) => `First animal kept: ${person(who)} brought a ${ANIMALS[kind]?.[0].toLowerCase() ?? "wild animal"} home` },
   FirstPen: { big: true, says: ([who]) => `First pen for animals, closed by ${person(who)}` },
   FirstPlowed: { big: true, says: ([who]) => `First field plowed with an animal, that of ${person(who)}` },
+  PlansNow: { big: false, says: ([who]) => `${person(who)} plans for them now: they trust nobody more` },
+  Chose: { big: true, says: ([who, way, why]) => `${person(who)}, who plans for them, chose ${WANTS_IT[way]}: ${reason(why % 100, Math.floor(why / 100), who)}` },
+  PlanWorks: { big: true, says: ([who, way]) => `They have ${WANTS_IT[way]} now, as ${person(who)} planned` },
 };
 const KINDS = Object.entries(WHAT);
 const LINE = 7; // numbers

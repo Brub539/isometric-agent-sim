@@ -28,11 +28,13 @@ pub fn usual(goal: u8) -> (f64, f64) {
     }
 }
 
-/// The trade that a piece of work takes, if it takes any.
-pub fn trade_of(goal: u8) -> Option<usize> {
+/// The trade that a piece of work takes, if it takes any, where mining and guarding are trades. See `World::trade_in`.
+fn trade_of(goal: u8) -> Option<usize> {
     match goal {
         SETTLE | COOPER | WALL | SPEAR_MAKING | BOW_MAKING | MARK_LAND | RAISE | MAKE_DRUM => Some(WOODWORK),
-        MASON | TOOL | MINE => Some(STONEWORK),
+        MASON | TOOL => Some(STONEWORK),
+        MINE | SHORE_UP | LAY_TRACK => Some(MINING),
+        GUARD => Some(GUARDING),
         SMITH | BURN_COAL => Some(IRONWORK),
         TEND | PLANT_TREES => Some(FIELDWORK),
         CHASE => Some(HUNTING),
@@ -42,6 +44,16 @@ pub fn trade_of(goal: u8) -> Option<usize> {
 }
 
 impl World {
+    /// The trade that a piece of work takes here, if it takes any.
+    pub fn trade_in(&self, goal: u8) -> Option<usize> {
+        match goal {
+            MINE if !self.miners => Some(STONEWORK),
+            SHORE_UP | LAY_TRACK if !self.miners => None,
+            GUARD if !self.guards => None,
+            _ => trade_of(goal),
+        }
+    }
+
     /// A custom of those who can have villages at all: where enough families live around a hut that nobody owns,
     /// it is the store of all of them from then on.
     pub(crate) fn found_villages(&mut self) {
@@ -126,7 +138,7 @@ impl World {
     }
 
     /// All the work that village v offers.
-    fn board_of(&self, v: usize) -> Vec<usize> {
+    pub(super) fn board_of(&self, v: usize) -> Vec<usize> {
         (0..self.jobs.len()).filter(|&k| self.jobs.village[k] == v as i32 && self.jobs.number[k] >= 0).collect()
     }
 
@@ -138,7 +150,9 @@ impl World {
         // Whoever is at the store sees what goes on. From afar one hears of it now and then, and asleep not at all.
         let (x, y) = self.map.grid.centre(at);
         let there = (x - self.agents.x[i]).hypot(y - self.agents.y[i]) <= AT_WORK;
-        if self.agents.asleep[i] > 0 || !there && self.tick % SEES_FROM_AFAR >= COUNCIL_EVERY {
+        // And whoever brings word that something is done is heard at once.
+        let told = self.news && self.tick - self.villages.told[v] <= COUNCIL_EVERY;
+        if self.agents.asleep[i] > 0 || !there && !told && self.tick % SEES_FROM_AFAR >= COUNCIL_EVERY {
             return false;
         }
         let most = ((self.villages.grown[v] / HANDS_AN_OFFER) as usize).clamp(SMALL_BOARD, GREAT_BOARD);
@@ -161,7 +175,7 @@ impl World {
         if self.sends_carriers && !self.pays_farmers {
             self.offer_carrying(v, i, pay, &board);
         }
-        let own_board = |k: usize| matches!(self.jobs.goal[k], RAISE | BURN_COAL | MAKE_DRUM | SMITH | GUARD);
+        let own_board = |k: usize| self.jobs.way[k] >= 0 || matches!(self.jobs.goal[k], RAISE | BURN_COAL | MAKE_DRUM | SMITH | GUARD);
         let in_field = |k: usize| self.jobs.goal[k] == TEND || self.jobs.goal[k] == CARRY && self.jobs.good[k] == Good::Food as u8;
         let on = |goal: u8, t: usize| board.iter().any(|&k| self.jobs.goal[k] == goal && self.jobs.tile[k] as usize == t);
         if board.iter().filter(|&&k| !own_board(k) && !in_field(k)).count() >= most {
@@ -192,6 +206,8 @@ impl World {
             self.offer_work(i, PLANT_TREES, t, None, pay * usual(PLANT_TREES).1, false, 1)
         } else if hut && (SOUND_HUT - 0.2..HOUSE - SLIGHT).contains(&self.homes.strength[h]) && !masons {
             self.offer_work(i, MASON, at, None, pay * usual(MASON).1, false, 1)
+        } else if let Some(t) = self.hut_for_a_mason(v, &board) {
+            self.offer_work(i, MASON, t, None, pay * usual(MASON).1, false, 2)
         } else {
             if self.below.on && self.to_spare(v) >= self.mines_from {
                 self.see_to_mines(v, i, pay, &board);
@@ -214,7 +230,7 @@ impl World {
     /// What is wanted most where people of village v live or have their store, from where, to which tile, and how many
     /// times somebody has to walk for it. What can be won is brought from wherever it is; anything else has to lie
     /// somewhere near where nobody has a use for it.
-    fn to_be_brought(&self, v: usize, board: &[usize]) -> Option<(Good, Option<Spot>, usize, i32)> {
+    pub(super) fn to_be_brought(&self, v: usize, board: &[usize]) -> Option<(Good, Option<Spot>, usize, i32)> {
         let homes = self.homes_of(v);
         let asked = |good: Good, t: usize| {
             board.iter().any(|&k| self.jobs.goal[k] == CARRY && self.jobs.good[k] == good as u8 && self.jobs.tile[k] as usize == t)
@@ -268,27 +284,64 @@ impl World {
         near.filter(|n| n.0 <= reach).min_by_key(|n| (n.0, n.1)).map(|n| n.2)
     }
 
-    /// The grown of village v who are well and free of small children, those nearest to the work first, as long as fewer
-    /// than SENT_BELOW are at such work.
-    fn who_can_dig(&self, v: usize, t: usize, goal: u8) -> Vec<usize> {
+    /// The grown of village v who are well and free of small children and could be sent to this work on tile t, at most so
+    /// many: those nearest to it first, or where it is a trade those who have it.
+    fn who_can_go(&self, v: usize, t: usize, goal: u8, most: usize) -> Vec<usize> {
         let at = self.map.grid.centre(t);
         let a = &self.agents;
-        let ours = |&i: &usize| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32;
-        let digs = |i: usize| matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
-        let grown: Vec<usize> = (0..a.len()).filter(ours).collect();
-        let most = (SENT_BELOW * grown.len() as f64).ceil() as usize;
-        let left = most.saturating_sub(grown.iter().filter(|&&i| digs(i)).count());
-        let mut fit: Vec<(i64, usize)> = grown
-            .into_iter()
-            .filter(|&i| a.asleep[i] <= 0 && a.energy[i] >= FULL_ENOUGH_TO_DIG * a.cap[i] && a.water[i] >= 0.6 * WATER_FULL)
+        let busy = |i: usize| a.sent[i] || matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
+        let trade = self.trade_in(goal).filter(|_| self.miners);
+        let full = |i: usize| (a.energy[i] + a.broth[i]) / a.cap[i];
+        // Whoever carries ore brings it home, and whoever broke off for a meal goes back: that comes before sending new ones, who
+        // set out full.
+        let begun = |i: usize| match trade {
+            None => 0,
+            Some(_) if a.load[i] > 0.0 && a.lode[i] > 0 => if goal == MINE { 2 } else { -1 },
+            Some(MINING) => (a.pick[i] >= 2.0 * PICK_LEAST) as i64,
+            Some(own) => (self.trade(i) == Some(own)) as i64,
+        };
+        // Those of the trade, the best of them first, then whoever has none or came by theirs by the way, as farmers do.
+        let able = |i: usize| match (trade, self.trade(i)) {
+            (None, _) => 0,
+            (Some(asked), Some(own)) if own == asked => 2 + (5.0 * a.practice[i][own]) as i64,
+            (_, None) => 1,
+            (_, Some(FIELDWORK | HUNTING)) => 0,
+            _ => -1,
+        };
+        // Once a village has its miners and its guards, nobody else is called away from their own work.
+        let only = trade.filter(|&own| {
+            let (have, enough) = self.of_trade(v, own);
+            have >= enough
+        });
+        let mut fit: Vec<(i64, i64, i64, i64, usize)> = (0..a.len())
+            .filter(|&i| only.is_none() || self.trade(i) == only || begun(i) > 1)
+            .filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32)
+            .filter(|&i| {
+                let (fed, drunk) = if begun(i) > 0 { BACK_TO_THE_MINE } else { (FULL_ENOUGH_TO_DIG, if trade.is_some() { DRANK_FOR_THE_MINE } else { 0.6 }) };
+                let fed = if trade.is_some() { full(i) >= fed } else { a.energy[i] >= fed * a.cap[i] };
+                a.asleep[i] <= 0 && fed && a.water[i] >= drunk * WATER_FULL
+            })
             .filter(|&i| !a.ordered[i] && a.job[i] < 0) // whoever was told to do something, or is paid for it, does that
-            .filter(|&i| !digs(i) && a.pregnant[i] <= 0 && a.children[i] < 2 && a.tired[i] < 0.5 && a.hurt[i] < 0.2)
-            .filter(|&i| a.load[i] <= 0.0 && !(a.failed[i] == goal && self.tick < a.failed_until[i]))
+            .filter(|&i| !busy(i) && a.pregnant[i] <= 0 && a.children[i] < 2 && a.tired[i] < 0.5 && a.hurt[i] < 0.2)
+            .filter(|&i| (a.load[i] <= 0.0 || begun(i) > 1) && !(a.failed[i] == goal && self.tick < a.failed_until[i]))
             .filter(|&i| self.tile(i) == t || self.way(i, self.ground(i), t).is_some())
-            .map(|i| (((a.x[i] - at.0).hypot(a.y[i] - at.1) * 100.0) as i64, i))
+            .map(|i| {
+                let far = ((a.x[i] - at.0).hypot(a.y[i] - at.1) * 100.0) as i64;
+                (-begun(i), -able(i), if trade.is_some() { -(5.0 * full(i)) as i64 } else { 0 }, far, i)
+            })
             .collect();
         fit.sort_unstable();
-        fit.into_iter().take(left).map(|(_, i)| i).collect()
+        fit.into_iter().take(most).map(|f| f.4).collect()
+    }
+
+    /// Who of village v goes into the mine, as long as fewer than SENT_BELOW are at such work.
+    fn who_can_dig(&self, v: usize, t: usize, goal: u8) -> Vec<usize> {
+        let a = &self.agents;
+        let ours = |&i: &usize| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32;
+        let digs = (0..a.len()).filter(ours).filter(|&i| matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK)).count();
+        let grown = (0..a.len()).filter(ours).count();
+        let most = (SENT_BELOW * grown as f64).ceil() as usize;
+        self.who_can_go(v, t, goal, most.saturating_sub(digs))
     }
 
     /// Does a village do well enough to do without some hands? By its store, or by how its grown people look.
@@ -302,28 +355,79 @@ impl World {
     /// A village that does well sends some of its people into the mines, whether or not it has a store to pay them from.
     /// They look up from it when they are hungry or called, as from anything else.
     pub(crate) fn send_miners(&mut self, v: usize) {
-        if !self.below.on || !self.sends_miners || self.light() <= 0.3 || !self.does_well(v) {
+        if !self.below.on || !self.sends_miners || !self.has_way(v, MINE_WAY) || self.light() <= 0.3 || !self.does_well(v) {
             return;
         }
-        let Some((goal, t, seam)) = self.what_to_dig(v) else { return };
-        let job = (0..self.jobs.len()).find(|&k| {
-            let j = &self.jobs;
-            j.village[k] == v as i32 && j.number[k] >= 0 && (j.goal[k], j.tile[k] as usize) == (goal, t)
-        });
-        for i in self.who_can_dig(v, t, goal) {
-            if !job.is_some_and(|k| self.take_job(i, k)) {
-                self.begin_goal(i, goal, t, None);
-                self.agents.seam[i] = seam;
+        if let Some((goal, t, seam)) = self.what_to_dig(v) {
+            let job = (0..self.jobs.len()).find(|&k| {
+                let j = &self.jobs;
+                j.village[k] == v as i32 && j.number[k] >= 0 && (j.goal[k], j.tile[k] as usize) == (goal, t)
+            });
+            // One load that lies there is for one.
+            let most = if self.miners && seam <= -2 { 1 } else { usize::MAX };
+            for i in self.who_can_dig(v, t, goal).into_iter().take(most) {
+                if !job.is_some_and(|k| self.take_job(i, k)) {
+                    self.begin_goal(i, goal, t, None);
+                    self.agents.seam[i] = seam;
+                }
+                self.is_sent(i, v, MINING);
             }
-            self.agents.sent[i] = true;
-            self.settle_mind(i, DONE);
+        }
+        if self.guards {
+            self.send_guards(v);
+        }
+    }
+
+    /// How many of village v have this trade, and how many miners or guards it has a use for.
+    fn of_trade(&self, v: usize, trade: usize) -> (usize, usize) {
+        let a = &self.agents;
+        let ours = |&i: &usize| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32;
+        let (grown, have) = (0..a.len()).filter(ours).fold((0, 0), |(n, have), i| (n + 1, have + (self.trade(i) == Some(trade)) as usize));
+        let miners = (SENT_BELOW * grown as f64).ceil() as usize;
+        (have, if trade == GUARDING { miners.div_ceil(MINERS_A_GUARD) } else { miners })
+    }
+
+    /// i goes where its village sends it. From then on that is its trade, unless it has learnt another or there are enough.
+    fn is_sent(&mut self, i: usize, v: usize, trade: usize) {
+        let (have, enough) = self.of_trade(v, trade);
+        if self.miners && have < enough && matches!(self.trade(i), None | Some(FIELDWORK | HUNTING)) {
+            self.take_up_trade(i, trade);
+        }
+        self.agents.sent[i] = true;
+        self.settle_mind(i, DONE);
+    }
+
+    /// Where somebody of village v is at work in a mine, somebody else goes along, as long as there was trouble of late. A guard on
+    /// every trip cost 7 in a hundred people and brought home no more [48 islands].
+    fn send_guards(&mut self, v: usize) {
+        if self.tick - self.villages.beset[v] > WATCHFUL {
+            return;
+        }
+        let a = &self.agents;
+        let ours = |i: &usize| a.energy[*i] > 0.0 && a.village[*i] == v as i32 && a.sent[*i] && a.goal_at[*i] >= 0;
+        let mut mines: Vec<(usize, usize, usize)> = vec![];
+        for i in (0..a.len()).filter(ours) {
+            let (t, guards) = (a.goal_at[i] as usize, a.goal[i] == GUARD);
+            let k = mines.iter().position(|m| m.0 == t).unwrap_or_else(|| {
+                mines.push((t, 0, 0));
+                mines.len() - 1
+            });
+            mines[k].1 += !guards as usize;
+            mines[k].2 += guards as usize;
+        }
+        for (t, diggers, guards) in mines {
+            let lacks = diggers.div_ceil(MINERS_A_GUARD).saturating_sub(guards);
+            for i in self.who_can_go(v, t, GUARD, lacks) {
+                self.begin_goal(i, GUARD, t, None);
+                self.is_sent(i, v, GUARDING);
+            }
         }
     }
 
     /// What village v lacks from below and where it is had with the least trouble: a goal, the entrance and the seam.
     /// Coal and salt go to the store, and metal is wanted until most of its people have an edge of it. Props and rails
     /// come first where they have dug.
-    fn what_to_dig(&self, v: usize) -> Option<(u8, usize, i32)> {
+    pub(super) fn what_to_dig(&self, v: usize) -> Option<(u8, usize, i32)> {
         let h = self.storehouse(v)?;
         let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
         let near = |t: u32| {
@@ -343,29 +447,37 @@ impl World {
                 return Some((goal, t as usize, -1));
             }
         }
-        let wants = if 3 * armed < 2 * grown {
-            IRONSTONE
-        } else if self.ore_at(COAL, self.homes.tile[h] as usize) < 1.0 {
-            COAL
-        } else if self.ore_at(SALT, self.homes.tile[h] as usize) < 0.5 {
-            SALT
-        } else {
-            return None;
-        };
-        // Ore that lies at an entrance already comes first.
-        let kind = (wants - FIRST_LODE) as usize;
-        let lies = self.ore_lying().filter(|&(t, good, whose)| {
-            near(t) && good == wants && matches!(whose, Whose::Nobody | Whose::Village(_))
+        // Copper as long as homes do without a kettle, then iron until most have an edge of it. What nobody knows the way to
+        // doesn't keep them from the next.
+        let bare = self.kettles && (0..self.homes.len()).any(|k| {
+            self.homes.strength[k] >= WINDBREAK && self.homes.kettle[k] < 0.1 && (k == h || self.lives_in(k, v)) && near(self.homes.tile[k])
         });
-        let lies = lies.map(|(t, _, _)| (0, t, -2 - kind as i32));
-        let seams = doors().map(|d| (d.finds[0][kind], d.tile)).filter(|(f, _)| f.cell >= 0);
-        let best = lies.chain(seams.map(|(f, t)| (f.ticks + 10 * f.soft as u32, t, f.cell))).min();
+        let lacks = [
+            (bare, COPPER),
+            (3 * armed < 2 * grown, IRONSTONE),
+            (self.ore_at(COAL, self.homes.tile[h] as usize) < 1.0, COAL),
+            (self.ore_at(SALT, self.homes.tile[h] as usize) < 0.5, SALT),
+        ];
+        let all = if self.miners { lacks.len() } else { 1 };
+        let best = lacks.into_iter().filter(|l| l.0).take(all).find_map(|(_, wants)| {
+            // Ore that lies at an entrance already comes first.
+            let kind = (wants - FIRST_LODE) as usize;
+            let lies = self.ore_lying().filter(|&(t, good, whose)| {
+                near(t) && good == wants && matches!(whose, Whose::Nobody | Whose::Village(_))
+            });
+            // One goes for each load, not all for the same.
+            let after = |t: u32| (0..a.len()).filter(|&j| a.goal[j] == MINE && a.goal_at[j] == t as i32 && a.seam[j] == -2 - kind as i32).count();
+            let lies = lies.filter(|&(t, _, _)| !self.miners || self.ore_at(wants, t as usize) >= 0.5 + after(t) as f64);
+            let lies = lies.map(|(t, _, _)| (0, t, -2 - kind as i32));
+            let seams = doors().map(|d| (d.finds[0][kind], d.tile)).filter(|(f, _)| f.cell >= 0);
+            lies.chain(seams.map(|(f, t)| (f.ticks + 10 * f.soft as u32, t, f.cell))).min()
+        });
         best.map(|(_, t, seam)| (MINE, t as usize, seam))
     }
 
     /// A village that has food to spare pays its miners.
     fn see_to_mines(&mut self, v: usize, i: usize, pay: f64, board: &[usize]) {
-        if board.iter().any(|&k| matches!(self.jobs.goal[k], MINE | SHORE_UP | LAY_TRACK)) {
+        if !self.has_way(v, MINE_WAY) || board.iter().any(|&k| matches!(self.jobs.goal[k], MINE | SHORE_UP | LAY_TRACK)) {
             return;
         }
         let Some((goal, t, seam)) = self.what_to_dig(v) else { return };

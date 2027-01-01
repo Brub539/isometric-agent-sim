@@ -100,6 +100,7 @@ impl World {
         }
         self.agents.village[i] = v as i32;
         self.count_village(v);
+        self.brings_ways(v);
         self.tiles.pile_whose[t] = self.whose_store(v).code();
         self.note(Kind::Dedicated, self.agents.uid[i], -1, t);
         v
@@ -257,8 +258,12 @@ impl World {
         let owed = if a.owed_by[i] == v as i32 && !(self.is_saving() && full >= CAN_WAIT) { a.owed[i] } else { 0.0 };
         let there = self.stored(v);
         let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
-        let ration = if full < NEEDY { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
-        (owed + ration).min(there)
+        // Whoever it sends into danger eats before the need is great.
+        let serves = self.miners && matches!(self.trade(i), Some(MINING | GUARDING));
+        let ration = if full < if serves { FED_TO_SERVE } else { NEEDY } || full < READY && self.is_at_village_work(i) { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
+        // Whom the village has called for something it keeps fed.
+        let board = if full < KEPT_FED && self.has_board(i) { (KEEP_A_DAY - a.drew[i]).min(there - 0.5 * self.kept_back(v)).max(0.0) } else { 0.0 };
+        (owed + ration.max(board)).min(there)
     }
 
     /// i has taken so much from the store of village v: first what is owed to it, then its ration.

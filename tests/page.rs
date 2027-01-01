@@ -6,6 +6,7 @@ use std::fs::{read_dir, read_to_string};
 
 use isosim_engine::brain::genome::{HIDDEN, MEMORY};
 use isosim_engine::evolution::moments::MOMENTS;
+use isosim_engine::constants::{KNOWS_FOR, OPENINGS, PLANNERS, TROUBLES};
 use isosim_engine::settings::{GOALS, PLACE, PLACES, SELF};
 
 /// How many things stand between the bracket at the start of `text` and the one that closes it.
@@ -78,6 +79,16 @@ fn the_page_knows_the_shape_of_a_brain() {
     let list =
         names.split("export const MOMENTS = [").nth(1).unwrap().split("\n];").next().unwrap();
     assert_eq!(list.matches("\n  [").count(), MOMENTS.len(), "a name for each moment");
+}
+
+#[test]
+fn the_page_names_planners_and_what_they_choose_as_the_engine_has_them() {
+    let names = read_to_string("web/src/names.js").unwrap();
+    let list = |all: Vec<&str>| format!("[{}]", all.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "));
+    assert!(names.contains(&format!("PLANNERS = {}", list(PLANNERS.iter().map(|p| p.name).collect()))));
+    assert!(names.contains(&format!("OPENINGS = {}", list(OPENINGS.iter().map(|w| w.name).collect()))));
+    assert!(names.contains(&format!("KNOWS_FOR = {KNOWS_FOR:?}").replace(".0", "")));
+    assert_eq!(names.split("TROUBLES = [").nth(1).unwrap().split(']').next().unwrap().split("\", \"").count(), TROUBLES);
 }
 
 #[test]

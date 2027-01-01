@@ -171,7 +171,7 @@ impl World {
                 continue;
             }
             seen.push(house);
-            if self.lacks(i).is_some() && !busy(house) {
+            if self.may_go(a.village[i], OXEN_WAY) && self.lacks(i).is_some() && !busy(house) {
                 calls.push(Left { goal: BREAK_IN, tile: t as u32, house, village: -1, tick: self.tick });
             }
         }
@@ -241,11 +241,20 @@ impl World {
     }
 
     /// Whether i is fit to go on with work of its own accord.
-    fn fit_for_work(&self, i: usize) -> bool {
+    pub(crate) fn fit_for_work(&self, i: usize) -> bool {
+        self.is_fit(i, if self.reaps(i) { FIT_TO_REAP } else { FIT_TO_WORK })
+    }
+
+    /// The same for somebody who gets a meal first.
+    pub(crate) fn fits_when_fed(&self, i: usize) -> bool {
+        self.is_fit(i, FIT_WHEN_FED)
+    }
+
+    fn is_fit(&self, i: usize, least: f64) -> bool {
         let a = &self.agents;
         // The few days in which the grain is ripe are long ones for everybody who has a field.
         let reaps = self.reaps(i);
-        let fed = (a.energy[i] + a.broth[i]) / a.cap[i] >= if reaps { FIT_TO_REAP } else { FIT_TO_WORK };
+        let fed = (a.energy[i] + a.broth[i]) / a.cap[i] >= least;
         fed && a.age[i] >= HIRED_FROM && !a.ordered[i] && a.sick[i] <= 0 && a.hurt[i] < 0.35 && self.weary(i) < 0.7 && (reaps || a.today[i] < A_DAYS_WORK) && self.light() >= 0.3
     }
 
@@ -263,6 +272,12 @@ impl World {
     /// Goes on with the piece of work that i has set its mind on, or takes up what somebody it lives with has left. False if
     /// there is none, or i is in no state for it: then it is asked what it wants.
     pub fn sees_it_through(&mut self, i: usize, why: u8) -> bool {
+        // The village first, for whoever has done something or sits about.
+        let free = matches!(why, DONE | STUCK) || matches!(why, RESTLESS | NEW_HOUR) && self.is_idle(i);
+        let courts = self.agents.ready[i] && self.agents.mate[i] >= 0 && self.tick - self.agents.chose[i] > self.asks;
+        if free && !courts && !self.reaps(i) && self.serves(i) {
+            return true;
+        }
         if !self.has_chores || !self.fit_for_work(i) {
             return false;
         }

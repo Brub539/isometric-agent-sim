@@ -26,7 +26,13 @@ impl World {
             return;
         }
         for trade in 0..TRADES {
-            let own = 2.0 * self.rng.unit() - 1.0;
+            // The gift for the later trades is drawn from who it is, so that worlds without them go on as they always did.
+            let own = if trade >= MINING {
+                let lot = (self.agents.uid[i] as u64 ^ self.agents.genes[i][0].to_bits()).wrapping_mul(0x9E37_79B9_7F4A_7C15 ^ (trade - MINING) as u64 * 0x5851_F42D_4C95_7F2C) >> 40;
+                2.0 * lot as f64 / (1u64 << 24) as f64 - 1.0
+            } else {
+                2.0 * self.rng.unit() - 1.0
+            };
             let gift = &mut self.agents.gift;
             let from = parents.map_or(own, |(p, q)| 0.5 * (gift[p][trade] + gift[q][trade]) + 0.7 * own);
             gift[i][trade] = from.clamp(-1.0, 1.0);

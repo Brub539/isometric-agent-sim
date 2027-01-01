@@ -49,7 +49,12 @@ impl World {
         if lode > 0 {
             let some = std::mem::take(&mut self.agents.load[i]) + std::mem::take(&mut self.agents.cart[i]);
             (self.agents.cut[i], self.agents.ore[i], self.agents.worked[i]) = (0.0, false, true);
-            self.lay_ore(lode, t, some, self.whose_ore(i));
+            let whose = match std::mem::take(&mut self.agents.load_whose[i]) {
+                _ if !self.miners => self.whose_ore(i),
+                0 => self.whose_ore(i),
+                code => Whose::from(code),
+            };
+            self.lay_ore(lode, t, some, whose);
             return;
         }
         let t = if self.is_below(i) { t } else { self.puts_it(ware, t) };

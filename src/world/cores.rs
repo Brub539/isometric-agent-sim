@@ -141,7 +141,7 @@ impl World {
 
     /// Could village v begin one of this kind around tile t?
     pub fn may_begin_core(&self, v: usize, k: usize, t: usize) -> bool {
-        self.core_of(v, k).is_none() && !self.takes_no_more(OF_CORES + k, t) && self.core_plot(k, t).is_some()
+        self.core_of(v, k).is_none() && way_of(k).is_none_or(|way| self.has_way(v, way)) && !self.takes_no_more(OF_CORES + k, t) && self.core_plot(k, t).is_some()
     }
 
     fn core_plot(&self, k: usize, t: usize) -> Option<Plot> {
@@ -658,7 +658,8 @@ impl World {
     /// The planner looks for what the village could use of these buildings and offers work for it: to go on with one
     /// that is begun or falling in, to begin one that it lacks, or to run those that it has. True if it offered some.
     pub(super) fn see_to_cores(&mut self, i: usize, v: usize, board: &[usize], pay: f64) -> Option<usize> {
-        if !self.has_cores || !self.can_spare_hands(v) {
+        let called = || self.has_planners && (0..self.agents.len()).any(|j| self.agents.village[j] == v as i32 && self.agents.called_for[j] >= 0);
+        if !self.has_cores || !self.can_spare_hands(v) && !called() {
             return None;
         }
         let on = |w: &World, goal: u8| board.iter().any(|&k| w.jobs.goal[k] == goal);
@@ -712,6 +713,10 @@ impl World {
 
     /// Which building a village of this size with so much in its store could use first.
     fn lacks_core(&self, v: usize) -> Option<usize> {
+        let planned = self.next_core(v).filter(|&k| self.has_planners && self.core_of(v, k).is_none());
+        if self.has_planners && self.locks || planned.is_some() {
+            return planned;
+        }
         if self.wants_granary(v) {
             return Some(0);
         }
@@ -735,6 +740,10 @@ impl World {
 
     /// Where the village has a granary to begin, to finish or to mend, and how many can still be of use there.
     pub(crate) fn granary_work(&self, v: usize) -> Option<(usize, usize)> {
+        let planned = if self.has_planners { self.core_work(v) } else { None };
+        if self.has_planners && self.locks || planned.is_some() {
+            return planned;
+        }
         let (t, lacks) = match self.core_of(v, 0) {
             Some(h) if self.lacks_work(h) => (self.homes.tile[h] as usize, self.lacks_loads(h).iter().sum::<f64>()),
             Some(_) => return None,
@@ -782,6 +791,11 @@ impl World {
             None => self.may_begin_core(v, self.raises_at(t), t),
         }
     }
+}
+
+/// The way of constants/planners.rs that core building k belongs to.
+fn way_of(k: usize) -> Option<usize> {
+    OPENINGS.iter().position(|way| way.cores.contains(&k))
 }
 
 fn usual_for(goal: u8) -> f64 {

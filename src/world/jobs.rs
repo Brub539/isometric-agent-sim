@@ -5,7 +5,6 @@
 //! lies in the store until it is fetched; if it isn't there then, the planner loses the trust that made
 //! it planner.
 
-use super::council::trade_of;
 use super::goods::Spot;
 use super::Kind;
 use crate::constants::*;
@@ -92,6 +91,10 @@ impl World {
     }
 
     /// Does job k bring in the harvest of a field? Whoever does it is paid out of what they bring.
+    pub(super) fn reaps_for_all(&self, k: usize) -> bool {
+        self.sends_carriers && self.is_reaping(k)
+    }
+
     pub(super) fn is_reaping(&self, k: usize) -> bool {
         self.jobs.goal[k] == CARRY && self.jobs.good[k] == Good::Food as u8 && self.jobs.from[k] >= 0 && !self.jobs.turns[k]
     }
@@ -137,15 +140,22 @@ impl World {
         match self.jobs.goal[k] {
             _ if steward => Some(STEWARDSHIP),
             CARRY if self.jobs.good[k] == Good::Food as u8 => Some(FIELDWORK),
-            goal => trade_of(goal),
+            goal => self.trade_in(goal),
         }
     }
 
     /// Is i asked for job k by now? Those of its trade come first and the best of them at once, then whoever has no
     /// trade yet, for whom it is a way in, and people of another trade only when there is nobody else.
     fn is_asked(&self, i: usize, k: usize) -> bool {
+        // Whoever was asked by name need not wait for its turn.
+        if self.agents.bidden[i] == self.jobs.number[k] {
+            return true;
+        }
         if self.jobs.person[k] >= 0 && self.jobs.goal[k] == GUARD {
             return self.jobs.person[k] == self.agents.uid[i];
+        }
+        if self.has_planners && self.is_called_to(i, k) {
+            return true;
         }
         let Some(trade) = self.trade_for(k) else { return true };
         if let Some(keeper) = self.keeper_of(k).filter(|&j| j == i || self.tick - self.jobs.since[k] < ASKS_LEARNERS && self.jobs.taken[k] == 0) {
@@ -155,6 +165,8 @@ impl World {
         match self.trade(i) {
             Some(own) if own == trade => {
                 let left = 1.0 - waits as f64 / ASKS_THE_BEST as f64;
+                // Where nobody knew the trade when it was offered, whoever has learned it since would never be asked.
+                let left = if self.news { left.max(0.0) } else { left };
                 self.jobs.taken[k] > 0 || a.practice[i][trade] >= (best - NEARLY_AS_GOOD) * left
             }
             Some(_) => waits >= ASKS_OTHERS,
@@ -181,6 +193,7 @@ impl World {
         (j.goal[k], j.tile[k], j.person[k]) = (goal, t as u32, uid);
         (j.pay[k], j.offers[k], j.by_day[k], j.parts[k]) = (pay, OFFERS_FIRST * pay, by_day, parts);
         j.since[k] = self.tick;
+        self.begins_news(k, i);
         self.jobs.skill[k] = self.best_at(v, self.trade_for(k));
         self.note(Kind::Offered, self.agents.uid[i], -1, t);
         Some(k)
@@ -202,7 +215,7 @@ impl World {
         }
     }
 
-    fn strike_off(&mut self, k: usize) {
+    pub(super) fn strike_off(&mut self, k: usize) {
         self.jobs.clear(k);
         self.job_work.retain(|w| w.job != k as i32);
     }
@@ -256,11 +269,21 @@ impl World {
     /// Could i take job k now? In a village word gets around; others have to be near enough to see the work or the
     /// store.
     pub fn can_be_hired(&self, i: usize, k: usize) -> bool {
+        (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= FIT_TO_WORK && self.has_heard(i, k) && self.may_be_hired(i, k)
+    }
+
+    /// The same whether i has eaten enough for it or not, and whether or not it has heard of it.
+    pub(crate) fn may_be_hired(&self, i: usize, k: usize) -> bool {
+        self.could_do(i, k) && self.is_asked(i, k)
+    }
+
+    /// The same whether it is i's turn or that of somebody of the trade.
+    pub(crate) fn could_do(&self, i: usize, k: usize) -> bool {
         let (a, j) = (&self.agents, &self.jobs);
         if a.age[i] < HIRED_FROM || a.energy[i] <= 0.0 || !self.is_open(k) || j.by[k] == a.uid[i] && !(j.goal[k] == GUARD && j.person[k] == a.uid[i]) || a.job[i] >= 0 {
             return false;
         }
-        if (a.energy[i] + a.broth[i]) / a.cap[i] < FIT_TO_WORK || self.light() < 0.05 {
+        if self.light() < 0.05 {
             return false;
         }
         if j.goal[k] == BURY_IN_BEAST && !(self.may_see_to_bodies(i) && a.bears[i] < 0) {
@@ -270,7 +293,7 @@ impl World {
         if self.standing && self.row_of(j.by[k]).is_some_and(|by| !self.would_hire(by, i)) {
             return false;
         }
-        if a.owed[i] > 0.0 && a.owed_by[i] != v && !j.turns[k] || !self.is_asked(i, k) {
+        if a.owed[i] > 0.0 && a.owed_by[i] != v && !j.turns[k] {
             return false;
         }
         a.village[i] == v || [j.tile[k], self.villages.tile[v as usize]].iter().any(|&t| {
@@ -311,6 +334,8 @@ impl World {
         if !j.turns[k] {
             self.villages.debts[j.village[k] as usize] += self.agents.wage[i];
         }
+        // Work for several: whoever comes first calls another.
+        self.hails(i, k);
         true
     }
 
@@ -345,11 +370,19 @@ impl World {
             self.jobs.taken[k] -= 1;
             if end.done {
                 self.keeps_round(k, end.uid);
+                if let Some(i) = self.row_of(end.uid) {
+                    self.will_report(i);
+                }
             }
             if end.done && !self.jobs.by_day[k] {
                 self.pay_piece(k, end.uid);
             } else if !end.done {
                 self.jobs.failed[k] += 1;
+                // Whoever stops asks somebody else to go on, unless it is at it again already.
+                let stops = self.agents.uid[end.who] == end.uid && self.agents.energy[end.who] > 0.0 && self.agents.job[end.who] != end.job;
+                if stops {
+                    self.hands_on(end.who, k);
+                }
                 if let (Some(i), Some(j), true) = (self.row_of(self.jobs.by[k]), self.row_of(end.uid), self.standing) {
                     self.resent(i, j, 1.0, HATES_QUITTERS);
                 }
@@ -481,11 +514,35 @@ impl World {
         if !may || self.agents.ordered[i] {
             return false;
         }
+        // The miners of a village and their guards have no board: it sends them, feeds them, and sends them again after a meal.
+        // Whatever they should take along, food and water for the way, belongs here: it is the last time they are at home.
+        if let Some(v) = self.village_of(i).filter(|_| self.miners && matches!(self.trade(i), Some(MINING | GUARDING))) {
+            let sets_out = self.light() > 0.3 && self.weary(i) < 0.7;
+            if self.eats_at_store(i, v) || sets_out && self.agents.goal[i] != WATER && self.makes_ready(i) {
+                return true;
+            }
+            self.send_miners(v);
+            if self.agents.sent[i] {
+                return true;
+            }
+        }
         let since = self.agents.shift[i];
         let work = self.trade_now(i).and_then(|trade| self.nearest_work(i, trade));
         let goes = work.is_some_and(|k| self.makes_ready(i) || self.take_job(i, k));
         self.agents.shift[i] = if on_shift || !goes { since } else { self.tick };
         goes
+    }
+
+    /// Whoever serves the village eats out of its store before it sets out, if there is anything for it.
+    fn eats_at_store(&mut self, i: usize, v: usize) -> bool {
+        let a = &self.agents;
+        let hungry = (a.energy[i] + a.broth[i]) / a.cap[i] < FULL_ENOUGH_TO_DIG && a.gut[i] < 0.4 * GUT * a.mass[i];
+        let tried = a.goal[i] == COLLECT || a.failed[i] == COLLECT && self.tick < a.failed_until[i];
+        if !hungry || tried || self.light() <= 0.3 || self.storehouse(v).is_none() || self.allowance(i, v) < 0.5 {
+            return false;
+        }
+        self.begin_goal(i, COLLECT, self.villages.tile[v] as usize, None);
+        true
     }
 
     /// Whoever has an armful of grain and nothing urgent to do brings it under a roof before anything else: home, or
@@ -541,8 +598,9 @@ impl World {
         let keeps = self.village_of(i).is_some_and(|v| self.villages.planner[v] == self.agents.uid[i]);
         let trade = if keeps { Some(STEWARDSHIP) } else { self.trade(i) };
         // Nobody goes to work of itself who has to see to its own food first.
-        let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= WELL_FED;
-        trade.filter(|_| fed && self.agents.today[i] < A_DAYS_WORK && self.weary(i) < 0.7)
+        let called = self.agents.called_for[i] >= 0;
+        let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= if called { CALLED_WORKS_FROM } else { WELL_FED };
+        trade.filter(|_| fed && self.agents.today[i] < if called { CALLED_WORKS } else { A_DAYS_WORK } && self.weary(i) < 0.7)
     }
 
     fn nearest_work(&self, i: usize, trade: usize) -> Option<usize> {
@@ -554,7 +612,7 @@ impl World {
             (x - self.agents.x[i]).hypot(y - self.agents.y[i])
         };
         let tried = |k: usize| self.agents.failed[i] == self.jobs.goal[k] && self.tick < self.agents.failed_until[i];
-        let next = (0..self.jobs.len()).filter(|&k| self.trade_for(k) == Some(trade) && !tried(k) && self.can_be_hired(i, k));
+        let next = (0..self.jobs.len()).filter(|&k| (self.trade_for(k) == Some(trade) || self.is_called_to(i, k)) && !tried(k) && self.can_be_hired(i, k));
         // One's own round comes first.
         let others = |k: usize| self.keeper_of(k) != Some(i);
         next.map(|k| (others(k), far(k), k)).min_by(|p, q| p.partial_cmp(q).unwrap()).map(|n| n.2)
@@ -682,8 +740,14 @@ impl World {
             .filter(|&i| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.age[i] >= ADULT)
             .collect();
         let was = self.villages.planner[v];
+        if self.sure_heads && self.row_of(was).is_some() {
+            return;
+        }
         let trust = |i: usize| all.iter().filter(|&&j| j != i).map(|&j| self.follows_word_of(j, i)).sum::<f32>();
-        let rank = |i: usize| trust(i) * if a.uid[i] == was { OUTDOES } else { 1.0 };
+        let stays = if self.has_planners { OUTDOES_A_PLANNER } else { OUTDOES };
+        // Whom the last one taught follows when that one is gone, unless another is trusted far more.
+        let heir = if self.has_planners && self.row_of(was).is_none() { self.villages.heir[v] } else { -1 };
+        let rank = |i: usize| trust(i) * if a.uid[i] == was { stays } else if a.uid[i] == heir { stays } else { 1.0 };
         let best = all.iter().copied().map(|i| (rank(i), i)).max_by(|p, q| p.0.total_cmp(&q.0).then(q.1.cmp(&p.1)));
         self.villages.planner[v] = best.map_or(-1, |(_, i)| self.agents.uid[i]);
     }

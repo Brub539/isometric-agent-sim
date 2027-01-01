@@ -54,8 +54,7 @@ fn nothing_needs_what_needs_it() {
         }
         assert!(needs.is_empty());
     }
-    assert!((FIRST_TRADE..FIRST_TRADE + TRADES)
-        .all(|k| ADVANCES[k].name.to_lowercase() == TRADE_NAMES[k - FIRST_TRADE]));
+    assert!((0..TRADES).all(|t| ADVANCES[OF_TRADE[t]].name.to_lowercase() == TRADE_NAMES[t]));
 }
 
 #[test]

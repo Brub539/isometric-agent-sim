@@ -69,8 +69,9 @@ export class Door {
 
   /** Begins a square island where about so many people land, all with much the same brain. `untrained`: 0 for
    * nobody, 1 for every other band and 2 for all has brains that never learned anything. */
-  begin({ size, people, seed, sizes, untrained = 0, chain }, brain) {
+  begin({ size, people, seed, sizes, untrained = 0, chain, passes }, brain) {
     if (chain !== undefined) this.calls.chain(chain);
+    if (passes !== undefined) this.calls.passes(passes);
     this.lend(brain, (at) => this.calls.begin(size, people, seed, at, untrained));
     sizes?.forEach(([across, deep], what) => this.calls.resize(what, across, deep));
   }

@@ -46,6 +46,8 @@ struct Page {
     weighed: (i32, i32, Vec<f32>),
     /// Do the next islands have the chain from field to winter? None for what is usual.
     chain: Option<bool>,
+    /// And do their people pass on work? None for what is usual.
+    passes: Option<bool>,
 }
 
 thread_local! {
@@ -107,6 +109,9 @@ pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *co
         if let Some(on) = p.chain {
             island.world.set_chain(on);
         }
+        if let Some(on) = p.passes {
+            island.world.set_passes(on);
+        }
         p.chronicle = Chronicle::begin(&island.world, |i| if knows_nothing(&island.world, i) { 0.0 } else { 1.0 });
         p.island = Some(island);
         (p.tale, p.weighed) = (None, (-1, -1, vec![]));
@@ -117,6 +122,12 @@ pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *co
 #[no_mangle]
 pub extern "C" fn chain(yes: usize) {
     on(|p| p.chain = Some(yes > 0))
+}
+
+/// Has the people of the next islands pass on work, or not: see world/calls.rs.
+#[no_mangle]
+pub extern "C" fn passes(yes: usize) {
+    on(|p| p.passes = Some(yes > 0))
 }
 
 /// An island to compare brains on: everybody has the very same one, and nothing is changed at birth.
@@ -537,6 +548,17 @@ pub extern "C" fn wages(share: f64) -> bool {
     on(|p| p.island.as_mut().map(|i| i.world.pays = share).is_some())
 }
 
+/// Who decides what a village opens: 0 nobody, everything can be done at any time; 1 its planners, and only what they chose can
+/// be begun; 2 its planners, but nothing is locked.
+#[no_mangle]
+pub extern "C" fn planners(how: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        (island.world.has_planners, island.world.locks) = (how > 0, how != 2);
+        true
+    })
+}
+
 /// How many animals there have been: for each look six numbers, the tick, how many of each kind in the order of
 /// KIND_NAMES, and how many of all that families keep. The last is how it is now.
 #[no_mangle]
@@ -955,13 +977,13 @@ pub extern "C" fn curve(group: i32) -> bool {
 pub extern "C" fn advance_table() -> bool {
     on(|p| {
         p.numbers.clear();
-        for a in &ADVANCES {
-            let planner = a.planner.map_or(-1.0, |k| k as f32);
+        for (k, a) in ADVANCES.iter().enumerate() {
+            let planner = PLANNERS.iter().position(|p| p.looks_after.contains(&k)).map_or(-1.0, |p| p as f32);
             p.numbers.extend([
                 a.made as u8 as f32,
                 a.trade as u8 as f32,
                 a.grown as f32,
-                a.level as f32,
+                OPENINGS.iter().any(|way| way.opens.contains(&k) && !way.free) as u8 as f32,
                 planner,
                 a.needs.len() as f32,
             ]);

@@ -133,8 +133,10 @@ impl World {
     /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks what somebody brought
     /// to it, but not what one eats off the ground.
     pub fn swallow(&mut self, i: usize, food: Food, brought: bool) {
-        let cooked =
-            brought && self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
+        // What grows around the home of somebody with a kettle is not eaten raw either.
+        let kettle = self.kettle_for(i);
+        let fire = brought && self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
+        let cooked = fire || kettle.is_some();
         let mut worth = richness(food.look);
         if self.agents.tool[i] > 0.0 {
             worth *= 1.0 + TOOL_FOOD * self.edge(i);
@@ -143,7 +145,10 @@ impl World {
         let mut toxin = food.toxin * food.toxin * TOXICITY;
         if cooked {
             worth *= 1.0 + COOKED;
-            toxin *= 1.0 - COOKED_SAFER;
+            toxin *= 1.0 - if kettle.is_some() { KETTLE_SAFER } else { COOKED_SAFER };
+        }
+        if let Some(h) = kettle.filter(|_| !fire) {
+            self.homes.wood[h] = (self.homes.wood[h] - KETTLE_BURNS * food.amount).max(0.0);
         }
         if food.foul > 0.0 {
             self.eat_foul(i, food, cooked);

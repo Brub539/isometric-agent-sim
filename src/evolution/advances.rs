@@ -408,7 +408,7 @@ impl Advances {
                     first(&mut c.marks[k].tried);
                 }
                 if let Some(t) = w.trade(i) {
-                    let m = &mut c.marks[FIRST_TRADE + t];
+                    let m = &mut c.marks[OF_TRADE[t]];
                     m.know += 1;
                     first(&mut m.known);
                 }
