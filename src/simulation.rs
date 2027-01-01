@@ -74,6 +74,10 @@ pub struct World {
     /// Do people leave wild animals alone unless they are hungry? See world/wary.rs. SPARES=0 turns it off, and without the
     /// circle it does nothing.
     pub spares: bool,
+    /// Do animals come to the help of their own and turn on whoever hurts them? See world/stands.rs. STANDS=0 turns it off. How
+    /// often each kind has struck somebody so.
+    pub stands: bool,
+    pub charges: [u32; ANIMALS],
     pub teams: Teams,
     /// What people are about who move a herd together, see world/drives.rs, and whether they do that at all: DRIVES=0 turns it
     /// off, and HUNTS=1 has them hunt like that as well.
@@ -143,7 +147,7 @@ pub struct World {
     pub resumed: [u32; 5],
     /// For trials: what startled people who were at paid work: a blow or a thief, and the alarms of goals/breaks.rs in their order.
     pub startled: [u32; 8],
-    /// For trials, what became of food, see examples/winter.rs: leaves picked, grain grown, picked, fallen, rotted, food eaten, grain eaten in all,
+    /// For trials, what became of food: leaves picked, grain grown, picked, fallen, rotted, food eaten, grain eaten in all,
     /// off the field, out of hands, off a heap.
     pub ledger: [f64; 15],
     /// With a harvest: the share of what a field gains that it gives as leaves all summer, and not as grain.
@@ -368,6 +372,8 @@ impl World {
             fates: [[0; ANIMALS + 3]; ANIMALS],
             circle: Circle { on: !told("CIRCLE", "0"), ..USUAL_CIRCLE },
             spares: !told("SPARES", "0"),
+            stands: !told("STANDS", "0"),
+            charges: [0; ANIMALS],
             teams: Teams::new(0),
             plans: vec![],
             drives: in_chain("DRAFT") && !told("DRIVES", "0"),

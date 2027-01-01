@@ -1,5 +1,6 @@
 //! Every test of the world and of the page, a file for each part of it.
 
+mod advances;
 mod animals;
 mod boats;
 mod buckets;

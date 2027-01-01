@@ -51,7 +51,7 @@ def pack(data):
 def main(target):
     subprocess.run(["cargo", "build", "--release", "--lib", "--target", "wasm32-unknown-unknown"], cwd=WEB.parent, check=True)
     files = {"engine.wasm": WASM.read_bytes()}
-    for name in ["data/school.bin", "data/results.json", "data/learned.json"]:
+    for name in ["data/school.bin", "data/results.json", "data/learned.json", "data/advances.json"]:
         files[name] = (WEB / name).read_bytes()
     if json.loads(files["data/results.json"])["about"]["brain"] != played():
         print("Careful: the results are of another brain than the one that the page plays, and the page will say so.")

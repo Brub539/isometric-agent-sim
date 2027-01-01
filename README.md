@@ -8,7 +8,7 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 ![People, huts and fields on an island](docs/village.jpg)
 
-**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing, **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing, and opens a **Development map** of the buildings and trades that each village has come to. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
 
 ## What came of it
 
@@ -17,11 +17,11 @@ There are three brains, from three different starts. They learned on earlier bui
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
 | Whatever is possible, by lot | 11 | 11 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 74 | 77 | 75 | 76 |
-| **Trained brains**, mean of three | **171** | **164** | **158** | **162** |
-| Each of the three | 180, 161, 173 | 172, 157, 163 | 164, 153, 158 | 168, 157, 161 |
+| People who follow [rules written by hand](src/planner) | 72 | 76 | 73 | 76 |
+| **Trained brains**, mean of three | **167** | **163** | **160** | **159** |
+| Each of the three | 180, 153, 169 | 173, 157, 158 | 169, 152, 159 | 172, 153, 153 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (164 against 75). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (75 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
+Counting all sizes the same, that is more than twice as many as with the rules (162 against 74). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (74 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -52,10 +52,10 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
 | Hungry | eat, or go for food | 35% | 66% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.5% | 39% | 4% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.6% | 38% | 4% | 3 of 3 |
 | Tired | lie down to sleep | 10% | 18% | 6% | 3 of 3 |
 | Tired, and home is elsewhere | go home to sleep | 7% | 17% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
+| One's own child is hungry | give it food | 7% | 13% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
@@ -67,11 +67,12 @@ Much that people can do brings them nothing so far, and they hardly choose it. M
 
 - **Villages outgrow their island.** An island fills up to more people than it can feed, and then loses many of them. In the third and fourth year fewer children grow up than adults die, with the harvest and without.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
+- **Hardly anybody is a specialist.** In ten days 1 or 2 of 100 grown people come to live by one trade, and no village gets a smith. The development map shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by choice.** Caves, ore and coal are there, and told to people can work them.
 - **Broken doors stay broken.** Homes stand longer now, but hardly anybody mends what thieves broke: after four years 44% of finished homes have a broken door.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
-- **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 39 of 48 islands, and on 36 without this rule. Without people they last everywhere.
+- **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 43 of 48 islands, and on 36 without this rule and without animals that fight back. Without people they last everywhere.
 
 [results/trials.md](results/trials.md) lists what was tried and what came back. Its first part is about an earlier version of the world.
 
@@ -119,7 +120,7 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 - **Below ground.** Caves open in cliffs, with lakes, ore and coal in them. People can dig tunnels, prop them up and lay rails.
 - **Climate.** Some islands are warmer or wetter than others, up to 4 C and 15% of the rain, and drift on from there.
 - **Seasons.** A year lasts six days. In winter plants rest and wither, and food rots, slower under a roof. One winter in five is much harder. Nights are dark: people see half as far.
-- **Life.** Everything alive has a parent or was there on the first day. Wolves eat boars, boars eat snakes, and snakes kill wolf cubs, so they hold each other back. Wild cattle get used to people who do them no harm, and can be driven home, penned, bred and taught to pull. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
+- **Life.** Everything alive has a parent or was there on the first day. Wolves eat boars, boars eat snakes, and snakes kill wolf cubs, so they hold each other back. Whoever strikes one may have its herd, its pack or its mother after them, a boar in a corner charges, and a snake bites whoever treads on it (`STANDS=0` turns that off). Wild cattle get used to people who do them no harm, and can be driven home, penned, bred and taught to pull. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
 - **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. Some are bold, patient or careful, and what they do often they do better. They can give, steal, rob and break in, make tools, barrels, spears, bows and shields, build boats and fish, and put up walls, gates, towers, granaries and smithies. They come to like, trust or fear each other, and bodies that nobody buries make others ill.
 - **Whose it is.** Families hold the land that they live and work on, and those of a village hold it together. Posts say so. What grows on land that is plainly somebody's is theirs: others can take it, but whoever sees it thinks less of them.
 - **Room.** Buildings stand on a grid: a hut takes one square, a house two by two, a field three by two. So many fit in or work at each thing, five in a hut and two at a plant, and nobody walks through anybody. There is no limit to how many live, only what the land feeds.

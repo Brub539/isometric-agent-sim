@@ -62,12 +62,12 @@ impl World {
         above(&CRIES, most as f64)
     }
 
-    /// Is a hunter so near that i takes fright?
+    /// Is a hunter so near that i takes fright, or an animal that has turned on people?
     fn frightened(&self, i: usize) -> bool {
         let reach = between(FRIGHT, self.agents.bold[i]).min(self.sight());
         let mut there = false;
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
-            let live = self.animals.kind[a] == HUNTER && self.animals.food[a] > 0.0;
+            let live = self.is_dangerous(a) && self.animals.food[a] > 0.0;
             there |= live && self.gap2(i, a) <= reach * reach;
         });
         there && !self.safe(i, false)

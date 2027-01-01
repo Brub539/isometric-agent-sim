@@ -121,7 +121,7 @@ impl World {
         }
     }
 
-    fn position(&self, who: i32) -> Option<(f64, f64)> {
+    pub(super) fn whereabouts(&self, who: i32) -> Option<(f64, f64)> {
         if who >= 0 {
             let i = who as usize;
             return (self.agents.energy[i] > 0.0).then_some((self.agents.x[i], self.agents.y[i]));
@@ -142,7 +142,7 @@ impl World {
         if self.animals.mode[a] != CHASING {
             return;
         }
-        let place = self.position(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
+        let place = self.whereabouts(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
         // The row of one that died can be that of another kind by now.
         let same = |a: usize| usize::try_from(-2 - self.animals.prey[a]).is_ok_and(|b| self.eats(kind as u8, b));
         let place = place.filter(|_| !self.circle.on || self.animals.prey[a] >= 0 || same(a));
@@ -196,6 +196,7 @@ impl World {
             self.leave_carcass(b);
             self.fates[kind as usize][self.animals.kind[a] as usize] += 1;
         }
+        self.rouse(b, -2 - a as i32);
         dead
     }
 
@@ -222,7 +223,7 @@ impl World {
 
     pub fn flee(&mut self, a: usize) {
         let kind = self.animals.kind[a] as usize;
-        let place = self.position(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
+        let place = self.whereabouts(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
         let Some((x, y)) = place else {
             (self.animals.mode[a], self.animals.clock[a]) = (TIRED, self.recovers_for(a));
             return;
@@ -234,6 +235,9 @@ impl World {
             return;
         }
         if far == 0.0 || !self.advance(a, ex / far * v, ey / far * v) {
+            if self.is_cornered(a) {
+                return;
+            }
             let d = 1 + self.rng.below(8);
             self.advance(a, DX[d] * v, DY[d] * v);
         }

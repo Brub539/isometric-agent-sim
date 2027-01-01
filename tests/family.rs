@@ -7,7 +7,6 @@ use isosim_engine::settings::*;
 #[test]
 fn relatives_count() {
     let set = Settings { w: 48, h: 48, founders: 40, parts: EVERY_PART };
-    let mut p = Population::new(set, 5, vec![], Customs { mind: WHOLE, ..Customs::default() });
     // For each: who it is, how well it is, how much its relatives count, and whether to pass over it:
     // the parents of small children are paid for how those are as well.
     let account = |p: &Population| -> Vec<(i32, f64, f64, bool)> {
@@ -25,20 +24,23 @@ fn relatives_count() {
         (0..a.len()).map(one).collect()
     };
     let (mut checked, mut moved) = (0, 0);
-    p.tick(); // The rows of the living are known from the first tick on.
-    for _ in 0..900 {
-        let before = account(&p);
-        p.tick();
-        let after = account(&p);
-        for (i, (b, a)) in before.iter().zip(&after).enumerate() {
-            if b.0 != a.0 || b.3 || a.3 || p.world.agents.conceived[i] > 0 {
-                continue;
+    for seed in [5, 6] {
+        let mut p = Population::new(set, seed, vec![], Customs { mind: WHOLE, ..Customs::default() });
+        p.tick(); // The rows of the living are known from the first tick on.
+        for _ in 0..900 {
+            let before = account(&p);
+            p.tick();
+            let after = account(&p);
+            for (i, (b, a)) in before.iter().zip(&after).enumerate() {
+                if b.0 != a.0 || b.3 || a.3 || p.world.agents.conceived[i] > 0 {
+                    continue;
+                }
+                let paid = p.rewards[i] as f64;
+                let due = a.1 - b.1 + a.2 - b.2;
+                assert!((paid - due).abs() < 1e-3, "row {i}: paid {paid} for {due}");
+                checked += 1;
+                moved += ((a.2 - b.2).abs() > 0.01) as usize;
             }
-            let paid = p.rewards[i] as f64;
-            let due = a.1 - b.1 + a.2 - b.2;
-            assert!((paid - due).abs() < 1e-3, "row {i}: paid {paid} for {due}");
-            checked += 1;
-            moved += ((a.2 - b.2).abs() > 0.01) as usize;
         }
     }
     assert!(

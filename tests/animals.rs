@@ -306,3 +306,111 @@ fn only_the_hungry_hunt() {
     w.spares = false;
     assert!(w.would_hunt(i, a), "as it was");
 }
+
+/// A field with so many grown cattle around the middle and one person beside them, hungry and grown.
+fn herd_and_hunter(many: usize) -> (World, usize, Vec<usize>) {
+    let mut w = world(64, 8, 3);
+    let i = (0..w.agents.len()).find(|&i| w.agents.age[i] >= ADULT).unwrap();
+    let (x, y) = (w.agents.x[i], w.agents.y[i]);
+    for a in 0..w.animals.len() {
+        w.animals.food[a] = 0.0;
+    }
+    for j in (0..w.agents.len()).filter(|&j| j != i) {
+        w.agents.energy[j] = 0.0;
+    }
+    w.let_loose(GRAZER, many);
+    let all: Vec<usize> = (0..w.animals.len()).filter(|&a| w.animals.food[a] > 0.0).collect();
+    for (k, &a) in all.iter().enumerate() {
+        (w.animals.x[a], w.animals.y[a], w.animals.calm[a]) = (x + 0.6 + 0.3 * k as f64, y, 0.0);
+    }
+    w.circle.brave = [1.0; ANIMALS];
+    w.look_again();
+    (w, i, all)
+}
+
+fn turned(w: &World, all: &[usize]) -> usize {
+    all.iter().filter(|&&a| w.animals.mode[a] == isosim_engine::world::animals::TURNED).count()
+}
+
+/// Enough cattle turn on whoever strikes one of them, and it gets hurt. A few run, as they do without this, and tame ones
+/// leave it to others.
+#[test]
+fn a_herd_stands_by_its_own() {
+    let after = |many: usize, change: &dyn Fn(&mut World, &[usize])| {
+        let (mut w, i, all) = herd_and_hunter(many);
+        change(&mut w, &all);
+        w.wound_animal(i, all[0], 0.2);
+        let came = turned(&w, &all);
+        let rest = vec![REST; w.agents.len()];
+        (0..20).for_each(|_| w.step(&rest));
+        (came, w.agents.hurt[i])
+    };
+    let (came, hurt) = after(8, &|_, _| {});
+    assert!(came > 0 && came <= COME_AT_ONCE && hurt > 0.05, "{came} came, a wound of {hurt}");
+    assert_eq!(after(2, &|_, _| {}).0, 0, "two alone run");
+    assert_eq!(after(8, &|w, _| w.stands = false).0, 0);
+    assert_eq!(after(8, &|w, all| all.iter().for_each(|&a| w.animals.calm[a] = 1.0)).0, 0, "tame ones");
+}
+
+#[test]
+fn a_mother_guards_her_calf() {
+    let (mut w, i, all) = herd_and_hunter(2);
+    let (cow, calf) = (all[0], all[1]);
+    w.animals.age[calf] = 50;
+    (w.animals.mother[calf], w.animals.mother_row[calf]) = (w.animals.uid[cow], cow as i32);
+    w.wound_animal(i, calf, 0.1);
+    assert_eq!(turned(&w, &[cow]), 1);
+    assert_eq!(turned(&w, &[calf]), 0, "the small one runs");
+}
+
+#[test]
+fn a_hurt_boar_charges_and_a_snake_bites_the_foot() {
+    let (mut w, i, all) = herd_and_hunter(2);
+    w.animals.kind[all[0]] = BOAR;
+    w.wound_animal(i, all[0], 0.2);
+    assert_eq!(turned(&w, &all), 1);
+    let (mut w, i, all) = herd_and_hunter(1);
+    let mut bitten = 0;
+    for _ in 0..STAYS_OUT * 40 {
+        (w.animals.kind[all[0]], w.animals.food[all[0]]) = (SNAKE, 100.0);
+        (w.animals.x[all[0]], w.animals.y[all[0]]) = (w.agents.x[i], w.agents.y[i]);
+        (w.agents.hurt[i], w.agents.energy[i], w.agents.water[i]) = (0.0, 0.7 * w.agents.cap[i], 90.0);
+        let walk = 1 + (w.tick / 4 % 2 * 4) as u8;
+        let acts: Vec<u8> = (0..w.agents.len()).map(|j| if j == i { walk } else { REST }).collect();
+        w.step(&acts);
+        bitten += w.events.iter().filter(|e| e.kind == Kind::Charged).count();
+    }
+    assert!(bitten > 0, "it is out of its hole some of the time");
+}
+
+/// Whoever sees an animal that has turned on people takes fright as at a wolf, and the badly hurt start no hunt.
+#[test]
+fn people_know_when_to_leave_it() {
+    let (mut w, i, all) = herd_and_hunter(8);
+    w.agents.energy[i] = 0.3 * w.agents.cap[i];
+    assert!(!w.is_dangerous(all[1]) && w.would_hunt(i, all[1]));
+    w.agents.hurt[i] = 0.6;
+    assert!(!w.would_hunt(i, all[1]), "hurt");
+    w.agents.hurt[i] = 0.0;
+    w.wound_animal(i, all[0], 0.2);
+    let bull = all.iter().copied().find(|&a| w.animals.mode[a] == isosim_engine::world::animals::TURNED).unwrap();
+    assert!(w.is_dangerous(bull));
+    w.agents.hurt[i] = 0.6;
+    assert!(w.would_hunt(i, bull), "it is after them, so they may strike it");
+}
+
+/// A boar that runs past somebody asleep doesn't turn on them, even where it can't get on.
+#[test]
+fn only_hunters_corner_a_boar() {
+    let after = |sleeps: bool| {
+        let (mut w, i, all) = herd_and_hunter(1);
+        let a = all[0];
+        w.animals.kind[a] = BOAR;
+        (w.animals.hurt[a], w.agents.asleep[i]) = (if sleeps { 0.0 } else { 0.05 }, sleeps as i32);
+        (w.animals.mode[a], w.animals.prey[a], w.animals.clock[a]) = (isosim_engine::world::animals::FLEEING, i as i32, 20);
+        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[i], w.agents.y[i]);
+        w.flee(a);
+        w.animals.mode[a] == isosim_engine::world::animals::TURNED
+    };
+    assert!(!after(true) && after(false));
+}

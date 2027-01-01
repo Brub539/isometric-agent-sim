@@ -66,6 +66,7 @@ pub mod slides;
 pub mod soil;
 pub mod squares;
 pub mod stages;
+pub mod stands;
 pub mod stores;
 pub mod sunlight;
 pub mod drives;
@@ -553,6 +554,8 @@ pub enum Kind {
     BrokeIn,
     /// Several people drove cattle into a pen. `who` called them, `whom` is the family of the pen.
     Driven,
+    /// An animal turned on somebody and struck: `who` is -2 less its row, `whom` a person, or -2 less the row of another animal.
+    Charged,
 }
 
 table! {

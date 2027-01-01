@@ -128,6 +128,8 @@ function columns(name, all) {
   return all.map((column) => `${name}.${column}`);
 }
 
+const BEAST = -2; // what an event says of an animal is this, less its row
+
 export class WorldView {
   constructor(engine) {
     this.engine = engine;
@@ -148,6 +150,7 @@ export class WorldView {
     Object.assign(this, { now: null, home: -1, family: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
+    this.charged = new Map(); // animals that struck of late: whom, and when
     this.fields = new Fields();
     this.standing = new Standing(this.land);
     this.burns = new Burns();
@@ -247,7 +250,25 @@ export class WorldView {
     };
     this.past.mark(events, this.now, this.moves.time, where);
     this.arrows.mark(events, this, rows);
+    this.charge(events, rows);
     this.alarms = [...this.alarms.filter((call) => calling(call, this.moves.time)), ...called(events, this.now, this.moves.time, where)];
+  }
+
+  /** Animals that turned on somebody and struck: each leaps at whoever it was, who staggers, and dust flies up. */
+  charge(events, rows) {
+    const { now, moves } = this;
+    for (const [kind, who, whom] of events) {
+      if (EVENTS[kind] !== "charged") continue;
+      const [a, i, b] = [BEAST - who, rows.get(whom), BEAST - whom];
+      const at = i !== undefined ? [now.px[i], now.py[i]] : whom <= BEAST && b < now.ax.length ? [now.ax[b], now.ay[b]] : null;
+      if (!at || !(a < now.ax.length)) continue;
+      this.charged.set(a, { at, since: moves.time });
+      this.past.cloud(...at, 0.14, 0.34, moves.time, true);
+      if (i === undefined) continue;
+      const body = moves.body(now, i);
+      moves.turn(body, [now.ax[a], now.ay[a]], body.act);
+      body.reels = moves.time;
+    }
   }
 
   /** The earth shook, or a slope came down: dust, and a tremble for whoever looks on from near by. */
