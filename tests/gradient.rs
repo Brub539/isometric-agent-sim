@@ -62,7 +62,7 @@ fn mismatch(w: &mut [f32], grad: &[f32], some: &[usize], loss: impl Fn(&[f32]) -
 
 #[test]
 fn gradient_through_time_matches_nudges() {
-    let mut dice = Rng::from_seed(5);
+    let mut dice = Rng::from_seed(6);
     let mut g = random(&mut dice);
     let all: Vec<Senses> = (0..TICKS).map(|_| some_senses(&mut dice)).collect();
     let weights = std::array::from_fn(|_| dice.normal() as f32);

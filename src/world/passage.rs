@@ -55,7 +55,7 @@ impl World {
         let (family, home) = match who {
             Who::Person(i) => (self.agents.line[i], self.agents.home[i]),
             Who::Kin(family, home) => (family, home),
-            Who::Animal(_) => return false,
+            Who::Animal(a) => return self.is_let_through(a, k),
         };
         let village = self.works.village[k];
         village >= 0 && matches!(who, Who::Person(i) if self.agents.village[i] == village)
@@ -82,7 +82,7 @@ impl World {
             Who::Kin(..) => false,
         };
         let shut = shut || self.closed_site(to) && !self.closed_site(from);
-        if shut {
+        if shut || self.map.glows(to) {
             return Step::Shut;
         }
         let (mine, hurdle) = (self.footing(from), self.hurdle(to, who));
@@ -92,7 +92,11 @@ impl World {
             // without a ladder: that is what it is built for. A wall on top of a step is too much for it.
             let hunter = self.animals.kind[a] == HUNTER;
             let steps = if hunter && hurdle == 0.0 && self.map.steep { POUNCES } else { WALKED };
-            let free = rises.abs() <= steps && (hurdle <= mine || hunter && hurdle < LEAP * LOAD_RISE);
+            // Between the rails of a pen a snake slips through.
+            let slips = self.animals.kind[a] == SNAKE
+                && self.work_on(to).is_some_and(|k| self.works.rails[k]);
+            let free = rises.abs() <= steps
+                && (hurdle <= mine || slips || hunter && hurdle < LEAP * LOAD_RISE);
             return if free { Step::Open } else { Step::Shut };
         }
         if mine == 0.0 && hurdle == 0.0 {

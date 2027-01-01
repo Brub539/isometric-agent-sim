@@ -70,6 +70,9 @@ impl World {
         let place = &mut out.places[q];
         out.goals[q] = there as i32;
         place[P_NEAR] = near;
+        if self.boating {
+            place[P_TAIL] = self.tail_wind(here, there).clamp(-1.5, 1.5) as f32;
+        }
         if !seen {
             place[P_RECALLED] = 1.0;
             return near;
@@ -79,11 +82,11 @@ impl World {
             raise(place, P_PLANT + thing.plant as usize, near * shown(thing.leaves));
         }
         if thing.pile != NOTHING {
-            raise(place, P_PLANT + thing.pile as usize, near * shown(thing.heap));
+            raise(place, P_PLANT + seen_as(thing.pile), near * shown(thing.heap));
         }
         if self.knows_pit(i, there) {
             let food = self.pit_on(there);
-            raise(place, P_PLANT + food.look as usize, near * shown(food.amount as f32));
+            raise(place, P_PLANT + seen_as(food.look), near * shown(food.amount as f32));
             place[P_STORE] = near * food.amount.min(1.0) as f32;
         }
         place[P_WATER] = near * thing.water;
@@ -104,6 +107,7 @@ impl World {
         self.see_walls(here, there, near, place);
         self.see_ground(i, here, there, near, place);
         self.see_grain(there, near, place);
+        self.see_core(i, there, near, place);
         near
     }
 
@@ -121,11 +125,11 @@ impl World {
                 return;
             }
             let thing = self.things[t];
-            if thing.water > 0.0 && far < water.0 {
+            if thing.water > 0.0 && far < water.0 && !self.is_deep(t) {
                 water = (far, Some(t));
             }
             // One that got away catches the eye from twice as far.
-            let far_fire = if self.tiles.blaze[t] > 0.0 { far / 2.0 } else { far };
+            let far_fire = if self.tiles.blaze[t] > 0.0 { far / if self.has_buckets && self.tiles.home[t] >= 0 { 4.0 } else { 2.0 } } else { far };
             if thing.fire && far_fire < fire.0 {
                 fire = (far_fire, Some(t));
             }
@@ -171,17 +175,39 @@ impl World {
         self.offer_theirs(i, here, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
-        if let Some(t) = fire.1 {
+        if let Some(t) = fire.1.or_else(|| self.warm_ground(here, reach)) {
             self.offer(out, WARM_AT, (i, here), t, true);
+        }
+        if let Some(t) = self.body_in_view(i, here) {
+            self.offer(out, BODY_AT, (i, here), t, true);
         }
         self.offer_onward((i, here), threat, heading, out);
         self.weigh_shots(i, out, ANIMAL);
         self.sense_land(i, book, out);
+        self.sense_cores(i, here, out);
+        self.offer_alarm(i, here, out);
         for q in 1..PLACES {
             if let Ok(t) = usize::try_from(out.goals[q]) {
                 out.places[q][P_HARM_WAS] = book.harm_near(self, t);
             }
         }
+    }
+
+    /// The nearest dry tile in the steam of a hot spring in sight, unless one stands in it already.
+    fn warm_ground(&self, here: usize, reach: f64) -> Option<usize> {
+        let (grid, warm) = (self.map.grid, |t: usize| self.map.steam[t] > 0.6 && !self.tiles.wet[t]);
+        let (x, y) = grid.centre(here);
+        let away = |t: usize| {
+            let (u, v) = grid.centre(t);
+            (u - x).hypot(v - y)
+        };
+        let spring = self.map.hot.iter().map(|&t| t as usize).find(|&t| away(t) <= reach)?;
+        if warm(here) {
+            return None;
+        }
+        let (sx, sy) = grid.place(spring);
+        let around = (-3..=3).flat_map(|dy| (-3..=3).filter_map(move |dx| grid.tile(sx + dx, sy + dy)));
+        around.filter(|&t| warm(t)).min_by(|&a, &b| away(a).total_cmp(&away(b)))
     }
 
     fn offer_water(
@@ -231,7 +257,7 @@ impl World {
     /// The nearest home in sight that nobody owns any more.
     fn empty_home(&self, here: usize) -> Option<usize> {
         let (x, y) = self.map.grid.centre(here);
-        let empty = |&h: &usize| self.homes.strength[h] > 0.0 && self.homes.owner[h] < 0;
+        let empty = |&h: &usize| self.homes.strength[h] > 0.0 && self.homes.owner[h] < 0 && self.homes.what[h] == 0;
         let far = |h: usize| {
             let (hx, hy) = self.map.grid.centre(self.homes.tile[h] as usize);
             (hx - x).hypot(hy - y)
@@ -251,7 +277,7 @@ impl World {
     fn offer_theirs(&self, i: usize, here: usize, out: &mut Senses) {
         let (x, y) = self.map.grid.centre(here);
         let mut best = (true, self.sight(), None);
-        for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] >= WINDBREAK && self.homes.owner[h] >= 0) {
+        for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] >= WINDBREAK && self.homes.owner[h] >= 0 && self.is_roofed(h)) {
             let t = self.homes.tile[h] as usize;
             let (hx, hy) = self.map.grid.centre(t);
             let far = (hx - x).hypot(hy - y);
@@ -285,6 +311,7 @@ impl World {
                 if self.set.has(STOCKS) && self.clear_view(here, t) {
                     place[P_BLAZE] = near * self.heat_around(t) as f32;
                 }
+                self.see_smoke_and_water(i, t, near, place);
                 if let Some(store) = book.store(self, t) {
                     (place[P_FOOD_WAS], place[P_AGO]) = (near * store.much, store.ago);
                 }
@@ -371,8 +398,13 @@ impl World {
     fn offer_animal(&self, i: usize, here: usize, reach: f64, out: &mut Senses) -> Option<usize> {
         let mut nearest = (f64::MAX, None);
         self.each_animal_in_view(i, reach, |a, d2| {
-            let hunts = self.animals.kind[a] != GRAZER;
-            let d2 = if hunts { 0.1 * d2 } else { d2 };
+            // Nobody walks up to a snake, and few see one.
+            if self.animals.kind[a] == SNAKE {
+                return;
+            }
+            let hunts = self.animals.kind[a] == HUNTER;
+            // Whoever looks for game sees the wild ones first.
+            let d2 = if hunts { 0.1 * d2 } else if self.animals.owner[a] >= 0 { KEPT_LOOKS_FAR * d2 } else { d2 };
             if d2 < nearest.0 && self.animal_tile(a) != here {
                 nearest = (d2, Some(a));
             }
@@ -380,10 +412,10 @@ impl World {
         let a = nearest.1?;
         let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
         let near = self.offer(out, ANIMAL, (i, here), t, true);
-        out.places[ANIMAL][P_ANIMAL + kind as usize] = near;
+        out.places[ANIMAL][self.looks_like(a)] = near;
         self.describe_animal(a, near, &mut out.places[ANIMAL]);
         out.prey = a as i32;
-        (kind != GRAZER).then_some(t)
+        (kind == HUNTER).then_some(t)
     }
 
     /// Straight on, as far as one can walk, or away from a hunter. Turns where the way ends.
@@ -453,9 +485,13 @@ impl World {
         if self.agents.blocked[i] || self.beside_wall(here) {
             return Some(way);
         }
-        // To the middle of the next tile, so that nobody scrapes along cliffs.
+        Some(self.to_the_middle(i, here, way))
+    }
+
+    /// Which way to go for the middle of the tile that a step leads to, so that nobody scrapes along cliffs.
+    pub(crate) fn to_the_middle(&self, i: usize, here: usize, way: u8) -> u8 {
         let (x, y) = self.map.grid.place(here);
         let (nx, ny) = (x + STEP_X[way as usize], y + STEP_Y[way as usize]);
-        Some(direction(nx as f64 + 0.5 - px, ny as f64 + 0.5 - py) as u8)
+        direction(nx as f64 + 0.5 - self.agents.x[i], ny as f64 + 0.5 - self.agents.y[i]) as u8
     }
 }

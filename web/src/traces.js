@@ -63,8 +63,10 @@ export class Traces {
       this.chips.rows.add(x, high, y, 1, ...b.colour, b.turn, b.long || CRUMB, thick, flies ? t * 14 : 0, left);
     }
     for (const d of past.dust) {
-      if (moves.time >= d.born && camera.sees(d.x, d.y))
-        this.clouds.rows.add(d.x, past.land.at(d.x, d.y) + d.up, d.y, d.size, ...d.colour, d.turn, (moves.time - d.born) / DUST_LASTS, d.shows ? 9 : 0, 0, 0);
+      if (moves.time < d.born || !camera.sees(d.x, d.y)) continue;
+      const age = (moves.time - d.born) / (d.lasts ?? DUST_LASTS);
+      const off = (d.drifts ?? 0) * age;
+      this.clouds.rows.add(d.x + off, past.land.at(d.x, d.y) + d.up + (d.rises ?? 0) * age, d.y - off * 0.4, d.size, ...d.colour, d.turn, age, d.shows ? 9 : 0, 0, 0);
     }
     for (const { model, rows } of this.all) model.load(rows);
   }

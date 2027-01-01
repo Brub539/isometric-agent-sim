@@ -44,6 +44,9 @@ impl World {
 
     /// Which limit holds in home h.
     fn use_of_home(&self, h: usize) -> usize {
+        if let Some(k) = self.core_kind(h) {
+            return IN_CORES + k;
+        }
         if self.homes.village[h] >= 0 {
             return IN_STORE;
         }
@@ -297,7 +300,7 @@ impl World {
         let tiles = self.map.kind.len();
         for i in 0..n {
             let a = &self.agents;
-            if a.energy[i] <= 0.0 || a.carried[i] || a.climbed[i] > 0.0 {
+            if a.energy[i] <= 0.0 || a.carried[i] || a.climbed[i] > 0.0 || a.boat[i] >= 0 {
                 continue;
             }
             let t = self.ground(i);
@@ -324,7 +327,7 @@ impl World {
                 None => {
                     let wide = self.girth(i);
                     self.crowd.each(x, y, wide + STRETCHED_OUT * GIRTH, |j| {
-                        if j == i || self.agents.carried[j] || self.agents.energy[j] <= 0.0 {
+                        if j == i || self.agents.carried[j] || self.agents.energy[j] <= 0.0 || self.agents.boat[j] >= 0 {
                             return;
                         }
                         let (mut ax, mut ay) = (x - self.agents.x[j], y - self.agents.y[j]);

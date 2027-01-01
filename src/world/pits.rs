@@ -25,7 +25,7 @@ impl World {
             return;
         }
         self.draw_nutrients(t, self.nutrients_in(f) * some);
-        let new = Food { look: seed.look, amount: some, toxin: seed.toxin, bitter: seed.bitter, dry: 0.0 };
+        let new = Food { look: seed.look, amount: some, toxin: seed.toxin, bitter: seed.bitter, dry: 0.0, foul: self.tiles.foul[t] };
         let all = if self.tiles.pit_look[t] < 0 { new } else { self.pit_on(t).with(new) };
         self.tiles.pit_look[t] = all.look as i8;
         self.tiles.pit[t] = all.amount;
@@ -40,6 +40,7 @@ impl World {
             amount: self.tiles.pit[t],
             toxin: self.tiles.pit_toxin[t],
             bitter: self.tiles.pit_bitter[t],
+            foul: self.tiles.foul[t],
         }
     }
 

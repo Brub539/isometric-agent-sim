@@ -70,6 +70,8 @@ pub struct Senses {
     pub work: Vec<Offer>,
     /// The row of the animal that one could run after, or -1.
     pub prey: i32,
+    /// The ore below ground that is meant by MOUTH_AT: see `agents.seam`.
+    pub seam: i32,
     /// The goal that one is at.
     pub at: u8,
 }
@@ -86,6 +88,7 @@ impl Default for Senses {
             near: vec![],
             work: vec![],
             prey: -1,
+            seam: -1,
             at: IDLE,
         }
     }
@@ -113,7 +116,15 @@ impl World {
             return None;
         }
         let (dx, dy) = (x as i32 - px as i32, y as i32 - py as i32);
-        self.views.clear(self.ground(i), dx, dy).then_some(d2)
+        let here = self.ground(i);
+        if !self.haze.is_empty() {
+            let there = self.map.grid.tile(x.floor() as i32, y.floor() as i32)?;
+            let far = self.sees_through(here, there);
+            if d2 > far * far {
+                return None;
+            }
+        }
+        self.views.clear(here, dx, dy).then_some(d2)
     }
 
     /// Is there anything between two tiles that hides one from the other? It says nothing of how far.
@@ -135,15 +146,17 @@ impl World {
         self.see_here(i, &mut out.places[0], here);
         self.see_who_is_here(i, out);
         self.each_animal_in_view(i, REACH, |a, _| {
-            out.places[0][P_ANIMAL + self.animals.kind[a] as usize] = 1.0;
+            out.places[0][self.looks_like(a)] = 1.0;
         });
         if let Some(a) = self.wild_neighbour(i) {
             self.describe_animal(a, 1.0, &mut out.places[0]);
         }
         self.feel(i, &mut out.me, here);
         self.feel_arms(i, &mut out.me);
+        self.feel_alarm(i, &mut out.me);
         self.reach_out(i, out);
         self.feel_animals(i, &mut out.me);
+        self.feel_mines(i, &mut out.me);
         self.feel_pail(i, out);
         self.look_for_ground(i, here, out);
     }
@@ -193,7 +206,7 @@ impl World {
         spot[P_COVER] = self.in_cover(here) as u8 as f32;
         spot[P_STONE] = self.stones_at(here) as u8 as f32;
         if let Some((_, food)) = self.within_reach(i, here) {
-            spot[P_PLANT + food.look as usize] = shown(food.amount as f32);
+            spot[P_PLANT + seen_as(food.look)] = shown(food.amount as f32);
         }
         if self.knows_pit(i, here) {
             spot[P_STORE] = self.tiles.pit[here].min(1.0) as f32;
@@ -208,6 +221,7 @@ impl World {
         self.see_walls(here, here, 1.0, spot);
         self.see_ground(i, here, here, 1.0, spot);
         self.see_grain(here, 1.0, spot);
+        self.see_core(i, here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
@@ -269,7 +283,7 @@ impl World {
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let (x, y) = (self.animals.x[a], self.animals.y[a]);
             let seen = if self.animals.food[a] > 0.0 { self.sees(i, x, y, reach) } else { None };
-            if let Some(d2) = seen {
+            if let Some(d2) = seen.filter(|&d2| !self.escapes_eye(a, d2)) {
                 f(a, d2);
             }
         });
@@ -300,6 +314,7 @@ impl World {
         o[S_READY] = flag(a.ready[i]);
         o[S_PREGNANT] = flag(a.pregnant[i] > 0);
         o[S_COMPANY] = a.company[i] as f32;
+        (o[S_NAMED], o[S_DREADED], o[S_LEARNS]) = (a.named[i], a.dreaded[i], flag(a.master[i] >= 0));
         o[S_LIGHT] = lit as f32;
         o[S_SEASON] = self.warm_days() as f32;
         o[S_TURNS] = self.turning() as f32;
@@ -313,7 +328,14 @@ impl World {
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
-        o[S_SWIMS] = flag(self.swims(here));
+        o[S_SWIMS] = flag(self.in_water(i, here));
+        if self.boating {
+            let (x, y) = self.wind_now();
+            o[S_WIND] = (x * x + y * y).sqrt() as f32;
+            if let Some(b) = self.aboard(i) {
+                (o[S_ABOARD], o[S_HULL]) = (1.0, self.boats.water[b] as f32);
+            }
+        }
         o[S_HOLDS] = (a.held[i] / (HANDS * mass)) as f32;
         o[S_TOOL] = a.tool[i] as f32;
         o[S_HELPED] = flag(a.helped[i] >= 0);
@@ -322,12 +344,15 @@ impl World {
         o[S_WORKED] = flag(a.worked[i]);
         o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
-        o[S_TIMBER] = if a.rock[i] { 0.0 } else { a.load[i] as f32 };
+        o[S_TIMBER] = if a.rock[i] || a.coal[i] { 0.0 } else { a.load[i] as f32 };
         o[S_ROCK] = if a.rock[i] && !a.ore[i] && !a.earth[i] { a.load[i] as f32 } else { 0.0 };
         o[S_ORE] = if a.rock[i] && a.ore[i] { a.load[i] as f32 } else { 0.0 };
         o[S_EARTH] = if a.rock[i] && a.earth[i] { a.load[i] as f32 } else { 0.0 };
         o[S_CUT] = if a.load[i] > 0.0 { a.cut[i] as f32 } else { 0.0 };
         o[S_IRON] = a.iron[i] as f32;
         o[S_POINTS] = (a.points[i] / QUIVER) as f32;
+        o[S_REEK] = self.tiles.reek[here] as f32;
+        o[S_STEEPED] = a.steeped[i] as f32;
+        o[S_BEARS] = flag(a.bears[i] >= 0);
     }
 }

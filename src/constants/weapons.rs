@@ -64,5 +64,5 @@ pub const FILLS: [f64; 3] = [0.25, 0.15, 0.35];
 
 /// Wound that a hunter and a grazer deal, by teeth and hooves, whoever strikes them from within
 /// their reach, and that reach in tiles.
-pub const FIGHTS_BACK: [f64; 2] = [0.15, 0.05];
+pub const FIGHTS_BACK: [f64; 4] = [0.15, 0.05, 0.12, 0.08];
 pub const KICK_REACH: f64 = 1.5;

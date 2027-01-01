@@ -13,7 +13,7 @@ impl Planner {
         for b in 0..w.animals.len() {
             let (ex, ey) = (w.animals.x[b] - x, w.animals.y[b] - y);
             let d2 = ex * ex + ey * ey;
-            if w.animals.food[b] > 0.0 && w.animals.kind[b] != GRAZER && d2 < best.0 {
+            if w.animals.food[b] > 0.0 && w.animals.kind[b] == HUNTER && d2 < best.0 {
                 best = (d2, Some((ex, ey)));
             }
         }
@@ -40,7 +40,7 @@ impl Planner {
                 f if f >= 0 => {
                     let (f, seed) = (f as usize, w.seed_of(f as usize));
                     let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
-                    Food { look, amount: w.food_on(f), toxin, bitter, dry: 0.0 }
+                    Food { look, amount: w.food_on(f), toxin, bitter, dry: 0.0, foul: 0.0 }
                 }
                 _ if w.tiles.pile_look[t] >= 0 => w.pile_on(t),
                 _ => return,

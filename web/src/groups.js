@@ -5,8 +5,10 @@ import { rgb } from "./theme.js";
 
 const COLOURS = ["#8b6cff", "#ff8a3c", "#15b8b0", "#f2588a", "#f4c430", "#4d9bff", "#7cc243", "#d23f38",
   "#2f3fa8", "#e59ac9", "#1f7a5c", "#9c5a2b"];
+export const [TRAINED, UNTRAINED] = ["#2f7de0", "#f08a2c"];
 const PLAIN = "#f3ead9"; // whoever keeps to themselves
 export const BELONGS = 20; // ticks from one look at who belongs together to the next
+const RESTS = 0.4; // seconds between two such looks, however fast the clock runs
 const FEWEST = 3; // people that are a group
 const NOBODY = -1;
 export const HELD = 0.3; // of a block, from where on it counts as somebody's
@@ -17,12 +19,16 @@ export const BLOCK = 4; // tiles along a block of land, as in the engine
 export class Groups {
   constructor(engine) {
     /** The colours of groups, the group of each person by uid, of each home by its tile, and of the land. */
-    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: null, seen: -Infinity });
+    Object.assign(this, { engine, colours: new Map(), of_: new Map(), homes: new Map(), land: null, seen: -Infinity, heard: -Infinity, news: null, trained: null });
   }
 
   /** After every tick. Adds to `now` the number of everybody's group, or -1. */
-  look(now) {
-    if (Math.floor(now.tick / BELONGS) !== Math.floor(this.seen / BELONGS)) this.count(now);
+  look(now, chores) {
+    if (Math.floor(now.tick / BELONGS) !== Math.floor(this.heard / BELONGS)) {
+      this.heard = now.tick;
+      this.news = [this.engine.ask("territory"), now.uid, now.tick];
+    }
+    if (this.news && (!this.land || chores.turn("groups", RESTS))) this.count(...this.news);
     // A child belongs where its mother does.
     now.group = now.uid.map((uid, i) => (now.energy[i] > 0 ? (this.of_.get(uid) ?? this.of_.get(now.mother[i]) ?? NOBODY) : NOBODY));
     now.house.forEach((t, h) => {
@@ -33,14 +39,13 @@ export class Groups {
   }
 
   /** Looks anew. The engine follows each group through time, so that it keeps its number. */
-  count(now) {
-    this.seen = now.tick;
-    this.land = this.engine.territory();
+  count(told, uid, tick) {
+    Object.assign(this, { seen: tick, land: this.engine.territory(told), news: null });
     const { people } = this.land;
     const sizes = new Map();
     for (const group of people) if (group >= 0) sizes.set(group, (sizes.get(group) ?? 0) + 1);
     this.of_ = new Map();
-    people.forEach((group, i) => sizes.get(group) >= FEWEST && this.of_.set(now.uid[i], group));
+    people.forEach((group, i) => sizes.get(group) >= FEWEST && this.of_.set(uid[i], group));
     this.paint([...sizes].filter(([, size]) => size >= FEWEST));
   }
 
@@ -66,8 +71,15 @@ export class Groups {
     return this.colours.get(group) ?? PLAIN;
   }
 
-  /** The colour of forager i. While one is followed, only its own group has a colour. */
+  /** The colour of the group that a family is of. */
+  colourOfFamily(now, house) {
+    return this.colour(this.of_.get(now.uid[now.kin.findIndex((of, i) => of === house && now.energy[i] > 0)]) ?? NOBODY);
+  }
+
+  /** The colour of forager i. While one is followed, only its own group has a colour. Where trained people live beside
+   * untrained ones, `trained` says of each row how much of its brain is, and the colour tells of that. */
   of(now, i, followed) {
+    if (this.trained) return this.trained[i] < 0.5 ? UNTRAINED : TRAINED;
     if (followed >= 0 && now.group[i] !== now.group[followed]) return PLAIN;
     return this.colour(now.group[i]);
   }

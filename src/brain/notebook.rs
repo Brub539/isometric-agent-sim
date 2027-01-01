@@ -81,7 +81,36 @@ fn note(spots: &mut [Spot; SPOTS], new: Spot) {
     }
 }
 
+/// What somebody can tell another in a moment: where there was food, and where it was hurt.
+#[derive(Clone, Copy, Default)]
+pub struct News {
+    food: Spot,
+    harm: Spot,
+}
+
 impl Notebook {
+    /// The best food and the last danger that it remembers.
+    pub fn news(&self, now: i32) -> News {
+        let fresh = |s: &Spot| s.much * (-((now - s.when) as f32) / LONG_AGO).exp();
+        let best = |spots: &[Spot; SPOTS]| *spots.iter().max_by(|a, b| fresh(a).total_cmp(&fresh(b))).unwrap();
+        News { food: best(&self.food), harm: best(&self.harm) }
+    }
+
+    /// Writes down what it is told, unless it has seen that for itself since.
+    pub fn hear(&mut self, told: News) {
+        let News { food, harm } = told;
+        let newer = |spots: &[Spot; SPOTS], s: &Spot| {
+            let near = |o: &&Spot| o.much > 0.0 && (o.x - s.x).abs() + (o.y - s.y).abs() < SAME;
+            s.much > 0.0 && spots.iter().find(near).is_none_or(|o| o.when < s.when)
+        };
+        if newer(&self.food, &food) {
+            note(&mut self.food, food);
+        }
+        if newer(&self.harm, &harm) {
+            note(&mut self.harm, harm);
+        }
+    }
+
     /// Writes down what happened to forager i in the last tick.
     pub fn write(&mut self, w: &World, i: usize) {
         let a = &w.agents;

@@ -58,7 +58,7 @@ impl World {
         let soil =
             if self.set.has(SOIL) { self.tiles.moist[t].min(self.tiles.rich[t]) } else { 0.6 };
         let loose = 1.0 + LOOSE * self.tiles.tilled[t];
-        light * self.growing_warmth(t) * PLENTY * soil * soil * loose
+        light * self.growing_warmth(t) * PLENTY * soil * soil * loose * (1.0 - self.tiles.foul[t])
     }
 
     pub fn tend_plants(&mut self) {
@@ -91,7 +91,8 @@ impl World {
                 self.plants.biomass[f] -= (WITHERS * ticks * rests).min(1.0) * left;
                 self.mark(t);
             }
-            self.plants.care[f] *= 1.0 - ticks / CARE_LASTS;
+            self.blight(f, ticks);
+            self.plants.care[f] *= 1.0 - self.weeds_come(t) * ticks / CARE_LASTS;
             if self.rng.unit() < SEEDS * ticks * b * lit / MEAN_LIGHT {
                 self.cast_seed(f);
             }
@@ -105,14 +106,13 @@ impl World {
         let b = self.plants.biomass[f];
         let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
         // What a crop gains goes into its ears, where fields have a harvest.
-        let ears = if self.harvests { self.crop(f) } else { 0.0 };
+        let ears = if self.harvests { self.crop(f) * (1.0 - self.summer) } else { 0.0 };
         let most = 1.0 + BRED * self.plants.care[f] * (1.0 - ears);
         let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
         let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
-        let price = if self.harvests { HARVEST_NUTRIENT } else { self.nutrients_in(f) };
-        self.draw_nutrients(t, price * more);
+        self.draw_nutrients(t, self.nutrients_in_leaves(f) * more);
         self.mark(t);
         if self.harvests {
             self.fill_ears(f, ticks);
@@ -127,6 +127,13 @@ impl World {
         HARVEST_NUTRIENT / (1.0 + (CROP_FOOD - 1.0) * crop)
     }
 
+    /// The same for what plant f gains in leaves now. With a harvest these are a crop only as far as fields feed people in summer:
+    /// the rest of what care saves goes into the ears.
+    pub fn nutrients_in_leaves(&self, f: usize) -> f64 {
+        let green = if self.harvests { self.summer } else { 1.0 };
+        HARVEST_NUTRIENT + green * (self.nutrients_in(f) - HARVEST_NUTRIENT)
+    }
+
     fn cast_seed(&mut self, f: usize) {
         let g = self.map.grid;
         let from = self.plants.tile[f];
@@ -134,7 +141,9 @@ impl World {
         let far = self.rng.unit() < WINDBORNE;
         let reach = if far { WIND_REACH } else { SPREAD_REACH };
         let mut hop = || self.rng.below(2 * reach + 1) as i32 - reach as i32;
-        let Some(mut t) = g.tile(x + hop(), y + hop()) else { return };
+        // What flies far goes with the wind.
+        let blown = if far && self.boating { self.air.now.map(|v| (v * WIND_REACH as f64 / 2.0).round() as i32) } else { [0; 2] };
+        let Some(mut t) = g.tile(x + hop() + blown[0], y + hop() + blown[1]) else { return };
         // Loose earth next to it catches what falls.
         if !far && self.is_field(from as usize) {
             t = self.loose_beside(from as usize, t);
@@ -162,9 +171,12 @@ impl World {
             && self.tiles.fire[t] <= 0
             && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0
+            && self.tiles.foul[t] < BARREN
+            && !self.tiles.rest[t]
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
             && !(self.on_grid && (self.tiles.home[t] >= 0 || self.site_on(t).is_some()))
             && !self.before_a_door(t)
+            && !self.kept_clear(t)
     }
 
     fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {

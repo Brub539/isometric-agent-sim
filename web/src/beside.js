@@ -7,7 +7,7 @@ import { Door, Engine } from "./engine.js";
 
 const PATIENCE = 5000; // milliseconds in which a worker has to open the engine
 /** Milliseconds that the island may live for one look, and looks that are asked for before their time. */
-const BESIDE = { longest: 33, most: 3 };
+const BESIDE = { longest: 60, most: 3 };
 const ALONE = { longest: 12, most: 1 }; // on the page's own thread, which has the picture to draw as well
 
 /**
@@ -32,13 +32,14 @@ function keeper(port, Door) {
   const look = (whole, about = []) => {
     const tick = door.find("tick")[0];
     const [lists, answers] = [{}, asked(about)];
-    for (const { every, when, lists: names, calls } of wants) {
+    for (const { every, when, lists: names, calls, filled = [] } of wants) {
       const number = when && door.find(when)[0];
       if (!whole && when && seen[when] === number) continue;
       if (when) seen[when] = number;
       if (!whole && every > 1 && Math.floor(tick / every) === Math.floor(told / every)) continue;
       for (const name of names) lists[name] = door.find(name);
       asked(calls.map((name) => [name]), answers);
+      for (const name of filled) answers[`filled ${name}`] = door.filled(name);
     }
     told = tick;
     return { tick, lists, answers };
@@ -220,6 +221,10 @@ export class Beside extends Engine {
 
   find(name) {
     return this.seen.lists[name];
+  }
+
+  filled(name) {
+    return this.seen.answers[`filled ${name}`];
   }
 
   ask(...call) {

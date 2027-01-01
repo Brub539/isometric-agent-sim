@@ -8,11 +8,11 @@ import { stature } from "./moves.js";
 import { chance } from "./theme.js";
 
 const MOST = 260; // splinters, crumbs and boards that lie about at any time
-const FEW = 40; // clouds of dust
+const FEW = 90; // clouds of dust and smoke
 export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
-const KILLED = ["animals", "people", "fire", "a fall"];
+const KILLED = ["animals", "people", "fire", "a fall", "the mine", "falling stones"];
 const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
 const SERIOUS = 3;
 const HARMLESS = 1; // levels that somebody may fall without raising dust
@@ -30,6 +30,7 @@ const STEAM = [1.25, 1.27, 1.3]; // brighter than anything lit
 const ASHES = 40; // cold fires at any time
 const SHOWS = DAY / 4; // ticks for which arms on the ground can be seen
 const DIRT = [0.9, 0.82, 0.68];
+const SMOKE = [0.86, 0.85, 0.84];
 
 export class Past {
   constructor(land, layout) {
@@ -95,13 +96,6 @@ export class Past {
   burntOut(before, now, time) {
     if (before === now) return;
     const burnt = now.tick - before.tick;
-    this.poured = [];
-    now.pail?.forEach((left, i) => {
-      if (!(left < before.pail[i])) return;
-      const t = this.land.tile(now.px[i], now.py[i]);
-      const wet = [t, t - 1, t + 1, t - this.land.width, t + this.land.width].find((n) => now.doused[n] > before.doused[n] + 0.02);
-      if (wet !== undefined && !this.poured.some(([, , n]) => n === wet)) this.pour(wet, i, before, now, time);
-    });
     before.places.fire.forEach((t) => {
       const left = before.fire[t];
       if (left <= 0) return;
@@ -131,7 +125,7 @@ export class Past {
   }
 
   deaths(before, now, groups) {
-    if (before === now) return;
+    if (before === now || now.bodies) return; // where the dead stay, they are drawn as they are
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] > 0 || now.uid[i] !== before.uid[i] || !(before.energy[i] > 0)) continue;
       const killed = KILLED.includes(DEATHS[now.died[i]]);
@@ -145,7 +139,7 @@ export class Past {
 
   /** What is too old goes, and whatever has been mended is tidied up. */
   age(now, time) {
-    this.dust = this.dust.filter((d) => time - d.born < DUST_LASTS).slice(-FEW);
+    this.dust = this.dust.filter((d) => time - d.born < (d.lasts ?? DUST_LASTS)).slice(-FEW);
     this.bits = this.bits.filter((b) => now.tick - b.since < b.lasts && !(b.leaf && this.mended(b.leaf))).slice(-MOST);
     this.fallen = this.fallen.filter((f) => now.tick - f.since < this.lies(f.killed)).slice(-FALLEN);
     for (const [t, since] of this.raids) if (time - since > RAID_SHOWS) this.raids.delete(t);
@@ -241,6 +235,11 @@ export class Past {
     const way = from ? Math.atan2(from[0] - to[0], from[1] - to[1]) : this.random() * 6.28;
     const [x, y] = [to[0] + 0.3 * Math.sin(way), to[1] + 0.3 * Math.cos(way)];
     for (let k = 0; k < 2; k++) this.throw(x, y, 0.4, way, 0.5, WOOD, now, time, { lasts: DAY / 8 });
+  }
+
+  /** Smoke that rises and drifts off. */
+  smoke(x, y, up, time) {
+    this.dust.push({ x: x + 0.1 * (this.random() - 0.5), y: y + 0.1 * (this.random() - 0.5), up, size: 0.34, shows: false, born: time, turn: this.random() * 6.28, colour: SMOKE, lasts: 3.4, rises: 1.7, drifts: 0.7 });
   }
 
   thud(at, time) {

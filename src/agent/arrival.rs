@@ -13,9 +13,17 @@ const LOOKED_AT: usize = 200;
 /// People in a family, on average: a couple, their children, and sometimes the mother's mother.
 const FAMILY: usize = 5;
 /// Families in a band [real: bands of hunter-gatherers hold a few dozen people, Hill et al. 2011].
-const BAND: usize = 6;
+pub const BAND: usize = 6;
+/// On a large map bare land can go on for longer than anybody walks for wood: how far around the place some has to
+/// stand, and how much of it, in tiles full of trees, is as good as any.
+const AROUND_WOOD: i32 = 14;
+const WOOD_ENOUGH: f64 = 100.0;
 /// Tiles between the landing places of two bands.
 const APART: i32 = 20;
+/// On a large map every second band lands beside the one before, no further off than this, so that each has
+/// somebody to meet. The others look for a shore of their own, so far from everybody or on another isle.
+const NEIGHBOURS: i32 = 40;
+const OWN_SHORE: i32 = 60;
 
 impl World {
     /// Lands about so many people.
@@ -41,7 +49,7 @@ impl World {
     }
 
     /// Squared distance between two tiles.
-    fn apart(&self, t: usize, n: usize) -> i32 {
+    pub(crate) fn apart(&self, t: usize, n: usize) -> i32 {
         let ((x, y), (nx, ny)) = (self.map.grid.place(t), self.map.grid.place(n));
         (nx - x).pow(2) + (ny - y).pow(2)
     }
@@ -50,12 +58,15 @@ impl World {
     /// far from where others landed.
     pub fn landing_place(&mut self, taken: &[usize]) -> usize {
         let grid = self.map.grid;
+        let great = grid.w.min(grid.h) >= GREAT;
+        let looks = if great { 3 * LOOKED_AT } else { LOOKED_AT };
         let mut best = (0.0, taken.first().copied().unwrap_or(self.map.land[0] as usize));
-        for _ in 0..LOOKED_AT {
+        for _ in 0..looks {
             let t = self.map.land[self.rng.below(self.map.land.len())] as usize;
             if taken.iter().any(|&camp| self.apart(t, camp) < APART * APART) {
                 continue;
             }
+            let fits = !great || self.lands_well(t, taken);
             let (x, y) = grid.place(t);
             let (mut sea, mut water, mut food) = (false, 0.0, 0.0);
             for dy in -AROUND_CAMP..=AROUND_CAMP {
@@ -68,12 +79,37 @@ impl World {
                     food += if plant >= 0 { self.food_on(plant as usize) } else { 0.0 };
                 }
             }
-            let score = food * f64::min(water / 3.0, 1.0) * if sea { 1.0 } else { 0.3 };
+            let fits = if fits { 1.0 } else { 0.1 };
+            let wood = if great { 0.1 + 0.9 * (self.wood_around(t) / WOOD_ENOUGH).min(1.0) } else { 1.0 };
+            let score = food * f64::min(water / 3.0, 1.0) * if sea { 1.0 } else { 0.3 } * fits * wood;
             if score > best.0 {
                 best = (score, t);
             }
         }
         best.1
+    }
+
+    /// Tiles full of trees in reach of a camp on tile t, on ground that one can walk to it from.
+    fn wood_around(&self, t: usize) -> f64 {
+        let (x, y) = self.map.grid.place(t);
+        let reach = -AROUND_WOOD..=AROUND_WOOD;
+        reach
+            .clone()
+            .flat_map(|dy| reach.clone().filter_map(move |dx| self.map.grid.tile(x + dx, y + dy)))
+            .filter(|&n| self.map.isle[n] == self.map.isle[t])
+            .map(|n| self.tiles.trees[n])
+            .sum()
+    }
+
+    /// Does tile t suit the next band on a large map, with the others where they are?
+    fn lands_well(&self, t: usize, taken: &[usize]) -> bool {
+        let same_isle = |camp: usize| self.map.isle[camp] == self.map.isle[t];
+        match taken {
+            [.., last] if taken.len() % 2 == 1 => {
+                same_isle(*last) && self.apart(t, *last) <= NEIGHBOURS * NEIGHBOURS
+            }
+            _ => !taken.iter().any(|&c| same_isle(c) && self.apart(t, c) < OWN_SHORE * OWN_SHORE),
+        }
     }
 
     fn land_family(&mut self, t: usize) {

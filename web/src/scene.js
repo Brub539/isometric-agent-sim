@@ -2,14 +2,28 @@
 // the eye does.
 
 import { Animals } from "./animals.js";
+import { Bodies } from "./bodies.js";
+import { Currents } from "./currents.js";
 import { Dung } from "./dung.js";
+import { Hay } from "./hay.js";
+import { Boats } from "./boats.js";
+import { Buckets } from "./buckets.js";
 import { Buildings } from "./buildings.js";
+import { Fog } from "./fog.js";
+import { Cut, Diggings, Mouths } from "./below.js";
+import { Fish } from "./fish.js";
+import { Falls } from "./falls.js";
 import { Fires } from "./fires.js";
+import { Fishes } from "./shoals.js";
+import { Holes } from "./holes.js";
+import { Floods } from "./floods.js";
 import { Food } from "./food.js";
 import { Picture, Shade } from "./gl.js";
 import { BLOCK } from "./groups.js";
+import { pathways } from "./lanes.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
+import { Lava } from "./lava.js";
 import { Ladders } from "./ladders.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
@@ -17,14 +31,21 @@ import { Mines } from "./mines.js";
 import { Pillars } from "./pillars.js";
 import { Posts } from "./posts.js";
 import { People } from "./people.js";
+import { Plumes } from "./plumes.js";
+import { Drives } from "./drives.js";
 import { Pins } from "./pins.js";
 import { Plants } from "./plants.js";
 import { Plots } from "./plots.js";
 import { Rain } from "./rain.js";
+import { Talk } from "./talk.js";
+import { Teams } from "./teams.js";
 import { Terrain } from "./terrain.js";
 import { Trees } from "./trees.js";
+import { Reeds } from "./reeds.js";
+import { Tides } from "./tides.js";
 import { Traces } from "./traces.js";
 import { Weapons } from "./weapons.js";
+import { Sounds } from "./sounds.js";
 import { Works } from "./works.js";
 import { Water } from "./water.js";
 import { project } from "./matrix.js";
@@ -36,6 +57,10 @@ const AHEAD = 0.62; // of the distance to the eye: how far around its middle sha
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
 const NEAR_BY = 0.5; // and how much of it shows from close by
 const CALM = 0.3; // seconds at least between two times that changed ground and turned waters are laid anew
+const SLOW = new Set([Reeds, Plants, Plots, Dung, Mines, Pillars, Posts]); // what changes little from one look to the next
+const WAITS = 0.25; // seconds that such things may wait while the eye rests
+const LAMP = 200; // the tick whose light the cut island is seen in: a morning
+const DEPTHS = [0.055, 0.09, 0.11]; // around it
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -44,11 +69,21 @@ export class Scene {
     this.shade = new Shade(gl, 3, SHADE);
     this.terrain = new Terrain(gl);
     this.water = new Water(gl);
+    this.cut = new Cut(gl);
+    this.currents = new Currents(gl);
+    this.falls = new Falls(gl);
+    this.floods = new Floods(gl);
+    this.tides = new Tides(gl);
+    this.fog = new Fog(gl);
+    this.lava = new Lava(gl);
+    this.plumes = new Plumes(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts, Ladders, Pins, Buildings].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
-    this.solids.push(this.fires, this.traces);
+    this.sounds = new Sounds(gl);
+    this.dead = new Bodies(gl);
+    this.solids.push(this.fires, this.traces, this.dead, this.sounds);
     gl.enable(gl.DEPTH_TEST);
   }
 
@@ -63,11 +98,35 @@ export class Scene {
     this.squares?.drop();
     this.squares = new Picture(this.gl, 6, land.width, land.height);
     this.ruled = undefined;
+    this.plague?.drop();
+    this.plague = new Picture(this.gl, 7, land.width, land.height);
+    this.ailed = undefined;
+    this.paths?.drop();
+    this.paths = new Picture(this.gl, 8, land.width, land.height);
+    this.paved = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
+    this.currents.begin(land);
+    this.falls.begin(land);
+    this.floods.begin();
+    this.tides.begin();
+    this.fog.begin();
+    this.lava.begin();
+    this.plumes.begin();
     land.changed.clear();
-    this.calm = CALM;
+    this.waits = 0;
     this.built = this.seen = undefined;
+  }
+
+  /** Lays ground and waters anew where they have changed, each in a frame of its own. */
+  *relay(land) {
+    const changed = [...land.changed];
+    land.changed.clear();
+    for (const drawn of [this.terrain, this.water]) {
+      drawn.renew(changed);
+      yield;
+    }
+    this.falls.begin(land);
   }
 
   /** Fits the canvas to its box. `share` of its full resolution is enough while time is short. */
@@ -85,14 +144,10 @@ export class Scene {
       Object.assign(this, { built: view.built, moved: view.land.moved });
       this.ground.stale();
     }
-    this.calm += dt;
-    const { changed } = view.land;
-    if (changed.size && this.calm > CALM) {
-      for (const drawn of [this.terrain, this.water]) drawn.renew(changed);
-      changed.clear();
-      this.calm = 0;
-    }
-    this.ground.look(view.now, view.mean);
+    if (view.land.changed.size) view.chores.begin("land", CALM, () => this.relay(view.land));
+    this.ground.look(view.now, view.mean, view.chores);
+    for (const drawn of [this.floods, this.tides, this.fog, this.lava]) drawn.look(view.now, view.land, view.chores);
+    this.plumes.look(view.now, view.land, view.dust);
     const claimed = `${view.groups.seen} ${view.selected}`;
     if (this.claimed !== claimed && view.groups.land) {
       const land = view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]);
@@ -103,11 +158,22 @@ export class Scene {
       this.ruled = view.grid.version;
       this.squares.load(view.grid.picture);
     }
-    const still = this.still(view);
-    this.solids.forEach((kind) => kind.gather(view, dt, still));
+    if (view.ailing && this.ailed !== view.now) this.ail(view.now);
+    if (view.now.quarters && this.paved !== view.now.quarters) {
+      this.paved = view.now.quarters;
+      this.paths.load(pathways(view.now.quarters, view.land));
+    }
+    const { still, rests } = this.still(view);
+    this.waits += dt;
+    const waits = rests && this.waits < WAITS;
+    if (!waits) this.waits = 0;
+    for (const kind of this.solids) kind.gather(view, dt, still || (waits && SLOW.has(kind.constructor)), rests);
+    const under = view.stack;
+    if (under.on) this.cut.look(under);
     const scene = this.describe(view);
     const everything = () => {
-      this.terrain.draw(scene, inSight(scene.view, view.land));
+      if (under.on) this.cut.draw(scene);
+      else this.terrain.draw(scene, inSight(scene.view, view.land));
       this.solids.forEach((kind) => kind.draw(scene));
     };
     if (this.frame++ % (this.share < SMALL ? 2 : 1) === 0) {
@@ -120,26 +186,49 @@ export class Scene {
     gl.clearColor(...scene.haze, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     everything();
-    this.water.draw(scene, inSight(scene.view, view.land));
+    this.lava.draw(scene);
+    const sees = inSight(scene.view, view.land);
+    if (!under.on) {
+      this.water.draw(scene, sees);
+      this.tides.draw(scene, sees);
+      this.currents.draw(scene, sees);
+      this.falls.draw(scene, sees);
+      this.floods.draw(scene);
+    }
     this.traces.veil(scene);
+    this.dead.veil(scene);
+    this.sounds.veil(scene);
     this.fires.shine(scene);
+    this.plumes.draw(scene, sees);
+    this.fog.draw(scene, sees);
     this.rain.draw(scene);
+    this.solids.find((kind) => kind instanceof Drives).veil(scene);
   }
 
-  /** Whether the last picture was of the same tick from the same place. What neither moves nor passes from one
-   * look into another then stays on the graphics chip as it is. */
-  still({ now, camera }) {
+  /** Which ground is fouled, and where it smells of the dead. */
+  ail(now) {
+    this.ailed = now;
+    const picture = new Uint8Array(4 * now.moist.length);
+    for (let t = 0; t < now.moist.length; t++) [picture[4 * t], picture[4 * t + 1]] = [255 * Math.min(1, now.foul?.[t] ?? 0), 255 * Math.min(1, now.reek?.[t] ?? 0)];
+    this.plague.load(picture);
+  }
+
+  /** Whether the last picture was of the same tick from the same place, or at least from there. What neither moves
+   * nor passes from one look into another then stays on the graphics chip as it is. */
+  still({ now, camera, stack: under }) {
     const { view, wide, high } = camera;
-    const seen = [now, wide, high, ...view];
-    const same = this.seen?.every((v, k) => v === seen[k]) ?? false;
-    this.seen = seen;
-    return same;
+    const seen = [wide, high, under.on, under.cut, under.version, ...view];
+    const rests = this.seen?.every((v, k) => v === seen[k]) ?? false;
+    const still = rests && this.last === now;
+    Object.assign(this, { seen, last: now });
+    return { still, rests };
   }
 
   /** Everything the shaders ask for, by its name there. */
   describe(view) {
     const { camera, land, now } = view;
-    const sky = light(now.tick, view.season(), view.storm);
+    // Below the grass there is no day: whoever watches brings a lamp.
+    const sky = view.stack.on ? light(LAMP, 0, 0) : light(now.tick, view.season(), view.storm);
     const { x, y, far } = camera.now;
     return {
       ...sky,
@@ -151,8 +240,9 @@ export class Scene {
       span: Math.min(far * 0.4, 30),
       time: view.moves.time % 1000,
       storm: view.storm,
+      wind: view.fleet.wind,
       snows: snow(land.warmth[land.tile(x, y)], view.mean) > 0 ? 1 : 0,
-      haze: HAZE.map((c, k) => c * Math.min(1, 1.6 * Math.sqrt(sky.skyLight[k] + sky.sunLight[k] / 2))),
+      haze: view.stack.on ? DEPTHS : HAZE.map((c, k) => c * Math.min(1, 1.6 * Math.sqrt(sky.skyLight[k] + sky.sunLight[k] / 2))),
       size: [land.width, land.height],
       ring: view.ring(),
       interest: view.interest(),
@@ -163,7 +253,10 @@ export class Scene {
       rivals: this.claims[1],
       claiming: NEAR_BY + (1 - NEAR_BY) * clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])),
       squares: this.squares,
+      paths: this.paths,
       gridding: view.grid?.on && view.grid.picture ? 1 : 0,
+      plague: this.plague,
+      ailing: view.ailing ? 1 : 0,
       shade: this.shade,
     };
   }

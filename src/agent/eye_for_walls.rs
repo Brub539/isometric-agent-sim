@@ -35,7 +35,7 @@ impl World {
     /// 1 if the wind blows from one tile straight to the other, -1 if it blows the other way.
     fn downwind(&self, from: usize, to: usize) -> f32 {
         let ((x, y), (tx, ty)) = (self.map.grid.place(from), self.map.grid.place(to));
-        let (sx, sy) = SIDES[self.map.wind];
+        let (sx, sy) = SIDES[self.air.side];
         let along = (tx - x) * sx + (ty - y) * sy;
         let aside = (tx - x) * sy - (ty - y) * sx;
         if aside == 0 {
@@ -79,6 +79,9 @@ impl World {
     pub(crate) fn see_near(&self, i: usize, here: usize, t: usize, near: f32, place: &mut [f32; PLACE]) {
         let thing = self.things[t];
         place[P_NEAR] = near;
+        if self.boating {
+            place[P_TAIL] = self.tail_wind(here, t).clamp(-1.5, 1.5) as f32;
+        }
         place[P_UNDERFOOT] = (t == here) as u8 as f32;
         for (look, amount) in [(thing.plant, thing.leaves), (thing.pile, thing.heap)] {
             if look != NOTHING {
@@ -93,6 +96,7 @@ impl World {
         place[P_COVER] = self.in_cover(t) as u8 as f32;
         self.see_walls(here, t, near, place);
         self.see_ground(i, here, t, near, place);
+        self.see_bodies(t, near, place);
         self.see_grain(t, near, place);
     }
 }

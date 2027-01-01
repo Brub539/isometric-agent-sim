@@ -53,7 +53,7 @@ button {
   padding: 0 14px;
   cursor: pointer;
 }
-button[aria-pressed="true"]:not(#play) {
+button[aria-pressed="true"] {
   color: var(--surface);
   background: var(--ink);
 }
@@ -62,126 +62,458 @@ button[aria-pressed="true"]:not(#play) {
   outline-offset: 2px;
 }
 
-/* What floats over the island. */
-#views,
-#controls {
+/* What floats over the island, from the bottom up: the bar, what happened last, and at most one panel. */
+#below {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  margin: 0 auto;
   display: flex;
-  gap: 4px;
-  padding: 5px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: min(480px, calc(100% - 16px));
+  max-height: calc(100% - 20px);
+  pointer-events: none;
+}
+#below > * {
+  pointer-events: auto;
+}
+#bar,
+#speeds,
+.panel {
   border-radius: 15px;
   background: var(--surface);
   box-shadow: 0 4px 18px rgb(8 30 42 / 0.25);
 }
-#views {
-  position: fixed;
-  z-index: 2;
-  top: 12px;
-  left: 12px;
+#bar {
+  display: flex;
+  gap: 2px;
+  padding: 5px;
 }
-#controls {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  translate: -50%;
-  width: max-content;
-  white-space: nowrap;
+#bar button {
+  padding: 0 13px;
 }
 #speeds {
   display: flex;
+  padding: 5px;
 }
-/* Tools to shape the land, over the other buttons while they are open. */
-#shaping {
-  flex: 1 1 100%;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line);
+#speeds button {
+  min-width: 44px;
+  padding: 0 9px;
 }
-#shaping div {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 2px;
+#speed {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
 }
-#shaping button {
-  padding: 0 2px;
-  font-size: 14px;
-}
-#shaping p {
+#news {
+  flex: none; /* a long line wraps, it is never cut */
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  max-width: 100%;
   min-height: 40px;
-  padding: 6px 8px 0;
+  padding: 8px 14px;
   font-size: 13px;
-  white-space: normal;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+  color: #ffffff;
+  background: rgb(10 34 46 / 0.78);
 }
-:is(.shaping, .placing, .limiting) #controls {
-  flex-wrap: wrap;
-  justify-content: center;
-  width: min(600px, calc(100vw - 16px));
+#news time {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
-/* The grid: which squares a building could take. */
-#limits {
-  flex: 1 1 100%;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line);
+#news::after {
+  content: "›";
+  font-size: 18px;
+  line-height: 1;
 }
-#limits > div:first-child {
+#news b {
+  margin-right: 6px;
+}
+#legend {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 2px;
-}
-#limits p {
-  margin: 0;
-  padding: 6px 8px;
+  padding: 7px 14px;
+  border-radius: 10px;
   font-size: 13px;
-  white-space: normal;
+  color: #ffffff;
+  background: rgb(10 34 46 / 0.78);
 }
-#limits .rows {
-  max-height: min(34dvh, 300px);
+#driving {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #ffffff;
+  background: rgb(10 34 46 / 0.86);
+}
+#driving div {
+  display: flex;
+  gap: 8px;
+}
+#driving div:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#driving button {
+  min-height: 44px;
+  padding: 0 14px;
+}
+.dot::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 5px;
+  background: var(--group);
+}
+.panel {
+  width: 100%;
+  min-height: 0;
+  max-height: 460px;
+  padding: 0 16px 16px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-#limits ul {
+#sheet > header {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 -16px;
+  padding: 6px 6px 2px 16px;
+  background: var(--surface);
+}
+.panel h1 {
+  font-size: 18px;
+}
+.panel h2 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.panel p {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.panel ul,
+.panel ol {
   margin: 0;
-  padding: 0 8px;
+  padding: 0;
   list-style: none;
 }
-#limits li {
+.wide {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+}
+.wide:not(.main),
+.panel .acts button {
+  color: var(--press);
+  background: var(--wash);
+}
+.panel summary,
+#inside summary {
+  padding: 11px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel summary small {
+  display: block;
+  font-weight: 400;
+  color: var(--soft);
+}
+.panel details {
+  border-top: 1px solid var(--line);
+}
+/* One of a few. */
+.pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.pick button {
+  min-height: 44px;
+  padding: 3px 4px;
+  font-size: 14px;
+  line-height: 1.25;
+}
+:is(.pick, .chips, .limits) button:not([aria-pressed="true"], li button) {
+  background: var(--wash);
+}
+.pick small {
+  display: block;
+  font-size: 11px;
+  font-weight: 400;
+}
+#learning .pick {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* What happened: whose story, how far they have come, and each thing with its day. */
+.chips {
+  display: flex;
+  gap: 5px;
+  margin: 0 -16px;
+  padding: 2px 16px 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chips button {
+  flex: none;
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+.chips button[style]::before,
+.lines b::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 5px;
+  background: var(--group);
+}
+.chips small {
+  margin-left: 6px;
+  font-weight: 400;
+}
+.panel .stages {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.stages li {
+  padding-top: 5px;
+  border-top: 4px solid var(--line);
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--soft);
+}
+.stages .done {
+  border-color: var(--press);
+}
+.stages [aria-current] {
+  font-weight: 700;
+  color: var(--ink);
+}
+.stages .later {
+  border-top-style: dotted;
+}
+#story canvas {
+  width: 100%;
+  height: 84px;
+  margin-top: 10px;
+}
+#story .key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 4px;
+}
+.key span::before {
+  content: "";
+  display: inline-block;
+  width: 12px;
+  height: 4px;
+  margin-right: 5px;
+  border-radius: 2px;
+  vertical-align: middle;
+  background: var(--series);
+}
+.lines {
+  margin-top: 8px !important;
+}
+.lines button {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 14px;
+  font-weight: 400;
+  text-align: left;
+  color: var(--ink);
+}
+.lines b {
+  display: block;
+}
+.lines time {
+  font-weight: 600;
+  color: var(--soft);
+}
+.lines small {
+  display: block;
+  font-weight: 400;
+}
+
+/* What they learned. */
+.changed li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 52px;
+  gap: 10px;
+  align-items: center;
+  min-height: 46px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.changed b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.changed small {
+  display: block;
+  font-weight: 400;
+  color: var(--soft);
+}
+.bars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+  height: 34px;
+}
+.bars i {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--line);
+}
+.bars .on {
+  background: var(--press);
+}
+#learning table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#learning :is(td, th) {
+  padding: 5px 0;
+  border-top: 1px solid var(--line);
+  text-align: right;
+}
+#learning th:first-child {
+  font-weight: 400;
+  text-align: left;
+}
+
+/* The rules of the world. */
+.setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
+  gap: 10px;
+  align-items: center;
+  padding-bottom: 12px;
+  font-size: 14px;
+}
+.setting small {
+  display: block;
+  color: var(--soft);
+}
+.limits > div:first-child {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.limits > div:first-child button {
+  font-size: 14px;
+}
+.limits li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 40px 32px 40px;
   gap: 4px;
   align-items: center;
   min-height: 40px;
   font-size: 14px;
-  white-space: normal;
 }
-#limits .later li {
+.limits .later li {
   grid-template-columns: minmax(0, 1fr) auto;
   min-height: 30px;
 }
-#limits li b {
+.limits li b {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-#limits li button {
+.limits li button {
   min-width: 40px;
   min-height: 38px;
   padding: 0;
   font-size: 18px;
 }
-#limits button:disabled {
-  opacity: 0.4;
-}
-#limits summary {
-  padding: 10px 8px;
+
+/* The animals: how many of each, and their curves. */
+.balance p {
+  padding-bottom: 8px;
   font-size: 14px;
-  cursor: pointer;
 }
-#placing {
-  flex: 1 1 100%;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line);
-  white-space: normal;
+.balance li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px 76px 46px 66px;
+  gap: 6px;
+  align-items: center;
+  min-height: 54px;
+  font-size: 14px;
+}
+.balance li small {
+  display: block;
+  color: var(--soft);
+}
+.balance li b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.balance canvas {
+  width: 100%;
+  height: 36px;
+}
+.balance li button {
+  min-height: 40px;
+  padding: 0;
+  font-size: 14px;
+  background: var(--wash);
+}
+
+/* Building: tools that work with a tap on the island. */
+#shaping div {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+#shaping button {
+  padding: 0 2px;
+  font-size: 14px;
+}
+/* One of two islands beside each other: whatever both need stands outside. */
+.paired :is(#below, #map) {
+  display: none;
+}
+#shaping p,
+#placing p {
+  min-height: 38px;
 }
 #placing div {
   display: flex;
   gap: 4px;
+  margin-top: 8px;
 }
 #placing select {
   flex: 1 1 0;
@@ -198,18 +530,11 @@ button[aria-pressed="true"]:not(#play) {
   flex: none;
   padding: 0 10px;
 }
-#placing p {
-  min-height: 42px;
-  padding: 6px 8px 2px;
-  font-size: 13px;
-}
 #placing ul {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
-  margin: 0;
-  padding: 0 8px;
-  list-style: none;
+  margin-top: 4px;
   font-size: 12px;
   color: var(--soft);
 }
@@ -221,6 +546,66 @@ button[aria-pressed="true"]:not(#play) {
   margin-right: 5px;
   border-radius: 2px;
   background: var(--square);
+}
+/* The cut through the island. */
+#cutting {
+  width: min(480px, 100%);
+  padding: 6px;
+}
+#cutting div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#cutting .how button {
+  flex: none;
+  width: 52px;
+  height: 48px;
+  padding: 0;
+  font-size: 18px;
+  color: var(--ink);
+  background: var(--wash);
+}
+#cutting input {
+  flex: 1 1 0;
+  height: 48px;
+  accent-color: var(--press);
+}
+#cutting output {
+  flex: 1 1 0;
+  padding: 0 8px;
+  font-weight: 600;
+}
+/* On a small screen whoever is looked at comes first. */
+@media (max-width: 700px) {
+  .watching #cutting {
+    display: none;
+  }
+}
+#cutting .where button {
+  flex: none;
+  color: var(--press);
+}
+#cutting ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-height: 22px;
+  margin: 0;
+  padding: 0 8px 2px;
+  list-style: none;
+  font-size: 13px;
+  color: var(--soft);
+}
+#cutting li:not(.none)::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  border-radius: 3px;
+  background: var(--ore);
+  box-shadow: 0 0 0 1px rgb(127 145 152 / 0.6);
 }
 #placing .fits {
   --square: #46c06d;
@@ -242,11 +627,7 @@ button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-#speeds button {
-  min-width: 40px;
-  padding: 0 9px;
-}
-#play {
+#bar #play {
   width: 46px;
   padding: 0;
 }
@@ -259,7 +640,7 @@ button:disabled {
   border-width: 8px 0 8px 14px;
   border-left-color: currentColor;
 }
-#play[aria-pressed="true"]::before {
+#play[data-on="true"]::before {
   width: 14px;
   height: 16px;
   border-width: 0 5px;
@@ -280,6 +661,7 @@ button:disabled {
   cursor: grab;
 }
 #clock {
+  max-width: calc(100% - 176px); /* beside the map */
   position: absolute;
   right: 12px;
   top: 12px;
@@ -304,6 +686,23 @@ button:disabled {
   font-size: 13px;
   white-space: pre-line;
 }
+#wind {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-top: 3px;
+  font-size: 13px;
+}
+#wind[hidden] {
+  display: none;
+}
+#wind i {
+  width: 16px;
+  height: 16px;
+  background: #ffffff;
+  clip-path: polygon(50% 0, 92% 46%, 62% 40%, 62% 100%, 38% 100%, 38% 40%, 8% 46%);
+}
 #sky {
   position: relative;
   display: block;
@@ -324,19 +723,8 @@ button:disabled {
   box-shadow: 0 0 0 1px rgb(10 34 46 / 0.6);
 }
 /* Whose home is open. */
-#house {
-  position: absolute;
-  left: 12px;
-  bottom: 84px;
-  width: min(340px, calc(100% - 24px));
-  padding: 12px 16px 14px;
-  border-radius: 15px;
-  background: var(--surface);
-  box-shadow: 0 4px 18px rgb(8 30 42 / 0.25);
-}
 #house h1 {
-  margin-bottom: 8px;
-  font-size: 19px;
+  padding: 13px 0 8px;
 }
 #house dl {
   display: grid;
@@ -345,48 +733,31 @@ button:disabled {
   margin: 0;
   font-size: 14px;
 }
-#house {
-  max-height: min(60%, calc(100% - 170px));
-  overflow-y: auto;
-}
 #house dd {
   white-space: pre-line;
 }
-#house h2 {
-  margin: 12px 0 5px;
-  font-size: 14px;
+#house .acts {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
 }
-#village div {
+#village {
+  margin-top: 10px;
+}
+#offers {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
-#village button {
+#offers button {
   flex: 1 1 auto;
-  min-height: 36px;
   padding: 0 9px;
   font-size: 13px;
   color: var(--press);
   background: var(--wash);
 }
-#village button[aria-pressed="true"] {
-  color: #ffffff;
-  background: var(--press);
-}
-#reply {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--soft);
-}
 #reply:empty {
   display: none;
-}
-#dedicate,
-#theirs {
-  width: 100%;
-  margin-top: 10px;
-  color: var(--press);
-  background: var(--wash);
 }
 #house dt {
   color: var(--soft);
@@ -403,16 +774,25 @@ button:disabled {
 #map {
   position: absolute;
   left: 12px;
-  top: 74px;
+  top: 12px;
   width: 140px;
   height: 140px;
   border-radius: 12px;
   background: rgb(10 34 46 / 0.6);
 }
-#views[hidden] + #stage #map {
-  top: 12px;
+.visiting #map {
+  top: 64px;
 }
-#train,
+/* A map of a large world, opened. */
+.map-open #map {
+  z-index: 3;
+  left: 50%;
+  top: 50%;
+  translate: -50% -56%;
+  width: min(calc(100vw - 16px), 62vh, 560px);
+  height: min(calc(100vw - 16px), 62vh, 560px);
+  background: rgb(10 34 46 / 0.86);
+}
 .main {
   color: #ffffff;
   background: var(--press);
@@ -427,10 +807,59 @@ button:disabled {
 }
 #brain {
   display: none;
-  flex-direction: column;
-  gap: 14px;
+  align-content: start;
+  gap: 12px;
   padding: 14px 20px 20px;
+  overflow-y: auto;
   background: var(--surface);
+}
+#brain h2 {
+  margin-bottom: 4px;
+  font-size: 14px;
+}
+/* Why they do it: how likely it was, and beside each reason how likely it would have been without. */
+#why p {
+  font-size: 14px;
+  color: var(--soft);
+}
+#why ul {
+  display: grid;
+  gap: 9px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#why li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  align-items: baseline;
+  font-weight: 600;
+}
+#why span {
+  flex: 1;
+}
+#why small {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
+}
+#why li > i {
+  flex: 0 0 100%;
+  height: 7px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #8fb8ea var(--was), var(--line) 0);
+}
+#why li > i i {
+  display: block;
+  height: 100%;
+  min-width: 3px;
+  border-radius: 4px;
+  background: var(--press);
+}
+#why .against span::before {
+  content: "Against it: ";
+  font-weight: 400;
 }
 aside header {
   display: flex;
@@ -483,40 +912,25 @@ aside h1::before,
   color: var(--soft);
   font-variant-numeric: tabular-nums;
 }
+#inside {
+  border-top: 1px solid var(--line);
+}
 #network {
   width: 100%;
-  flex: 1 1 60%;
-  height: 60%;
-  min-height: 0;
+  height: 420px;
   cursor: pointer;
 }
 #memory {
   width: 100%;
-  flex: 0 1 200px;
-  min-height: 0;
+  height: 140px;
+  margin-top: 10px;
 }
 body[data-view="island"].watching {
-  grid-template-columns: minmax(0, 1fr) min(560px, 44vw);
+  grid-template-columns: minmax(0, 1fr) min(440px, 40vw);
 }
 body[data-view="island"].watching #brain {
-  display: flex;
+  display: grid;
 }
-#training {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 10px;
-  font-weight: 600;
-  color: var(--soft);
-}
-#training input {
-  width: 110px;
-  accent-color: var(--ink);
-}
-#training output {
-  min-width: 74px;
-}
-
 /* Training, one phase at a time. What one presses is at the bottom, where a thumb is. */
 #school {
   display: grid;
@@ -857,13 +1271,7 @@ body[data-view="island"].watching #brain {
   font: 12px/1.4 ui-monospace, monospace;
 }
 
-/* What was found. */
-#results {
-  width: min(100%, 1100px);
-  margin: 0 auto;
-  padding: 76px 16px 24px;
-  overflow-y: auto;
-}
+/* What was measured, a card for each question. */
 article {
   padding: 16px 18px;
   border-radius: 16px;
@@ -918,9 +1326,8 @@ article:not(.story) li {
   padding: 8px 0;
   border-top: 1px solid var(--line);
 }
-.cards {
-  columns: 2 380px;
-  gap: 16px;
+#results article {
+  padding: 12px 0;
 }
 #results article {
   margin-bottom: 16px;
@@ -941,12 +1348,11 @@ article:not(.story) li {
 .old article:not(.warning) {
   opacity: 0.55;
 }
-body:not([data-view="results"]) #results,
 body:not([data-view="sizes"]) #sizes,
 body:not([data-view="train"]) #school,
 body:not([data-view="island"]) :is(#stage, #brain),
-body[data-view="train"] #views,
-.visiting :is(#new, #training, #train, #views) {
+.visiting :is(#new, #bar [value="learning"]),
+:is(.watching, .reading, .cutting) :is(#news, #legend) {
   display: none;
 }
 #tip {
@@ -962,61 +1368,46 @@ body[data-view="train"] #views,
   pointer-events: none;
 }
 
+/* Where nothing but the island is to be seen: a way back to it. */
+#sizes .home {
+  right: auto;
+  left: 12px;
+}
+
+/* On a wide screen a panel stands at the side, so that the island stays in sight. */
+@media (min-width: 821px) {
+  .panel {
+    position: fixed;
+    left: 12px;
+    bottom: 76px;
+    width: 390px;
+    max-height: calc(100dvh - 240px);
+  }
+}
 @media (max-width: 820px) {
   body[data-view="island"].watching {
-    grid-template: minmax(0, 40fr) minmax(0, 60fr) / minmax(0, 1fr);
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
   }
   #brain {
-    padding: 6px 12px 12px;
-    gap: 6px;
+    max-height: 58dvh;
+    gap: 8px;
+    padding: 6px 14px 16px;
   }
-  #memory {
-    flex-basis: 120px;
+  #network {
+    height: 300px;
   }
-  #diary li:nth-child(n + 4) {
-    display: none;
+  .panel {
+    max-height: 48dvh;
   }
-  #controls {
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: calc(100vw - 16px);
-  }
-  #house {
-    bottom: 164px;
-  }
-  #controls button {
-    padding: 0 9px;
-  }
-  #controls > button {
-    padding: 0 5px;
-    font-size: 14px;
-  }
-  #controls #play {
-    padding: 0;
-  }
-  #controls #shaping button {
-    padding: 0 2px;
-  }
-  :is(.shaping, .placing, .limiting) #speeds button {
-    min-width: 36px;
-    padding: 0 5px;
-  }
-  .watching #controls {
-    bottom: 8px;
-  }
-  #controls #placing button {
-    padding: 0 10px;
+  #sheet:has(#build:not([hidden])) {
+    max-height: 40dvh;
   }
   #sizes {
     grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr);
   }
-  .watching :is(#training, #shape, #grid, #limit, #meet),
-  .placing #shape,
-  .shaping #grid,
-  .shaping #limit,
-  .placing #limit,
-  .limiting :is(#grid, #shape),
-  :is(.shaping, .placing, .limiting) :is(#new, #training, #train, #meet) {
-    display: none;
+}
+@media (max-width: 400px) {
+  #bar button {
+    padding: 0 10px;
   }
 }

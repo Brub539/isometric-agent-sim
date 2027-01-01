@@ -2,7 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::passage::Who;
+use crate::world::passage::{Step, Who};
 
 impl World {
     /// What is underfoot: a river that has run dry is sand, ice walks like snow, and a floor like rock.
@@ -10,6 +10,10 @@ impl World {
     pub fn ground_at(&self, t: usize) -> u8 {
         if self.map.floored(t) {
             ROCK
+        } else if self.is_bare(t) {
+            SAND
+        } else if self.is_flooded(t) {
+            FRESH
         } else if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
             if self.tiles.ice[t] {
                 SNOW
@@ -31,17 +35,36 @@ impl World {
         free
     }
 
+    /// Somebody at the edge of a tile who steps across its corner may come out on the tile beside the one they want. If it
+    /// is too tall a step from there, they would turn back and come out there again, for ever. So they keep to their own
+    /// tile and move along its edge first.
+    fn comes_out_wrong(&self, i: usize, t: usize, a: usize, (nx, ny): (f64, f64)) -> bool {
+        let here = self.ground(i);
+        if !self.map.steep || STEP_X[a] == 0 || STEP_Y[a] == 0 || here != t {
+            return false;
+        }
+        let ((x, y), grid) = (self.map.grid.place(t), self.map.grid);
+        let Some(there) = grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return false };
+        let Some(on) = grid.tile(nx.floor() as i32, ny.floor() as i32) else { return false };
+        // Most ground is level.
+        let level = |n: usize| (self.map.lies(n) - self.map.lies(there)).abs() <= MAX_STEP;
+        on != t && on != there && !level(on) && level(t) | matches!(self.step_into(t, there, Who::Person(i)), Step::Climb(_))
+    }
+
     pub fn stride(&self, i: usize, kind: u8) -> f64 {
         let dung = 0.2 * self.agents.dung[i] / ARMFUL;
         let load = 1.0
-            - 0.2 * self.agents.held[i] / HANDS
+            - 0.2 * self.agents.held[i] / HANDS / if self.keeps_grain { self.lightness(i) } else { 1.0 }
             - self.burden(i, LOAD_SLOWS)
             - dung
-            - PAIL_SLOWS * self.agents.pail[i];
+            + if matches!(self.agents.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) { HURRIES } else { 0.0 }
+            - HAY_SLOWS * self.agents.hay[i] / HAY_LOAD
+            - PAIL_SLOWS * self.agents.pail[i]
+            - CASK_SLOWS * self.agents.cask[i] as u8 as f64;
         let path = 1.0 + PATHS_HELP * self.tiles.worn[self.ground(i)];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
+        BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i) * self.led_pace(i)
     }
 
     /// What the slope ahead does to the cost of a step.
@@ -64,15 +87,19 @@ impl World {
         if let Some(cost) = self.climb(i, t, a, (nx, ny)) {
             return cost;
         }
-        if !self.try_move(i, nx, ny) {
+        let cuts = self.comes_out_wrong(i, t, a, (nx, ny));
+        if cuts || !self.try_move(i, nx, ny) {
             let slides = STEP_X[a] != 0 && STEP_Y[a] != 0;
             far = v * D;
-            if !(slides && (self.try_move(i, nx, y) || self.try_move(i, x, ny))) {
+            let stays = |x: f64, y: f64| !cuts || self.map.grid.tile(x.floor() as i32, y.floor() as i32) == Some(t);
+            let (along, down) = (slides && stays(nx, y), slides && stays(x, ny));
+            if !(along && self.try_move(i, nx, y) || down && self.try_move(i, x, ny)) {
                 self.agents.blocked[i] = true;
                 return 0.0;
             }
         }
         self.agents.moved[i] = far;
+        self.plow_behind(i, far);
         if self.ground(i) != t {
             self.tread(i, self.ground(i));
         }
@@ -81,15 +108,16 @@ impl World {
         let load = self.agents.mass[i]
             + 0.2 * self.agents.held[i]
             + self.burden(i, LOAD_WEIGHT)
+            + self.bier(i, BIER_WEIGHS)
             + PAIL_WEIGHT * self.agents.pail[i];
         WALK_COST * far * load * EFFORT[kind as usize] * hill
     }
 
-    /// A river takes swimmers along.
+    /// A river or a current of the sea takes swimmers along.
     pub fn float(&mut self, i: usize, t: usize) {
-        let (fx, fy) = (self.map.flowx[t], self.map.flowy[t]);
-        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] && !self.map.floored(t) {
-            self.try_move(i, self.agents.x[i] + fx * CURRENT, self.agents.y[i] + fy * CURRENT);
+        let (dx, dy) = self.map.carries(t);
+        if (dx != 0.0 || dy != 0.0) && self.swims(t) {
+            self.try_move(i, self.agents.x[i] + dx, self.agents.y[i] + dy);
         }
     }
 }

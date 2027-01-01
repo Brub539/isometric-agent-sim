@@ -1,45 +1,83 @@
 //! The island: land, water, weather, plants and animals.
 
 use crate::columns::table;
+use crate::constants::{BOAT_KINDS, LOTS, NOBODY};
 
+pub mod alarms;
 pub mod animals;
+pub mod below;
 pub mod blaze;
+pub mod blight;
 pub mod board;
+pub mod boats;
+pub mod bodies;
+pub mod burial;
+pub mod buckets;
+pub mod circle;
 pub mod climate;
+pub mod chores;
+pub mod cores;
 pub mod council;
+pub mod currents;
 pub mod doors;
+pub mod fish;
+pub mod floods;
 mod growth;
 pub mod harvest;
+pub mod haze;
+pub mod hay;
 pub mod heaps;
+pub mod goods;
+pub mod holes;
+pub mod shoals;
+pub mod resting;
+pub mod vaults;
 pub mod ground;
 pub mod herds;
 pub mod holds;
 pub mod homes;
 pub mod hunting;
+pub mod ice;
 pub mod jobs;
+pub mod layout;
+pub mod limits;
+pub mod migrations;
 pub mod ladders;
 pub mod levelling;
-pub mod limits;
+mod lifts;
 pub mod mines;
 pub mod owners;
 pub mod passage;
 pub mod paths;
+pub mod pens;
 pub mod pits;
+pub mod plan;
 pub mod plants;
 pub mod posts;
 pub mod plots;
 pub mod relief;
+mod quakes;
+pub mod salt;
 pub mod rivers;
+pub mod rounds;
+pub mod shores;
 pub mod signs;
+pub mod slides;
 pub mod soil;
 pub mod squares;
 pub mod stores;
 pub mod sunlight;
+pub mod drives;
+pub mod teams;
 pub mod terrain;
+pub mod tides;
 pub mod trees;
 pub mod village;
+pub mod volcano;
 pub mod water;
 pub mod waterworks;
+mod wary;
+pub mod winds;
 pub mod works;
 
 table! {
@@ -52,12 +90,16 @@ table! {
         moist: f64 = 0.0,
         rich: f64 = 0.0,
         grass: f64 = 0.0,
+        /// Roots and acorns that boars dig for, and mice that snakes live on, from 0 to 1.
+        roots: f64 = 0.0,
+        mice: f64 = 0.0,
         plant_at: i32 = -1,
         /// Food that lies here: its look or -1, biomass, poison and bitterness.
         pile_look: i8 = -1,
         pile: f64 = 0.0,
         pile_toxin: f64 = 0.0,
         pile_bitter: f64 = 0.0,
+        pile_foul: f64 = 0.0,
         /// The share of it that is dry grain.
         pile_dry: f64 = 0.0,
         /// Whose it is, see `Whose::code`.
@@ -93,8 +135,19 @@ table! {
         tilled: f64 = 0.0,
         /// How bare feet have trodden the ground, from 0 to 1.
         worn: f64 = 0.0,
+        /// How lately a plow has turned it, from 0 to 1: the weeds lie under.
+        turned: f64 = 0.0,
         /// Nutrients in the dung that lies here, in the measure of `rich`.
         dung: f64 = 0.0,
+        /// How strongly the air here smells of the dead, and how far they have fouled the ground, from 0 to 1.
+        reek: f64 = 0.0,
+        foul: f64 = 0.0,
+        /// Somebody is buried here.
+        grave: bool = false,
+        /// This ground is set aside for the dead.
+        rest: bool = false,
+        /// Hay and straw that lie here, as the energy that an animal gets out of them.
+        hay: f64 = 0.0,
         /// The row of the weapons that lie here, or -1.
         arms: i32 = -1,
         /// Loads of wood, stone and ore that somebody put down here, and how far the topmost stone is cut or
@@ -104,6 +157,8 @@ table! {
         heap_ore: f64 = 0.0,
         heap_earth: f64 = 0.0,
         heap_cut: f64 = 0.0,
+        /// Whose the loads are that lie here, see `Whose::code`: of whoever put down the last.
+        heap_whose: i32 = 0,
     }
 }
 
@@ -144,6 +199,8 @@ table! {
         door: f64 = 0.0,
         /// Barrels, whole ones and what is done of the next.
         barrels: f64 = 0.0,
+        /// Salt for the food that lies here, in pouches.
+        salt: f64 = 0.0,
         /// Firewood by the wall, in loads.
         wood: f64 = 0.0,
         /// Loads of wood and of stone in the walls of a house, HOUSE_LOADS together when it is done.
@@ -163,6 +220,19 @@ table! {
         wide: u8 = 1,
         deep: u8 = 1,
         way: u8 = 0,
+        /// 0 for a home, or which of the core buildings it is, by its number in SIZES. See world/cores.rs.
+        what: u8 = 0,
+        /// It has been finished, and has not fallen in since.
+        sound: bool = false,
+        /// Ticks that a charcoal pit still smolders. What lies in the buildings is goods like any other, see world/goods.rs.
+        smolders: i32 = 0,
+        /// How many mice there are in a granary, from 0 to 1, and the tick in which somebody was last in there.
+        mice: f64 = 0.0,
+        seen: i32 = 0,
+        /// How sound the drum is that hangs there, from 0 for none to 1, or below 0 how much of a log is hollowed out.
+        drum: f64 = 0.0,
+        /// The tick until which nobody here looks for room for a pen again.
+        no_pen: i32 = 0,
     }
 }
 
@@ -174,7 +244,22 @@ table! {
         bow: f64 = 0.0,
         shield: f64 = 0.0,
         arrows: f64 = 0.0,
+        /// How sound a horn is that lies here too.
+        horn: f64 = 0.0,
         /// Whose they are, see `Whose::code`, and since when they have lain here.
+        whose: i32 = 0,
+        since: i32 = 0,
+    }
+}
+
+table! {
+    /// Buckets that stand about. One that isn't sound at all is an empty row.
+    Buckets {
+        tile: u32 = 0,
+        sound: f64 = 0.0,
+        /// How much water is in it, 1 for a full one of a sound make.
+        water: f64 = 0.0,
+        /// Whose it is, see `Whose::code`, and since when it stands here.
         whose: i32 = 0,
         since: i32 = 0,
     }
@@ -189,6 +274,8 @@ table! {
         stone: f64 = 0.0,
         /// It has a doorway, and how much of the door is left: 0 for none, 1 for a sound one.
         gate: bool = false,
+        /// Split rails, that last as long as a whole load would.
+        rails: bool = false,
         door: f64 = 0.0,
         /// Who raised it: a uid, the family, and the tile of their home or -1. Whoever is of that
         /// family or lives in that home knows how its latch opens.
@@ -231,6 +318,8 @@ table! {
         /// How many live there, and how many of those are grown up.
         people: i32 = 0,
         grown: i32 = 0,
+        /// The rows of its core buildings among the homes, in the order of CORES, or -1.
+        core: [i32; 4] = [-1; 4],
         /// Biomass to be kept back for the winter for each of them.
         keep: f64 = 0.0,
         /// Biomass over time: brought by its people, taken as rations, paid for work, and stolen.
@@ -238,6 +327,8 @@ table! {
         shared: f64 = 0.0,
         paid: f64 = 0.0,
         robbed: f64 = 0.0,
+        /// Food that it hands out in a day, as of late.
+        feeds: f64 = 0.0,
     }
 }
 
@@ -252,8 +343,17 @@ table! {
         goal: u8 = 0,
         tile: u32 = 0,
         person: i32 = -1,
+        /// For CARRY: what, as a number of `Good`, and from where, see `Spot::code`.
+        good: u8 = 1,
+        from: i32 = -1,
+        /// It is not paid with food but in turns: whoever does it is served the sooner.
+        turns: bool = false,
+        /// The skill of the best in the village whose trade it is, or -1: see `World::is_asked`.
+        skill: f64 = 0.0,
         /// Work without an end is paid by the time, SHIFT ticks of it with the full wage; else each piece is.
         by_day: bool = false,
+        /// The ore that is meant, for work in a mine: see `agents.seam`.
+        seam: i32 = -1,
         /// The most that is paid for a piece or a shift, and what is offered now: more the longer nobody comes.
         pay: f64 = 0.0,
         offers: f64 = 0.0,
@@ -265,6 +365,65 @@ table! {
         spent: f64 = 0.0,
         since: i32 = 0,
         failed: i32 = 0,
+    }
+}
+
+table! {
+    /// One row for every boat, also for one that is still on the stocks. One without a number is an empty row.
+    Boats {
+        number: i32 = -1,
+        x: f64 = 0.0,
+        y: f64 = 0.0,
+        /// Which way its bow looks, one tile long.
+        bow_x: f64 = 1.0,
+        bow_y: f64 = 0.0,
+        /// How many it has of each part of BOAT_PARTS, which one is being made or -1, and how far that is, from 0 to 1.
+        parts: [f64; BOAT_KINDS] = [0.0; BOAT_KINDS],
+        makes: i32 = -1,
+        begun: f64 = 0.0,
+        /// How sound it is, from 0 to 1, and how full of water.
+        sound: f64 = 1.0,
+        water: f64 = 0.0,
+        /// It lies tied up, or on the stocks.
+        tied: bool = true,
+        /// Whose it is, see `Whose::code`, and the tick in which one of them last used it.
+        whose: i32 = 0,
+        kept: i32 = 0,
+        /// The water that it goes to, or -1; the row of whoever steers, or -1; how many are aboard, and how many
+        /// of them row now, together with what strength.
+        to: i32 = -1,
+        helm: i32 = -1,
+        crew: i32 = 0,
+        rowers: i32 = 0,
+        pull: f64 = 0.0,
+        /// How much of its speed the sails give, and that speed, tiles a tick.
+        sail: f64 = 0.0,
+        speed: f64 = 0.0,
+        /// Since when somebody has waited for others to come aboard, or -1.
+        waits: i32 = -1,
+        /// Loads of each, and food as in the hands.
+        wood: f64 = 0.0,
+        stone: f64 = 0.0,
+        ore: f64 = 0.0,
+        look: i8 = -1,
+        food: f64 = 0.0,
+        toxin: f64 = 0.0,
+        bitter: f64 = 0.0,
+        dry: f64 = 0.0,
+        barrels: f64 = 0.0,
+        /// How much of that food salt has been rubbed into; and whole fish that nobody has cut up yet.
+        cured: f64 = 0.0,
+        whole: f64 = 0.0,
+        /// Rods, worn ones as less, bait, and pouches of salt: see LOTS. How far the next rod is, how many are out now and were in the tick before.
+        lots: [f64; LOTS] = [0.0; LOTS],
+        rod_done: f64 = 0.0,
+        lines: i32 = 0,
+        lines_were: i32 = 0,
+        /// What was landed last, a row of FISH_KINDS or -1, and in which tick.
+        landed: i32 = -1,
+        landed_at: i32 = -1000,
+        /// How much people have missed more of each part on their trips.
+        missed: [f64; BOAT_KINDS] = [0.0; BOAT_KINDS],
     }
 }
 
@@ -340,12 +499,94 @@ pub enum Kind {
     /// A post was put up that says whose land it is, or one of others was taken down.
     Posted,
     Unposted,
+    /// A boat was launched, or got another part; one went down.
+    Launched,
+    Refitted,
+    Sank,
     /// Somebody fell, or jumped, from a tall step. `whom` is how high that was, in half levels.
     Fell,
     /// A ladder was set up.
     Laddered,
     /// Something was taken that grows on the land of others.
     Poached,
+    /// Water was poured out over a tile, or into a bucket there; a bucket went from hand to hand; and one was set down.
+    Poured,
+    HandedOn,
+    SetDown,
+    /// Somebody cut a block out of the ground (`whom` is what it was made of), brought ore home, a roof came down, and
+    /// water broke in.
+    Delved,
+    Hauled,
+    CavedIn,
+    Flooded,
+    /// Somebody became the helper of a master, had learnt all there was to learn, or parted with them before that.
+    Bound,
+    Learnt,
+    Parted,
+    /// Somebody died here; an animal's body was opened and somebody laid into it; a body was buried, plainly or
+    /// within an animal; and somebody fell ill, whom: where that came from (see FROM_WILD and on).
+    Died,
+    Wrapped,
+    Interred,
+    LaidToRest,
+    FellIll,
+    /// Ground was set aside for the dead, or a room below: `whom` is its block, or -1.
+    SetAside,
+    /// The earth shook: `who` is how much, in parts of a hundred, and `whom` how many walls of stone cracked. A slope
+    /// slid over `whom` tiles. The volcano broke out.
+    Shook,
+    Slid,
+    Erupted,
+    /// A core building was finished, and a charge of charcoal.
+    CoreBuilt,
+    Charred,
+    /// A deer left a horn.
+    HornFound,
+    /// Somebody sounded the alarm. `whom` is -1, or whoever it was about.
+    Alarm,
+    /// Somebody brought an animal to where it is to stay. `whom` is -2 less its row.
+    Herded,
+    /// Somebody slaughtered an animal of the family's own.
+    Slaughtered,
+    /// One of the cattle has learnt to pull. `whom` is its family.
+    BrokeIn,
+    /// Several people drove cattle into a pen. `who` called them, `whom` is the family of the pen.
+    Driven,
+}
+
+table! {
+    /// The dead: one row for every body that lies somewhere, is carried or is in the ground. One that is NOBODY
+    /// is an empty row.
+    Bodies {
+        /// HUNTER, GRAZER, A_PERSON or NOBODY.
+        what: u8 = NOBODY,
+        tile: u32 = 0,
+        /// Where on the tile, for the eye.
+        x: f64 = 0.0,
+        y: f64 = 0.0,
+        uid: i32 = -1,
+        house: i32 = -1,
+        /// Next to a grown one.
+        size: f64 = 0.0,
+        /// It died of an illness.
+        ill: bool = false,
+        /// How far it has rotted, from 0 to 1 for bare bones, and on to 2 when those are gone.
+        rot: f64 = 0.0,
+        /// The kind of animal that it was laid into, or NOBODY.
+        within: u8 = NOBODY,
+        /// How far that work has come, and how deep the grave is, from 0 to 1.
+        wrapped: f64 = 0.0,
+        grave: f64 = 0.0,
+        /// It is in the ground.
+        buried: bool = false,
+        /// How much a plain grave still gives off, from 1 to 0.
+        seeps: f64 = 0.0,
+        /// The block of the room below ground that it was laid into, or -1.
+        below: i32 = -1,
+        /// The row of whoever carries it, or -1.
+        by: i32 = -1,
+        since: i32 = 0,
+    }
 }
 
 table! {
@@ -373,14 +614,75 @@ table! {
         heading: u8 = 1,
         /// How used to people it is, from 0 to 1.
         calm: f64 = 0.0,
+        /// The tick in which it last bore young, where that matters.
+        bore: i32 = i32::MIN / 2,
         /// Ticks for which it still has milk.
         milk: i32 = 0,
         /// The middle of the range it keeps to.
         range_x: f64 = 0.0,
         range_y: f64 = 0.0,
+        /// Who has it on a rope, by uid and row, or -1; and the family that keeps it, see `Agents::house`, or -1.
+        led: i32 = -1,
+        led_row: i32 = -1,
+        owner: i32 = -1,
+        /// Is it in its hole, where nobody sees it? Only snakes ever are.
+        hid: bool = false,
         /// The tile with feed that draws it, or -1.
         lure: i32 = -1,
+        /// Which trail it follows with its herd, or -1, and the tile of it that it has come to.
+        drove: i8 = -1,
+        mile: u16 = 0,
+        /// How well it knows the work, how tired it is of it, from 0 to 1, and what it is about: see world/teams.rs.
+        taught: f64 = 0.0,
+        spent: f64 = 0.0,
+        errand: u8 = 0,
+        /// The plan by which people drive it, a row of `plans`, or -1.
+        pressed: i32 = -1,
         /// Nutrients on their way through it.
         waste: f64 = 0.0,
+        /// Ticks for which it is still ill, and for which it cannot fall ill again.
+        sick: i32 = 0,
+        immune: i32 = 0,
+    }
+}
+
+table! {
+    /// What the families have whose cattle work for them. The cattle themselves are in `animals`, by their owner.
+    Teams {
+        /// The family, or -1 for an empty row.
+        house: i32 = -1,
+        /// How sound the plow and the sledge are, from 0 for none to 1.
+        plow: f64 = 0.0,
+        sledge: f64 = 0.0,
+        /// Seed, with what it is.
+        seed: f64 = 0.0,
+        seed_look: i8 = -1,
+        seed_toxin: f64 = 0.0,
+        seed_bitter: f64 = 0.0,
+        /// Dung that is on the way to the fields.
+        muck: f64 = 0.0,
+        /// Who works with the team now, or -1, and the tile that they work at.
+        used_by: i32 = -1,
+        field: i32 = -1,
+        /// What is on the sledge, and for which family.
+        load: f64 = 0.0,
+        load_look: i8 = -1,
+        load_toxin: f64 = 0.0,
+        load_bitter: f64 = 0.0,
+        load_foul: f64 = 0.0,
+        load_dry: f64 = 0.0,
+        load_for: i32 = -1,
+        /// The store that it is for, by its tile, or -1 for the home of that family.
+        load_to: i32 = -1,
+        /// Until when the team waits where somebody let go of it, before it goes home.
+        waits: i32 = -1,
+        /// Tick by which the plow has to be in the ground again, or whoever leads the team gives up this line.
+        by: i32 = -1,
+        /// Tick in which its plow was last in the ground.
+        cuts: i32 = -9,
+        /// Tiles plowed, food brought home and days lent so far, for whoever counts.
+        plowed: f64 = 0.0,
+        hauled: f64 = 0.0,
+        lent: f64 = 0.0,
     }
 }

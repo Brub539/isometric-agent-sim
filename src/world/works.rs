@@ -2,9 +2,11 @@
 
 use super::mines::Ware;
 use super::passage::Who;
+use super::squares::Why;
 use super::terrain::SIDES;
 use super::Kind;
 use crate::agent::views::Views;
+use super::owners::Whose;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -118,7 +120,7 @@ impl World {
         }
         let (x, y) = self.map.grid.place(t);
         let own = if self.footing(t) > 0.0 { 0.0 } else { self.rise(t).min(1.0) };
-        let behind = SIDES[self.map.wind];
+        let behind = SIDES[self.air.side];
         let shelter = |(sx, sy): (i32, i32)| {
             let Some(n) = self.map.grid.tile(x + sx, y + sy) else { return 0.0 };
             let most = if (sx, sy) == (-behind.0, -behind.1) { LEE } else { LEE_ASIDE };
@@ -132,7 +134,7 @@ impl World {
         if self.works.tile.is_empty() {
             return None;
         }
-        let wooden = |t: usize| self.work_on(t).filter(|&k| self.works.wood[k] > 0.0);
+        let wooden = |t: usize| self.work_on(t).filter(|&k| self.works.wood[k] > 0.0 && !self.works.rails[k]);
         let mut found = wooden(t);
         self.map.grid.sides(t, |n| found = found.or(wooden(n)));
         found
@@ -146,7 +148,7 @@ impl World {
     }
 
     /// Takes some of the wood and the stone out of a wall. Nothing is left of it when both are gone.
-    fn wear_work(&mut self, k: usize, wood: f64, stone: f64, who: i32) {
+    pub(super) fn wear_work(&mut self, k: usize, wood: f64, stone: f64, who: i32) {
         let (t, owner) = (self.works.tile[k] as usize, self.works.owner[k]);
         self.pile_up(t, -wood, -stone, false, None);
         if self.tiles.work[t] < 0 {
@@ -176,7 +178,9 @@ impl World {
             for k in beside.into_iter().flatten() {
                 if self.works.wood[k] > 0.0 {
                     let wet = self.tiles.doused[self.works.tile[k] as usize];
-                    self.wear_work(k, WALL_BURNS * (1.0 - wet), 0.0, -1);
+                    // As long as a whole wall takes, for there is less of it, and less of it is near the fire.
+                    let thin = if self.works.rails[k] { self.rail_wood() } else { 1.0 };
+                    self.wear_work(k, thin * WALL_BURNS * (1.0 - wet), 0.0, -1);
                 }
             }
         }
@@ -192,8 +196,10 @@ impl World {
                 let mut soaked = false;
                 let t = self.works.tile[k] as usize;
                 self.map.grid.sides(t, |n| soaked |= self.tiles.wet[n]);
-                let wood_rots = WOOD_ROTS * if soaked { SOAKED_ROTS } else { 1.0 };
-                self.wear_work(k, rot(wood, wood_rots), rot(stone, STONE_WEARS), -1);
+                let falls = self.falls_faster(k);
+                let wood_rots = falls * WOOD_ROTS * if soaked { SOAKED_ROTS } else { 1.0 };
+                let wood_rots = if self.works.rails[k] { self.rail_wood() * wood_rots } else { wood_rots };
+                self.wear_work(k, rot(wood, wood_rots), rot(stone, falls * STONE_WEARS), -1);
             }
         }
     }
@@ -201,7 +207,7 @@ impl World {
     /// What a load takes from whoever carries it, in one of its two kinds.
     #[inline]
     pub fn burden(&self, i: usize, of: [f64; 2]) -> f64 {
-        self.agents.load[i] * of[self.agents.rock[i] as usize]
+        self.agents.load[i] * of[self.agents.rock[i] as usize] * (1.0 - CARRIES_EASY * self.agents.practice[i][HAULING])
     }
 
     /// Can i win a load where it stands? Its hands must hold nothing else.
@@ -217,17 +223,32 @@ impl World {
 
     /// Wins some of a load.
     pub fn win(&mut self, i: usize, t: usize) -> f64 {
+        if self.agents.seeks[i] == super::salt::SALTS {
+            return self.scrape(i, t);
+        }
         let Some(ware) = self.ware_at(i, t).filter(|_| self.can_win(i, t)) else { return 0.0 };
-        let rock = ware != Ware::Wood;
+        let rock = !matches!(ware, Ware::Wood | Ware::Coal);
         if self.heap_of(ware, t) > 0.0 && self.may_use_heap(i, t) {
             // It is shouldered in one go.
             let room = 1.0 - self.agents.load[i];
+            let whose = self.tiles.heap_whose[t];
             let (some, cut) = self.off_the_heap(ware, t, room);
             self.agents.cut[i] = if self.agents.load[i] <= 0.0 { cut } else { 0.0 };
             self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
             (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
-            self.agents.earth[i] = ware == Ware::Earth;
+            (self.agents.earth[i], self.agents.coal[i]) = (ware == Ware::Earth, ware == Ware::Coal);
+            self.agents.load_whose[i] = if whose == Whose::House(self.agents.house[i]).code() { 0 } else { whose };
             self.agents.worked[i] = true;
+            return WORK_COST;
+        }
+        if ware == Ware::Coal {
+            return self.shovel_coal(i, t);
+        }
+        if let Some(h) = self.loose_wood(t).filter(|_| ware == Ware::Wood) {
+            let some = self.pull_out(h, 1.0 - self.agents.load[i]);
+            self.agents.load[i] += some;
+            (self.agents.rock[i], self.agents.ore[i]) = (false, false);
+            (self.agents.earth[i], self.agents.cut[i], self.agents.worked[i]) = (false, 0.0, true);
             return WORK_COST;
         }
         let kind = rock as usize;
@@ -242,7 +263,7 @@ impl World {
         }
         self.agents.load[i] = (self.agents.load[i] + some).min(1.0);
         (self.agents.rock[i], self.agents.ore[i]) = (rock, ware == Ware::Ore);
-        (self.agents.earth[i], self.agents.cut[i]) = (false, 0.0);
+        (self.agents.earth[i], self.agents.coal[i], self.agents.lode[i], self.agents.cut[i], self.agents.load_whose[i]) = (false, false, 0, 0.0, 0);
         self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         WORK_COST
@@ -250,7 +271,7 @@ impl World {
 
     /// Has i so much of a load of wood on its shoulder?
     pub fn has_wood(&self, i: usize, some: f64) -> bool {
-        self.set.has(WALLS) && !self.agents.rock[i] && self.agents.load[i] >= some - 1e-9
+        self.set.has(WALLS) && !self.agents.rock[i] && !self.agents.coal[i] && self.agents.load[i] >= some - 1e-9
     }
 
     /// Uses up so much of the load of wood that i carries, if it has that much.
@@ -273,8 +294,11 @@ impl World {
         }
         match self.ware_of(i) {
             Some(Ware::Earth) => return self.takes_earth(i, n),
-            Some(Ware::Ore) => return false,
+            Some(Ware::Ore | Ware::Coal | Ware::Lode) => return false,
             _ => {}
+        }
+        if self.work_on(n).is_none() && self.off_plan(A_WALL, n) != Why::Free {
+            return false;
         }
         let (wood, stone) =
             self.work_on(n).map_or((0.0, 0.0), |k| (self.works.wood[k], self.works.stone[k]));
@@ -286,7 +310,7 @@ impl World {
     }
 
     /// Is tile n ground to build on, with nobody on it but i?
-    pub(crate) fn may_raise(&self, i: usize, n: usize) -> bool {
+    pub fn may_raise(&self, i: usize, n: usize) -> bool {
         self.may_raise_for(i, n, None)
     }
 
@@ -384,6 +408,8 @@ impl World {
             .filter_map(|a| self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]))
             .filter(|&n| self.at_hand(here, n))
             .filter_map(|n| self.work_on(n))
+            // Whoever wants to get into a pen climbs over the rails.
+            .filter(|&k| !self.works.rails[k])
             .min_by(|&a, &b| holds(a).total_cmp(&holds(b)))
     }
 
@@ -401,7 +427,7 @@ impl World {
                         && self.agents.load[i] < 1.0);
             if free {
                 (self.agents.rock[i], self.agents.ore[i]) = (rock, false);
-                self.agents.earth[i] = false;
+                (self.agents.earth[i], self.agents.coal[i]) = (false, false);
                 self.agents.load[i] = (self.agents.load[i] + UNTIES).min(1.0);
             }
             let (wood, stone) = if rock { (0.0, UNTIES) } else { (UNTIES, 0.0) };

@@ -29,7 +29,7 @@ impl World {
     /// A fire needs wood at hand or on the shoulder, or by the wall of a home. Rain puts out any fire without a roof.
     pub fn can_burn(&self, i: usize, t: usize) -> bool {
         let sheltered = self.sheltered(t);
-        let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
+        let stacked = self.home_on(t).is_some_and(|h| self.homes.what[h] == 0 && self.homes.wood[h] >= 1.0);
         let dry =
             !self.swims(t) && (self.weather[0] == 0 || sheltered);
         let brought = self.has_wood(i, 1.0 / LOGS);
@@ -50,13 +50,16 @@ impl World {
     }
 
     pub fn kindle(&mut self, i: usize, t: usize) -> f64 {
+        if self.may_light_pit(i, t) {
+            return self.light_pit(i, t);
+        }
         let Some(at) = self.hearth(i, t) else { return 0.0 };
         let brought = !self.map.wood_at(t) && self.has_wood(i, 1.0 / LOGS);
         if self.map.wood_at(t) {
             self.take_growth(i, t);
             self.fell(t, 1.0);
         } else if !brought {
-            match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
+            match self.home_on(t).filter(|&h| self.homes.what[h] == 0 && self.homes.wood[h] >= 1.0) {
                 Some(h) => self.homes.wood[h] -= 1.0,
                 None => self.burn_wall_beside(t),
             }
@@ -94,7 +97,7 @@ impl World {
             self.grow(f, pace * TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
             self.show_pit(i, t);
         } else {
-            let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
+            let seeds = self.in_hands(i).filter(|f| f.look < MEAT && f.amount >= SEEDLING);
             let Some(food) = seeds.filter(|_| self.vacant(t) && self.carries_plant(t)) else {
                 if !self.joins_field(t) {
                     return self.raise_trees(i, t);
@@ -104,6 +107,7 @@ impl World {
                 return WORK_COST;
             };
             self.till(t, self.edge(i));
+            self.ledger[14] += SEEDLING * self.agents.held_dry[i];
             self.use_held(i, SEEDLING);
             self.sprout(
                 t,

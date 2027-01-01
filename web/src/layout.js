@@ -4,10 +4,12 @@
 import { rgb } from "./theme.js";
 
 const LIFT = 0.27; // tiles that each load raises a wall, as in works.js
+const RAIL = 0.125; // loads in a piece of a pen, as in the engine
 const CLIFF = 1; // levels between two tiles that can be walked
 const TOWER = 3; // loads from which a tile can be a tower, and how far it stands above its neighbours
 const ABOVE = 2;
 const TREMBLES = 0.4; // seconds after a blow
+const RESTS = 0.25; // seconds between two looks at which walls there are, however fast the clock runs
 const PASSES = 0.8; // seconds that a door stays open for someone
 const [SIDES, CORNERS] = [[[1, 0], [0, 1], [-1, 0], [0, -1]], [[1, 1], [-1, 1], [-1, -1], [1, -1]]];
 
@@ -15,28 +17,42 @@ const heading = ([dx, dy]) => Math.atan2(-dy, dx);
 
 export class Layout {
   constructor(land) {
-    Object.assign(this, { land, all: [], by: new Map(), known: "" });
+    Object.assign(this, { land, all: [], by: new Map(), known: [] });
   }
 
   /** After every look, `gap` ticks after the last. */
-  read(now, time, gap) {
+  read(now, time, gap, chores) {
     const { works } = now;
     if (!works?.tile.length && !this.all.length) return;
     const { tile = [], wood = [], stone = [], gate = [], door = [], struck = [] } = works ?? {};
-    const rows = [...tile.keys()].filter((k) => wood[k] + stone[k] > 0);
-    const known = rows.map((k) => [tile[k], wood[k].toFixed(2), stone[k].toFixed(2), gate[k]]).join();
-    if (known !== this.known || now.house !== this.house) this.build(now, rows);
-    Object.assign(this, { known, house: now.house });
+    const rows = [];
+    for (let k = 0; k < tile.length; k++) if (wood[k] + stone[k] > 0) rows.push(k);
+    if ((!this.built || chores.turn("walls", RESTS)) && this.changed(now, rows)) this.build(now, rows);
+    this.built = true;
     this.all.forEach((piece) => {
+      if (tile[piece.row] !== piece.t) return; // there is another one by now, or none
       piece.door = door[piece.row];
+      [piece.wood, piece.stone] = [wood[piece.row], stone[piece.row]];
       if (struck[piece.row] > now.tick - gap) piece.blow = time;
     });
+  }
+
+  /** Whether other walls stand than at the last look, or others homes beside them. How worn they are joins nothing. */
+  changed({ house, strength, works: { tile, wood, stone, gate } = {} }, rows) {
+    const known = [this.land.raised];
+    for (const k of rows) known.push(k, tile[k], Math.ceil(wood[k] + stone[k] - 1e-6), gate[k]);
+    for (let h = 0; h < house.length; h++) if (strength[h] > 0) known.push(house[h]);
+    const same = known.length === this.known.length && known.every((v, k) => v === this.known[k]);
+    this.known = known;
+    return !same;
   }
 
   /** Works out anew what joins what. */
   build(now, rows) {
     const { land } = this;
-    const { tile, wood, stone, gate } = now.works;
+    const { tile, stone, gate, rails } = now.works;
+    // Split rails are less than a load, and make a whole fence.
+    const wood = now.works.wood.map((much, k) => (rails?.[k] ? Math.min(1, much / RAIL) : much));
     const before = this.by;
     this.by = new Map(rows.map((k) => [tile[k], k]));
     this.high = new Map(rows.map((k) => [tile[k], Math.ceil(wood[k] + stone[k] - 1e-6)]));

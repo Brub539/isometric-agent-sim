@@ -39,7 +39,8 @@ export class Fields {
       if (now.tilled !== this.tilled) {
         this.tilled = now.tilled;
         this.beds = new Map();
-        now.tilled.forEach((loose, t) => loose > WORKED && now.home[t] < 0 && this.beds.set(t, Math.min(1, loose / LOOSE)));
+        const { tilled, home } = now;
+        for (let t = 0; t < tilled.length; t++) if (tilled[t] > WORKED && home[t] < 0) this.beds.set(t, Math.min(1, tilled[t] / LOOSE));
       }
       now.beds = this.beds;
       return;

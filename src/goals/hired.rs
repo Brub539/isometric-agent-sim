@@ -2,10 +2,15 @@
 //! to them. Walls, homes, barrels and firewood are the same work as at home.
 
 use super::*;
+use crate::world::goods::Spot;
 use crate::world::mines::Ware;
 
 /// Food in the hands or in the store that is too little to bother with.
 const CRUMBS: f64 = 0.05;
+/// In `agents.seeks`: it has what it came for.
+const LADEN: u8 = 6;
+/// Tiles from which one gathers food for the store.
+const GATHERS_FROM: f64 = 12.0;
 
 impl World {
     /// Stands i in the store of its village with nothing more due to it? Whoever goes on taking then steals, and
@@ -33,6 +38,108 @@ impl World {
         }
         self.agents.gave_at[i] = self.tick;
         self.work(i, PUT_DOWN)
+    }
+
+    /// Brings what it is sent for from where that lies, or grows, to where it is of use. One way there and back is one
+    /// piece of work.
+    pub(super) fn carry(&mut self, i: usize, at: usize) -> Do {
+        if self.agents.goal_did[i] > 0 && self.agents.gave_at[i] == self.tick - 1 {
+            return Do::Done;
+        }
+        let (good, mine) = (Good::from(self.agents.errand[i]), Spot::Hands(self.agents.uid[i]));
+        let laden = self.amount(good, mine);
+        if let Some(next) = self.carry_with_team(i, laden) {
+            return next;
+        }
+        let field = Spot::from(self.agents.errand_from[i]).and_then(|s| self.tile_of(s)).filter(|&t| good == Good::Food && self.tiles.plant_at[t] >= 0);
+        if good == Good::Food && (self.agents.errand_from[i] < 0 || field.is_some()) {
+            // Until both arms are full, or no more is to be seen.
+            if self.agents.seeks[i] != LADEN || laden < WORTH_CARRYING {
+                if let Some(t) = field.filter(|_| self.agents.goal_did[i] == 0) {
+                    if let Some(next) = self.go(i, t) {
+                        return next;
+                    }
+                }
+                if let Some(next) = self.fetch_food(i, f64::MAX, GATHERS_FROM) {
+                    return next;
+                }
+                self.agents.seeks[i] = LADEN;
+            }
+        }
+        let from = Spot::from(self.agents.errand_from[i]).filter(|&s| field.is_none() && self.amount(good, s) >= WORTH_CARRYING);
+        // What it has in its hands is enough, or all there was.
+        if laden < WORTH_CARRYING || from.is_none() && laden < 1.0 && good.grows() && good != Good::Food {
+            let Some(from) = from else {
+                return match good {
+                    Good::Wood => self.haul(i, at, Ware::Wood),
+                    Good::Stone => self.haul(i, at, Ware::Stone),
+                    Good::Ore => self.haul(i, at, Ware::Ore),
+                    _ => Do::Stuck,
+                };
+            };
+            if let Some(next) = self.hands_for(i, good) {
+                return next;
+            }
+            self.now_does(i, CARRIES);
+            let Some(there) = self.tile_of(from) else { return Do::Stuck };
+            return self.go(i, there).unwrap_or(Do::Act(HAND_ON));
+        }
+        self.now_does(i, CARRIES);
+        if !self.can_set_down(i, at) {
+            if let Some(next) = self.go(i, at) {
+                return next;
+            }
+        }
+        if self.room_for(good, self.spot_on(at)) <= 0.0 {
+            return Do::Stuck;
+        }
+        Do::Act(HAND_ON)
+    }
+
+    /// Can i put this down there from where it stands? At a home it is handed in at the door or stacked against the wall,
+    /// however full it is inside.
+    fn can_set_down(&self, i: usize, at: usize) -> bool {
+        let Some(h) = self.home_on(at) else { return self.tile(i) == at };
+        let (x, y) = self.map.grid.place(self.ground(i));
+        let there = |k: usize| self.map.grid.tile(x + STEP_X[k], y + STEP_Y[k]).is_some_and(|n| self.home_on(n) == Some(h));
+        (0..AROUND).any(there)
+    }
+
+    /// Makes room in the hands for this good, if it takes any.
+    fn hands_for(&mut self, i: usize, good: Good) -> Option<Do> {
+        match good.info().carried {
+            Carried::Pouch => None,
+            Carried::Arms => self.free_hands_for_work(i),
+            Carried::Shoulder if self.agents.load[i] > 0.0 => Some(Do::Act(PUT_DOWN)),
+            Carried::Shoulder => self.free_hands_for_work(i),
+        }
+    }
+
+    /// One act of the hands on what i carries for this goal: down where it is to go, or up from where it lies.
+    pub(crate) fn hand_over(&mut self, i: usize) {
+        if self.agents.goal[i] != CARRY || self.agents.goal_at[i] < 0 {
+            return;
+        }
+        let (t, at) = (self.tile(i), self.heart(self.agents.goal_at[i] as usize));
+        let (good, mine) = (Good::from(self.agents.errand[i]), Spot::Hands(self.agents.uid[i]));
+        let there = if self.amount(good, mine) > 0.0 && self.can_set_down(i, at) {
+            Some((mine, self.spot_on(at)))
+        } else {
+            Spot::from(self.agents.errand_from[i]).filter(|&s| self.tile_of(s) == Some(t)).map(|s| (s, mine))
+        };
+        let Some((from, to)) = there else { return };
+        let moved = self.move_goods(good, from, to, f64::MAX);
+        let store = self.home_on(at).and_then(|h| self.store_of(h));
+        if let Some(v) = store.filter(|_| good == Good::Food && from == mine) {
+            self.villages.brought[v] += moved;
+            self.shares_harvest(i, v, moved);
+        }
+        if moved > 0.0 {
+            self.agents.worked[i] = true;
+            if from == mine {
+                self.agents.gave_at[i] = self.tick;
+            }
+        }
     }
 
     /// Stays at a place, and strikes at whoever breaks in there or carries off what is not theirs.
@@ -83,8 +190,13 @@ impl World {
         if self.agents.held[i] >= 0.95 * self.arms_full(i) {
             return Do::Done;
         }
-        if let Some(next) = self.go(i, at) {
-            return next;
+        if !self.waits_at_door(i, at) {
+            if let Some(next) = self.go(i, at) {
+                return next;
+            }
+        }
+        if self.is_smithy(at) {
+            return if self.finds_iron(i, at).is_some() { self.work(i, TAKE) } else { Do::Done };
         }
         if self.at_store(i).is_none() || self.has_had_its_share(i) {
             return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };

@@ -49,16 +49,20 @@ impl World {
             && (self.map.wood_at(t) || self.has_wood(i, 1.0 / LOGS))
             && self
                 .home_on(t)
-                .is_some_and(|h| self.belongs(i, h) && self.homes.wood[h] + 1.0 <= WOODPILE)
+                .is_some_and(|h| self.belongs(i, h) && self.homes.what[h] == 0 && self.homes.wood[h] + 1.0 <= WOODPILE)
     }
 
     /// Is i at home with weapons, and with no food in its hands?
     pub fn may_lay_arms(&self, i: usize, t: usize) -> bool {
-        self.is_armed(i) && self.in_hands(i).is_none() && self.may_store(i, t)
+        let laid = self.agents.horn[i] > 0.0 || self.is_armed(i) && self.core_on(t).is_none();
+        laid && self.in_hands(i).is_none() && self.may_store(i, t)
     }
 
     /// Puts all it holds by for later, or with free hands a load of wood.
     pub fn store(&mut self, i: usize, t: usize) {
+        if self.may_charge(i, t) {
+            return self.charge(i, t);
+        }
         if self.may_stack(i, t) {
             // Wood brought along goes on the pile in one go, as far as there is room.
             let h = self.tiles.home[t] as usize;
@@ -75,7 +79,7 @@ impl World {
             self.agents.worked[i] = true;
         }
         if self.may_lay_arms(i, t) && !self.may_stack(i, t) {
-            return self.lay_down(i);
+            return if self.agents.horn[i] > 0.0 { self.hang_horn(i) } else { self.lay_down(i) };
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
         // Under a roof nobody can tell any more where it came from.
@@ -88,6 +92,10 @@ impl World {
             self.agents.given[i] += food.amount;
         }
         self.use_held(i, food.amount);
+        let brine = std::mem::take(&mut self.agents.brine[i]);
+        if let Some(h) = self.home_on(t).filter(|_| brine > 0.0) {
+            self.homes.salt[h] = (self.homes.salt[h] + brine).min(SALT_ROOM);
+        }
         self.lay_for(t, food, whose);
         self.agents.worked[i] = true;
     }
@@ -105,10 +113,12 @@ impl World {
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
         let amount = food.amount.min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
+        let hungry = (1.0 - (self.agents.energy[j] + self.agents.broth[j]) / self.agents.cap[j]).clamp(0.0, 1.0) as f32;
         self.use_held(i, amount);
         self.swallow(j, food.portion(amount), true);
         self.agents.helped[j] = self.agents.uid[i];
         self.agents.gifts[i] += amount;
+        self.good_turn(i, j, LIKES_FOOD * hungry);
         self.agents.worked[i] = true;
     }
 
@@ -134,7 +144,7 @@ impl World {
     }
 
     /// How hard j strikes with the best it has in its hands.
-    fn power(&self, j: usize) -> f64 {
+    pub(crate) fn power(&self, j: usize) -> f64 {
         let fit = 1.0 - 0.5 * self.weary(j);
         self.pounds(j).max(self.agents.mass[j] * fit * self.spear_blow(j))
     }
@@ -160,7 +170,7 @@ impl World {
         self.agents.harmed[j] = me;
         self.agents.hit_at[j] = self.tick;
         (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
-        self.estrange(i, j);
+        self.feel_blow(i, j, wound);
         self.agents.asleep[j] = 0;
         self.note(Kind::Struck, me, whom, self.tile(j));
         if !out_of_door && apart2 < REACH * REACH && wound > 0.0 {

@@ -1,6 +1,7 @@
 //! Blocks of ground: every tile lies flat, what is built stands level, and a step is walked, climbed, taken with a
 //! ladder or fallen down according to its height.
 
+use isosim_engine::goals::Do;
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use isosim_engine::world::passage::{Step, Who};
@@ -285,6 +286,7 @@ fn buildings_and_fields_lie_level_and_nobody_digs_under_them() {
         }
     }
     let (mut w, t) = meadow();
+    w.on_plan = false;
     let plot = w.plot_around(A_FIELD, t, 0);
     w.put_up(A_FIELD, plot).unwrap();
     for s in w.tiles_of(plot).collect::<Vec<_>>() {
@@ -348,5 +350,52 @@ fn water_runs_down_the_steps_and_lies_level() {
                 }
             }
         }
+    }
+}
+
+/// Tells person 0 to go to a tile, and says how many ticks that took.
+fn gets_to(w: &mut World, to: usize, most: usize) -> Option<usize> {
+    w.order(0, EXPLORE, to, None);
+    for ticks in 0..most {
+        if w.ground(0) == to {
+            return Some(ticks);
+        }
+        let a = &mut w.agents;
+        (a.energy[0], a.water[0], a.tired[0], a.hurt[0], a.core[0]) = (a.cap[0], WATER_FULL, 0.0, 0.0, BODY_TEMPERATURE);
+        let Do::Act(act) = w.pursue(0) else { return None };
+        let all = acts(w, act);
+        w.step(&all);
+    }
+    None
+}
+
+#[test]
+fn nobody_rocks_at_a_corner_with_a_tall_step_beside_it() {
+    // A hollow two levels deep with one way in, across a corner: up to its rim and down into it from here it is one.
+    let (mut w, t) = meadow();
+    let there = at(&w, t, 1, 1);
+    for (dx, dy) in (0..=2).flat_map(|dy| (0..=2).map(move |dx| (dx, dy))) {
+        let n = at(&w, t, dx, dy);
+        raise(&mut w, n, if n == t { 0 } else if n == there { -1 } else { 1 });
+    }
+    let (x, y) = w.map.grid.place(t);
+    for k in 0..64 {
+        let mut w = w.clone();
+        (w.agents.x[0], w.agents.y[0]) = (x as f64 + 0.06 + 0.125 * (k % 8) as f64, y as f64 + 0.06 + 0.125 * (k / 8) as f64);
+        assert!(gets_to(&mut w, there, 40).is_some(), "from place {k}");
+    }
+}
+
+#[test]
+fn whoever_makes_a_ladder_beside_rock_cuts_wood_for_it() {
+    let mut w = World::new(Settings { w: 96, h: 96, founders: 30, parts: EVERY_PART }, 310);
+    let (from, to) = (w.map.grid.tile(59, 30).unwrap(), w.map.grid.tile(55, 44).unwrap());
+    w.agents.age[0] = w.agents.age[0].max(ADULT + 100);
+    let (x, y) = w.map.grid.centre(from);
+    for k in 0..9 {
+        let mut w = w.clone();
+        (w.agents.x[0], w.agents.y[0]) = (x + 0.3 * (k % 3 - 1) as f64, y + 0.3 * (k / 3 - 1) as f64);
+        w.look_around();
+        assert!(gets_to(&mut w, to, 600).is_some(), "from place {k}");
     }
 }

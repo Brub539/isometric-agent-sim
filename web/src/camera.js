@@ -11,6 +11,7 @@ const CLOSEST = 1.7; // tiles across the smaller side of the screen
 const BESIDE = 5; // tiles outside the picture from which a shadow can still fall into it
 const FAR_OFF = 85; // tiles of distance
 const ARRIVED = 1e-5; // so close to where it should be, it is there
+const TREMBLES = 1.4; // seconds that the picture shakes after a quake
 const EASE = 9; // how fast the eye follows where it should be; more is faster
 
 /** On the way from one number to another, and there in the end: then the picture stands still. */
@@ -22,6 +23,7 @@ export class Camera {
     [this.wide, this.high] = [1, 1];
     this.goal = { x: land.width / 2, y: land.height / 2, far: 100, ...START };
     this.now = { ...this.goal };
+    [this.trembles, this.time] = [0, 0];
     this.level = 1; // height of the point in the middle
     this.aim();
   }
@@ -52,7 +54,7 @@ export class Camera {
   leap(where) {
     this.fly(where);
     this.now = { ...this.goal };
-    this.level = this.land.at(this.now.x, this.now.y);
+    this.level = this.height(this.now.x, this.now.y);
     this.aim();
   }
 
@@ -84,18 +86,31 @@ export class Camera {
     const { goal, now } = this;
     const k = 1 - Math.exp(-dt * EASE);
     for (const name in goal) now[name] = nearer(now[name], goal[name], k);
-    this.level = nearer(this.level, this.land.at(now.x, now.y), k);
+    this.level = nearer(this.level, this.height(now.x, now.y), k);
+    this.trembles = Math.max(0, this.trembles - dt / TREMBLES);
+    this.time += dt;
     this.aim();
+  }
+
+  /** The picture shakes for a moment, so strongly, from 0 to 1. Not for whoever asked for less motion. */
+  tremble(strong) {
+    if (!globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches) this.trembles = Math.max(this.trembles, strong);
   }
 
   aim() {
     const { x, y, turn, tilt, far } = this.now;
     const flat = Math.cos(tilt);
     this.back = [flat * Math.sin(turn), Math.sin(tilt), flat * Math.cos(turn)];
-    const middle = [x, this.level + 0.2, y];
+    const off = 0.008 * far * this.trembles * this.trembles;
+    const middle = [x + off * Math.sin(this.time * 61), this.level + 0.2 + 0.6 * off * Math.sin(this.time * 47), y + off * Math.sin(this.time * 53)];
     this.eye = middle.map((c, k) => c + this.back[k] * far);
     const lens = perspective(HALF, this.wide / this.high, far * 0.1, far * 3 + 90);
     this.view = multiply(lens, look(this.eye, this.back.map((c) => -c)));
+  }
+
+  /** How high things lie at a point: on the ground, or where the island is cut. */
+  height(x, y) {
+    return this.stack?.on ? this.stack.at(x, y) : this.land.at(x, y);
   }
 
   /** The size of a pixel at a distance of 1. */
@@ -116,6 +131,7 @@ export class Camera {
 
   /** Whether something that stands there could show, or its shadow. Errs on the side of yes. */
   sees(x, y) {
+    if (this.stack?.cuts(this.land.tile(x, y))) return false; // it was lifted off with the hill
     return this.shows(x, this.land.at(x, y), y, BESIDE);
   }
 
@@ -131,12 +147,12 @@ export class Camera {
     // Down along the line of sight, from above the highest block, to the first that is in the way.
     const { land } = this;
     const highest = land.tops.reduce((a, b) => Math.max(a, b), 0);
-    const [from, to] = [highest + 0.01, -1].map((high) => [...this.under(sx, sy, high), high]);
+    const [from, to] = [highest + 0.01, this.stack?.on ? -4 : -1].map((high) => [...this.under(sx, sy, high), high]);
     const steps = Math.ceil(16 * Math.hypot(to[0] - from[0], to[1] - from[1])) + 1;
     for (let k = 0; k <= steps; k++) {
       const [x, y, high] = from.map((v, c) => v + ((to[c] - v) * k) / steps);
       const t = land.tile(x, y);
-      if (high <= Math.max(land.at(x, y), land.waters[t])) return t;
+      if (high <= Math.max(this.height(x, y), this.stack?.on ? -9 : land.waters[t])) return t;
     }
     return land.tile(...from);
   }

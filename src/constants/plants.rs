@@ -100,6 +100,22 @@ pub const DETOX: f64 = 0.8;
 /// Meat has a look of its own. Energy next to that of plants.
 pub const MEAT: u8 = LOOKS as u8;
 pub const MEAT_ENERGY: f64 = 1.6;
+/// So has fish, cut up or small. Whoever looks at food takes it for a kind of meat.
+pub const A_FISH: u8 = MEAT + 1;
+pub const FISH_ENERGY: f64 = 1.4;
+/// Energy in food of this look, next to that of plants, and what a mind takes it for.
+#[inline(always)]
+pub fn richness(look: u8) -> f64 {
+    match look {
+        MEAT => MEAT_ENERGY,
+        A_FISH => FISH_ENERGY,
+        _ => 1.0,
+    }
+}
+#[inline(always)]
+pub fn seen_as(look: u8) -> usize {
+    look.min(MEAT) as usize
+}
 /// Biomass that food on the ground loses in a tick, and that in the hand.
 pub const ROT: f64 = 0.0015;
 pub const HELD_ROT: f64 = 0.001;
@@ -117,6 +133,9 @@ pub const PIT_SEEN: f64 = 3.0;
 pub const LOOSE_EARTH: i32 = 60;
 pub const KNOWN_PITS: usize = 4;
 
+/// The share of what a field gains that it gives as leaves all summer, and not as grain at the end. With 0 people starve while they
+/// wait: with .4 they tended fields twice as much, and fewer grown people starved, in three trainings of three.
+pub const LEAVES_IN_SUMMER: f64 = 0.4;
 /// Parts of the year from which and until which grain stands ripe: the end of summer and the first half of autumn, so that
 /// there are two days of light to bring it in. And the share of what still stands after that which falls in a tick.
 pub const RIPE_FROM: f64 = 0.345;
@@ -126,11 +145,24 @@ pub const SHEDS: f64 = 0.01;
 /// PLANT_RATE [chosen: so that a well kept tile gives in a year what CROP_FOOD says, see there].
 pub const EARS: f64 = 12.0;
 pub const EARS_FILL: f64 = 0.002;
+/// Times as much grain as EARS says and as fast, for the same soil [chosen: with 1 a village eats its harvest in a day,
+/// with 2 its store meets a fifth of what it needs on the first day of winter; the islands hold as many people].
+pub const GRAIN_YIELDS: f64 = 2.0;
 /// How fast dry grain goes bad next to leaves, under a roof and in the rain [real: grain loses 10 to 25% in a year of
 /// storing; ears that lie in the wet sprout or mould within weeks].
 pub const DRY_ROTS: f64 = 0.05;
 pub const DAMP_ROTS: f64 = 0.6;
 /// How many times as much of grain as of leaves somebody carries, bound in sheaves [real: a back load of 25 kg of grain feeds
 /// for more than a month, one of leaves and berries for days]. And the share of grain from which food counts as grain.
-pub const SHEAVES: f64 = 3.0;
+pub const SHEAVES: f64 = 5.0;
 pub const MOSTLY: f64 = 0.5;
+/// How full people are, of 1, from which on they leave grain alone: on the stalk, in their arms and under a roof. Children may a little sooner.
+pub const NEEDS_GRAIN: f64 = 0.8;
+/// Grain that a house reckons with for each of its mouths and each day until the end of winter.
+pub const A_MOUTH_A_DAY: f64 = 1.5;
+/// Grain on a plant from which on people eat of it there and then.
+pub const FREE_TO_EAT: f64 = 2.0;
+/// Handfuls of ears that are cut at a time.
+pub const EARS_AT_ONCE: f64 = 2.0;
+/// How many times as much dry grain as leaves or meat fits into the same room [real: a cubic metre holds some 700 kg of grain].
+pub const GRAIN_PACKS: f64 = 4.0;

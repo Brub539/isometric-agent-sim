@@ -47,7 +47,8 @@ export class Pillars {
     if (still && this.moved === land.moved) return;
     if (land !== this.land || this.moved !== land.moved) {
       Object.assign(this, { land, moved: land.moved });
-      this.places = Array.from(land.props?.keys() ?? []).filter((t) => land.props[t]);
+      this.places = [];
+      for (let t = 0; t < (land.props?.length ?? 0); t++) if (land.props[t]) this.places.push(t);
     }
     for (const { rows } of this.kinds) rows.clear();
     for (const t of this.places) {

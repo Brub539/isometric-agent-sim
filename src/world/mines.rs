@@ -10,6 +10,7 @@ use crate::simulation::World;
 pub const NONE: u8 = 0;
 pub const BOULDERS: u8 = 1;
 pub const IRON: u8 = 2;
+pub const SALT: u8 = 3;
 
 /// What one can win a load of.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -18,6 +19,10 @@ pub enum Ware {
     Stone,
     Ore,
     Earth,
+    /// Out of a pit. It is light, and nothing is built of it.
+    Coal,
+    /// Coal, salt, clay, gold or gems from below: see `agents.lode`.
+    Lode,
 }
 
 impl Land {
@@ -43,16 +48,16 @@ impl Land {
                 }
             }
         }
-        self.quarry = self.next_mine(BOULDERS);
-        self.vein = self.next_mine(IRON);
+        self.quarry = self.next_mine(BOULDERS, KNOWS_MINES);
+        self.vein = self.next_mine(IRON, KNOWS_MINES);
     }
 
     /// For each tile the nearest one, on foot, where this can be won, or -1 if that is too far to know of.
-    fn next_mine(&self, what: u8) -> Vec<i32> {
+    pub(super) fn next_mine(&self, what: u8, known: i32) -> Vec<i32> {
         let mut next = vec![-1; self.kind.len()];
         let mut edge: Vec<usize> = (0..next.len()).filter(|&t| self.mines[t] == what).collect();
         edge.iter().for_each(|&t| next[t] = t as i32);
-        for _ in 0..KNOWS_MINES {
+        for _ in 0..known {
             let mut then = vec![];
             for &t in &edge {
                 let (x, y) = self.grid.place(t);
@@ -80,20 +85,22 @@ impl World {
             2 => Some(Ware::Stone),
             3 => Some(Ware::Ore),
             5 => Some(Ware::Earth),
+            7 => Some(Ware::Coal),
             _ => None,
         };
         let wants = |ware: Ware| seeks.is_none_or(|s| s == ware) && self.ware_of(i).is_none_or(|w| w == ware);
         if self.lies_a_heap(t) && self.may_use_heap(i, t) {
-            let all = [Ware::Ore, Ware::Stone, Ware::Wood, Ware::Earth];
+            let all = [Ware::Ore, Ware::Stone, Ware::Wood, Ware::Earth, Ware::Coal];
             if let Some(&ware) = all.iter().find(|&&w| wants(w) && self.heap_of(w, t) > 0.0) {
                 return Some(ware);
             }
         }
         let grows = |ware: Ware| match ware {
-            Ware::Wood => self.map.wood_at(t),
+            Ware::Wood => self.map.wood_at(t) || self.loose_wood(t).is_some(),
             Ware::Stone => self.map.mines[t] == BOULDERS || self.map.kind[t] == ROCK,
             Ware::Ore => self.map.mines[t] == IRON && self.agents.tool[i] >= PICK,
-            Ware::Earth => false,
+            Ware::Earth | Ware::Lode => false,
+            Ware::Coal => self.coal_in(i, t) > 0.0,
         };
         if let Some(ware) = seeks {
             return grows(ware).then_some(ware);
@@ -111,8 +118,10 @@ impl World {
     pub fn ware_of(&self, i: usize) -> Option<Ware> {
         let a = &self.agents;
         (a.load[i] > 0.0).then_some(match (a.rock[i], a.ore[i]) {
+            (false, _) if a.coal[i] => Ware::Coal,
             (false, _) => Ware::Wood,
             _ if a.earth[i] => Ware::Earth,
+            _ if a.lode[i] > 0 && !World::is_metal(a.lode[i]) => Ware::Lode,
             (_, false) => Ware::Stone,
             _ => Ware::Ore,
         })
@@ -127,7 +136,7 @@ impl World {
     pub fn blunt(&mut self, i: usize, by: f64) {
         let by = if self.set.has(NATURE) { by * between(WEARS, self.agents.careful[i]) } else { by };
         let a = &mut self.agents;
-        a.tool[i] = (a.tool[i] - by * (1.0 - IRON_LASTS * a.iron[i])).max(0.0);
+        a.tool[i] = (a.tool[i] - by * (1.0 - (IRON_LASTS * a.iron[i]).min(0.95))).max(0.0);
         if a.tool[i] <= 0.0 {
             a.iron[i] = 0.0;
         }
@@ -165,31 +174,63 @@ impl World {
 
     /// Has i a load of ore, and a fire to smelt it in?
     pub fn can_smelt(&self, i: usize, t: usize) -> bool {
-        self.ware_of(i) == Some(Ware::Ore) && self.agents.load[i] >= 1.0 && self.forge(t).is_some()
+        let hot = || self.hot_smithy(i, t).is_some() || !self.is_smithy(t) && self.forge(t).is_some();
+        self.ware_of(i) == Some(Ware::Ore) && self.agents.load[i] >= 1.0 && hot()
     }
 
     /// Smelts the ore. What comes out becomes the edge of its tool, or points for arrows if it has that.
     pub fn smelt(&mut self, i: usize, t: usize) -> f64 {
+        if let Some(h) = self.hot_smithy(i, t) {
+            return self.smelt_hot(i, h);
+        }
         let Some(fire) = self.forge(t) else { return 0.0 };
         self.tiles.fire[fire] = (self.tiles.fire[fire] - SMELT_BURNS).max(1);
         let pace = self.pace_at(i, IRONWORK);
         self.practise(i, IRONWORK);
         // Who has done it often gets more iron out of a load.
         let good = POOR_IRON + (1.0 - POOR_IRON) * self.knack(i, IRONWORK);
+        // An open fire is not hot enough to do it well.
+        let good = if self.has_cores { good * self.facts[OPEN_FIRE_IRON] } else { good };
         let a = &mut self.agents;
         a.cut[i] += pace / SMELTING + 1e-9;
         a.worked[i] = true;
         if a.cut[i] >= 1.0 {
-            (a.load[i], a.cut[i], a.ore[i]) = (0.0, 0.0, false);
-            if a.iron[i] < 1.0 || a.tool[i] < 0.5 {
-                (a.tool[i], a.iron[i]) = (1.0, (a.iron[i].max(0.0) + good).min(1.0));
+            // Ore from deep down makes a better edge than what lies in the grass, and copper a softer one.
+            let deep = self.agents.lode[i] > 0;
+            let best = self.best_edge(i, fire);
+            let a = &mut self.agents;
+            (a.load[i], a.cut[i], a.ore[i], a.lode[i]) = (0.0, 0.0, false, 0);
+            if a.iron[i] < best || a.tool[i] < 0.5 {
+                (a.tool[i], a.iron[i]) = (1.0, a.iron[i].max((a.iron[i].max(0.0) + best * if deep { good.max(PURE) } else { good }).min(best)));
             } else {
                 self.add_points(i, FORGED * good, true);
+            }
+            if deep {
+                self.share_blades(i, best);
             }
             self.agents.forged_at[i] = self.tick;
             self.note(super::Kind::Forged, self.agents.uid[i], -1, t);
         }
         WORK_COST
+    }
+
+    /// A load from deep down is more metal than one tool takes. The rest goes round the home, then the village.
+    pub(super) fn share_blades(&mut self, i: usize, edge: f64) {
+        let village = self.village_of(i);
+        let a = &self.agents;
+        let mut near: Vec<(bool, i64, usize)> = (0..a.len())
+            .filter(|&j| j != i && a.energy[j] > 0.0 && a.age[j] >= ADULT && a.below[j] < 0)
+            .filter(|&j| a.iron[j] + 0.1 < edge && self.apart2(i, j) < BLADES_REACH * BLADES_REACH)
+            .filter_map(|j| {
+                let home = a.home[i] >= 0 && a.home[j] == a.home[i];
+                let ours = home || village.is_some() && self.village_of(j) == village;
+                ours.then_some((!home, (self.apart2(i, j) * 100.0) as i64, j))
+            })
+            .collect();
+        near.sort_unstable();
+        for (_, _, j) in near.into_iter().take(BLADES) {
+            (self.agents.tool[j], self.agents.iron[j]) = (1.0, edge);
+        }
     }
 
     /// Points for arrows, of iron or of stone.
@@ -206,7 +247,7 @@ impl World {
         self.agents.tool[i] >= CARVES
             && self.ware_of(i) == Some(Ware::Wood)
             && home
-                .is_some_and(|h| self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
+                .is_some_and(|h| self.homes.what[h] == 0 && self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
     }
 
     pub fn cooper(&mut self, i: usize, t: usize) -> f64 {

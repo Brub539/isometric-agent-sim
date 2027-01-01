@@ -1,6 +1,7 @@
 //! Brains in bodies in a world, from generation to generation.
 
 mod kin;
+pub mod chronicle;
 pub mod exam;
 pub mod groups;
 pub mod judge;

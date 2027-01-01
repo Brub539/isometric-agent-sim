@@ -1,9 +1,12 @@
 //! The parts of an island that only the climate can change, and only slowly.
 
 use super::climate::rainfall;
+use super::currents::has_currents;
+use super::layout::{along_the_rivers, lay_out, Along, Draft, Made};
 use super::passage::Step;
 use super::relief::{break_into_cliffs, heights, SEA_SHARE};
-use super::rivers::{enough_for, erode, fill_new_hollows, waterside, pools, rivers, Course, Pool, Rivers};
+use super::rivers::{drain, enough_for, enough_for_a_river, erode, fill_new_hollows, gather, pools, rivers, waterside};
+use super::rivers::{Course, Pool, Rivers};
 use super::sunlight::horizon;
 use crate::constants::*;
 use crate::rng::Rng;
@@ -44,7 +47,7 @@ impl Grid {
 }
 
 /// The island as it was before anybody lived on it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct First {
     /// The lie of the land, how high the sea stands, and how much of it makes one level.
     pub heights: Vec<f64>,
@@ -56,6 +59,11 @@ pub struct First {
     pub rain: Vec<f64>,
     pub enough: f64,
     pub lakes: Vec<bool>,
+    /// The tiles of broad beds, each with the one in the middle of its river. Which great lake each tile
+    /// belongs to, from 1 on, or 0; empty on small maps. And all that nature put on the map.
+    pub beds: Vec<(u32, u32)>,
+    pub basin: Vec<u8>,
+    pub made: Vec<Made>,
 }
 
 #[derive(Clone, Default)]
@@ -105,9 +113,42 @@ pub struct Land {
     pub mines: Vec<u8>,
     pub quarry: Vec<i32>,
     pub vein: Vec<i32>,
+    /// The nearest salt to scrape up, the same way, or empty where the map has none.
+    pub salt: Vec<i32>,
+    /// Tiles from each tile of water to the nearest shore: 0 on dry land, 1 for shallows, from 2 on deep water.
+    pub deep: Vec<u8>,
+    /// The ground of a swamp, in order, with its pools.
+    pub bog: Vec<u32>,
+    /// Tiles of the sea that low water bares, in order, and how far it has to fall for that.
+    pub bars: Vec<(u32, f64)>,
+    /// The same tiles, for whoever watches.
+    pub flats: Vec<u32>,
+    /// The middles of springs that never fail.
+    pub springs: Vec<u32>,
+    /// How much steam of hot springs warms each tile, from 0 to 1, or empty.
+    pub steam: Vec<f32>,
+    /// The middle of each hot spring.
+    pub hot: Vec<u32>,
+    /// Tiles with lava that still glows, in order. Nobody sets a foot on it.
+    pub molten: Vec<u32>,
+    /// The points of the line along which the earth breaks, a tile from one to the next.
+    pub fault: Vec<(f64, f64)>,
+    /// What there is to see on a large map: the bit of a wonder, where it is, and tiles across.
+    pub sights: Vec<[i32; 4]>,
+    /// Tiles of bare rock beside waterfalls and in canyons, in order.
+    pub bare: Vec<u32>,
+    /// The tiles of a delta, with the best soil there is.
+    pub mud: Vec<u32>,
+    /// Where the ice on great lakes holds people, or empty where no lake ever freezes.
+    pub firm: Vec<bool>,
+    /// Tiles a tick by which the sea takes along whatever floats, or empty where it has no currents.
+    pub driftx: Vec<f64>,
+    pub drifty: Vec<f64>,
+    /// Whether deep water is a danger, see swimming.rs.
+    pub drowns: bool,
     /// Next to the sea; next to fresh water on the same level.
-    coast: Vec<bool>,
-    shore: Vec<bool>,
+    pub(super) coast: Vec<bool>,
+    pub(super) shore: Vec<bool>,
 }
 
 /// Steps to every tile within sight, the nearest first.
@@ -123,6 +164,18 @@ fn nearest_first() -> &'static [(i32, i32)] {
 }
 
 impl Land {
+    /// Is there lava on tile t that has not cooled yet?
+    #[inline(always)]
+    pub fn glows(&self, t: usize) -> bool {
+        !self.molten.is_empty() && self.molten.binary_search(&(t as u32)).is_ok()
+    }
+
+    /// How much warmer hot springs make the air on tile t, C, where it is so warm without them.
+    #[inline(always)]
+    pub fn steams(&self, t: usize, air: f64) -> f64 {
+        self.steam.get(t).map_or(0.0, |&share| share as f64 * (STEAM - air).max(0.0))
+    }
+
     /// How high tile t lies, in half levels: every block has one flat top.
     #[inline(always)]
     pub fn lies(&self, t: usize) -> i32 {
@@ -146,6 +199,9 @@ impl Land {
     /// ground goes. A tall step is climbed straight on, never across a corner, and nobody squeezes through where two
     /// tall blocks touch.
     pub fn step(&self, from: usize, to: usize) -> Step {
+        if self.glows(to) {
+            return Step::Shut;
+        }
         let rise = self.lies(to) - self.lies(from);
         let ((x, y), (nx, ny)) = (self.grid.place(from), self.grid.place(to));
         let across = x != nx && y != ny;
@@ -188,27 +244,129 @@ impl Land {
         for _ in 0..2 {
             f = erode(grid, &f, sea, &rain);
         }
+        let unit = (ranked[ranked.len() - 1] - sea) / LEVELS as f64;
+        let first = First { sea, unit, rain, heights: f, ..First::default() };
+        Land::settle(grid, first, (vec![], vec![]), &[], steep, wind, rng)
+    }
+
+    /// A map that is laid out as a world of its own, with these wonders: see layout.
+    pub fn generate_great(grid: Grid, wonders: u32, steep: bool, rng: &mut Rng) -> Land {
+        let wind = rng.below(4);
+        let mut draft = lay_out(grid, wonders, wind, rng);
+        let Along { rain, beds, mud, bare, mut springs, hot, bog } = along_the_rivers(&mut draft, wonders, rng);
+        let (heights, basin, made) = (draft.f, draft.basin, draft.made);
+        let unit = heights.iter().cloned().fold(0.0, f64::max) / LEVELS as f64;
+        let first = First { rain, unit, heights, beds, basin, made, ..First::default() };
+        // What nature laid out as it is stays so: no other cliffs beside its waters, on a delta or in a pass.
+        let mut keep = mud.clone();
+        keep.extend(first.beds.iter().map(|b| b.0).chain(bare.iter().copied()));
+        keep.extend((0..grid.w as u32 * grid.h as u32).filter(|&t| first.basin[t as usize] > 0));
+        // The brooks that feed the rivers count too.
+        let flow = gather(&first.rain, &drain(grid, &first.heights, 0.0));
+        let brook = 0.25 * enough_for_a_river(flow.len());
+        keep.extend((0..flow.len()).filter(|&t| flow[t] > brook && first.heights[t] > 0.0).map(|t| t as u32));
+        for m in first.made.iter().filter(|m| m.wonder == MOUNTAINS) {
+            Draft::around(grid, m.at, m.reach + 5.0, |t, _| keep.push(t as u32));
+        }
+        for m in first.made.iter().filter(|m| m.wonder == VOLCANO) {
+            Draft::around(grid, m.at, m.reach + 3.0, |t, _| keep.push(t as u32));
+        }
+        keep.extend(&bog);
+        springs.extend(&hot);
+        for &t in &springs {
+            Draft::around(grid, grid.centre(t as usize), 5.0, |t, _| keep.push(t as u32));
+        }
+        let mut map = Land::settle(grid, first, (bare, bog), &keep, steep, wind, rng);
+        map.springs = springs;
+        map.hot = hot.clone();
+        if !hot.is_empty() {
+            map.steam = vec![0.0; map.kind.len()];
+            for &t in &hot {
+                Draft::around(grid, grid.centre(t as usize), STEAMS, |t, far| {
+                    map.steam[t] = map.steam[t].max((1.25 * (1.0 - far / STEAMS)).min(1.0) as f32);
+                });
+            }
+        }
+        map.drowns = wonders & DEEP_WATER != 0;
+        map.mud = mud;
+        let mut dice = Rng::from_seed((rng.unit() * 1e9) as u64);
+        if wonders & SALT_FLATS != 0 {
+            map.lay_salt(&mut dice);
+        }
+        if has_currents(grid, wonders) {
+            map.lay_currents(&mut dice);
+        }
+        map.find_sights();
+        if wonders & TIDES != 0 {
+            map.lay_bars(&mut dice);
+        }
+        if wonders & EARTHQUAKES != 0 {
+            map.lay_fault(&mut Rng::from_seed(rng.clone().below(1 << 30) as u64 + 13));
+        }
+        map
+    }
+
+    /// Notes where the wonders of this map are, for whoever watches. Of currents and rivers one place each.
+    fn find_sights(&mut self) {
+        // A fall or a canyon without its river is only a cliff.
+        let still = |m: &&Made| {
+            let t = m.at.1 as usize * self.grid.w + m.at.0 as usize;
+            m.wonder & (WATERFALLS | CANYONS | OASES | HOT_SPRINGS) == 0 || self.kind[t] == FRESH
+        };
+        let made = self.first.made.iter().filter(still).map(|m| [m.wonder as i32, m.at.0 as i32, m.at.1 as i32, 2 * m.reach as i32]);
+        let mut all: Vec<[i32; 4]> = made.collect();
+        let mut note = |wonder: u32, t: usize, wide: i32| {
+            let (x, y) = self.grid.place(t);
+            all.push([wonder as i32, x, y, wide]);
+        };
+        let fast = |t: &usize| self.driftx[*t].hypot(self.drifty[*t]) * self.deep[*t].min(12) as f64;
+        if let Some(t) = (0..self.driftx.len()).max_by(|a, b| fast(a).total_cmp(&fast(b))) {
+            note(SEA_CURRENTS, t, 24);
+        }
+        let flow = |b: &&(u32, u32)| self.first.rain.len() as i32 - self.deep[b.1 as usize] as i32;
+        if let Some(&(t, _)) = self.first.beds.iter().filter(|b| self.kind[b.1 as usize] == FRESH).min_by_key(flow) {
+            note(BROAD_RIVERS, t as usize, 20);
+        }
+        self.sights.append(&mut all);
+    }
+
+    /// Lets water run over the heights and rain of `first`, and everything else follow from that.
+    /// `bare`: tiles of bare rock, `bog`: of a swamp. `kept`: where the land does not break into cliffs, nor beside it, if it is `steep`.
+    fn settle(grid: Grid, first: First, (bare, bog): (Vec<u32>, Vec<u32>), kept: &[u32], steep: bool, wind: usize, rng: &mut Rng) -> Land {
+        let First { heights: mut f, rain, sea, unit, beds, basin, made, .. } = first;
         let mut enough = None;
         if steep {
             let before = f.clone();
-            let (keep, tiles) = waterside(grid, &f, sea, &rain);
+            let (mut keep, tiles) = waterside(grid, &f, sea, &rain);
+            for &t in kept {
+                keep[t as usize] = true;
+                grid.sides(t as usize, |n| keep[n] = true);
+            }
             break_into_cliffs(grid, &mut f, sea, &keep, &mut Rng::from_seed(rng.clone().below(1 << 30) as u64));
+            if !kept.is_empty() {
+                hold_waters(grid, &before, &mut f, &keep);
+            }
             fill_new_hollows(grid, &before, &mut f, sea);
-            enough = enough_for(tiles, grid, &f, sea, &rain);
+            if kept.is_empty() {
+                enough = enough_for(tiles, grid, &f, sea, &rain);
+            }
         }
         let mut level = terraces(&f, sea);
         let plain = level.clone();
-        let course = Course { enough, lakes: &[], dams: &[], ditches: &[] };
+        let course = Course { enough, lakes: &[], dams: &[], ditches: &[], beds: &beds };
         let water = rivers(grid, &f, sea, &rain, &mut level, course);
         let still = |t: usize| water.fresh[t] && water.flowx[t] == 0.0 && water.flowy[t] == 0.0;
         let first = First {
             sea,
-            unit: (ranked[ranked.len() - 1] - sea) / LEVELS as f64,
+            unit,
             level: plain,
             enough: water.enough,
             lakes: (0..f.len()).map(still).collect(),
             rain,
             heights: f,
+            beds,
+            basin,
+            made,
         };
         let n = first.heights.len();
         let mut map = Land {
@@ -219,8 +377,11 @@ impl Land {
             grid,
             wind,
             first: first.into(),
+            bare,
+            bog,
             ..Land::default()
         };
+        map.bare.sort_unstable();
         map.warmth = level.iter().map(|&k| SEA_TEMPERATURE - LAPSE * k as f64).collect();
         map.horizon = horizon(grid, &level);
         map.level = level;
@@ -242,8 +403,33 @@ impl Land {
         (self.bank, self.spring) = seep(grid, &water.fresh);
         let rain = self.first.rain.iter().zip(&self.bank);
         self.rain = rain.map(|(rain, &bank)| (UPLAND * rain).max(bank)).collect();
+        for t in (0..self.mines.len()).filter(|&t| self.mines[t] == super::mines::SALT) {
+            self.rain[t] = 0.0;
+        }
         self.look_beside(&water.fresh);
-        (self.pools, self.pool) = pools(grid, water, left);
+        (self.pools, self.pool) = pools(grid, water, left, (&self.first.basin, &self.first.heights));
+        self.sound(&water.fresh, left);
+    }
+
+    /// Finds how far from the shore all water is.
+    fn sound(&mut self, fresh: &[bool], left: &[bool]) {
+        let wet = |t: usize| self.level[t] == 0 || fresh[t] || left.get(t) == Some(&true);
+        let n = self.level.len();
+        self.deep = (0..n).map(|t| if wet(t) { u8::MAX } else { 0 }).collect();
+        let mut edge: Vec<usize> = (0..n).filter(|&t| self.deep[t] == 0).collect();
+        for far in 1..=SOUNDED {
+            let mut next = vec![];
+            for t in edge {
+                self.grid.sides(t, |n| {
+                    if self.deep[n] == u8::MAX {
+                        self.deep[n] = far;
+                        next.push(n);
+                    }
+                });
+            }
+            edge = next;
+        }
+        self.deep.iter_mut().for_each(|d| *d = (*d).min(SOUNDED));
     }
 
     /// Is there a floor on pillars over tile t?
@@ -257,6 +443,8 @@ impl Land {
     pub fn footing_kind(&self, t: usize) -> u8 {
         if self.floored(t) {
             ROCK
+        } else if self.is_firm(t) {
+            if self.kind[t] == SEA { SAND } else { SNOW }
         } else {
             self.kind[t]
         }
@@ -389,10 +577,16 @@ impl Land {
             SEA
         } else if self.warmth[t] + warmer < 9.5 {
             SNOW
+        } else if self.mines.get(t) == Some(&super::mines::SALT) {
+            SAND
+        } else if self.bare.binary_search(&(t as u32)).is_ok() {
+            ROCK
         } else if level >= LEVELS - 2 || (level >= LEVELS - 4 && rain < 0.45) {
             ROCK
         } else if self.coast[t] && level == 1 {
             SAND
+        } else if self.bog.binary_search(&(t as u32)).is_ok() && rain > 0.5 {
+            MARSH
         } else if self.shore[t] && rain > 0.62 {
             MARSH
         } else if rain < 0.26 {
@@ -407,12 +601,16 @@ impl Land {
     /// The pieces of land that are large enough and have water.
     fn find_isles(&mut self) {
         let dry = self.kind.iter().filter(|&&k| k > FRESH).count();
+        let great = self.grid.w.min(self.grid.h) >= GREAT;
         let mut pieces = self.pieces();
         pieces.sort_by_key(|(tiles, _)| std::cmp::Reverse(tiles.len()));
         let fit =
-            |(tiles, wet): &(Vec<u32>, bool)| *wet && tiles.len() as f64 >= ISLE_SHARE * dry as f64;
+            |(tiles, wet): &(Vec<u32>, bool)| {
+                // On a large map life is on small isles too, whether people could live there or not.
+                if great { tiles.len() >= ISLET } else { *wet && tiles.len() as f64 >= ISLE_SHARE * dry as f64 }
+            };
         let mut lived: Vec<Vec<u32>> =
-            pieces.iter().filter(|p| fit(p)).map(|p| p.0.clone()).take(9).collect();
+            pieces.iter().filter(|p| fit(p)).map(|p| p.0.clone()).take(if great { 60 } else { 9 }).collect();
         if lived.is_empty() {
             lived = pieces.into_iter().take(1).map(|p| p.0).collect();
         }
@@ -454,6 +652,29 @@ impl Land {
     }
 }
 
+/// Tiles from a river over which the land beside it sinks no lower than its banks.
+const HELD: usize = 9;
+
+/// Where land that breaks into cliffs would sink below the banks of a water nearby, it doesn't: else the great rivers
+/// would leave their beds and their falls. `keep`: the waters and what is right beside them.
+fn hold_waters(g: Grid, before: &[f64], f: &mut [f64], keep: &[bool]) {
+    let mut seen = keep.to_vec();
+    let mut edge: Vec<(usize, f64)> = (0..f.len()).filter(|&t| keep[t]).map(|t| (t, before[t])).collect();
+    for _ in 0..HELD {
+        let mut next = vec![];
+        for (t, bank) in edge {
+            g.sides(t, |n| {
+                if !seen[n] {
+                    seen[n] = true;
+                    f[n] = f[n].max(bank.min(before[n]));
+                    next.push((n, bank));
+                }
+            });
+        }
+        edge = next;
+    }
+}
+
 /// What seeps into the ground from rivers and lakes, and the tile of water that it comes from. So every
 /// valley is green, on the dry side of an island too, and the land between is poor.
 fn seep(g: Grid, fresh: &[bool]) -> (Vec<f64>, Vec<i32>) {
@@ -476,6 +697,9 @@ fn seep(g: Grid, fresh: &[bool]) -> (Vec<f64>, Vec<i32>) {
     }
     (wet, from)
 }
+
+/// How far off the shore can be told, in tiles.
+const SOUNDED: u8 = 100;
 
 /// Cuts the slopes above the sea into steps, narrower the higher they are.
 fn terraces(f: &[f64], sea: f64) -> Vec<i8> {

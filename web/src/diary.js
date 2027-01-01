@@ -6,7 +6,7 @@ const KEPT = 6; // lines
 const IDLE = 10; // ticks from which on a walk or a rest is worth a line
 const DAWN = 6; // the hour at which a day begins
 const SHARP = 1; // of the cut of a stone: blocks from here on
-const names = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Hew", "Pour", "Dig", "Put down", "Set down", "Eat held"];
+const names = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Hew", "Pour", "Dig", "Put down", "Set down", "Eat held", "Lift", "Wrap", "Inter"];
 const ACT = Object.fromEntries(names.map((name) => [name, act(name)]));
 
 /** The hour of a tick as people read it. The light goes at eight in the evening. */
@@ -24,7 +24,8 @@ export function untilTurn(tick) {
 }
 
 /** What i has on its shoulder, or null. */
-export function carries({ load, rock, ore, cut, earth }, i) {
+export function carries({ load, rock, ore, cut, earth, bears }, i) {
+  if (bears?.[i] >= 0) return "a body";
   if (!(load?.[i] > 0)) return null;
   if (earth?.[i]) return "earth";
   if (!rock[i]) return "wood";
@@ -55,6 +56,7 @@ export function doing(now, i, tile, kind) {
     [ACT.Eat]: "Eats", [ACT["Eat held"]]: "Eats", [ACT["Set down"]]: "Puts its load down", [ACT.Drink]: "Drinks", [ACT.Take]: "Picks up food", [ACT.Give]: "Gives food away", [ACT.Hit]: "Strikes somebody",
     [ACT.Fire]: "Feeds a fire", [ACT.Farm]: "Works in a field", [ACT.Child]: "Is with a partner", [ACT.Store]: "Stores food",
     [ACT.Hunt]: "Hunts", [ACT["Break in"]]: "Breaks a door or wall", [ACT.Pour]: "Pours water", [ACT["Put down"]]: "Puts up a fence or wall", [ACT.Dig]: "Digs", [PROP]: "Sets a pillar", [ACT.Plant]: "Sets young trees",
+    [ACT.Lift]: "Takes up a body", [ACT.Wrap]: "Lays somebody into an animal's body", [ACT.Inter]: "Digs a grave",
   };
   return said[last] ? [said[last], false] : ["Rests", true];
 }

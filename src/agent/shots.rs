@@ -101,7 +101,7 @@ impl World {
         let mut found: Option<(f64, usize)> = None;
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let d2 = self.gap2(i, a);
-            let near = d2 < reach * reach && self.animals.food[a] > 0.0;
+            let near = d2 < reach * reach && self.animals.food[a] > 0.0 && !self.escapes_eye(a, d2);
             if near && found.is_none_or(|best| (d2, a) < best) && fits(a) {
                 found = Some((d2, a));
             }
@@ -114,14 +114,15 @@ impl World {
         let reach = self.blow_reach(i);
         let met = |a: usize| self.animals.uid[a] == self.agents.stalks[i];
         let met = self.nearest_animal(i, reach, |a| self.set.has(HERDS) && met(a));
-        met.or_else(|| self.nearest_animal(i, reach, |_| true))
+        // Whoever hunts beside a pasture looks at what it strikes.
+        met.or_else(|| self.nearest_animal(i, reach, |a| !self.drives || self.is_game(i, a)))
     }
 
     /// The animal that i can strike, or else shoot at, and whether it takes an arrow.
     pub fn game(&self, i: usize) -> Option<(usize, bool)> {
         self.wild_neighbour(i).map(|a| (a, false)).or_else(|| {
             let reach = if self.is_archer(i) { self.range(i) } else { return None };
-            let open = |a: usize| self.odds_at_animal(i, a) > 0.0;
+            let open = |a: usize| self.odds_at_animal(i, a) > 0.0 && (!self.drives || self.is_game(i, a) || self.animals.uid[a] == self.agents.stalks[i]);
             self.nearest_animal(i, reach, open).map(|a| (a, true))
         })
     }
@@ -176,7 +177,7 @@ impl World {
         self.agents.harmed[j] = me;
         self.agents.hit_at[j] = self.tick;
         (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
-        self.estrange(i, j);
+        self.feel_blow(i, j, wound);
         self.agents.asleep[j] = 0;
         self.agents.pierced[j] = true;
         if wound > 0.0 {
@@ -206,16 +207,22 @@ impl World {
     /// Whoever brings an animal down leaves its meat where it falls. One that lives bolts.
     pub fn wound_animal(&mut self, i: usize, a: usize, wound: f64) {
         let kind = self.animals.kind[a] as usize;
+        self.robs_herd(i, a);
+        let ours = self.is_our_animal(i, a);
         self.animals.hurt[a] += wound;
         self.alarm(a);
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
+            self.fates[kind][ANIMALS + 2] += 1;
             let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
             self.animals.food[a] = 0.0;
-            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0, dry: 0.0 };
+            self.leave_carcass(a);
+            let foul = if self.animals.sick[a] > 0 { 1.0 } else { 0.0 };
+            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0, dry: 0.0, foul };
             self.lay_for(self.animal_tile(a), meat, Whose::House(self.agents.house[i]));
-            self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
+            self.note(if ours { Kind::Slaughtered } else { Kind::Hunted }, self.agents.uid[i], -1, self.animal_tile(a));
+            self.may_leave_horn(i, a);
         } else if self.set.has(WEAPONS)
-            && kind == GRAZER as usize
+            && self.is_livestock(a)
             && self.animals.mode[a] != FLEEING
         {
             (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, i as i32);

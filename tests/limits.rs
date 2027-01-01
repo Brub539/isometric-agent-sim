@@ -101,6 +101,7 @@ fn whose_it_is_comes_before_strangers_on_their_way_but_not_before_those_at_work(
 #[test]
 fn a_whole_field_has_a_limit_beside_that_of_its_beds() {
     let mut w = morning(5);
+    w.on_plan = false;
     let field = open_land(&w);
     let (x, y) = w.map.grid.place(field);
     let beds: Vec<usize> = (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (dx, dy))).map(|(dx, dy)| w.map.grid.tile(x + dx, y + dy).unwrap()).collect();
@@ -230,15 +231,14 @@ fn the_page_names_the_limits_in_the_order_of_the_table() {
     let list = page.split("export const LIMITS = [").nth(1).unwrap().split("\n];").next().unwrap();
     let names: Vec<&str> = list.lines().filter_map(|l| l.split('"').nth(1)).collect();
     assert_eq!(names, LIMITS.iter().map(|l| l.name).collect::<Vec<_>>());
-    for (k, (name, ..)) in PLANNED_LIMITS.iter().enumerate() {
-        assert_eq!(*name, SIZES[SIZES.len() - PLANNED_LIMITS.len() + k].name);
-    }
+    let planned = (PLANNED..SIZES.len()).filter(|&k| core_number(k).is_none()).map(|k| SIZES[k].name);
+    assert!(planned.eq(PLANNED_LIMITS.iter().map(|&(name, ..)| name)));
 }
 
 #[test]
 fn whoever_finds_others_at_the_nearest_tree_cuts_the_next_one() {
     use isosim_engine::goals::Do;
-    let mut w = morning(5);
+    let mut w = morning(6);
     let who = grown(&w);
     let i = who[2];
     // The edge of a wood: from here one tree is nearest.

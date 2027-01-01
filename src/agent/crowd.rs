@@ -18,12 +18,12 @@ impl Crowd {
         Crowd { cols, rows, start: vec![0; cols * rows + 1], who: vec![] }
     }
 
-    pub fn sort(&mut self, px: &[f64], py: &[f64], energy: &[f64]) {
+    pub fn sort(&mut self, px: &[f64], py: &[f64], there: impl Fn(usize) -> bool) {
         let cols = self.cols;
         let block = |i: usize| (py[i] / BLOCK) as usize * cols + (px[i] / BLOCK) as usize;
         self.start.fill(0);
         for i in 0..px.len() {
-            if energy[i] > 0.0 {
+            if there(i) {
                 self.start[block(i) + 1] += 1;
             }
         }
@@ -34,7 +34,7 @@ impl Crowd {
         self.who.resize(self.start[self.start.len() - 1] as usize, 0);
         let mut next = self.start.clone();
         for i in 0..px.len() {
-            if energy[i] > 0.0 {
+            if there(i) {
                 let b = block(i);
                 self.who[next[b] as usize] = i as u32;
                 next[b] += 1;

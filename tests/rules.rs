@@ -760,21 +760,38 @@ fn bands_land_apart_near_water_and_food() {
     }
 }
 
-#[test]
-fn hunters_and_grazers_last_beside_each_other() {
+/// On how many of 20 islands without people both kinds are there after six years.
+fn lasting(decays: bool) -> usize {
     let there = |w: &World, kind: u8| {
         let all = 0..w.animals.len();
         all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
     };
-    let mut lasting = 0;
-    for seed in 0..20 {
+    let one = |seed: u64| {
         let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
+        w.decays = decays;
+        w.switch_circle(false);
         for _ in 0..6 * YEAR {
             w.step(&[]);
         }
-        lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
-    }
+        (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize
+    };
+    std::thread::scope(|s| {
+        let halves = [0..10, 10..20].map(|seeds| s.spawn(move || seeds.map(one).sum::<usize>()));
+        halves.into_iter().map(|half| half.join().unwrap()).sum()
+    })
+}
+
+#[test]
+fn hunters_and_grazers_last_beside_each_other() {
+    let lasting = lasting(false);
     assert!(lasting >= 14, "six years on, hunters and grazers live on {lasting} of 20 islands");
+}
+
+/// Illness costs some of that, 57 of 80 islands against 62, but it is no plague that ends a kind.
+#[test]
+fn they_last_with_an_illness_among_them() {
+    let lasting = lasting(true);
+    assert!(lasting >= 12, "six years on, hunters and grazers live on {lasting} of 20 islands");
 }
 
 /// Whatever a child brought its parents by being conceived and born, its death takes back, however
@@ -785,7 +802,7 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     let parts = EVERY_PART;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
-    for seed in 1..65 {
+    for seed in 1..105 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
         // For each child: what it was paid in all, by the tick for being alive and well, and how much
         // its relatives counted last. It is paid for those by themselves.
@@ -829,7 +846,9 @@ fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] > 0.0 && (w.store_of(h).is_some() || w.agents.home.contains(&(t as i32))));
+            // Nobody lives in a core building, nor in the hut that was the store before there was a granary.
+            let core = w.homes.what[h] > 0 || w.homes.owner[h] < 0 && (0..w.homes.len()).any(|g| w.is_sound(g, 0));
+            assert!(w.homes.strength[h] > 0.0 && (core || w.store_of(h).is_some() || w.agents.home.contains(&(t as i32))));
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {

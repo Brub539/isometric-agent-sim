@@ -16,7 +16,7 @@ impl World {
     /// How strong a roof there is over tile t.
     #[inline]
     pub fn roof(&self, t: usize) -> f64 {
-        self.home_on(t).map_or(0.0, |h| self.homes.strength[h])
+        self.home_on(t).map_or(0.0, |h| if self.is_roofed(h) { self.homes.strength[h] } else { 0.0 })
     }
 
     /// Is there a roof over tile t that keeps the weather out?
@@ -51,9 +51,9 @@ impl World {
         if self.is_hired_for(i, h) || self.helps_at(i, h) {
             return true;
         }
-        if let Some(v) = self.store_of(h) {
+        if let Ok(v) = usize::try_from(self.homes.village[h]) {
             let a = &self.agents;
-            return a.village[i] == v as i32 || a.owed_by[i] == v as i32 && a.owed[i] > 0.0;
+            return a.village[i] == v as i32 || self.store_of(h).is_some() && a.owed_by[i] == v as i32 && a.owed[i] > 0.0;
         }
         let owner = self.homes.owner[h];
         self.homes.family[h] == self.agents.line[i] && !self.set.has(GROUPS)
@@ -64,6 +64,9 @@ impl World {
     /// One works on one's own home, begins another anywhere on dry ground, or moves into a better one
     /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
+        if let Some(can) = self.can_raise(i, t) {
+            return can;
+        }
         let dry = self.map.floored(t) || self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
         let carries = self.home_on(t).map_or_else(|| self.carries_home(t), |h| self.borne(h));
         if !self.set.has(HOMES) || !dry || carries < WINDBREAK {
@@ -74,7 +77,8 @@ impl World {
         let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
-                (housed <= 0.0 || self.homes.village[h] >= 0 || self.is_hired_for(i, h)) && self.needs_work(i, h)
+                let asked = self.homes.village[h] >= 0 || self.is_hired_for(i, h) || self.helps_at(i, h);
+                (housed <= 0.0 || asked) && self.needs_work(i, h)
             }
             Some(h) => {
                 let free = self.may_enter(i, t) && self.guards(h) == 0 && self.given_up(h);
@@ -96,6 +100,9 @@ impl World {
     pub fn build(&mut self, i: usize, t: usize) -> f64 {
         if !self.can_build(i, t) {
             return 0.0;
+        }
+        if self.can_raise(i, t).is_some() {
+            return self.raise_core(i, t);
         }
         let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
         let lives = self.lives_there(i, t);
@@ -218,7 +225,7 @@ impl World {
     /// windbreak is not the end of it: its poles are the first of a hut.
     pub fn has_built(&self, i: usize) -> bool {
         let t = self.tile(i);
-        let wood = self.map.wood_at(t) || self.agents.load[i] > 0.0 && !self.agents.rock[i];
+        let wood = self.map.wood_at(t) || self.has_wood(i, 1e-9);
         self.home_on(t).is_some_and(|h| {
             let goes_on = wood && self.homes.strength[h] < HUT;
             self.homes.done[h] == self.tick - 1 && !goes_on
@@ -233,17 +240,18 @@ impl World {
 
     /// How much of a flame the walls of the home on tile t keep off.
     pub fn fireproof(&self, t: usize) -> f64 {
-        self.home_on(t).map_or(0.0, |h| STONE_KEEPS_FIRE * self.homes.rock[h] / HOUSE_LOADS)
+        self.home_on(t).map_or(0.0, |h| self.keeps_off_fire(h))
     }
 
-    pub(super) fn found_home(&mut self, t: usize) -> usize {
+    pub fn found_home(&mut self, t: usize) -> usize {
         let empty = (0..self.homes.len()).find(|&h| self.homes.strength[h] <= 0.0);
         let h = empty.unwrap_or_else(|| self.homes.push());
         self.homes.clear(h);
         self.homes.tile[h] = t as u32;
         self.homes.since[h] = self.tick;
         // The best of the ways to put it around this tile, or if none is free just the tile.
-        let near = self.on_grid.then(|| self.best_around(A_WINDBREAK, t)).flatten();
+        let lot = self.begun_on(t);
+        let near = lot.or_else(|| self.on_grid.then(|| self.best_around(A_WINDBREAK, t)).flatten());
         let (x, y) = self.map.grid.place(t);
         self.cover(h, near.unwrap_or(Plot { x, y, wide: 1, deep: 1, way: self.downhill(t) }));
         h
@@ -264,6 +272,10 @@ impl World {
             for t in self.tiles_of(self.plot_of(h)) {
                 self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH && !raised);
             }
+            if self.homes.what[h] > 0 {
+                self.age_core(h, storm.max(if low { flood } else { 1.0 }));
+                continue;
+            }
             let mut burns = 0.0;
             // Where fire can get away, it does that to a home instead of eating at it from outside.
             if !self.fires.is_empty() && !self.set.has(STOCKS) {
@@ -275,7 +287,8 @@ impl World {
             let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
             let sinks =
                 if self.homes.strength[h] > self.borne(h) + SLIGHT { SINKS } else { 1.0 };
-            self.homes.strength[h] -= worn * sinks;
+            let falls = if self.homes.strength[h] < HUT && self.is_ruin(h) { RUINS_FALL } else { 1.0 };
+            self.homes.strength[h] -= worn * sinks * falls;
             if self.tiles_of(self.plot_of(h)).any(|t| self.swims(t)) {
                 self.homes.strength[h] -= 1.0 / WASHED_AWAY;
             }

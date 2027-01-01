@@ -4,6 +4,9 @@ use super::animals::*;
 use crate::constants::*;
 use crate::simulation::World;
 
+/// More tiles than any animal gets in a tick.
+const LEAP: f64 = 2.0;
+
 fn gap2(ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let (ex, ey) = (bx - ax, by - ay);
     ex * ex + ey * ey
@@ -34,31 +37,53 @@ impl World {
             || self.fire_near(self.agents.x[i], self.agents.y[i])
     }
 
-    /// The nearest grazer, or else the nearest hunter, closer than a squared distance. Cover hides a
-    /// grazer until one is close.
-    fn nearest_wild(&self, a: usize, reach2: f64, grazers: bool) -> Option<(f64, usize)> {
+    /// Does an animal of this kind go after b?
+    fn eats(&self, kind: u8, b: usize) -> bool {
+        let prey = self.animals.kind[b];
+        match kind {
+            HUNTER => prey == GRAZER || prey == BOAR,
+            BOAR => prey == SNAKE,
+            SNAKE => prey == HUNTER && self.animals.age[b] < GROWN_AT,
+            _ => false,
+        }
+    }
+
+    /// The nearest that it eats, or else the nearest wolf, closer than a squared distance. Cover hides cattle and
+    /// boars until one is close.
+    fn nearest_wild(&self, a: usize, reach2: f64, hunting: bool) -> Option<(f64, usize)> {
         let (x, y) = (self.animals.x[a], self.animals.y[a]);
-        let mut found = None;
-        let mut best = reach2;
-        let mut look = |b: usize| {
+        let mut found: Option<(f64, usize)> = None;
+        let look = |b: usize| {
             let d2 = gap2(x, y, self.animals.x[b], self.animals.y[b]);
-            let fits = (self.animals.kind[b] == GRAZER) == grazers;
-            let there = self.animals.food[b] > 0.0 && fits && b != a;
-            if d2 < best && there && !(d2 > COVER_SIGHT * COVER_SIGHT && self.lies_low(b)) {
-                (best, found) = (d2, Some((d2, b)));
+            // Of two that are as near, the one in the first row.
+            let closer = d2 < reach2 && found.is_none_or(|best| (d2, b) < best);
+            let fits = if hunting { self.eats(self.animals.kind[a], b) } else { self.animals.kind[b] == HUNTER };
+            // Wolves don't dare go near a fire, or a group of people who are awake.
+            let there = closer && fits && self.animals.food[b] > 0.0 && b != a && !(hunting && (self.is_hidden(b, d2) || self.circle.on && self.is_guarded(b)));
+            if there && !(d2 > COVER_SIGHT * COVER_SIGHT && self.lies_low(b)) {
+                found = Some((d2, b));
             }
         };
-        // There are few hunters, and every grazer looks out for them all the time.
-        if grazers {
-            (0..self.animals.len()).for_each(look);
-        } else {
-            self.hunters.iter().for_each(|&b| look(b as usize));
-        }
+        self.wild_around((x, y), reach2.sqrt(), hunting, look);
         found
     }
 
+    /// Calls `f` with every animal, or only the hunters, that might be within reach of a point while the animals
+    /// move, and with some that are not.
+    pub(super) fn wild_around(
+        &self,
+        (x, y): (f64, f64),
+        reach: f64,
+        all: bool,
+        mut f: impl FnMut(usize),
+    ) {
+        let near = if all { &self.wild_near } else { &self.hunters_near };
+        near.each(x, y, reach + LEAP, &mut f);
+        self.cubs.iter().for_each(|&b| f(b as usize));
+    }
+
     fn lies_low(&self, b: usize) -> bool {
-        self.animals.kind[b] == GRAZER && self.in_cover(self.animal_tile(b))
+        self.is_livestock(b) && self.in_cover(self.animal_tile(b))
     }
 
     /// The nearest forager, by distance and then by row. A hunter passes over the safe ones.
@@ -86,7 +111,8 @@ impl World {
     /// grazer.
     fn nearest_body(&self, a: usize, reach: f64, hunting: bool) -> i32 {
         let dares = if hunting { reach } else { self.shies_at(a) };
-        let person = self.nearest_person_to(a, dares, hunting);
+        let people = !hunting || self.animals.kind[a] == HUNTER;
+        let person = if people { self.nearest_person_to(a, dares, hunting) } else { None };
         let reach2 = person.map_or(reach * reach, |(d2, _)| d2);
         match (self.nearest_wild(a, reach2, hunting), person) {
             (Some((_, b)), _) => -2 - b as i32,
@@ -106,7 +132,7 @@ impl World {
 
     pub fn hunt(&mut self, a: usize) {
         let kind = self.animals.kind[a] as usize;
-        if self.animals.mode[a] == ROAMING && self.animals.food[a] < HUNGRY {
+        if self.animals.mode[a] == ROAMING && self.animals.food[a] < self.hunts_at(kind) {
             let prey = self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], true);
             if prey != -1 {
                 (self.animals.mode[a], self.animals.prey[a]) = (CHASING, prey);
@@ -117,12 +143,15 @@ impl World {
             return;
         }
         let place = self.position(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
+        // The row of one that died can be that of another kind by now.
+        let same = |a: usize| usize::try_from(-2 - self.animals.prey[a]).is_ok_and(|b| self.eats(kind as u8, b));
+        let place = place.filter(|_| !self.circle.on || self.animals.prey[a] >= 0 || same(a));
         let Some((x, y)) = place else {
             (self.animals.mode[a], self.animals.clock[a]) = (TIRED, RECOVER[kind]);
             return;
         };
         let far = gap2(self.animals.x[a], self.animals.y[a], x, y).sqrt();
-        let step = (RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt()).min(far);
+        let step = (RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt() * self.drags(a)).min(far);
         if far > 0.0 {
             let (ex, ey) = (x - self.animals.x[a], y - self.animals.y[a]);
             if self.map.steep {
@@ -133,9 +162,11 @@ impl World {
         }
         if far < 0.8 && self.animals.pause[a] == 0 {
             self.animals.pause[a] = 5;
+            let meal = self.meal_on(self.animals.prey[a]);
             if self.bite(a, self.animals.prey[a], BITE[kind] * self.grown(a)) {
-                self.animals.food[a] = (self.animals.food[a] + KILL_MEAL).min(ANIMAL_FULL);
-                (self.animals.mode[a], self.animals.clock[a]) = (TIRED, KILL_SLEEP);
+                self.animals.food[a] = (self.animals.food[a] + meal).min(ANIMAL_FULL);
+                let sleeps = if self.circle.on { self.circle.digests[kind] as i32 } else { KILL_SLEEP };
+                (self.animals.mode[a], self.animals.clock[a]) = (TIRED, sleeps);
             }
         }
     }
@@ -156,20 +187,27 @@ impl World {
         }
         let b = (-2 - prey) as usize;
         self.animals.hurt[b] += TEARS * wound;
-        let dead = self.animals.hurt[b] >= TOUGH[GRAZER as usize] * self.grown(b);
+        // Without the circle a row that went to another animal during the chase counts as one of the cattle, as before.
+        let kind = if self.circle.on { self.animals.kind[b] } else { GRAZER };
+        let dead = self.animals.hurt[b] >= TOUGH[kind as usize] * self.grown(b);
         if dead {
             self.animals.food[b] = 0.0;
+            self.eats_sick(a, b);
+            self.leave_carcass(b);
+            self.fates[kind as usize][self.animals.kind[a] as usize] += 1;
         }
         dead
     }
 
     /// A grazer looks out for hunters, and for people.
     pub fn beware(&mut self, a: usize) {
-        let kind = GRAZER as usize;
+        let kind = self.animals.kind[a] as usize;
         let who = self.nearest_body(a, NOTICE[kind] * self.animals.sight[a], false);
-        if who != -1 {
+        // Among many, nobody runs from a hunter that only lies there.
+        let calm = who < -1 && self.animals.drove[a] >= 0 && self.animals.mode[(-2 - who) as usize] != CHASING;
+        if who != -1 && !calm {
             (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, who);
-            self.animals.clock[a] = STAMINA[kind];
+            self.animals.clock[a] = self.runs_for(a, who);
         }
     }
 
@@ -186,12 +224,15 @@ impl World {
         let kind = self.animals.kind[a] as usize;
         let place = self.position(self.animals.prey[a]).filter(|_| self.animals.clock[a] > 0);
         let Some((x, y)) = place else {
-            (self.animals.mode[a], self.animals.clock[a]) = (TIRED, RECOVER[kind]);
+            (self.animals.mode[a], self.animals.clock[a]) = (TIRED, self.recovers_for(a));
             return;
         };
         let (ex, ey) = (self.animals.x[a] - x, self.animals.y[a] - y);
         let far = (ex * ex + ey * ey).sqrt();
-        let v = RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt();
+        let v = RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt() * self.drags(a);
+        if self.animals.pressed[a] >= 0 && self.flees_as_driven(a, v) {
+            return;
+        }
         if far == 0.0 || !self.advance(a, ex / far * v, ey / far * v) {
             let d = 1 + self.rng.below(8);
             self.advance(a, DX[d] * v, DY[d] * v);

@@ -25,15 +25,15 @@ impl Ord for Shore {
 
 /// For every tile above the sea: its height once hollows are full, the tile it drains to, and all
 /// of them from the shore inwards.
-struct Drainage {
-    filled: Vec<f64>,
-    down: Vec<usize>,
-    order: Vec<usize>,
+pub struct Drainage {
+    pub filled: Vec<f64>,
+    pub down: Vec<usize>,
+    pub order: Vec<usize>,
 }
 
 /// Floods the land from the sea, always over the lowest shore first (Barnes et al. 2014,
 /// priority-flood).
-fn drain(g: Grid, f: &[f64], sea: f64) -> Drainage {
+pub fn drain(g: Grid, f: &[f64], sea: f64) -> Drainage {
     let mut d = Drainage { filled: f.to_vec(), down: vec![usize::MAX; f.len()], order: vec![] };
     let mut seen: Vec<bool> = f.iter().map(|&v| v <= sea).collect();
     let mut shore: BinaryHeap<_> =
@@ -53,7 +53,7 @@ fn drain(g: Grid, f: &[f64], sea: f64) -> Drainage {
 }
 
 /// Rain that passes through each tile on its way down.
-fn gather(rain: &[f64], d: &Drainage) -> Vec<f64> {
+pub fn gather(rain: &[f64], d: &Drainage) -> Vec<f64> {
     let mut flow = rain.to_vec();
     for &t in d.order.iter().rev() {
         flow[d.down[t]] += flow[t];
@@ -75,7 +75,7 @@ pub fn erode(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> Vec<f64> {
 
 /// Where rivers run and lakes lie, and the land right beside them; and on how many tiles rivers run.
 pub fn waterside(g: Grid, f: &[f64], sea: f64, rain: &[f64]) -> (Vec<bool>, usize) {
-    let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[] };
+    let course = Course { enough: None, lakes: &[], dams: &[], ditches: &[], beds: &[] };
     let water = rivers(g, f, sea, rain, &mut vec![0; f.len()], course);
     let mut beside = water.fresh.clone();
     for t in (0..beside.len()).filter(|&t| water.fresh[t]) {
@@ -111,6 +111,13 @@ pub struct Course<'a> {
     pub dams: &'a [(u32, i8)],
     /// Where people have dug.
     pub ditches: &'a [bool],
+    /// The tiles of broad beds, each with the one in the middle of the river that fills it.
+    pub beds: &'a [(u32, u32)],
+}
+
+/// How much rain makes a river on a map of so many tiles.
+pub fn enough_for_a_river(tiles: usize) -> f64 {
+    9.0 + tiles as f64 / 1500.0
 }
 
 #[derive(Clone)]
@@ -123,12 +130,13 @@ pub struct Rivers {
     pub order: Vec<usize>,
     pub flowx: Vec<f64>,
     pub flowy: Vec<f64>,
-    /// The tiles of ditches that water ran into, with the tile of the river or lake that it came from.
+    /// The tiles of broad beds, and of ditches that water ran into, with the tile of the river or lake that it
+    /// came from.
     pub led: Vec<(u32, u32)>,
 }
 
 /// How much deeper than its rim a hollow has to be to hold water.
-const HOLLOW: f64 = 0.012;
+pub const HOLLOW: f64 = 0.012;
 
 /// Lakes in the hollows, rivers where enough water comes together. Levels are changed so that no
 /// river runs uphill. A hollow that people made fills only from water that runs into it or past it, and
@@ -146,7 +154,7 @@ pub fn rivers(
     let n = f.len();
     let (mut fresh, mut flowx, mut flowy) = (vec![false; n], vec![0.0; n], vec![0.0; n]);
     let most = d.order.iter().filter(|&&t| f[t] > sea).fold(0.0, |m: f64, &t| m.max(flow[t]));
-    let enough = course.enough.unwrap_or((9.0 + n as f64 / 1500.0).min(0.6 * most));
+    let enough = course.enough.unwrap_or(enough_for_a_river(n).min(0.6 * most));
     let mut dam = vec![None; n];
     course.dams.iter().for_each(|&(t, high)| dam[t as usize] = Some(high));
     for &t in &d.order {
@@ -176,9 +184,20 @@ pub fn rivers(
         }
     }
     let mut led: Vec<(u32, u32)> = vec![];
+    for &(t, middle) in course.beds {
+        let (b, m) = (t as usize, middle as usize);
+        if fresh[m] && !fresh[b] && dam[b].is_none() && f[b] > sea {
+            (fresh[b], level[b]) = (true, level[m]);
+            (flowx[b], flowy[b]) = (flowx[m], flowy[m]);
+            led.push((t, middle));
+        }
+    }
     if course.ditches.contains(&true) {
         let mut runs: VecDeque<(usize, usize)> =
             d.order.iter().filter(|&&t| fresh[t]).map(|&t| (t, t)).collect();
+        // What runs out of a broad bed comes from its middle.
+        let from: std::collections::HashMap<u32, u32> = led.iter().copied().collect();
+        runs.iter_mut().for_each(|run| run.1 = from.get(&(run.0 as u32)).map_or(run.1, |&m| m as usize));
         while let Some((t, from)) = runs.pop_front() {
             g.sides(t, |n| {
                 let ditch = course.ditches[n] && dam[n].is_none() && f[n] > sea;
@@ -210,10 +229,15 @@ pub struct Pool {
 
 /// Cuts all fresh water into pools of at most 8 x 8 tiles, so that a long river is many. Those
 /// upstream come first. Also returns the pool of each tile, or -1.
-/// `left`: tiles of old beds with some water in them, which make pools of their own.
-pub fn pools(g: Grid, r: &Rivers, left: &[bool]) -> (Vec<Pool>, Vec<i32>) {
+/// `left`: tiles of old beds with some water in them, which make pools of their own. `basin`: which great lake a
+/// tile belongs to, or 0. Such a lake is one pool, which shrinks from its shores to its deepest place, by the
+/// heights `f`.
+pub fn pools(g: Grid, r: &Rivers, left: &[bool], (basin, f): (&[u8], &[f64])) -> (Vec<Pool>, Vec<i32>) {
     let left = |t: usize| left.get(t) == Some(&true);
     let mut block: Vec<_> = (0..r.fresh.len()).map(|t| ((t % g.w) / 8, (t / g.w) / 8)).collect();
+    for (t, &lake) in basin.iter().enumerate().filter(|&(t, &lake)| lake > 0 && r.fresh[t]) {
+        block[t] = (usize::MAX, lake as usize);
+    }
     let mut rank = vec![(0, 0); r.fresh.len()];
     r.order.iter().enumerate().for_each(|(k, &t)| rank[t] = (k, 0));
     // The water in a ditch is that of the river beside it.
@@ -271,5 +295,9 @@ pub fn pools(g: Grid, r: &Rivers, left: &[bool]) -> (Vec<Pool>, Vec<i32>) {
         still: still(&found[k]),
         tiles: found[k].clone(),
     });
-    (pools.collect(), pool_of)
+    let mut pools: Vec<Pool> = pools.collect();
+    for pool in pools.iter_mut().filter(|p| block[p.tiles[0] as usize].0 == usize::MAX) {
+        pool.tiles.sort_by(|&a, &b| f[a as usize].total_cmp(&f[b as usize]).then(a.cmp(&b)));
+    }
+    (pools, pool_of)
 }

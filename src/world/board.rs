@@ -55,6 +55,7 @@ impl World {
     /// corner, squares along x and y, and the way of its door. Where there is no room all but the first are -1.
     pub fn lay_out(&mut self, sizes: [[u8; 2]; BUILDINGS]) -> Vec<f32> {
         self.sizes = sizes;
+        self.on_plan = false; // everything side by side, as large as it is
         let (_, x0, y0) = BOARD;
         let at = |world: &World, column: i32, row: i32| world.map.grid.tile(x0 + column, y0 + row).unwrap();
         let level = self.map.level[at(self, 12, 14)];

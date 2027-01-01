@@ -8,7 +8,7 @@ use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
 use crate::brain::packed::Packed;
-use crate::brain::{lean, Bent, Brain, HOURS, PLACES_KNOWN, TASTES};
+use crate::brain::{lean, Bent, Brain, HOURS, PLACES_KNOWN, TASTES, WHOLE};
 use crate::goals::Do;
 use crate::agent::senses::Senses;
 use crate::rng::Rng;
@@ -24,7 +24,7 @@ pub struct Creature {
     pub generation: i32,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct Customs {
     /// The parts of a mind that are switched on.
     pub mind: u32,
@@ -36,6 +36,13 @@ pub struct Customs {
     pub lottery: bool,
     /// For tests: the row of one person plus one, and the choices it does not have.
     pub barred: (usize, u64),
+}
+
+/// People with a whole mind, whose children take after them.
+impl Default for Customs {
+    fn default() -> Self {
+        Customs { mind: WHOLE, mutation: Mutation::default(), frozen: false, lottery: false, barred: (0, 0) }
+    }
 }
 
 /// What i senses, with what it remembers of places, plants and people.
@@ -53,6 +60,8 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
     world.sense_village(i, world.tile(i), &mut s);
+    world.sense_boats(i, &brain.notebook, &mut s);
+    world.sense_mines(i, world.tile(i), &mut s);
     if mind & HOURS == 0 {
         s.me[S_HOUR..=S_UNTIL_LIGHT].fill(0.0);
     }
@@ -90,10 +99,13 @@ fn take_up(world: &mut World, i: usize, senses: &Senses, choice: usize) {
         ATTACK => row(senses.who[q]),
         COURT => row(world.agents.mate[i]),
         CHASE if q == 0 => world.wild_neighbour(i),
-        CHASE => row(senses.prey),
+        CHASE | BRING_ANIMAL => row(senses.prey),
         _ => None,
     };
     world.begin_goal(i, goal, at, who);
+    if goal == MINE {
+        world.agents.seam[i] = senses.seam;
+    }
 }
 
 #[derive(Clone)]
@@ -218,6 +230,16 @@ impl Population {
         self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
         for brain in self.brains.iter_mut().flatten() {
             brain.genome = genome.clone();
+        }
+    }
+
+    /// Those of whom that is true have brains that never learned anything, each one of its own. For whoever wants to
+    /// see beside each other how people live before and after a training.
+    pub fn unlearn(&mut self, who: impl Fn(&World, usize) -> bool) {
+        for i in 0..self.brains.len() {
+            if self.brains[i].is_some() && who(&self.world, i) {
+                self.brains[i] = Some(Box::new(Brain::new(random(&mut self.dice))));
+            }
         }
     }
 
@@ -414,8 +436,52 @@ impl Population {
                 }
             });
             let Some(why) = why else { continue };
+            // Whoever sees a piece of work through goes back to it by itself, see world/chores.rs.
+            if why == STUCK {
+                world.work_fails(i);
+            }
+            if matches!(why, DONE | STUCK | RESTLESS) && world.agents.job[i] < 0 && (world.brings_in_grain(i) || world.goes_on_with(i)) {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
+            }
+            if matches!(why, DONE | STUCK | IN_NEED | NEW_HOUR | RESTLESS) && world.agents.job[i] < 0 && world.goes_to_table(i)
+                || why != DONE && why != STUCK && world.agents.job[i] < 0 && world.sees_it_through(i, why)
+            {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
+            }
             if matches!(why, DONE | STUCK) {
+                let job = world.job_of(i).filter(|_| why == DONE);
                 world.job_ends(i, why == DONE);
+                let goes_on = match job {
+                    Some(k) => world.next_in_shift(i, k),
+                    None => why == DONE && world.back_to_work(i),
+                };
+                let goes_on = goes_on || world.agents.job[i] < 0 && world.sees_it_through(i, why);
+                if goes_on {
+                    world.settle_mind(i, why);
+                    actions[i] = match world.pursue(i) {
+                        Do::Act(act) => act,
+                        _ => REST,
+                    };
+                    continue;
+                }
+            }
+            if why == IN_NEED && world.sees_to_itself(i) {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
             }
             world.settle_mind(i, why);
             sense(world, i, brain, customs.mind, kin);
@@ -425,6 +491,8 @@ impl Population {
             }
             let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
             take_up(world, i, &brain.senses, choice);
+            world.sets_mind_on(i);
+            world.goes_to_work(i);
             thought[i] = true;
             actions[i] = match world.pursue(i) {
                 Do::Act(act) => act,
@@ -472,8 +540,25 @@ impl Population {
         }
     }
 
+    /// Those who talked know of the places that the other knows of.
+    fn tell_places(&mut self) {
+        if self.customs.mind & PLACES_KNOWN == 0 {
+            return;
+        }
+        for &(i, j) in &self.world.talks {
+            let news = |k: u32| self.brains[k as usize].as_ref().map(|b| b.notebook.news(self.world.tick));
+            let (Some(one), Some(other)) = (news(i), news(j)) else { continue };
+            for (k, told) in [(i, other), (j, one)] {
+                if let Some(brain) = &mut self.brains[k as usize] {
+                    brain.notebook.hear(told);
+                }
+            }
+        }
+    }
+
     /// Everyone notes what happened to them.
     fn look_back(&mut self) {
+        self.tell_places();
         for i in 0..self.brains.len() {
             if let Some(brain) = &mut self.brains[i] {
                 brain.notebook.write(&self.world, i);

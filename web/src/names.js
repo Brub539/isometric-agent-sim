@@ -10,10 +10,14 @@ export const YEAR = 4800; // ticks
 export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 
 /** What happens between people, in the order of the engine. */
-export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped", "pilfered", "dedicated", "offered", "earned", "posted", "unposted", "fell", "laddered", "poached"];
+export const EVENTS = ["built", "ruined", "inherited", "taken", "stole", "struck", "robbed", "raided", "drivenOut", "gave", "hunted", "brokenIn", "barred", "missed", "pierced", "blocked", "raised", "razed", "breached", "ablaze", "letIn", "movedIn", "buried", "dugUp", "lifted", "sneaked", "forged", "dug", "heaped", "propped", "pilfered", "dedicated", "offered", "earned", "posted", "unposted", "launched", "refitted", "sank", "fell", "laddered", "poached", "poured", "handedOn", "setDown", "delved", "hauled", "cavedIn", "flooded", "bound", "learnt", "parted", "died", "wrapped", "interred", "laidToRest", "fellIll", "setAside", "shook", "slid", "erupted", "coreBuilt", "charred", "hornFound", "alarm", "herded", "slaughtered", "taught", "driven"];
+
+/** The animals, in the order of KIND_NAMES in the engine: one, and many. Each of the last but cattle eats the next. */
+export const [WOLF, CATTLE, BOAR, SNAKE] = Array(4).keys();
+export const ANIMALS = [["Wolf", "Wolves"], ["Cow", "Cattle"], ["Boar", "Boars"], ["Snake", "Snakes"]];
 
 /** What people die of, in the order of the engine. */
-export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire", "drowning", "disease", "a fall"];
+export const DEATHS = ["", "hunger", "age", "thirst", "cold", "animals", "illness", "poison", "people", "fire", "drowning", "disease", "a fall", "the mine", "falling stones"];
 
 /** The kinds of input a brain gets, and which of its numbers for one place belong to each. */
 export const SENSES = {
@@ -22,7 +26,7 @@ export const SENSES = {
   People: [10, 11, 12, 13, 14, 15, 16, 17, 18, 40, 65, 84, 85, 86, 87, 88, 89, 90, 91],
   Struck: [70, 71],
   Crying: [72],
-  Animals: [19, 20, 55, 56, 57, 58, 69],
+  Animals: [19, 20, 55, 56, 57, 58, 69, 143, 144],
   Homes: [25, 26, 27, 38, 39, 75],
   Fire: [22, 62],
   Land: [23, 24, 28, 29, 30, 59, 60, 61, 63, 64, 73, 74, 76, 77, 78, 80],
@@ -36,6 +40,12 @@ export const SENSES = {
   Village: [96, 97, 98, 99, 100],
   Pay: [101, 102, 103],
   Harvest: [108, 109],
+  Boats: [110, 111, 112, 113, 114],
+  Mines: [115, 116, 117, 118, 119, 120, 121],
+  Standing: [122, 123, 124, 125, 126],
+  Trade: [127, 128, 129],
+  "The dead": [130, 131, 132, 133],
+  "Village buildings": [134, 135, 136, 137, 138, 139, 140, 141, 142],
 };
 
 /** What people can set out to do, by the numbers of the engine: its name, and what it reads like for somebody
@@ -66,22 +76,50 @@ export const GOALS = [
   ["Spear", "Makes a spear"],
   ["Bow", "Makes a bow"],
   ["Pick up", "Picks things up"],
-  ["Pour water", "Pours water"],
+  ["Bring water", "Brings water"],
   ["Handiwork", "Works with its hands"],
   ["Take apart", "Takes a wall apart"],
   ["Stand guard", "Stands guard"],
-  ["Bring wood", "Brings wood"],
+  ["Carry goods", "Carries goods"],
   ["Bring stone", "Brings stone"],
   ["Bring ore", "Brings ore"],
   ["Fetch its due", "Fetches its due from the store"],
   ["Plant trees", "Plants trees"],
   ["Go along", "Goes along with somebody"],
   ["Mark the land", "Marks its land"],
+  ["Build a boat", "Builds a boat"],
+  ["Load a boat", "Loads a boat"],
+  ["Unload a boat", "Unloads a boat"],
+  ["Go by boat", "Goes by boat"],
+  ["Put out a fire", "Puts out a fire"],
+  ["Go fishing", "Goes fishing"],
+  ["Mine", "Goes for ore"],
+  ["Prop up", "Props up a tunnel"],
+  ["Lay rails", "Lays rails"],
+  ["Bury the dead", "Buries somebody in bare ground"],
+  ["Bury in an animal", "Buries somebody in an animal's body"],
+  ["Carry a body off", "Carries a body away from the homes"],
+  ["Raise a village building", "Works on a building for the village"],
+  ["Burn charcoal", "Burns charcoal"],
+  ["Sound the alarm", "Sounds the alarm"],
+  ["Log drum", "Makes a log drum"],
+  ["Make a pen", "Builds a pen"],
+  ["Bring an animal", "Brings an animal home"],
+  ["Keep animals", "Looks after the animals"],
+  ["Slaughter", "Slaughters an animal"],
+  ["Teach an ox", "Gets an ox ready for work"],
+  ["Drive a herd", "Drives a herd with others"],
 ];
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
+/** The trades, by the numbers of the engine, how many there are of each person's skills, and from which on one is a master. */
+export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward"];
+export const MASTER = 0.7;
+/** The goods, by the numbers of the engine. */
+export const GOODS = ["food", "wood", "stone", "ore", "earth", "salt", "bait", "rods", "coal", "copper", "gold", "barrels", "clay", "flint", "rich iron", "gems"];
+
 /** What somebody does on the way to a goal, in the order of the engine. */
-export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there"];
+export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there", "fetching salt", "rowing", "letting the wind do it", "holding a rod", "making a rod", "digging for bait", "cutting up the catch", "cutting a hole in the ice", "breaking rock", "below ground", "setting props", "laying rails", "leading an animal", "fetching the ox", "plowing", "loading the sledge", "looking for the herd", "pushing the herd on", "holding the gate"];
 
 /** The rows of the picture of a brain: a name, and the goals that belong to it. The last row, to go on, comes after all goals. */
 export const CHOICES = Object.fromEntries([...GOALS.map(([name], k) => [name, [k]]), ["Go on", [GOALS.length]]]);
@@ -94,15 +132,19 @@ export const CHOICES_SHORT = {
   Eat: kinds("Eat"),
   Drink: kinds("Drink"),
   Gather: kinds("Gather food", "Pick up", "Put things by"),
-  Tend: kinds("Tend plants"),
+  Tend: kinds("Tend plants", "Teach an ox"),
   People: kinds("Keep company", "Go along", "Feed someone", "Court"),
   Explore: kinds("Explore"),
   Hunt: kinds("Hunt"),
+  Animals: kinds("Make a pen", "Bring an animal", "Keep animals", "Slaughter"),
   Fight: kinds("Attack", "Raid", "Take apart"),
-  Fire: kinds("Light a fire", "Firewood", "Pour water"),
-  Build: kinds("Build a home", "Set stone", "Raise a wall", "Mark the land"),
-  Make: kinds("Stone tool", "Iron edge", "Barrel", "Spear", "Bow", "Handiwork"),
-  Village: kinds("Stand guard", "Bring wood", "Bring stone", "Bring ore", "Fetch its due", "Plant trees"),
+  Fire: kinds("Light a fire", "Firewood", "Bring water", "Put out a fire"),
+  Build: kinds("Build a home", "Set stone", "Raise a wall", "Mark the land", "Raise a village building"),
+  Make: kinds("Stone tool", "Iron edge", "Barrel", "Spear", "Bow", "Handiwork", "Burn charcoal", "Log drum"),
+  Mine: kinds("Mine", "Prop up", "Lay rails"),
+  Village: kinds("Stand guard", "Sound the alarm", "Carry goods", "Bring stone", "Bring ore", "Fetch its due", "Plant trees"),
+  Boats: kinds("Build a boat", "Load a boat", "Unload a boat", "Go by boat", "Go fishing"),
+  "The dead": kinds("Bury the dead", "Bury in an animal", "Carry a body off"),
 };
 
 /** Moments that people are asked about, in the order of `MOMENTS` in the engine: when, and what is counted. */
@@ -123,11 +165,17 @@ export const MOMENTS = [
 ];
 
 /** What a body does in one tick, by the number in `agents.last_action`. The steps in eight directions come before. */
-const ACTS = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Sleep", "Hew", "Pour", "Eat held", "Dig", "Set down", "Put down", "Prop", "Plant"];
+const ACTS = ["Eat", "Drink", "Take", "Give", "Hit", "Make", "Fire", "Farm", "Build", "Child", "Store", "Hunt", "Break in", "Sleep", "Hew", "Pour", "Eat held", "Dig", "Set down", "Put down", "Prop", "Plant", "Board", "Step out", "Row", "Work on a boat", "Stow", "Unstow", "Bail", "Cask", "Lift", "Wrap", "Inter", "", "", "Sound", "", "", "Hold a rod", "Cut fish", "Dig for bait", "Make a rod", "Cut a hole", "Cut", "Go below", "Shore", "Rail", "Handle"];
 export function act(name) {
   return 9 + ACTS.indexOf(name);
 }
 export const PROP = act("Prop"); // sets a load into the ground as a pillar
+export const SET_BUCKET = 42; // sets a bucket down, or takes one up
+export const PASS_BUCKET = 43; // hands it to somebody at the same fire
+export const SET_RAIL = 57; // sets a piece of the fence of a pen
+export const ROPES = 58; // puts an animal on a rope, or lets it go
+export const MOW = 59; // cuts grass for hay, or rakes up straw
+export const STACK_HAY = 60; // puts hay down where the animals are
 
 /** Parts of the year from which and until which grain stands ripe, as in the engine, and how ripe it is at a tick. */
 const [RIPE_FROM, RIPE_TO] = [0.345, 0.58];

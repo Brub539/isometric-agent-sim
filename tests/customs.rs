@@ -61,20 +61,26 @@ fn the_planner_sees_what_is_missing_and_everybody_else_can_choose_the_work() {
     let (mut w, t, _) = around_a_hut(FOUNDERS);
     go(&mut w, VILLAGE_EVERY as usize + 1, &[REST; FOUNDERS]);
     w.villages.keep[0] = 0.0;
+    w.agents.practice.fill([0.5; TRADES]);
     w.lay(t, Food { amount: 12.0, ..FOOD });
     go(&mut w, COUNCIL_EVERY as usize + 1, &[REST; FOUNDERS]);
     let planner = w.row_of(w.villages.planner[0]).unwrap();
+    w.agents.trade.fill(-1);
+    w.jobs.skill.fill(-1.0);
     for i in 0..FOUNDERS {
         let s = told(&w, i);
         let can = w.on_offer(i, &s);
-        assert_eq!(s.work.len(), if i == planner { 0 } else { w.jobs.len() }, "nobody pays themselves");
+        let keeps = (0..w.jobs.len()).filter(|&k| w.jobs.goal[k] == GUARD).count();
+        let all = (0..w.jobs.len()).filter(|&k| w.is_open(k)).count();
+        assert_eq!(s.work.len(), if i == planner { keeps } else { (all - keeps).min(OFFERS) }, "nobody pays themselves, but the steward keeps the store");
         for (k, work) in s.work.iter().enumerate() {
             assert!(can[FIRST_OFFER + k] && work.place[P_PAY] > 0.0 && work.goal == w.jobs.goal[work.job as usize]);
         }
     }
     assert!(!w.jobs.goal.is_empty(), "a full store without barrels is something to see to");
     let hand = (0..FOUNDERS).find(|&i| i != planner).unwrap();
-    assert!(w.take_job(hand, 0));
+    let k = (0..w.jobs.len()).find(|&k| w.jobs.goal[k] != GUARD).unwrap();
+    assert!(w.take_job(hand, k));
     assert!(told(&w, hand).work.is_empty(), "one job at a time");
 }
 
@@ -117,6 +123,7 @@ fn whoever_lends_a_hand_builds_for_the_other_and_they_get_to_know_each_other_fas
     let (mut w, t) = people(3);
     w.tiles.plant_at[t] = -1;
     w.begin_goal(0, SETTLE, t, None);
+    let t = w.agents.goal_at[0] as usize;
     w.agents.load[0] = 1.0;
     w.order(1, JOIN, t, Some(0));
     assert_eq!((w.agents.goal[1], w.agents.goal_at[1], w.helped(1)), (SETTLE, t as i32, Some(0)));
@@ -158,12 +165,12 @@ fn some_islands_begin_with_a_store_and_work_to_be_had() {
             continue;
         }
         stores += 1;
-        for _ in 0..4 * COUNCIL_EVERY {
+        for _ in 0..SEES_FROM_AFAR + COUNCIL_EVERY {
             let acts = vec![REST; w.agents.len()];
             w.step(&acts);
         }
-        let open = |i: usize| w.agents.energy[i] > 0.0 && !told(&w, i).work.is_empty();
-        work += (0..w.agents.len()).any(open) as i32;
+        // At night nobody is asked, but the offers stand.
+        work += (0..w.jobs.len()).any(|k| w.jobs.goal[k] != GUARD && w.is_open(k)) as i32;
     }
     assert!(stores * 3 >= islands && work * 2 >= stores, "{stores} stores, {work} with work, on {islands} islands");
 }

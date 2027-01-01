@@ -1,10 +1,11 @@
-// What a village will have besides homes, walls and fields: a meeting fire, a granary, a workshop and so on. Nobody
-// builds them yet. They are made here to the squares that they take, so that one sees what a size means. Each is modelled
+// What a village has besides homes, walls and fields: a granary, a charcoal pit, a smithy and a watchtower, which people
+// build, and a meeting fire, a workshop and so on, which nobody builds yet. They are made here to the squares that they take, so that one sees what a size means. Each is modelled
 // around its middle, with x across and z towards whoever stands before its door.
 
+import { platform } from "./cores.js";
 import { Model, Rows } from "./gl.js";
 import { FRESH } from "./names.js";
-import { COPY, STANDING, Solid, around, programs } from "./solids.js";
+import { STANDING, Solid, around, programs } from "./solids.js";
 
 const EDGE = 0.05; // tiles that stay free along the border of its squares
 const [WOOD, PALE, DARK, BLACK] = ["#a97c4f", "#c49a68", "#6f5038", "#3a302a"];
@@ -13,6 +14,19 @@ const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
 const CLOTHS = ["#c8553d", "#e0a63c", "#4f86a6", "#7d9d4e", "#a8648c"];
 const [EMBER, FLAME] = ["#ff8a2a", "#ffc45a"];
 const NEARBY = 90; // tiles from the eye within which they are drawn
+const WIDE = 12; // numbers for each of them
+// Parts that show what goes on in a building: embers, a drum and a horn that hang there, sacks and blades one by one,
+// and in a charcoal pit the earth over it, the wood in it and the charcoal.
+const [EMBERS, DRUM, HORN, GOODS, COVER, STACK, COAL] = [50, 51, 52, 60, 70, 71, 72];
+const SACKS = 6;
+const SHOWING = STANDING.replace("uniform float sway", "layout(location = 6) in vec4 state; // how high it stands, whether it burns, how full it is, and what else is there\nuniform float sway").replace(
+  /\}$/,
+  `  bool shows = part == ${DRUM}.0 || part == ${COAL}.0 ? state.w > 0.05 : part == ${HORN}.0 ? state.z > 0.0 : part == ${COVER}.0 ? state.y > 0.0 : part == ${STACK}.0 ? state.z > 0.1 && state.y <= 0.0 : part >= ${GOODS}.0 && part < ${COVER}.0 ? state.z * ${SACKS}.0 > part - ${GOODS}.0 + 0.3 : true;
+  if (!shows) gl_Position = vec4(2, 2, 2, 1); // out of the picture
+  if (part == ${EMBERS}.0) tone = state.y > 0.0 ? tone * (1.7 + 0.25 * sin(time * 3.0 + spot.x)) : vec3(0.16, 0.14, 0.13);
+  fade = (p.y - state.x) * 30.0; // what isn't built yet, or has fallen
+}`,
+);
 
 /** A flat face that is seen from the side of `out`. From behind it is dark. */
 function facing(solid, corners, colour, out) {
@@ -135,7 +149,7 @@ const BUILT = {
     for (const x of [-0.11, 0.11]) solid.rod([x, 0, box[3] + 0.26], [x, 0.52, box[3] + 0.04], [0.025, 0.025], WOOD, { sides: 5 });
     for (const k of [0.25, 0.5, 0.75]) solid.rod([-0.11, 0.52 * k, box[3] + 0.26 - 0.22 * k], [0.11, 0.52 * k, box[3] + 0.26 - 0.22 * k], [0.02, 0.02], PALE, { sides: 5 });
     gabled(solid, box, tall, 0.34 + 0.36 * Math.min(w, d), { over: 0.14, ends: PALE });
-    [0.3, 0.52].forEach((x) => x < w - 0.1 && sack(solid, x, 0, d - 0.12));
+    [0.3, 0.5, 0.7, -0.32, -0.52, -0.72].forEach((x, k) => Math.abs(x) < w - 0.08 && sack(solid.part(GOODS + k), x, 0, d - 0.12 - 0.05 * (k % 2)));
   },
   8: function workshop(solid, w, d) {
     const box = [-w + 0.1, w - 0.1, -d + 0.1, d - 0.18];
@@ -156,9 +170,16 @@ const BUILT = {
   9: function charcoalPit(solid, w, d) {
     const r = Math.min(w, d);
     solid.rod([0, -0.08, 0], [0, 0.012, 0], [r, r * 0.98], "#4c4239", { sides: 16 });
-    solid.ball([0, 0, 0], [r * 0.74, 0.52, r * 0.74], "#5f4c3b", { sides: 12, rows: 6, to: 0.5 });
-    solid.ball([0, 0.49, 0], [0.1, 0.05, 0.1], EMBER, { sides: 8, rows: 4 });
-    for (const [x, z] of around(6, r * 0.66, 0.3)) solid.rod([x, 0.02, z], [x * 0.5, 0.42, z * 0.5], [0.04, 0.03], BLACK, { sides: 5 });
+    for (const [k, [x, z]] of around(12, r * 0.86).entries()) solid.ball([x, 0.02, z], [0.13, 0.08, 0.13], k % 2 ? EARTH : "#7a5c3e", { sides: 6, rows: 4 });
+    // What is in it: wood on end, earth over it while it smolders, and then charcoal.
+    solid.part(STACK);
+    for (const [k, [x, z]] of around(9, r * 0.5).entries()) solid.rod([x, 0.02, z], [x * 0.25, 0.5, z * 0.25], [0.05, 0.04], k % 2 ? WOOD : PALE, { sides: 5 });
+    solid.part(COVER).ball([0, 0, 0], [r * 0.74, 0.52, r * 0.74], "#5f4c3b", { sides: 12, rows: 6, to: 0.5 });
+    solid.part(COAL);
+    for (const [k, [x, z]] of [...around(7, r * 0.34), ...around(4, r * 0.15), [0, 0]].entries()) solid.ball([x + r * 0.2, 0.06 + 0.07 * (k > 6) + 0.06 * (k > 10), z + r * 0.25], [0.09, 0.07, 0.08], k % 2 ? "#25211f" : "#322d2a", { sides: 5, rows: 3 });
+    solid.part(COVER).ball([0, 0.49, 0], [0.1, 0.05, 0.1], EMBER, { sides: 8, rows: 4 });
+    for (const [x, z] of around(5, r * 0.5, 0.3)) solid.ball([x, 0.37, z], [0.045, 0.04, 0.045], EMBER, { sides: 6, rows: 3 });
+    solid.part(0);
   },
   10: function smithy(solid, w, d) {
     const box = [-w + 0.13, w - 0.13, -d + 0.13, d - 0.3];
@@ -168,12 +189,20 @@ const BUILT = {
     gabled(solid, box, 0.82, 0.26 + 0.2 * Math.min(w, d), { colours: ["#8f8579", "#80766b"], ends: ROCKS[1] });
     const [x, z] = [-w * 0.42, -d * 0.35];
     for (let k = 0; k < 13; k++) solid.box([x - 0.2 + 0.004 * k, k * 0.14, z - 0.2 + 0.004 * k], [x + 0.2 - 0.004 * k, k * 0.14 + 0.13, z + 0.2 - 0.004 * k], ROCKS[(k * 3) % 4]);
-    solid.box([x - 0.24, 0, z + 0.2], [x + 0.24, 0.3, z + 0.48], ROCKS[0]).box([x - 0.17, 0.3, z + 0.23], [x + 0.17, 0.34, z + 0.44], EMBER).ball([x, 0.35, z + 0.33], [0.09, 0.06, 0.07], FLAME, { sides: 6, rows: 4 });
+    solid.box([x - 0.24, 0, z + 0.2], [x + 0.24, 0.3, z + 0.48], ROCKS[0]);
+    solid.part(EMBERS).box([x - 0.17, 0.3, z + 0.23], [x + 0.17, 0.34, z + 0.44], EMBER).ball([x, 0.35, z + 0.33], [0.09, 0.06, 0.07], FLAME, { sides: 6, rows: 3 }).part(0);
+    // A heap of charcoal, and the blades that wait on the rack.
+    solid.part(COAL);
+    for (const [k, [u, v]] of around(6, 0.12).entries()) solid.ball([-w * 0.72 + u, 0.05 + 0.03 * (k % 2), d * 0.62 + v], [0.08, 0.07, 0.08], k % 2 ? "#25211f" : "#322d2a", { sides: 5, rows: 3 });
+    const rack = box[3] + 0.02;
+    solid.part(0).rod([w * 0.1, 0.5, rack], [w * 0.95 - 0.1, 0.5, rack], [0.025, 0.025], DARK, { sides: 5 });
+    for (let k = 0; k < SACKS; k++) solid.part(GOODS + k).box([w * 0.18 + 0.1 * k, 0.26, rack - 0.01], [w * 0.18 + 0.1 * k + 0.05, 0.5, rack + 0.02], "#c9d3dc");
+    solid.part(0);
     solid.rod([w * 0.3, 0, d * 0.25], [w * 0.3, 0.2, d * 0.25], [0.12, 0.11], DARK, { sides: 8 }).box([w * 0.3 - 0.15, 0.2, d * 0.25 - 0.05], [w * 0.3 + 0.12, 0.3, d * 0.25 + 0.05], "#4a4f55");
     solid.rod([w * 0.72, 0, d * 0.5], [w * 0.72, 0.26, d * 0.5], [0.13, 0.14], WOOD, { sides: 9 });
   },
   11: function watchtower(solid, w, d) {
-    const [foot, top, tall] = [Math.min(w, d) * 0.86, Math.min(w, d) * 0.62, 1.75 + 0.35 * Math.min(w, d)];
+    const [foot, top, tall] = [Math.min(w, d) * 0.86, Math.min(w, d) * 0.62, platform({ wide: 2 * (w + EDGE), deep: 2 * (d + EDGE) })];
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     corners.forEach(([x, z], k) => {
       const [u, v] = corners[(k + 1) % 4];
@@ -186,7 +215,11 @@ const BUILT = {
       for (const y of [0.16, 0.32]) solid.rod([x * top * 1.1, tall + y, z * top * 1.1], [u * top * 1.1, tall + y, v * top * 1.1], [0.028, 0.028], PALE, { sides: 5 });
     });
     solid.box([-top * 1.2, tall - 0.07, -top * 1.2], [top * 1.2, tall, top * 1.2], PALE);
-    solid.rod([0, tall, 0], [0, tall + 0.18, 0], [0.12, 0.19], "#4a4f55", { sides: 9 }).ball([0, tall + 0.2, 0], [0.13, 0.12, 0.13], EMBER, { sides: 7, rows: 4 });
+    // What one can warn with: a hollow log on its ropes, and a horn on a hook.
+    const hangs = tall + 0.62;
+    solid.part(DRUM).rod([-0.3, tall + 0.4, -top], [0.3, tall + 0.4, -top], [0.12, 0.12], WOOD, { sides: 9 }).box([-0.2, tall + 0.4, -top + 0.1], [0.2, tall + 0.43, -top + 0.125], BLACK);
+    for (const x of [-0.22, 0.22]) solid.rod([x, tall + 0.4, -top], [x, tall + 0.83, -top], [0.012, 0.012], STRAW, { sides: 4 });
+    solid.part(HORN).rod([top * 1.1, hangs, 0.02], [top * 1.1, hangs - 0.16, 0.1], [0.02, 0.035], "#efe6d2", { sides: 6 }).rod([top * 1.1, hangs - 0.16, 0.1], [top * 1.1, hangs - 0.2, 0.26], [0.035, 0.07], "#d9c7a0", { sides: 6 }).part(0);
     const eaves = top * 1.28;
     const peak = [0, tall + 1.35, 0];
     corners.forEach(([x, z], k) => {
@@ -319,7 +352,7 @@ export function wheel({ corner, wide, deep, way }, { width, height, kind }) {
 
 export class Buildings {
   constructor(gl) {
-    Object.assign(this, { gl, programs: programs(gl, STANDING), models: new Map() });
+    Object.assign(this, { gl, programs: programs(gl, SHOWING, { fades: true }), models: new Map() });
   }
 
   /** The model of one building with this size, made when it is first needed. */
@@ -328,28 +361,31 @@ export class Buildings {
     if (!this.models.has(name)) {
       const solid = new Solid();
       BUILT[what](solid, across / 2 - EDGE, deep / 2 - EDGE, side);
-      this.models.set(name, { model: new Model(this.gl, solid, COPY), rows: new Rows(COPY) });
+      const tall = solid.points.reduce((high, v, k) => (k % 11 === 1 && v > high ? v : high), 0);
+      this.models.set(name, { tall, model: new Model(this.gl, solid, WIDE), rows: new Rows(WIDE) });
     }
     return this.models.get(name);
   }
 
-  gather({ now, land, camera, sites }, dt, still) {
-    if (still && this.sites === sites) return;
-    this.sites = sites;
+  gather({ now, land, camera, sites, cores }, dt, still) {
+    if (still && this.sites === sites && this.cores === cores) return;
+    Object.assign(this, { sites, cores });
     for (const { rows } of this.models.values()) rows.clear();
-    for (const site of sites) {
+    for (const site of [...sites, ...cores]) {
       if (!BUILT[site.what]) continue;
       const [x, y] = [(site.corner % land.width) + site.wide / 2, ((site.corner / land.width) | 0) + site.deep / 2];
       if (!camera.sees(x, y)) continue;
       const size = site.way % 2 ? [site.deep, site.wide] : [site.wide, site.deep];
-      const { rows } = this.model(site.what, ...size, site.what === 15 ? wheel(site, land) : 0);
-      rows.add(x, land.at(x, y), y, -1, 1, 1, 1, (site.way * Math.PI) / 2);
+      const kind = this.model(site.what, ...size, site.what === 15 ? wheel(site, land) : 0);
+      const { done = 1, lit = 1, full = 0.4, more = 0 } = site;
+      const high = done >= 1 ? 99 : 0.03 + kind.tall * done;
+      kind.rows.add(x, land.at(x, y), y, -1, 1, 1, 1, (site.way * Math.PI) / 2, high, lit ? 1 : 0, full, more);
     }
     for (const { model, rows } of this.models.values()) model.load(rows, camera);
   }
 
   draw(scene) {
-    if (!this.sites?.length) return;
+    if (!this.sites?.length && !this.cores?.length) return;
     (scene.shading ? this.programs.shade : this.programs.lit).use({ ...scene, snowy: 1, sway: 0, nearby: NEARBY, clearing: [0, 0, 1, 0] });
     for (const { model } of this.models.values()) if (model.copies) model.draw(scene);
   }

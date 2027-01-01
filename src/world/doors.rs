@@ -133,6 +133,9 @@ impl World {
 
     /// What a door withstands without a bar: more in a house than in a hut.
     pub fn sound_door(&self, h: usize) -> f64 {
+        if !self.is_roofed(h) {
+            return 0.0;
+        }
         gives(&DOORS, self.homes.strength[h])
     }
 

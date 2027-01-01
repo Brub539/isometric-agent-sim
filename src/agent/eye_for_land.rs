@@ -49,6 +49,7 @@ impl World {
 
     /// How well i knows the one it looks at, shown with everything else about that one.
     pub(super) fn recognise(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
+        self.see_standing(i, j, near, place);
         if self.set.has(GROUPS) {
             raise(place, P_KNOWN, near * self.knows(i, j));
             if self.tick - self.agents.hit_at[j] < OUTCRY {

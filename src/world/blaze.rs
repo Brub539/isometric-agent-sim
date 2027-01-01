@@ -22,8 +22,19 @@ impl World {
     /// Everything on tile t that burns, from 0 to 1.
     pub fn fuel(&self, t: usize) -> f64 {
         let wall = self.work_on(t).map_or(0.0, |k| self.works.wood[k].min(1.0));
-        let wood = (self.roof(t).min(1.0) * (1.0 - self.fireproof(t))).max(wall);
+        let built = match self.core_on(t) {
+            Some(h) => self.core_burns(h),
+            None => self.roof(t).min(1.0) * (1.0 - self.fireproof(t)),
+        };
+        let wood = built.max(wall);
         (self.fuel_around(t) + FUEL_WOOD * wood).min(1.0)
+    }
+
+    /// Buckets of water that it takes to wet everything on tile t through: one for bare ground.
+    pub fn soaks_up(&self, t: usize) -> f64 {
+        let Some(h) = self.home_on(t).filter(|_| self.has_buckets) else { return 1.0 };
+        let squares = self.homes.wide[h].max(1) as f64 * self.homes.deep[h].max(1) as f64;
+        1.0 + SOAKS_UP * self.homes.strength[h] / squares
     }
 
     /// How dry tile t is, from 0 to 1. Under a roof or on a wall it does not matter what the ground
@@ -48,11 +59,11 @@ impl World {
     }
 
     /// Fire may pass from tile t to those beside it.
-    fn pass_on(&mut self, t: usize, odds: f64) {
+    pub(super) fn pass_on(&mut self, t: usize, odds: f64) {
         let (x, y) = self.map.grid.place(t);
         for (sx, sy) in SIDES {
             let Some(n) = self.map.grid.tile(x + sx, y + sy) else { continue };
-            let (wx, wy) = SIDES[self.map.wind];
+            let (wx, wy) = SIDES[self.air.side];
             let wind = match sx * wx + sy * wy {
                 1 => FANNED,
                 -1 => 1.0 / FANNED,
@@ -73,7 +84,7 @@ impl World {
         for k in 0..self.fires.len() {
             let t = self.fires[k] as usize;
             if self.tiles.home[t] < 0 {
-                self.pass_on(t, SPARKS);
+                self.pass_on(t, SPARKS * self.sparks);
                 self.singe(t, HEARTH_HEAT);
             }
         }
@@ -87,7 +98,7 @@ impl World {
             self.consume(t, heat);
             let aim = self.fuel(t) * self.dryness(t);
             let heat = heat + FLARES * (aim - heat);
-            self.tiles.doused[t] = (self.tiles.doused[t] - BOILS_OFF * heat).max(0.0);
+            self.tiles.doused[t] = (self.tiles.doused[t] - BOILS_OFF * heat / self.soaks_up(t)).max(0.0);
             self.tiles.blaze[t] = if heat < GOES_OUT { 0.0 } else { heat };
             self.mark(t);
         }
@@ -121,9 +132,16 @@ impl World {
         if let Some(h) = self.home_on(t) {
             // What is left of it falls in when homes age.
             let burns = BURNS_WOOD * heat * (1.0 - self.fireproof(t));
-            self.homes.strength[h] = (self.homes.strength[h] - burns).max(1e-9);
+            if self.homes.what[h] > 0 {
+                self.char_core(h, burns);
+            } else {
+                self.homes.strength[h] = (self.homes.strength[h] - burns).max(1e-9);
+            }
         }
         self.feed_soil(t, ASH * heat);
+        if self.has_buckets {
+            self.radiate(t, heat);
+        }
         for i in 0..self.agents.len() {
             if self.agents.energy[i] > 0.0 && self.tile(i) == t {
                 // A home burns in one spot, and whoever is awake steps out of it. Grass and trees burn
@@ -135,6 +153,25 @@ impl World {
                 if self.agents.hurt[i] >= 1.0 {
                     self.die(i, BURNT);
                 }
+            }
+        }
+    }
+
+    /// The heat of a blaze hurts whoever stands beside it.
+    fn radiate(&mut self, t: usize, heat: f64) {
+        let (x, y) = self.map.grid.centre(t);
+        let mut near = [usize::MAX; 16];
+        let mut n = 0;
+        self.crowd.each(x, y, HOT_WITHIN, |i| {
+            if n < near.len() && self.agents.energy[i] > 0.0 && self.tile(i) != t && self.gap_to(i, t) <= HOT_WITHIN {
+                near[n] = i;
+                n += 1;
+            }
+        });
+        for &i in &near[..n] {
+            self.agents.hurt[i] += RADIATES * heat;
+            if self.agents.hurt[i] >= 1.0 {
+                self.die(i, BURNT);
             }
         }
     }

@@ -44,7 +44,16 @@ impl World {
                     return;
                 }
                 let met = self.agents.uid[j] == self.agents.meets[i];
-                let near = (!met, self.apart2(i, j), j);
+                let mut far = self.apart2(i, j);
+                if self.standing {
+                    // Whoever is liked draws from further away.
+                    let likes = self.likes(i, j);
+                    if likes.min(self.likes(j, i)) < DISLIKES {
+                        return;
+                    }
+                    far *= (1.0 - 0.5 * likes.max(0.0) - likes.min(0.0)).powi(2) as f64;
+                }
+                let near = (!met, far, j);
                 if near < best && near.1 < COURTING * COURTING && self.suited(i, j) {
                     best = near;
                 }
@@ -86,6 +95,8 @@ impl World {
             self.agents.unborn[a] = self.mix(&mother, &father);
             self.agents.sire[a] = self.agents.uid[b];
             self.agents.sire_row[a] = b as i32;
+            self.thank(a, b, LOVES_ITS_PARTNER);
+            self.thank(b, a, LOVES_ITS_PARTNER);
             if !self.set.has(GROUPS) {
                 self.move_in(a, b);
             }
@@ -130,6 +141,7 @@ impl World {
             self.agents.generation[c] = 1 + self.agents.generation[a];
             self.agents.born[c] = a as i32 + 1;
             self.introduce(c);
+            self.cherish(c);
         }
     }
 

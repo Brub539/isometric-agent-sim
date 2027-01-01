@@ -261,6 +261,7 @@ fn nobody_strikes_back_without_choosing_to() {
 #[test]
 fn a_blow_costs_half_of_a_friendship() {
     let (mut w, _) = people(2, 0, 0);
+    w.standing = false;
     w.known.set(0, 1, 0.8);
     go(&mut w, 1, &[HIT, REST]);
     assert!((w.knows(0, 1) - 0.4).abs() < 0.03);

@@ -6,6 +6,7 @@ import { chance } from "./theme.js";
 
 const HEAP = 0.12; // from which on it shows
 const FULL = 0.6;
+const LIES = 0.5; // seconds between two looks at where it lies
 const NEARBY = 30; // tiles from the eye within which it is drawn
 
 const heap = () =>
@@ -21,12 +22,13 @@ export class Dung {
     this.rows = new Rows(COPY);
   }
 
-  gather({ now, land, camera }, dt, still) {
+  gather({ now, land, camera, chores }, dt, still) {
     if (still) return;
     this.rows.clear();
-    if (now.dung !== this.dung) {
+    if (now.dung !== this.dung && (!this.dung || chores.turn("dung", LIES))) {
       this.dung = now.dung;
-      this.heaps = Array.from(now.dung.keys()).filter((t) => now.dung[t] >= HEAP);
+      this.heaps = [];
+      for (let t = 0; t < now.dung.length; t++) if (now.dung[t] >= HEAP) this.heaps.push(t);
     }
     if (!camera.distant)
       this.heaps?.forEach((t) => {

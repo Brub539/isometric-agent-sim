@@ -4,6 +4,7 @@
 //! and spoils in the wet.
 
 use crate::constants::*;
+use crate::agent::hands::{Food, Source};
 use crate::simulation::World;
 
 impl World {
@@ -77,14 +78,15 @@ impl World {
         if (self.tick % YEAR) as f64 >= RIPE_FROM * YEAR as f64 {
             return;
         }
-        let crop = self.crop(f);
-        let most = EARS * crop;
-        let more = EARS_FILL * ticks * crop * self.plants.biomass[f].min(1.0) * (1.0 - grain / most.max(1e-9)).max(0.0);
+        let crop = self.crop(f) * (1.0 - self.summer);
+        let most = self.yields * EARS * crop;
+        let more = self.yields * EARS_FILL * ticks * crop * self.plants.biomass[f].min(1.0) * (1.0 - grain / most.max(1e-9)).max(0.0);
         if more <= 0.0 {
             return;
         }
+        self.ledger[1] += more;
         self.plants.grain[f] = grain + more;
-        self.draw_nutrients(t, HARVEST_NUTRIENT / CROP_FOOD * more);
+        self.draw_nutrients(t, HARVEST_NUTRIENT / CROP_FOOD / self.yields * more);
         self.mark(t);
     }
 
@@ -100,8 +102,9 @@ impl World {
 
     pub(super) fn lose_grain(&mut self, f: usize, falls: f64) {
         let t = self.plants.tile[f] as usize;
+        self.ledger[3] += falls;
         self.plants.grain[f] -= falls;
-        self.feed_soil(t, HARVEST_NUTRIENT / CROP_FOOD * falls);
+        self.feed_soil(t, HARVEST_NUTRIENT / CROP_FOOD / self.yields * falls);
         self.mark(t);
     }
 
@@ -110,6 +113,74 @@ impl World {
         let grain = amount * self.grain_share(f);
         self.plants.grain[f] = (self.plants.grain[f] - grain).max(0.0);
         self.plants.biomass[f] -= amount - grain;
+        self.leave_straw(self.plants.tile[f] as usize, grain);
+        self.ledger[0] += amount - grain;
+        self.ledger[2] += grain;
+    }
+
+    /// Takes leaves and lets the grain stand.
+    pub(crate) fn pick_leaves(&mut self, f: usize, amount: f64) {
+        self.plants.biomass[f] -= amount;
+        self.ledger[0] += amount;
+    }
+
+    /// Takes grain and leaves the leaves.
+    pub(crate) fn pick_grain(&mut self, f: usize, amount: f64) {
+        self.plants.grain[f] = (self.plants.grain[f] - amount).max(0.0);
+        self.ledger[2] += amount;
+        self.leave_straw(self.plants.tile[f] as usize, amount);
+    }
+
+    /// Who gathers from a ripe plant cuts the ears, and leaves go with them only once those are gone.
+    pub(crate) fn cuts_ears(&self, i: usize, from: Source, food: Food) -> Food {
+        match from {
+            Source::Plant(f) if self.keeps_grain && food.dry > 0.0 && food.dry < 1.0 && self.plants.grain[f] > 0.05 && (self.agents.held[i] <= 0.0 || self.agents.held_dry[i] > MOSTLY) => {
+                Food { amount: self.plants.grain[f], dry: 1.0, ..food }
+            }
+            _ => food,
+        }
+    }
+
+    /// Does so much grain lie in the home on tile t that it lasts everybody who lives there until the end of winter?
+    pub(crate) fn lasts_till_spring(&self, t: usize) -> bool {
+        let year = (self.tick % YEAR) as f64 / YEAR as f64;
+        let days = (WINTER_ENDS - year).rem_euclid(1.0) * (YEAR / DAY) as f64;
+        let mouths = self.mouths.get(t).map_or(1.0, |&n| n.max(1) as f64);
+        self.tiles.pile[t] * self.tiles.pile_dry[t] > A_MOUTH_A_DAY * days * mouths
+    }
+
+    /// Is i so low that it eats what is kept for winter? Children sooner than others.
+    pub fn needs_grain(&self, i: usize) -> bool {
+        let a = &self.agents;
+        let low = if a.age[i] < ADULT { self.needs + 0.1 } else { self.needs };
+        // What doesn't fit in at home would spoil anyway.
+        // In spring and summer nothing has to last any more.
+        let year = (self.tick % YEAR) as f64 / YEAR as f64;
+        if !(RIPE_FROM..WINTER_ENDS).contains(&year) {
+            return true;
+        }
+        // Nor does anybody save who has more than the house will need until spring, or than fits in.
+        let plenty = || usize::try_from(a.home[i]).is_ok_and(|t| self.tiles.pile_dry[t] > MOSTLY && self.home_on(t).is_some() && (self.room_left(t) < 0.0 || self.lasts_till_spring(t)));
+        !self.keeps_grain || !self.harvests || plenty() || (a.energy[i] + a.broth[i]) / a.cap[i] < low
+    }
+
+    /// Would i eat what it holds? Nobody eats the grain on the way home who can do without.
+    pub fn may_eat_held(&self, i: usize) -> bool {
+        self.agents.held_dry[i] <= MOSTLY || self.needs_grain(i)
+    }
+
+    /// What i would eat of what lies or grows on tile t: no grain, as long as it can do without.
+    pub fn edible(&self, i: usize, t: usize) -> Option<(Source, Food)> {
+        let (from, food) = self.within_reach(i, t).filter(|(from, _)| *from != Source::Hands)?;
+        if food.dry <= 0.0 || self.needs_grain(i) {
+            return Some((from, food));
+        }
+        match from {
+            // In the days of the harvest there is more on the stalk than can be carried home.
+            Source::Plant(f) if self.plants.grain[f] > FREE_TO_EAT => Some((from, food)),
+            Source::Plant(f) => (self.leaves(f) > 0.02).then(|| (from, Food { amount: self.leaves(f), dry: 0.0, ..food })),
+            _ => (food.dry <= MOSTLY).then_some((from, food)),
+        }
     }
 
     /// The same for tests and trials.
@@ -154,7 +225,7 @@ impl World {
         if at(TEND) || self.tick % YEAR > (RIPE_FROM * YEAR as f64) as i32 {
             return None;
         }
-        let f = grows.filter(|&f| self.plants.care[f] < 0.7).min_by_key(|&f| far(f, false)).filter(|&f| far(f, false) < 60)?;
+        let f = grows.filter(|&f| self.plants.care[f] < 0.7 && !self.among_graves(self.plants.tile[f] as usize)).min_by_key(|&f| far(f, false)).filter(|&f| far(f, false) < 60)?;
         Some((TEND, self.plants.tile[f] as usize))
     }
 

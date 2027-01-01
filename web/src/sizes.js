@@ -17,9 +17,9 @@ const ALL = { x: 36, y: 44, tilt: 0.85, spans: [25, 21] }; // the whole village,
 const same = (a, b) => a && b && a[0] === b[0] && a[1] === b[1];
 
 export class Sizes {
-  /** `box`: where all of it goes. `live(sizes)` begins an island on which people build with these sizes. */
-  constructor(box, wasm, live) {
-    Object.assign(this, { box, wasm, live, sizes: null, picked: null, open: null });
+  /** `box`: where all of it goes. `home()` goes back to the island. `live(sizes)` begins an island on which people build with these sizes. */
+  constructor(box, wasm, live, home) {
+    Object.assign(this, { box, wasm, live, home, sizes: null, picked: null, open: null });
   }
 
   /** Opens the view; the first time it makes the village. */
@@ -32,7 +32,8 @@ export class Sizes {
     this.canvas = el("canvas", { "aria-label": "A village with one of every building. Tap a building to see its squares." });
     this.word = el("p", { role: "status" }, "Laying out the village");
     this.whole = el("button", { onclick: () => this.pick(null) }, "Whole village");
-    this.stage = el("div", { class: "stage" }, this.canvas, this.word, this.whole);
+    const home = el("button", { class: "home", onclick: this.home }, "‹ Island");
+    this.stage = el("div", { class: "stage" }, this.canvas, this.word, this.whole, home);
     this.list = el("div", { class: "list" });
     this.box.replaceChildren(this.stage, this.list);
     this.engine = await Engine.load(this.wasm);

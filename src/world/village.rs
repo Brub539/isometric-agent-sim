@@ -28,10 +28,17 @@ const WOODPILE_ODDS: f64 = 0.5;
 const HEARTH_ODDS: f64 = 0.4;
 /// Odds that somebody grown is in the middle of some work with wood, stone or ore.
 const BUSY_ODDS: f64 = 0.4;
+/// Who knows a mine from inside.
+const MINERS_ODDS: f64 = 0.12;
 /// Odds that neighbours have a store together, the most that is in it, and tiles from one to the next.
 const STORE_ODDS: f64 = 0.7;
 const MOST_STORED: f64 = 30.0;
 const NEIGHBOURS: f64 = 14.0;
+/// Odds that such a village has each of the core buildings, that one of them is only begun or falling in, and that
+/// somebody grown has a horn.
+const CORES_ODDS: f64 = 0.4;
+const BEGUN_ODDS: f64 = 0.4;
+const HORN_AT_HAND: f64 = 0.03;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -71,7 +78,7 @@ impl World {
                 let amount = STORED * self.rng.unit();
                 let dry = if self.harvests { self.rng.unit() } else { 0.0 };
                 let look = self.common_food();
-                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0, dry });
+                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0, dry, foul: 0.0 });
             }
             if self.rng.unit() < HEARTH_ODDS {
                 self.tiles.fire[t] = FUEL_FULL;
@@ -83,6 +90,7 @@ impl World {
         self.begin_with_fields();
         self.begin_with_fences();
         self.begin_busy(BUSY_ODDS);
+        self.begin_at_mines(MINERS_ODDS);
         self.look_around();
     }
 
@@ -129,10 +137,11 @@ impl World {
             return;
         }
         let v = self.villages.len() - 1;
+        self.begin_with_cores(v);
         let (t, look) = (self.villages.tile[v] as usize, self.common_food());
         let some = MOST_STORED * self.rng.unit();
         let whose = self.whose_store(v);
-        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0, dry: 0.0 }, whose);
+        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0, dry: 0.0, foul: 0.0 }, whose);
         // Some of them have brought a part of it.
         for i in 0..self.agents.len() {
             if self.agents.village[i] == v as i32 && self.agents.age[i] >= ADULT && self.rng.unit() < 0.3 {
@@ -140,6 +149,74 @@ impl World {
                 self.entrust(i, v, part);
             }
         }
+    }
+
+    /// Some of these villages have raised a granary, a tower or a smithy by now, or have begun to, and have charcoal, a
+    /// drum or a horn.
+    fn begin_with_cores(&mut self, v: usize) {
+        if !self.has_cores {
+            return;
+        }
+        for k in 0..CORES.len() {
+            if self.rng.unit() >= CORES_ODDS {
+                continue;
+            }
+            let Some(t) = self.core_ground(v, k) else { continue };
+            let Some(plot) = self.best_around(CORES[k], t) else { continue };
+            let h = self.found_core(k, plot);
+            (self.homes.village[h], self.homes.owner[h]) = (v as i32, self.villages.by[v]);
+            self.villages.core[v][k] = h as i32;
+            let all = self.loads_of(k);
+            let some = if self.rng.unit() < BEGUN_ODDS { self.rng.unit() } else { 1.0 };
+            [self.homes.timber[h], self.homes.rock[h]] = all.map(|all| all * some);
+            if some >= 1.0 || some > FALLS_IN && self.rng.unit() < 0.5 {
+                self.finish_core(h, self.agents.uid[0]);
+            } else {
+                self.weigh_core(h);
+            }
+            if self.homes.sound[h] && (k == 1 || k == 2) {
+                let some = (4.0 * self.rng.unit()).floor();
+                self.store_in(h, Good::Coal, some);
+            }
+            if self.homes.sound[h] && k == 3 && self.rng.unit() < 0.5 {
+                self.homes.drum[h] = self.rng.unit();
+            }
+        }
+        for i in 0..self.agents.len() {
+            if self.agents.age[i] >= ADULT && self.rng.unit() < HORN_AT_HAND {
+                self.agents.horn[i] = 1.0;
+            }
+        }
+    }
+
+    /// Every village has the core buildings that it lacks from now on, with some charcoal and ore for the smithy and a drum for the tower. Tells whether any was put up.
+    pub fn give_cores(&mut self) -> bool {
+        let mut any = false;
+        for v in (0..self.villages.len()).filter(|&v| self.has_cores && self.villages.number[v] >= 0).collect::<Vec<_>>() {
+            for k in 0..CORES.len() {
+                if self.core_of(v, k).is_some() {
+                    continue;
+                }
+                let Some(t) = self.core_ground(v, k) else { continue };
+                let good = [0, 1, 4].into_iter().find(|&way| self.put_up(CORES[k], self.plot_for(CORES[k], t, way)).is_ok());
+                if good.is_none() {
+                    continue;
+                }
+                let h = self.core_on(t).or_else(|| (0..self.homes.len()).rev().find(|&h| self.homes.what[h] as usize == CORES[k] && self.homes.strength[h] > 0.0));
+                if let Some(h) = h {
+                    (self.homes.village[h], self.homes.owner[h]) = (v as i32, self.villages.by[v]);
+                    self.villages.core[v][k] = h as i32;
+                    self.finish_core(h, -1);
+                    self.store_in(h, Good::Coal, if k == 2 { COAL_ROOM / 2.0 } else { 0.0 });
+                    self.homes.drum[h] = if k == 3 { 1.0 } else { 0.0 };
+                    if k == 2 {
+                        self.tiles.heap_ore[self.homes.tile[h] as usize] += 2.0;
+                    }
+                }
+                any = true;
+            }
+        }
+        any
     }
 
     /// Everyone has lived through lean weeks: some are nearly starved and some are half full, and a few
@@ -226,6 +303,53 @@ impl World {
         }
     }
 
+    /// Some have a pickaxe, stand at a way below, or have come out of it with a load; and what steel is worth shows only
+    /// once somebody has it.
+    pub fn begin_at_mines(&mut self, odds: f64) {
+        if !self.below.on {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            if self.agents.age[i] < ADULT || self.rng.unit() >= odds {
+                continue;
+            }
+            let (t, done) = (self.tile(i), self.rng.unit());
+            let (x, y) = self.map.grid.place(t);
+            let far = |n: u32| {
+                let (u, v) = self.map.grid.place(n as usize);
+                (x - u).abs().max((y - v).abs())
+            };
+            let doors = self.below.doors.iter().enumerate().filter(|(_, d)| far(d.tile) <= KNOWS_CAVES);
+            let door = doors.min_by_key(|(_, d)| (far(d.tile), d.cell)).map(|(k, d)| (k, d.tile, d.looked == 0));
+            if let Some((k, _, true)) = door {
+                self.look_behind(k, 1);
+            }
+            let door = door.map(|d| d.1);
+            (self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0);
+            (self.agents.pick[i], self.agents.pick_of[i]) = (0.3 + 0.7 * done, if done > 0.7 { 1.0 } else { 0.0 });
+            let hearth = usize::try_from(self.agents.home[i]).unwrap_or(t);
+            match self.rng.below(5) {
+                0 => (self.agents.tool[i], self.agents.iron[i]) = (1.0, RICH_EDGE + STEEL),
+                1 | 2 => {
+                    self.agents.torch[i] = TORCH;
+                    self.begin_at(i, door.map_or(-1, |t| t as i32));
+                }
+                _ => {
+                    let lode = FIRST_LODE + self.rng.below(LODES.len() - 2) as u8;
+                    if lode == FLINT || self.agents.home[i] < 0 && !World::is_metal(lode) {
+                        continue;
+                    }
+                    let a = &mut self.agents;
+                    (a.held[i], a.held_look[i]) = (0.0, -1);
+                    (a.load[i], a.rock[i], a.ore[i], a.cut[i], a.lode[i]) = (1.0, true, true, 0.0, lode);
+                    if done < 0.5 {
+                        self.begin_at(i, hearth as i32);
+                    }
+                }
+            }
+        }
+    }
+
     /// Some parents have eaten and their child has not: with food in hand beside it, or some way off, or
     /// where food grows. Each step of the way is worth something only once the next is known.
     pub fn begin_among_the_hungry(&mut self, odds: f64) {
@@ -299,6 +423,10 @@ impl World {
 
     /// The nearest tile where i could build.
     fn building_place(&self, i: usize) -> Option<usize> {
+        if self.on_plan {
+            let lot = self.best_lot_within(NEARBY, Some(i), self.tile(i), |t| self.carries_home(t) >= HOUSE);
+            return lot.and_then(|lot| self.map.grid.tile(lot.x, lot.y));
+        }
         let (x, y) = self.map.grid.place(self.tile(i));
         (0..=NEARBY)
             .flat_map(|far| {

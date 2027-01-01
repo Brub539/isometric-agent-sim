@@ -36,7 +36,7 @@ fn cone(g: Grid, f: &mut [f64], at: (f64, f64), r: f64, high: f64) {
 }
 
 /// Value noise: random heights on a coarse grid, smoothly joined.
-fn noise(g: Grid, f: &mut [f64], rng: &mut Rng, cell: f64, amp: f64) {
+pub fn noise(g: Grid, f: &mut [f64], rng: &mut Rng, cell: f64, amp: f64) {
     let wide = (g.w as f64 / cell) as usize + 2;
     let deep = (g.h as f64 / cell) as usize + 2;
     let knots: Vec<f64> = (0..wide * deep).map(|_| rng.unit()).collect();
@@ -78,7 +78,7 @@ fn hills(crowd: usize, rng: &mut Rng) -> Vec<((f64, f64), f64, f64)> {
 }
 
 /// Slabs that end in a cliff on one side.
-fn cliffs(g: Grid, f: &mut [f64], crowd: usize, rng: &mut Rng) {
+pub fn cliffs(g: Grid, f: &mut [f64], crowd: usize, rng: &mut Rng) {
     for _ in 0..1 + rng.below(3) + crowd {
         let at = ((0.15 + 0.7 * rng.unit()) * g.w as f64, (0.15 + 0.7 * rng.unit()) * g.h as f64);
         let (r, high) = (3.0 + 3.0 * rng.unit(), 0.20 + 0.16 * rng.unit());

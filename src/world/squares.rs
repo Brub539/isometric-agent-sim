@@ -38,6 +38,10 @@ pub enum Why {
     ShutIn,
     /// It has to stand beside running water.
     NoRiver,
+    /// The dead lie there, or will.
+    Resting,
+    /// A lane of the village, or a quarter that is for something else.
+    Lane,
 }
 
 /// The squares of one building. `wide` and `deep` are along x and y.
@@ -223,10 +227,14 @@ impl World {
             Why::Snow
         } else if self.set.has(EARTHWORKS) && self.firm(t) < SIZES[what].firm {
             Why::Soft
-        } else if self.on_grid && what != A_WALL && self.is_field(t) {
+        } else if self.tiles.grave[t] || self.tiles.rest[t] {
+            Why::Resting
+        } else if self.on_grid && what != A_WALL && self.is_field(t) && !(self.on_plan && own.is_some()) {
             Why::Field
         } else if what > A_HOUSE && self.tiles.fire[t] > 0 {
             Why::Fire
+        } else if own.is_none() {
+            self.off_plan(what, t)
         } else {
             Why::Free
         }
@@ -312,6 +320,11 @@ impl World {
         if what == A_WALL || what == A_FIELD {
             return Ok(());
         }
+        for h in (0..self.homes.len()).filter(|&h| self.homes.what[h] > 0 && self.homes.strength[h] > 0.0 && Some(h) != own) {
+            if plot.apart(self.plot_of(h)) < SIZES[self.homes.what[h] as usize].apart {
+                return Err((Why::Roof, self.homes.tile[h] as usize));
+            }
+        }
         for s in (0..self.sites.len()).filter(|&s| self.sites.wide[s] > 0) {
             let theirs = SIZES[self.sites.what[s] as usize].apart;
             if plot.apart(self.plot_of_site(s)) < theirs.max(apart) {
@@ -328,6 +341,12 @@ impl World {
             self.map.grid.sides(t, |n| found |= self.map.kind[n] == FRESH && runs(n));
             found
         })
+    }
+
+    /// Does a family that i does not live with hold tile t?
+    pub(super) fn others_hold(&self, i: usize, t: usize) -> bool {
+        let holder = self.holds_at(t).iter().max_by(|a, b| a.how.total_cmp(&b.how)).unwrap();
+        holder.how >= HOLDS && !self.is_ours(i, holder.family)
     }
 
     /// Could a home be begun on tile t, with its door on any side? This is asked of every place that a mind weighs.
@@ -451,7 +470,11 @@ impl World {
         if !self.on_grid || self.home_on(t).is_some() {
             return t;
         }
-        let plot = self.best_plot(A_WINDBREAK, t, FITS_WITHIN, Some(i));
+        if let Some(begun) = self.begun_home(i, t) {
+            return begun;
+        }
+        let lot = if self.on_plan { self.best_lot(Some(i), t) } else { None };
+        let plot = lot.or_else(|| self.best_plot(A_WINDBREAK, t, FITS_WITHIN, Some(i)));
         plot.and_then(|p| self.map.grid.tile(p.heart().0, p.heart().1)).unwrap_or(t)
     }
 
@@ -464,7 +487,9 @@ impl World {
             && self.vacant(t)
             && self.carries_plant(t)
             && self.map.kind[t] > FRESH
-            && self.block_of_field(t).any(|n| n != t && self.is_field(n) && self.map.lies(n) == self.map.lies(t))
+            && self.may_till(t)
+            && !self.among_graves(t)
+            && (self.opens_field(t) || self.fields_around(t).into_iter().any(|n| n != t && self.is_field(n) && self.map.lies(n) == self.map.lies(t)))
     }
 
     /// A bare square of the same field as t that has been dug and has no plant yet, or else tile n.
@@ -472,16 +497,20 @@ impl World {
         if !self.on_grid {
             return n;
         }
-        self.block_of_field(t).find(|&m| m != t && self.is_field(m) && self.vacant(m)).unwrap_or(n)
+        self.fields_around(t).into_iter().find(|&m| m != t && self.is_field(m) && self.vacant(m)).unwrap_or(n)
     }
 
     /// The squares that lie in one block with tile t, if fields take several.
     pub(super) fn block_of_field(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
         let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
         let (x, y) = self.map.grid.place(t);
-        let (x0, y0) = (x / wide * wide, y / deep * deep);
+        let field = self.field_number(t);
+        // On the plan a field lies within its quarter, and in a lane there is none.
+        let (left, top) = if self.on_plan { (x.div_euclid(BLOCK_WIDE) * BLOCK_WIDE + 1, y.div_euclid(BLOCK_DEEP) * BLOCK_DEEP + 1) } else { (0, 0) };
+        let (x0, y0) = (left + field.0 * wide, top + field.1 * deep);
+        let alone = self.in_lane(t);
         let all = (0..deep).flat_map(move |b| (0..wide).map(move |a| (x0 + a, y0 + b)));
-        all.filter_map(|(x, y)| self.map.grid.tile(x, y))
+        all.filter_map(|(x, y)| self.map.grid.tile(x, y)).filter(move |&n| if alone { n == t } else { !self.in_lane(n) })
     }
 
     /// The next square of the field on tile t: one to sow, for whoever has seed left, or one to dig.
@@ -489,25 +518,25 @@ impl World {
         if !self.on_grid || !self.is_field(t) {
             return None;
         }
-        let seed = self.in_hands(i).is_some_and(|f| f.look != MEAT && f.amount >= 2.0 * SEEDLING);
+        let seed = self.in_hands(i).is_some_and(|f| f.look < MEAT && f.amount >= 2.0 * SEEDLING);
         let (x, y) = self.map.grid.place(t);
         let sows = |n: usize| seed && self.map.lies(n) == self.map.lies(t) && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n);
         let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.lies(n) == self.map.lies(t);
-        self.block_of_field(t).filter(|&n| n != t && (grows(n) || sows(n) || self.joins_field(n))).min_by_key(|&n| {
+        let field = self.field_number(t);
+        self.fields_around(t).into_iter().filter(|&n| n != t && (grows(n) || sows(n) || self.joins_field(n))).min_by_key(|&n| {
             let (u, v) = self.map.grid.place(n);
-            (u - x).abs() + (v - y).abs()
+            (self.field_number(n) != field, (u - x).abs() + (v - y).abs())
         })
     }
 
     /// Where somebody sows who would sow on tile t: there, or on the free square next to it that fits a field better.
     /// Fields fill up blocks of their size, that lie side by side all over the island.
     pub fn field_place(&self, t: usize) -> usize {
-        if !self.on_grid || self.tiles.plant_at[t] >= 0 {
+        let t = if self.on_plan { self.best_bed(t) } else { t };
+        if !self.on_grid || self.tiles.plant_at[t] >= 0 || self.on_plan && self.joins_field(t) {
             return t;
         }
         let (x, y) = self.map.grid.place(t);
-        let [wide, deep] = self.sizes[A_FIELD].map(|n| n as i32);
-        let block = |x: i32, y: i32| (x / wide, y / deep);
         let mut best = (f64::INFINITY, t);
         for a in 0..AROUND {
             let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
@@ -517,11 +546,12 @@ impl World {
                 continue;
             }
             let mut cost = if a == 0 { 0.0 } else { 0.5 };
+            cost += if self.may_till(n) { 0.0 } else { 9.0 };
             for b in 1..AROUND {
                 let (mx, my) = (nx + STEP_X[b], ny + STEP_Y[b]);
-                if self.map.grid.tile(mx, my).is_some_and(|m| self.is_field(m)) {
+                if let Some(m) = self.map.grid.tile(mx, my).filter(|&m| self.is_field(m)) {
                     let side = STEP_X[b] == 0 || STEP_Y[b] == 0;
-                    cost -= if side { 0.5 } else { 0.1 } + if block(nx, ny) == block(mx, my) { 0.4 } else { 0.0 };
+                    cost -= if side { 0.5 } else { 0.1 } + if self.field_number(n) == self.field_number(m) { 0.4 } else { 0.0 };
                 }
             }
             if cost < best.0 {
@@ -554,6 +584,9 @@ impl World {
         if self.tiles.plant_at[t] >= 0 {
             return self.fence_place(i, t);
         }
+        if let Some(n) = self.on_plan.then(|| self.wall_at_edge(i, t)).flatten() {
+            return n;
+        }
         let wall = |x: i32, y: i32| grid.tile(x, y).is_some_and(|n| self.work_on(n).is_some_and(|k| !self.works.gate[k]));
         let yards: Vec<Plot> = self.neighbours(t).into_iter().map(Plot::yard).collect();
         let mut best = (f64::INFINITY, t);
@@ -562,7 +595,7 @@ impl World {
                 let (nx, ny) = (x + dx, y + dy);
                 let Some(n) = grid.tile(nx, ny) else { continue };
                 let mut cost = FAR_TO_JOIN * dx.abs().max(dy.abs()) as f64;
-                if cost - JOINS - GOES_ON - AROUND_A_YARD >= best.0 || self.work_on(n).is_some() || self.tiles.plant_at[n] >= 0 || !self.may_raise(i, n) {
+                if cost - JOINS - GOES_ON - AROUND_A_YARD >= best.0 || self.work_on(n).is_some() || self.tiles.plant_at[n] >= 0 || !self.may_raise(i, n) || self.off_plan(A_WALL, n) != Why::Free {
                     continue;
                 }
                 let sides = WAYS_OUT.map(|(dx, dy)| wall(nx + dx, ny + dy));
@@ -590,6 +623,7 @@ impl World {
             return Some(plot);
         }
         let mut best: Option<(i32, Plot)> = None;
+        let lot = self.lot_of(plot).filter(|_| what <= A_HOUSE);
         for turn in 0..4u8 {
             let way = (plot.way + turn) % 4;
             let shape = Plot::new((0, 0), self.sizes[what], way);
@@ -598,6 +632,9 @@ impl World {
             for y in plot.y + plot.deep - deep..=plot.y {
                 for x in plot.x + plot.wide - wide..=plot.x {
                     let new = Plot { x, y, wide, deep, way };
+                    if lot.is_some_and(|lot| way != lot.way || !new.squares().all(|s| lot.covers(s))) {
+                        continue;
+                    }
                     let moved = if turn == 0 { (new.line() - plot.line()).abs() } else { 10 };
                     if best.is_some_and(|b| moved >= b.0) {
                         continue;
@@ -622,6 +659,9 @@ impl World {
     /// The strongest home that can stand where h does: by how firm its squares are, and by the squares that are free
     /// around it.
     pub fn could_be(&self, h: usize) -> f64 {
+        if self.homes.what[h] > 0 {
+            return HOUSE;
+        }
         let most = self.borne(h);
         if most <= WINDBREAK {
             return most;
@@ -674,6 +714,11 @@ impl World {
             if t != heart as usize {
                 self.tiles.heart[t] = heart as i32;
                 self.set_trees(t, 0.0);
+            }
+            self.takes_quarter(t, HOMES_HERE);
+            if self.on_plan {
+                // A home may grow over its garden.
+                self.tiles.tilled[t] = 0.0;
             }
             if self.on_grid && self.tiles.plant_at[t] >= 0 {
                 self.uproot(self.tiles.plant_at[t] as usize);
@@ -742,6 +787,12 @@ impl World {
                     self.set_trees(t, 0.0);
                     self.tiles.tilled[t] = 1.0;
                 }
+            }
+            _ if self.has_cores && core_number(what).is_some() => {
+                let k = core_number(what).unwrap();
+                let h = self.found_core(k, plot);
+                [self.homes.timber[h], self.homes.rock[h]] = self.loads_of(k);
+                self.finish_core(h, -1);
             }
             _ => {
                 let empty = (0..self.sites.len()).find(|&s| self.sites.wide[s] == 0);

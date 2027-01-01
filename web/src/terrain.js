@@ -3,6 +3,7 @@
 import { LIT } from "./light.js";
 import { HELD } from "./groups.js";
 import { BANK, RISE } from "./land.js";
+import { PATH } from "./lanes.js";
 import { Patches, Program } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
 
@@ -77,10 +78,12 @@ flat in vec2 reach;
 out vec4 colour;
 uniform sampler2D claims, rivals;
 uniform float claiming;
-uniform sampler2D squares;
-uniform float gridding;
+uniform sampler2D squares, plague;
+uniform float gridding, ailing;
+uniform sampler2D paths;
 ${LIT}
 ${GRID}
+${PATH}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98), EARTH = vec3(0.68, 0.52, 0.37);
 const float EDGE = 0.07, SHADES = 0.42; // tiles from the edge of a top that is worn round, and in the corner below a side
 /** What lies around the tile: bits 0 to 7 say where it is lower, and 8 to 15 where it is higher. */
@@ -96,9 +99,11 @@ void main() {
   float block = 0.985 + 0.03 * hash(lies.zw + 3.0);
   float thin = 0.02 + 0.5 * (fwidth(at.x) + fwidth(at.z));
   vec3 seen, up = vec3(0, 1, 0);
-  float open = 1.0;
+  float open = 1.0, trodden = 0.0;
   if (side == 0) {
     seen = cover.rgb * (0.97 + 0.06 * grain) * block;
+    trodden = path(here, u) * (1.0 - 0.7 * cover.a);
+    seen = mix(seen, TROD * (0.9 + 0.2 * grain), 0.85 * trodden);
     seen = mix(seen, WHITE, cover.a);
     // Edges are worn round, and catch the light.
     vec4 off = vec4(1.0 - u.x, 1.0 - u.y, u.x, u.y);
@@ -139,7 +144,15 @@ void main() {
   float stripe = step(fract((at.x + at.z) * 0.7), share) * smoothstep(0.04, 0.1, rival.a);
   theirs = mix(theirs, rival.rgb / max(rival.a, 0.01), stripe);
   float much = 0.55 * smoothstep(0.04, 0.8, held.a) + 0.25 * smoothstep(0.04, 0.1, rival.a);
-  seen = mix(seen, theirs, claiming * max(much, 0.6 * line) * (side == 0 ? 1.0 : 0.6));
+  seen = mix(seen, theirs, claiming * max(much, 0.6 * line) * (side == 0 ? 1.0 - 0.65 * trodden : 0.6));
+  if (ailing > 0.0) {
+    // Fouled ground in violet with stripes, the smell of the dead in yellow; all else steps back.
+    vec2 ill = texture(plague, here / size).rg;
+    seen = mix(seen, vec3(dot(seen, vec3(0.3, 0.55, 0.15))), 0.55);
+    float bars = smoothstep(0.35, 0.5, abs(fract((at.x - at.z) * 1.5) - 0.5) * 2.0);
+    seen = mix(seen, mix(vec3(0.62, 0.16, 0.66), vec3(0.4, 0.06, 0.46), bars), 0.85 * smoothstep(0.03, 0.4, ill.r));
+    seen = mix(seen, vec3(0.93, 0.86, 0.12), 0.75 * smoothstep(0.02, 0.5, ill.g));
+  }
   if (gridding > 0.0 && side == 0) seen = gridded(seen, here);
   // Where water was poured it is dark until that dries.
   seen *= 1.0 - 0.45 * smoothstep(0.15, 0.55, texture(state, here / size).a + 0.3 * (grain - 0.5));

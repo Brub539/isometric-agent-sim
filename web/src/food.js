@@ -3,6 +3,7 @@
 
 import { Model, Rows } from "./gl.js";
 import { COPY, STANDING, Solid, around, own, programs } from "./solids.js";
+import { clings, swims } from "./fish.js";
 import { mix, rgb } from "./theme.js";
 
 /** What each of the eight looks of plant bears. */
@@ -10,8 +11,9 @@ export const FRUIT = [
   "#c8625a", "#6688c4", "#d3a650", "#8f7dc0", "#a5bf62", "#d98d76", "#e6e6e2", "#5aa89c",
 ];
 const MEAT = "#b8434a";
-/** The colour of food by its look, from 0 to 1. The last is meat. */
-export const FOOD = [...FRUIT, MEAT].map((hex) => rgb(hex).map((c) => c / 255));
+const FISH = "#a9bcc6";
+/** The colour of food by its look, from 0 to 1. The last are meat and fish. */
+export const FOOD = [...FRUIT, MEAT, FISH].map((hex) => rgb(hex).map((c) => c / 255));
 const GRAIN = [0.89, 0.7, 0.26]; // the colour of a heap of dry grain
 const SIZE = 0.17; // of a heap that holds one unit of biomass, in tiles
 
@@ -34,7 +36,7 @@ export class Food {
     this.rows.clear();
     if (camera.distant) return this.model.load(this.rows, camera);
     now.places.pile.forEach((t) => {
-      if (now.pile_look[t] < 0) return;
+      if (now.pile_look[t] < 0 || swims(now, land, t) || clings(now, land, t)) return;
       const indoors = now.home[t] >= 0;
       const size = SIZE * Math.cbrt(now.pile[t]);
       const [x, y] = indoors ? standing.store(t) : land.centre(t);

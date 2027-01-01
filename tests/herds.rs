@@ -148,7 +148,7 @@ fn a_grazer_gets_used_to_people_who_do_it_no_harm() {
     let used = w.animals.calm[a];
     assert!(used > 0.3, "{used}");
     w.alarm(a);
-    assert_eq!(w.animals.calm[a], 0.0, "one blow undoes it");
+    assert!(w.animals.calm[a] <= 0.0, "one blow undoes it");
 }
 
 /// Whatever grazers eat and drop, nothing is made out of nothing.

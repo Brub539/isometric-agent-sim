@@ -20,7 +20,7 @@ fn board(sizes: impl Fn(&Size) -> [u8; 2]) -> (World, Vec<(usize, Plot)>) {
 }
 
 /// The same clearing, empty. Its middle and the tiles around that are level and firm.
-fn clearing() -> (World, usize) {
+pub(crate) fn clearing() -> (World, usize) {
     let (mut w, laid) = board(|s| s.chosen);
     for (_, plot) in laid {
         for (x, y) in plot.squares() {

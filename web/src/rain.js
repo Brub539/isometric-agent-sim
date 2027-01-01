@@ -8,6 +8,7 @@ const VERTEX = `
 uniform mat4 view;
 uniform vec3 middle;
 uniform float time, span;
+uniform vec2 wind;
 uniform float snows;
 float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
 void main() {
@@ -18,7 +19,8 @@ void main() {
   if (snows > 0.0) p.xz += 0.02 * sin(time + drop + vec2(0.0, 1.6));
   p = (p * 2.0 - 1.0) * span * vec3(1.0, 0.6, 1.0);
   p.y += span * 0.4;
-  p += end * span * vec3(0.006, 0.05, 0.004);
+  p += end * span * vec3(-0.012 * wind.x, 0.05, -0.012 * wind.y);
+  p.xz += wind * (0.4 - p.y / span) * span * 0.2; // slanting
   gl_PointSize = 2.0 + 3.0 * hash(drop + 0.9);
   gl_Position = view * vec4(middle + p, 1);
 }`;

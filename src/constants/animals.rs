@@ -1,4 +1,4 @@
-//! Hunters and grazers.
+//! The animals. Lists go by kind: wolf, cattle, boar, snake. See circle.rs for who eats whom.
 
 /// Light below which hunters hunt, from 0 to 1.
 pub const HUNTS_BELOW: f64 = 0.5;
@@ -10,14 +10,14 @@ pub const GRAZER: u8 = 1;
 pub const HERD: [u8; 5] = [GRAZER, HUNTER, GRAZER, GRAZER, GRAZER];
 
 /// Tiles a tick, for an animal of average speed.
-pub const RUN: [f64; 2] = [0.34, 0.30];
+pub const RUN: [f64; 4] = [0.34, 0.30, 0.31, 0.10];
 /// Tiles at which one of average sight notices prey, or a threat for the grazer.
-pub const NOTICE: [f64; 2] = [8.0, 3.5];
+pub const NOTICE: [f64; 4] = [8.0, 3.5, 3.5, 4.0];
 /// Ticks it can keep running, and ticks before it can run again.
-pub const STAMINA: [i32; 2] = [45, 25];
-pub const RECOVER: [i32; 2] = [90, 20];
+pub const STAMINA: [i32; 4] = [45, 25, 25, 60];
+pub const RECOVER: [i32; 4] = [90, 20, 20, 40];
 /// Of a wound that kills a reference body.
-pub const BITE: [f64; 2] = [0.3, 0.0];
+pub const BITE: [f64; 4] = [0.3, 0.0, 0.3, 0.6];
 /// The wound from which a hunter keeps away from people [real idea: wolves that were hunted avoid
 /// us]. Without it, people who can fight kill off every hunter within a few years.
 pub const WARY: f64 = 0.2;

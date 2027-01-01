@@ -62,5 +62,5 @@ pub const STRIKE: f64 = 0.30;
 pub const BLOW: f64 = 0.08;
 pub const STRIKE_COST: f64 = 0.3;
 /// Wounds that kill an animal, and biomass of meat on it, by kind.
-pub const TOUGH: [f64; 2] = [3.6, 1.2];
-pub const MEAT_ON: [f64; 2] = [0.8, 1.5];
+pub const TOUGH: [f64; 4] = [3.6, 1.2, 1.4, 0.4];
+pub const MEAT_ON: [f64; 4] = [0.8, 1.5, 1.2, 0.2];

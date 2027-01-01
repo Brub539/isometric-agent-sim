@@ -9,7 +9,7 @@ use isosim_engine::world::mines::Ware;
 use isosim_engine::world::Kind;
 
 const EVERYTHING: u32 = EVERY_PART;
-pub const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0, dry: 0.0 };
+pub const FOOD: Food = Food { look: 0, amount: 1.0, toxin: 0.0, bitter: 0.0, dry: 0.0, foul: 0.0 };
 
 /// What villages do by custom has tests of its own, in `customs`.
 /// n grown people who are no kin, each a family of its own, rested and well, all on one tile of dry ground.
@@ -166,13 +166,19 @@ fn a_home_is_a_familys_until_it_has_stayed_away_for_a_day() {
 
 #[test]
 fn whoever_is_seen_to_steal_is_less_of_a_friend() {
-    let (mut w, t) = people(3);
-    w.tiles.plant_at[t] = -1;
-    (0..2).for_each(|j| w.known.set(j, 2, 0.8));
-    w.lay_for(t, FOOD, Whose::House(0));
-    w.take(2, t);
-    assert!((w.knows(0, 2) - 0.8 * AFTER_THEFT).abs() < 1e-6);
-    assert_eq!(w.knows(1, 2), 0.8, "it was not taken from this one");
+    for standing in [false, true] {
+        let (mut w, t) = people(3);
+        w.standing = standing;
+        w.tiles.plant_at[t] = -1;
+        (0..2).for_each(|j| w.known.set(j, 2, 0.8));
+        (0..2).for_each(|j| w.regard.set(j, 2, 0.5, 0.0));
+        w.lay_for(t, FOOD, Whose::House(0));
+        w.take(2, t);
+        let left = [w.knows(0, 2), w.likes(0, 2)];
+        let right = if standing { [0.8, 0.5 - 1.5 * HATES_THEFT] } else { [0.8 * AFTER_THEFT, 0.5] };
+        assert!((left[0] - right[0]).abs() < 1e-6 && (left[1] - right[1]).abs() < 1e-6, "{left:?}");
+        assert_eq!((w.knows(1, 2), w.likes(1, 2)), (0.8, 0.5), "it was not taken from this one");
+    }
 }
 
 /// n neighbours who trust each other, on one tile, and the first has given its hut there to the village.
@@ -226,10 +232,10 @@ fn whoever_is_hungry_may_draw_a_ration_a_day_and_more_than_that_is_theft() {
     assert!(w.events.iter().all(|e| e.kind != Kind::Pilfered));
     assert_eq!((w.allowance(1, v), w.whose_held(1)), (0.0, Whose::Person(w.agents.uid[1])));
     // Once that is gone it can only steal, and the other one sees it.
-    let before = w.knows(0, 1);
+    let before = w.likes(0, 1);
     w.take(1, t);
     assert!(w.events.iter().any(|e| e.kind == Kind::Pilfered));
-    assert!(w.knows(0, 1) < before && w.villages.robbed[v] > 0.0);
+    assert!(w.likes(0, 1) < before && w.villages.robbed[v] > 0.0);
 }
 
 #[test]

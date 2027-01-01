@@ -2,6 +2,7 @@
 //! while nobody is about, and weather wears it until somebody comes to renew it. Whoever wants to put up its
 //! own where another stands has to take that one down first, and those who see it take it badly.
 
+use super::squares::Why;
 use super::Kind;
 use crate::constants::*;
 use crate::simulation::World;
@@ -42,7 +43,7 @@ impl World {
         let own = self.household_of(i);
         let mut much: Vec<(i32, f32)> = vec![];
         self.each_near(i, SIGHT as f64, |j| {
-            let (family, how) = (self.household_of(j), self.knows(i, j));
+            let (family, how) = (self.household_of(j), self.on_good_terms(i, j));
             if family == own || how < KNOWN {
                 return;
             }
@@ -92,7 +93,7 @@ impl World {
     pub fn may_post(&self, i: usize, t: usize) -> bool {
         let built =
             self.home_on(t).is_some() || self.site_on(t).is_some() || self.tiles.work[t] >= 0;
-        let free = self.map.kind[t] > FRESH && !built && !self.before_a_door(t);
+        let free = self.map.kind[t] > FRESH && !built && !self.before_a_door(t) && self.off_plan(A_WALL, t) == Why::Free;
         if !self.set.has(LAND) || !free {
             return false;
         }
@@ -175,7 +176,7 @@ impl World {
                 saw.push(j);
             }
         });
-        saw.into_iter().for_each(|j| self.estrange(i, j));
+        saw.into_iter().for_each(|j| self.resent(j, i, AFTER_BLOWS, HATES_THEFT));
     }
 
     /// What posts do and what weather does to them. `every` ticks have passed since the last time.

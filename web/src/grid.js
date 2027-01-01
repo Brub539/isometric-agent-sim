@@ -10,11 +10,11 @@ export const BUILDINGS = [
   ["Tower", "The strong corner of a wall", [[1, 1], [2, 2]]],
   ["Field", "Beds of crops, sown square by square", [[1, 1], [2, 2], [3, 2], [3, 3], [4, 3]]],
   ["Meeting fire", "The middle of the village, where everybody sits", [[1, 1], [2, 2], [3, 3], [4, 4]]],
-  ["Granary", "Keeps the harvest of all dry and off the ground", [[1, 1], [2, 1], [2, 2], [3, 2]]],
+  ["Granary", "The store of the village: food hardly rots in it", [[1, 1], [2, 1], [2, 2], [3, 2]]],
   ["Workshop", "Tools, bows, barrels, and hides stretched to dry", [[1, 1], [2, 2], [3, 2], [3, 3]]],
   ["Charcoal pit", "Turns wood into charcoal for the smithy", [[1, 1], [2, 2]]],
-  ["Smithy", "Iron edges and arrowheads", [[1, 1], [2, 1], [2, 2], [3, 2]]],
-  ["Watchtower", "Sees far, with a signal fire on top", [[1, 1], [2, 2]]],
+  ["Smithy", "Good iron blades and points, with charcoal", [[1, 1], [2, 1], [2, 2], [3, 2]]],
+  ["Watchtower", "Whoever stands on it sees far, and warns the village with a horn or a drum", [[1, 1], [2, 2]]],
   ["Smokehouse", "Smokes meat and fish for the winter", [[1, 1], [2, 1]]],
   ["Stable", "A roof and a pen for oxen", [[2, 2], [3, 2], [3, 3], [4, 3]]],
   ["Well", "Water inside the walls", [[1, 1]]],
@@ -60,6 +60,8 @@ const REASONS = [
   ({ apart }) => (apart ? `Too near a roof: because of fire it keeps ${apart} ${apart > 1 ? "squares" : "square"} away.` : "Too near something that burns."),
   () => "Its door would open onto water, a wall or a neighbor. Try turning it.",
   () => "One side has to touch a stream.",
+  () => "The dead lie there, or that ground is set aside for them.",
+  () => "That is a lane, or ground that the village keeps for something else.",
 ];
 
 /** The answer of the engine about one place, by names: see `World::judge`. */
@@ -78,7 +80,7 @@ export function say(building, place) {
 /** What the picture of the squares holds for each: its state, two bytes for its soft patches, and a mark. */
 export const STATES = { none: 0, fits: 1, room: 2, taken: 3, unfit: 4, plot: 5 };
 export const MARKS = { none: 0, good: 1, bad: 2, door: 3 };
-const TAKEN = new Set([5, 6, 7, 8, 9, 10, 11]); // reasons that have to do with what is there, not with the ground
+const TAKEN = new Set([5, 6, 7, 8, 9, 10, 11, 16]); // reasons that have to do with what is there, not with the ground
 
 /** Four bytes for each square, from what the engine says about all of them for one building. */
 export function painted(numbers) {
