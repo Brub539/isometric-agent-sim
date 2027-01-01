@@ -8,11 +8,14 @@ impl World {
     /// Someone breaks up the ground of tile t and pulls what else grows there.
     pub fn till(&mut self, t: usize, tool: f64) {
         if self.set.has(STOCKS) && self.may_till(t) {
-            let some = TILLS * (1.0 + tool);
+            let (some, was) = (TILLS * (1.0 + tool), self.is_field(t));
             self.tiles.tilled[t] = (self.tiles.tilled[t] + some).min(1.0);
             self.tiles.grass[t] = (self.tiles.grass[t] - some).max(0.0);
             if self.is_field(t) {
                 self.takes_quarter(t, FIELDS_HERE);
+                if !was {
+                    self.one_more(OF_FIELDS, t);
+                }
             }
         }
     }

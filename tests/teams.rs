@@ -313,6 +313,7 @@ fn fields_in_long_lines_save_time() {
     // Ticks with the plow out for each bed that was plowed.
     let a_bed = |beds: &[(i32, i32)]| {
         let (mut w, i, at) = meadow();
+        w.set_stages(false); // one family with as many beds as it likes
         let all: Vec<usize> = beds.iter().map(|&(x, y)| sow(&mut w, at(x, y))).collect();
         team(&mut w, i);
         let (mut began, mut last, mut done) = (0, 0, 0);

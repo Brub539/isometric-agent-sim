@@ -502,6 +502,29 @@ pub extern "C" fn fact(k: usize, value: f64) -> bool {
     on(|p| p.island.as_mut().is_some_and(|i| i.world.set_fact(k, value)))
 }
 
+/// What a village takes on at each stage of its growth, kind by kind: the most as proposed, and what is in force now.
+#[no_mangle]
+pub extern "C" fn stages() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let pairs = PLACE_STAGES.iter().zip(&island.world.places.most);
+        p.numbers = pairs.flat_map(|(s, now)| s.most.iter().zip(now).flat_map(|(a, b)| [*a as f32, *b as f32])).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// From now on a village at that stage takes on no more of this kind. What is there already stays, but for fields.
+#[no_mangle]
+pub extern "C" fn stage_most(stage: usize, kind: usize, most: u16) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_most(stage, kind, most)))
+}
+
+/// Switches these limits off or on again.
+#[no_mangle]
+pub extern "C" fn staging(is_on: bool) -> bool {
+    on(|p| p.island.as_mut().map(|i| i.world.set_stages(is_on)).is_some())
+}
+
 /// Switches all limits off or on again, and the spot that everybody has with them.
 #[no_mangle]
 pub extern "C" fn limiting(is_on: bool) -> bool {

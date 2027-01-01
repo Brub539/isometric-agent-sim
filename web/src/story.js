@@ -56,7 +56,7 @@ const KINDS = Object.entries(WHAT);
 const LINE = 7; // numbers
 const STANDING = ["group", "family", "village", "stage", "people", "grown", "families", "huts", "houses", "patches", "neighbours", "walls", "gates", "walled", "x", "y"];
 
-/** The stages of "How camps grow into empires", and what the next one takes, by the rules of the engine. The last two can't be
+/** The stages by which a camp grows into a realm, and what the next one takes, by the rules of the engine. The last two can't be
  * reached yet. */
 const STAGES = [
   ["Camp", (s) => `Held ground comes next: 4 patches of land that are plainly theirs. They have ${s.patches}.`],

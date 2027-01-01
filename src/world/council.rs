@@ -382,7 +382,7 @@ impl World {
 
     /// Does something grow here that nobody has looked after?
     pub(crate) fn wants_care(&self, t: usize) -> bool {
-        usize::try_from(self.tiles.plant_at[t]).is_ok_and(|f| self.plants.care[f] < 0.6 || self.tiles.tilled[t] < 0.6)
+        self.keeps_bed(t) && usize::try_from(self.tiles.plant_at[t]).is_ok_and(|f| self.plants.care[f] < 0.6 || self.tiles.tilled[t] < 0.6)
     }
 
     pub fn grain_at(&self, t: usize) -> f64 {

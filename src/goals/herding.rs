@@ -46,7 +46,7 @@ impl World {
         match goal {
             MAKE_PEN => match self.pen_of(i) {
                 Some(p) => self.next_rail(p, (self.agents.x[i], self.agents.y[i])).is_some(),
-                None => self.home_on(t).is_some_and(|h| self.homes.strength[h] >= HUT && self.homes.no_pen[h] <= self.tick),
+                None => self.home_on(t).is_some_and(|h| self.homes.strength[h] >= HUT && self.homes.no_pen[h] <= self.tick && !self.takes_no_more(OF_PENS, t)),
             },
             KEEP_ANIMALS => !self.herd_at_home(i).is_empty(),
             SLAUGHTER => self.to_slaughter(&self.herd_at_home(i)).is_some(),

@@ -455,10 +455,13 @@ impl World {
 
     /// The weeds go under, and seed and dung go in.
     fn turn_ground(&mut self, i: usize, p: usize, t: usize, far: f64) {
-        let before = self.tiles.turned[t];
+        let (before, was) = (self.tiles.turned[t], self.is_field(t));
         let done = (before.max(0.0) + TURNS_UP * far).min(1.0);
         self.tiles.turned[t] = done;
         self.tiles.tilled[t] = self.tiles.tilled[t].max(done);
+        if !was && self.is_field(t) {
+            self.one_more(OF_FIELDS, t);
+        }
         self.tiles.grass[t] = self.tiles.grass[t].min(1.0 - done);
         if let Ok(f) = usize::try_from(self.tiles.plant_at[t]) {
             self.plants.care[f] = self.plants.care[f].max(PLOWED_CARE * done);

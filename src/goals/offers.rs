@@ -140,7 +140,7 @@ impl World {
             FIREWOOD => worker && has_wood() && own().is_some_and(|h| self.homes.what[h] == 0 && self.homes.wood[h] + 2.0 <= WOODPILE),
             TEND => {
                 let grows = self.tiles.plant_at[t] >= 0 && !self.among_graves(t);
-                self.set.has(FARMING) && worker && if here { self.can(i, FARM) } else { grows && s.places[q][P_RECALLED] == 0.0 }
+                self.set.has(FARMING) && worker && if here { self.can(i, FARM) } else { grows && s.places[q][P_RECALLED] == 0.0 } && self.field_wants_hands(t)
             }
             SETTLE if here => self.could_settle(i, t),
             SETTLE => {
@@ -266,7 +266,10 @@ impl World {
     }
 
     /// Is there room for a home on tile t? A body that looks at a place sees that.
-    pub(crate) fn may_begin_home(&self, t: usize) -> bool {
+    pub fn may_begin_home(&self, t: usize) -> bool {
+        if self.takes_no_more(OF_HOMES, t) || self.takes_no_more(OF_BEGUN_HOMES, t) {
+            return false;
+        }
         if self.on_grid {
             // Whoever would live by a field gets a place beside it.
             self.on_plan && self.has_lot(t) || self.could_found(t) || self.is_field(t) && self.best_plot(A_WINDBREAK, t, FITS_WITHIN, None).is_some()
@@ -417,7 +420,7 @@ impl World {
         let loads = self.work_on(t).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
         let rock = self.ware_of(i) == Some(Ware::Stone);
         let wood = self.work_on(t).map_or(0.0, |k| self.works.wood[k]);
-        loads + 1.0 <= MOST_LOADS + 0.5 && (rock || wood + 1.0 <= MOST_WOOD + 0.5) && self.may_raise(i, t)
+        loads + 1.0 <= MOST_LOADS + 0.5 && (rock || wood + 1.0 <= MOST_WOOD + 0.5) && self.may_raise(i, t) && (self.work_on(t).is_some() || !self.takes_no_more(OF_WALLS, t))
     }
 
     /// How many others are at something on this tile, 1 for many.

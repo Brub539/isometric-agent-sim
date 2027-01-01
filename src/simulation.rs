@@ -300,6 +300,8 @@ pub struct World {
     pub workdays: bool,
     /// What lies in a store in autumn is kept for the winter, but for those who need it at once.
     pub saves: bool,
+    /// What a village takes on at its stage of growth, see world/stages.rs.
+    pub places: crate::world::stages::Places,
 }
 
 /// A setting for trials: from the environment, or from what was given when this was built, as in BAKED="HARVEST=0"
@@ -408,6 +410,8 @@ impl World {
             told_to_farm: false,
             limits: usual_limits(),
             has_limits: !told("PLACES", "0"),
+            // GROWN=0 is a world where a village takes on whatever it likes at any size.
+            places: crate::world::stages::Places::new(!told("GROWN", "0")),
             facts: usual_facts(),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),
             villages: Villages::new(0),
@@ -725,6 +729,7 @@ impl World {
         self.look_for_pen_room();
         self.run_cores();
         self.look_over_quarters();
+        self.count_what_stands();
         self.wear_arms();
         self.weather_buckets();
         self.age_works();
@@ -952,7 +957,7 @@ impl World {
             FARM => {
                 let seeds = (0..MEAT as i8).contains(&holds) && self.agents.held[i] >= SEEDLING;
                 let sows = seeds && self.vacant(t) && self.carries_plant(t) && self.may_till(t);
-                let garden = self.tiles.plant_at[t] >= 0 || sows;
+                let garden = self.tiles.plant_at[t] >= 0 && self.keeps_bed(t) || sows;
                 self.set.has(FARMING) && !self.among_graves(t) && (garden || self.joins_field(t) || self.raises_trees(i, t))
             }
             HEW => self.can_win(i, t),
