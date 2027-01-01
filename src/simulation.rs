@@ -336,7 +336,7 @@ pub struct World {
     pub calls_people: bool,
     pub by_person: bool,
     pub heirs: bool,
-    /// What every village opens first, for trials: FIRST=3.
+    /// What every village opens first, for trials: FIRST_WAY=3.
     pub first_way: Option<usize>,
     /// Nobody takes the place of a head planner who lives, for trials.
     pub sure_heads: bool,
@@ -473,7 +473,7 @@ impl World {
             by_person: !told("PERSON", "0"),
             heirs: !told("HEIRS_OF", "0"),
             sure_heads: false,
-            first_way: setting("FIRST").and_then(|v| v.parse().ok()),
+            first_way: setting("FIRST_WAY").and_then(|v| v.parse().ok()),
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
             places: crate::world::stages::Places::new(!told("GROWN", "0")),
             facts: usual_facts(),

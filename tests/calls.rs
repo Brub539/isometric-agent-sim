@@ -213,3 +213,24 @@ fn the_planner_hears_when_something_is_done() {
     hear(&mut w);
     assert_eq!((w.agents.reports[1], w.villages.told[v]), (false, w.tick));
 }
+
+#[test]
+fn whoever_the_head_calls_begins_before_any_news_of_it() {
+    for full in [0.6, 1.0] {
+        let (mut w, _, v) = by_day();
+        (w.has_planners, w.calls_people, w.has_cores) = (true, true, true);
+        (w.villages.ways[v], w.villages.plan[v]) = (1 << TOWER_WAY, TOWER_WAY as i32);
+        for i in 0..w.agents.len() {
+            w.known.set(i, 0, 0.9);
+        }
+        let i = 1;
+        (w.agents.called_for[i], w.agents.trade[i]) = (TOWER_WAY as i8, OPENINGS[TOWER_WAY].trade as i8);
+        // Its stomach has enough in it, so that it doesn't go for a meal first.
+        (w.agents.energy[i], w.agents.broth[i], w.agents.gut[i]) = (full * w.agents.cap[i], 0.0, 0.5 * GUT * w.agents.mass[i]);
+        assert!(w.does_its_duty(i), "{full} full");
+        assert!(w.agents.job[i] >= 0, "it has the work itself, {full} full, and not a meal");
+        // Without buildings of the village there is none of that work.
+        w.has_cores = false;
+        assert_eq!(w.core_work(v), None);
+    }
+}

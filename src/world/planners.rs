@@ -263,6 +263,9 @@ impl World {
 
     /// Where hands are wanted for that, and how many.
     pub fn core_work(&self, v: usize) -> Option<(usize, usize)> {
+        if !self.has_cores {
+            return None;
+        }
         let c = self.next_core(v)?;
         let (t, lacks) = match self.core_of(v, c) {
             Some(h) => (self.homes.tile[h] as usize, self.lacks_loads(h).iter().sum::<f64>()),
@@ -444,6 +447,8 @@ impl World {
         };
         let Some(job) = job else { return false };
         (self.jobs.way[job], self.jobs.seam[job], self.jobs.turns[job]) = (k as i8, seam, true);
+        // It has the work from the head itself, so no news of it has to get around first.
+        self.hears_of(i, job);
         let takes = self.take_job(i, job);
         if !takes {
             self.strike_off(job);
@@ -489,7 +494,7 @@ impl World {
                 .count()
         };
         let at = |c: usize| self.core_of(v, c).map(|h| (h, self.homes.tile[h] as usize));
-        for &c in OPENINGS[k].cores {
+        for &c in OPENINGS[k].cores.iter().filter(|_| self.has_cores) {
             let place = match at(c) {
                 Some((h, t)) => self.lacks_work(h).then_some(t),
                 None => self.core_ground(v, c),

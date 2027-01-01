@@ -269,7 +269,9 @@ impl World {
     /// Could i take job k now? In a village word gets around; others have to be near enough to see the work or the
     /// store.
     pub fn can_be_hired(&self, i: usize, k: usize) -> bool {
-        (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= FIT_TO_WORK && self.has_heard(i, k) && self.may_be_hired(i, k)
+        // Whoever the village has called is kept fed by it, and begins sooner.
+        let from = if self.has_planners && self.is_called_to(i, k) { CALLED_WORKS_FROM } else { FIT_TO_WORK };
+        (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= from && self.has_heard(i, k) && self.may_be_hired(i, k)
     }
 
     /// The same whether i has eaten enough for it or not, and whether or not it has heard of it.
