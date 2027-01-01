@@ -78,7 +78,8 @@ impl World {
     fn straight(&self, from: usize, to: usize, who: Who) -> Step {
         let shut = match who {
             Who::Person(i) => !self.may_enter(i, to),
-            Who::Animal(_) => self.set.has(WALLS) && self.roof(to) >= HUT,
+            // One that was there when the roof went up finds its way out of a center.
+            Who::Animal(_) => self.set.has(WALLS) && self.roof(to) >= HUT && !self.in_one_center(from, to),
             Who::Kin(..) => false,
         };
         let shut = shut || self.closed_site(to) && !self.closed_site(from);

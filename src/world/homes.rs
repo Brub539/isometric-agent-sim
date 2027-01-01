@@ -106,10 +106,14 @@ impl World {
         }
         let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
         let lives = self.lives_there(i, t);
-        if !self.belongs(i, h) || self.homes.owner[h] < 0 {
+        // Whoever mends for the village moves nobody in.
+        let mends = self.keeps_up(i);
+        if !mends && (!self.belongs(i, h) || self.homes.owner[h] < 0) {
             self.move_into(lives, h);
         }
-        let pace = (1.0 + self.edge(i)) * self.pace_at(i, WOODWORK);
+        let practice = &self.agents.practice[i];
+        let skill = if mends && practice[UPKEEP] > practice[WOODWORK] { UPKEEP } else { WOODWORK };
+        let pace = (1.0 + self.edge(i)) * self.pace_at(i, skill);
         self.practise(i, WOODWORK);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
@@ -151,7 +155,7 @@ impl World {
         } else {
             self.bar(i, h, pace / HUT_WORK);
         }
-        if self.homes.village[h] < 0 {
+        if self.homes.village[h] < 0 && !mends {
             self.agents.home[lives] = t as i32;
         }
         self.mark(t);

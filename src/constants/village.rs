@@ -179,3 +179,30 @@ pub const OF_WORK: i32 = 4;
 pub const NEWS: usize = 8;
 /// Ticks after which those who have nothing to do think again of what they have heard of.
 pub const ASKS_AGAIN: i32 = 40;
+
+/// Grown people of a village for each maintainer beyond the first, and how many pieces of upkeep are pointed out for each of them
+/// at a time [chosen].
+pub const MAINTAINERS_OF: i32 = 20;
+pub const CHORES_EACH: usize = 2;
+/// What a piece of upkeep pays, and a fence that is closed again, in biomass.
+pub const CHORE_PAYS: f64 = 1.4;
+pub const PEN_PAYS: f64 = 2.5;
+/// How strong a hut is below which somebody sees to it: the door still shuts for a fifth of a year then. Ticks after which a home that
+/// nobody went on with counts as left.
+pub const MENDED_FROM: f64 = 2.1;
+pub const LEFT_ALONE: i32 = 150;
+/// What is left of a door, as a share of a sound one, below which it counts as broken.
+pub const BROKEN_DOOR: f64 = 0.8;
+/// How much of a fence has to stand for others than the family to mend it.
+pub const PEN_WORTH_IT: f64 = 0.4;
+/// Tiles around the store in which a village is kept in order, loads in a heap that are worth a way, and tiles from a home that is
+/// being built within which wood is brought to it.
+pub const TIDIES_WITHIN: i32 = 16;
+pub const WORTH_TIDYING: f64 = 0.5;
+pub const AT_A_SITE: i32 = 20;
+/// Ticks after which a maintainer can take up a trade that takes more skill: two days [chosen].
+pub const MOVES_ON: i32 = 1600;
+/// Spears that lean in a store beside the one at hand, how sound one is that is worth keeping, and the firewood in a broken weapon.
+pub const ON_A_RACK: usize = 8;
+pub const STILL_GOOD: f64 = 0.3;
+pub const BROKEN_BURNS: f64 = 0.1;

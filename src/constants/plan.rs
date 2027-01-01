@@ -20,6 +20,8 @@ pub const GREEN: u8 = 3;
 /// Set aside by whoever keeps animals, and by whoever buries the first of a village. These stay until they are given up.
 pub const PENS: u8 = 4;
 pub const GRAVES: u8 = 5;
+/// Kept for the center of a village.
+pub const CENTER_HERE: u8 = 6;
 
 /// Tiles from the spot chosen within which ground is set aside, and squares of it that have to be dry.
 pub const ASIDE_WITHIN: i32 = 16;

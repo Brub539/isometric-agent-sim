@@ -52,7 +52,8 @@ export class Reeds {
   draw(scene) {
     if (!this.rows.length) return;
     const program = scene.shading ? this.programs.shade : this.programs.lit;
-    const clearing = [...scene.interest.slice(0, 2), 0.8, scene.interest[2]];
+    const [x, y, clear, wide = 0.8] = scene.interest;
+    const clearing = [x, y, wide, clear];
     program.use({ ...scene, sway: 1.6, nearby: 90, clearing });
     this.model.draw(scene);
   }

@@ -267,7 +267,7 @@ impl World {
 
     /// Is there room for a home on tile t? A body that looks at a place sees that.
     pub fn may_begin_home(&self, t: usize) -> bool {
-        if self.takes_no_more(OF_HOMES, t) || self.takes_no_more(OF_BEGUN_HOMES, t) {
+        if self.homes_are_enough(t) || self.takes_no_more(OF_HOMES, t) || self.takes_no_more(OF_BEGUN_HOMES, t) {
             return false;
         }
         if self.on_grid {
@@ -351,6 +351,9 @@ impl World {
             .map(|k| (self.cost(i, here, self.jobs.tile[k] as usize), k))
             .collect();
         works.sort_by(|p, q| p.0.total_cmp(&q.0).then(p.1.cmp(&q.1)));
+        // One chore is enough to ask somebody about whose work that isn't. They lie close by, and would hide everything else.
+        let (own, mut asked) = (a.trade[i] == UPKEEP as i8, false);
+        works.retain(|w| own || !self.jobs.upkeep[w.1] || !std::mem::replace(&mut asked, true));
         for (cost, k) in works.into_iter().take(OFFERS) {
             let t = self.jobs.tile[k] as usize;
             let mut place = [0.0; PLACE];
@@ -361,7 +364,9 @@ impl World {
             self.see_pay(i, k, self.jobs.offers[k], &mut place);
             self.see_core(i, t, nearness(cost), &mut place);
             if self.jobs.goal[k] == RAISE {
-                place[P_CORES + self.raises_at(t)] = 1.0;
+                if self.raises_at(t) < ALONE {
+                    place[P_CORES + self.raises_at(t)] = 1.0;
+                }
             }
             if let Some(j) = self.row_of(self.jobs.by[k]).filter(|_| self.standing) {
                 (place[P_LIKED_ONE], place[P_AWE]) = (self.likes(i, j), self.awe(i, j));
@@ -390,7 +395,9 @@ impl World {
         let (a, goal) = (&self.agents, self.jobs.goal[k]);
         let housed = usize::try_from(a.home[i]).is_ok_and(|t| self.roof(t) >= HUT);
         let worth = if self.jobs.turns[k] && housed { HAS_ALL } else { 1.0 };
-        let pace = self.trade_in(goal).map_or(1.0, |trade| self.skill_pace(i, trade));
+        // To mend or put away something takes no longer than to bring something.
+        let (goal, trade) = if self.jobs.upkeep[k] { (CARRY, Some(UPKEEP)) } else { (goal, self.trade_in(goal)) };
+        let pace = trade.map_or(1.0, |trade| self.skill_pace(i, trade));
         place[P_PAY] = (worth * wage / 4.0).min(1.5) as f32;
         place[P_TAKES] = (usual(goal).0 / pace / 200.0).min(1.5) as f32;
         place[P_BY_TIME] = self.jobs.by_day[k] as u8 as f32;

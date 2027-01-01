@@ -25,7 +25,8 @@ impl World {
         if !self.trades {
             return;
         }
-        for trade in 0..TRADES {
+        // To keep things in order takes no gift.
+        for trade in (0..TRADES).filter(|&t| t != UPKEEP) {
             // The gift for the later trades is drawn from who it is, so that worlds without them go on as they always did.
             let own = if trade >= MINING {
                 let lot = (self.agents.uid[i] as u64 ^ self.agents.genes[i][0].to_bits()).wrapping_mul(0x9E37_79B9_7F4A_7C15 ^ (trade - MINING) as u64 * 0x5851_F42D_4C95_7F2C) >> 40;
@@ -84,6 +85,7 @@ impl World {
         if self.trades && self.is_taught(i, trade) {
             more = HELPER_LEARNS;
         }
+        more *= self.workshop_teaches(i, trade);
         let gift = if self.trades { GIFTED.powf(self.agents.gift[i][trade]) } else { 1.0 };
         let learnt_in = if self.trades { TRADE_IN } else { LEARNT_IN };
         let own = self.agents.trade[i] == trade as i8;
@@ -104,6 +106,9 @@ impl World {
 
     /// From now on this is the trade of i.
     pub fn take_up_trade(&mut self, i: usize, trade: usize) {
+        if self.agents.trade[i] != trade as i8 {
+            self.agents.trade_since[i] = self.tick;
+        }
         (self.agents.trade[i], self.agents.worked_at[i]) = (trade as i8, self.tick);
     }
 

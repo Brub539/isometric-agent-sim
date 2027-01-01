@@ -257,6 +257,9 @@ impl World {
     /// stands on already. Returns how many it takes.
     pub(super) fn loads_for(&self, what: usize, plot: Plot, own: Option<usize>, most: i32) -> Result<i32, (Why, usize)> {
         let grid = self.map.grid;
+        if what == A_CENTER && self.has_centers && plot.way % 2 == 1 {
+            return Err((Why::Lane, grid.tile(plot.x, plot.y).unwrap_or(0))); // its door looks along y
+        }
         let heart = own.map(|h| self.homes.tile[h] as usize);
         let heart = heart.or_else(|| grid.tile(plot.heart().0, plot.heart().1));
         let ends = |(x, y): (i32, i32)| {
@@ -709,22 +712,27 @@ impl World {
         (homes.corner[h], homes.way[h]) = (corner as u32, plot.way);
         (homes.wide[h], homes.deep[h]) = (plot.wide as u8, plot.deep as u8);
         for t in self.tiles_of(plot).collect::<Vec<_>>() {
-            self.tiles.home[t] = h as i32;
-            self.clear_post(t);
-            if t != heart as usize {
-                self.tiles.heart[t] = heart as i32;
-                self.set_trees(t, 0.0);
-            }
-            self.takes_quarter(t, HOMES_HERE);
-            if self.on_plan {
-                // A home may grow over its garden.
-                self.tiles.tilled[t] = 0.0;
-            }
-            if self.on_grid && self.tiles.plant_at[t] >= 0 {
-                self.uproot(self.tiles.plant_at[t] as usize);
-            }
-            self.mark(t);
+            self.stand_on(h, t, heart as usize);
         }
+    }
+
+    /// Home h, with its heart there, stands on tile t as well.
+    pub(super) fn stand_on(&mut self, h: usize, t: usize, heart: usize) {
+        self.tiles.home[t] = h as i32;
+        self.clear_post(t);
+        if t != heart {
+            self.tiles.heart[t] = heart as i32;
+            self.set_trees(t, 0.0);
+        }
+        self.takes_quarter(t, HOMES_HERE);
+        if self.on_plan {
+            // A home may grow over its garden.
+            self.tiles.tilled[t] = 0.0;
+        }
+        if self.on_grid && self.tiles.plant_at[t] >= 0 {
+            self.uproot(self.tiles.plant_at[t] as usize);
+        }
+        self.mark(t);
     }
 
     /// The squares of home h are free again.
@@ -788,7 +796,8 @@ impl World {
                     self.tiles.tilled[t] = 1.0;
                 }
             }
-            _ if self.has_cores && core_number(what).is_some() => {
+            A_CENTER if self.has_centers => self.put_up_center(plot)?,
+            _ if self.has_cores && core_number(what).is_some_and(|k| k < ALONE) => {
                 let k = core_number(what).unwrap();
                 let h = self.found_core(k, plot);
                 [self.homes.timber[h], self.homes.rock[h]] = self.loads_of(k);

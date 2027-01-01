@@ -35,8 +35,9 @@ pub const LIMITS: [Limit; USES] = [
     at_most(2, "At a charcoal pit"),
     at_most(3, "In a smithy"),
     at_most(2, "On a watchtower"),
+    at_most(16, "In a village center"),
 ];
-pub const USES: usize = 20;
+pub const USES: usize = 21;
 pub const IN_WINDBREAK: usize = 0;
 pub const IN_HUT: usize = 1;
 pub const IN_HOUSE: usize = 2;
@@ -58,8 +59,7 @@ pub const IN_CORES: usize = 16;
 
 /// The same for what is planned: how many inside, and how many at work, in the order of SIZES from PLANNED on without CORES.
 /// Nobody uses these buildings yet. Whoever makes one usable moves its numbers up into LIMITS.
-pub const PLANNED_LIMITS: [(&str, u8, u8); 9] = [
-    ("Meeting fire", 24, 2),
+pub const PLANNED_LIMITS: [(&str, u8, u8); 8] = [
     ("Workshop", 4, 3),
     ("Smokehouse", 1, 1),
     ("Stable", 3, 2),

@@ -112,7 +112,9 @@ impl World {
         };
         if self.agents.goal[i] == CARRY && matches!(next, Do::Act(1..=8)) {
             let trade = if self.agents.errand[i] == Good::Food as u8 { FIELDWORK } else { HAULING };
-            self.practise(i, trade);
+            self.practise(i, if self.keeps_up(i) { UPKEEP } else { trade });
+        } else if matches!(next, Do::Act(1..)) && self.keeps_up(i) {
+            self.practise(i, UPKEEP);
         }
         if let Do::Act(9..) = next {
             self.agents.goal_did[i] += 1;
@@ -172,6 +174,7 @@ impl World {
     }
 
     fn nap(&mut self, i: usize, at: usize) -> Do {
+        let at = self.bed_in_loft(i).unwrap_or(at);
         if let Some(next) = self.go_to_rest(i, at) {
             return next;
         }
@@ -561,6 +564,9 @@ impl World {
         }
         let here = self.tile(i) == at;
         let stands = home.map_or(0.0, |h| self.homes.strength[h]);
+        if self.keeps_up(i) && home.is_some_and(|h| !self.wants_mending(h)) {
+            return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };
+        }
         if home.is_some() && self.agents.goal_did[i] > 0 {
             let more = stands - self.agents.goal_had[i];
             let hired = self.agents.job[i] >= 0;

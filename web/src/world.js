@@ -2,9 +2,10 @@
 // which home is open.
 
 import { plansOf } from "./drives.js";
+import { CELLAR, centersOf, middle, placed } from "./parts.js";
 import { Fleet } from "./boats.js";
 import { Camera } from "./camera.js";
-import { GRANARY, PIT, TOWER, core, cores, platform } from "./cores.js";
+import { CENTER, GRANARY, PIT, TOWER, core, cores, platform } from "./cores.js";
 import { Chores } from "./chores.js";
 import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
 import { BELONGS, Groups } from "./groups.js";
@@ -24,6 +25,11 @@ import { RISE } from "./land.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
 const SEES_IN = 6; // tiles across the screen from which on the home in the middle opens
+const SEES_BELOW = [12, 9, 5.2, 3.4]; // tiles across the view at which the second floor of a center goes, the first, the one over its cellar, and that over its vault
+const OVER_IT = 1.5; // and how near to the middle of the view that has to be
+const INSIDE = 0.975; // tiles from the middle of a cellar to the outside of its walls
+const WIDE_VIEW = 2.7; // tiles to each side of the middle of a center that opens: trees before it make way
+const SEES_ALL_ROOMS = [15, 4.5]; // the same for a center, which is larger, and how near to the middle it has to be
 const NEAR_MIDDLE = 1.4; // tiles
 const PUFFS = 0.3; // seconds between two puffs of smoke
 const OPENS = 4; // how fast a roof lifts; more is faster
@@ -94,7 +100,7 @@ const ARMS = "tile spear bow shield arrows whose horn".split(" "); // those on t
 const BUCKETS = "tile sound water whose".split(" "); // those that stand about
 const WORKS = "tile wood stone gate door struck house rails".split(" ");
 const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why".split(" ");
-const JOBS = "number village goal tile person by_day pay offers parts taken done failed turns good".split(" ");
+const JOBS = "number village goal tile person by_day pay offers parts taken done failed turns good upkeep".split(" ");
 const BOATS = "number x y bow_x bow_y parts begun sound water tied whose crew rowers speed wood stone ore food look barrels cured whole lots lines_were landed landed_at".split(" ");
 const SHOALS = "x y kind fresh fish full".split(" ");
 const HOLES = "tile open rods lines_were landed landed_at".split(" ");
@@ -114,7 +120,7 @@ const PLACES = Object.entries({ fire: "tiles.fire", blaze: "tiles.blaze", pile: 
 /** All that a look asks of the engine: lists and calls, and after how many ticks it asks for them again, or
  * which number of the engine has to change before it does. */
 export const WANTS = [
-  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("buckets", BUCKETS), ...columns("sites", SITES), ...columns("teams", TEAMS), ...columns("villages", VILLAGES), ...columns("jobs", JOBS), ...columns("bodies", BODIES), ...columns("boats", BOATS), ...columns("shoals", SHOALS), ...columns("holes", HOLES)], calls: ["goals", "events", "wares", "plans"], filled: PLACES.map(([, theirs]) => theirs) },
+  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("buckets", BUCKETS), ...columns("sites", SITES), ...columns("teams", TEAMS), ...columns("villages", VILLAGES), ...columns("jobs", JOBS), ...columns("bodies", BODIES), ...columns("boats", BOATS), ...columns("shoals", SHOALS), ...columns("holes", HOLES)], calls: ["goals", "events", "wares", "plans", "centers"], filled: PLACES.map(([, theirs]) => theirs) },
   { every: SELDOM, lists: [...named(true), "map.kind"], calls: [] },
   { every: BELONGS, lists: [], calls: ["territory"] },
   { when: "below.news", lists: columns("below", BELOW), calls: [] }, // somebody has dug
@@ -148,7 +154,7 @@ export class WorldView {
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
     this.fleet = new Fleet(this.land);
-    Object.assign(this, { now: null, home: -1, family: -1, marked: -1, open: new Map(), layout: new Layout(this.land) });
+    Object.assign(this, { now: null, home: -1, family: -1, marked: -1, open: new Map(), storeys: [0, 0, 0, 0], pit: null, layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.charged = new Map(); // animals that struck of late: whom, and when
@@ -200,6 +206,7 @@ export class WorldView {
     for (let k = 0; k < wares.length; k += 5) now.wares.set(wares[k], { wood: wares[k + 1], coal: wares[k + 2], blades: wares[k + 3], points: wares[k + 4] });
     now.plans = plansOf(this.engine.ask("plans"));
     this.cores = cores(now);
+    now.centers = centersOf(this.engine.ask("centers"));
     this.towers = new Set(this.cores.filter(({ what, done }) => what === TOWER && done >= 1).flatMap((site) => squares(site, this.land.width)));
     now.goal = this.engine.goals();
     now.size = now.energy.map((_, i) => now.genes[i * GENES + SIZE_GENE]);
@@ -316,18 +323,42 @@ export class WorldView {
     this.storm += ((this.now.weather[0] > 0 ? 1 : 0) - this.storm) * ease * 0.3;
     this.clear += ((this.selected >= 0 || this.home >= 0 ? 1 : 0) - this.clear) * ease;
     const { x, y } = this.camera.now;
-    const looks = !this.still && this.camera.spans < SEES_IN;
+    const looks = !this.still;
     const watched = this.selected >= 0 ? this.under(this.land.tile(...this.where(this.selected))) : -1;
     for (const t of this.now.house) {
       const [cx, cy] = this.land.place(t);
-      const near = looks && Math.hypot(cx - x, cy - y) < NEAR_MIDDLE;
-      const goal = !core(this.now, this.now.home[t]) && (t === this.home || t === watched || near) ? 1 : 0;
+      const what = core(this.now, this.now.home[t]);
+      const [from, by] = what === CENTER ? SEES_ALL_ROOMS : [SEES_IN, NEAR_MIDDLE];
+      const near = looks && this.camera.spans < from && Math.hypot(cx - x, cy - y) < by;
+      const goal = (!what || what === CENTER) && (t === this.home || t === watched || near) ? 1 : 0;
       const open = this.openness(t);
       this.open.set(t, open + (goal - open) * ease);
     }
+    this.descend(ease);
     if (!this.follow) return;
     const [u, v] = this.where(this.selected);
     this.camera.fly({ x: u, y: v });
+  }
+
+  /** How far the upper floors of the center that is being looked into are gone, and the floor over its cellar. */
+  descend(ease) {
+    const { x, y } = this.camera.now;
+    const spans = this.still ? Infinity : this.camera.spans;
+    const near = [];
+    for (const center of this.now.centers?.values() ?? []) {
+      for (const part of this.openness(center.tile) > 0.5 ? center.parts : []) {
+        const [u, v] = placed(center, this.land, ...middle(part));
+        if (part.kind === CELLAR && part.done >= 1 && Math.hypot(u - x, v - y) < OVER_IT) near.push({ tile: center.tile, u, v });
+      }
+    }
+    if (near.length && (!this.pit || this.storeys[2] < 0.1)) this.pit = near[0];
+    const goals = SEES_BELOW.map((from, k) => spans < from && (k < 2 || near.length > 0));
+    this.storeys = this.storeys.map((v, k) => v + (goals[k] - v) * ease);
+  }
+
+  /** The squares where the ground is open so that one sees into a cellar, from one corner to the other. */
+  get opened() {
+    return this.pit && this.storeys[2] > 0.5 ? [this.pit.u - INSIDE, this.pit.v - INSIDE, this.pit.u + INSIDE, this.pit.v + INSIDE] : [0, 0, 0, 0];
   }
 
   /** From 1 at midsummer to -1 at midwinter, as in the engine. */
@@ -439,7 +470,7 @@ export class WorldView {
       const [x, y] = this.moves.place(i);
       const t = land.tile(x, y);
       const what = core(now, now.home[t]);
-      const hidden = now.strength[now.home[t]] >= HUT && (!what || what === GRANARY);
+      const hidden = now.strength[now.home[t]] >= HUT && (!what || what === GRANARY || what === CENTER);
       if (hidden && this.openness(t) < 0.5) continue;
       const [a, b] = this.camera.screen(x, (beneath?.high ?? land.at(x, y) + this.perch(t)) + stature(now.age[i], now.size[i]) / 2, y);
       const far = Math.hypot(a - sx, b - sy);
@@ -470,8 +501,11 @@ export class WorldView {
     return [x, y, Math.max(0.3, 9 * pixel), Math.max(0.02, 1.2 * pixel)];
   }
 
-  /** What is being looked at, and how far the trees before it have made way, from 0 to 1. */
+  /** What is being looked at, how far the trees before it have made way, from 0 to 1, and how wide if it is large. */
   interest() {
+    const open = (c) => this.openness(c.tile);
+    const center = [...(this.now.centers?.values() ?? [])].reduce((a, c) => (open(c) > (a ? open(a) : 0.02) ? c : a), null);
+    if (center && this.selected < 0) return [...placed(center, this.land, 0, 0), open(center), WIDE_VIEW];
     if (this.selected >= 0) this.point = this.moves.place(this.selected);
     else if (this.home >= 0) this.point = this.land.place(this.home);
     return [...(this.point ?? [0, 0]), this.clear];

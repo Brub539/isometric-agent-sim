@@ -17,7 +17,11 @@ impl World {
 
     /// Does i know that village work k is to be had? Strangers are told at the store or see it, see `can_be_hired`.
     pub fn has_heard(&self, i: usize, k: usize) -> bool {
-        !self.news || k >= ROWS || self.agents.village[i] != self.jobs.village[k] || self.agents.heard[i][k / 32] >> (k % 32) & 1 == 1
+        if !self.news {
+            return self.has_planners && self.is_called_to(i, k) || self.word_got_around(i, k);
+        }
+        let own = || self.agents.had_job[i] == self.jobs.number[k] || self.keeper_of(k) == Some(i);
+        k >= ROWS || self.agents.village[i] != self.jobs.village[k] || self.agents.heard[i][k / 32] >> (k % 32) & 1 == 1 || own()
     }
 
     pub(crate) fn hears_of(&mut self, i: usize, k: usize) {
@@ -34,9 +38,9 @@ impl World {
         }
     }
 
-    /// Where the people of village v hear what there is to do: its center, or else its store.
+    /// Where the people of village v hear what there is to do: its hall, or else its store.
     pub fn news_place(&self, v: usize) -> usize {
-        self.villages.tile[v] as usize
+        self.office_of(v)
     }
 
     /// Now and then: those at the store hear of all its offers, those who see a place of what there is to do, and two who pass tell each other.

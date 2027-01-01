@@ -30,7 +30,8 @@ fn a_place_is_kept_as_a_number() {
 /// From the ground onto somebody and from there into a home: nothing appears and nothing is lost.
 #[test]
 fn whatever_it_is_it_can_be_brought_home() {
-    for good in Good::ALL.into_iter().filter(|&g| g != Good::Food) {
+    // Weapons come as one bundle, see tests/upkeep.rs.
+    for good in Good::ALL.into_iter().filter(|&g| !matches!(g, Good::Food | Good::Gear)) {
         let (mut w, t) = people(1);
         hut(&mut w, 0);
         w.agents.load[0] = 0.0;

@@ -88,7 +88,9 @@ const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98), EAR
 const float EDGE = 0.07, SHADES = 0.42; // tiles from the edge of a top that is worn round, and in the corner below a side
 /** What lies around the tile: bits 0 to 7 say where it is lower, and 8 to 15 where it is higher. */
 float is(int bit) { return float((int(lies.y) >> bit) & 1); }
+uniform vec4 pit; // where one looks into a cellar
 void main() {
+  if (at.x > pit.x && at.z > pit.y && at.x < pit.z && at.z < pit.w) discard;
   // The place on its own tile, so that colours and lines end where the block does.
   vec2 u = clamp(at.xz - lies.zw, 0.002, 0.998), here = lies.zw + u;
   int side = int(lies.x);

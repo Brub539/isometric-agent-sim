@@ -71,6 +71,7 @@ const ALL = [
   ["Hunter", 3, 0, "M7 3c9 3 9 15 0 18M7 3v18M4 12h17M18 9l3 3-3 3", "Brings home meat."],
   ["Carrier", 1, 3, "M9 6h6l1-3H8zM9 6c-5 4-6 14-2 15h10c4-1 3-11-2-15M10 13h4", "Brings grain, wood and water to where they are needed, so that others can stay at their work."],
   ["Steward", 2, 0, "M6 3h12v18H6zM9 7v5M11 7v5M13 7v5M15 7v5M8 11.5l8-3.5M9 17h6", "Keeps the store, sees what is missing and offers work for it. This is the village's planner so far."],
+  ["Maintainer", 2, 5, "M14 7.5a4.5 4.5 0 0 1 6-4.2l-3 3 1.2 1.5 3-3a4.5 4.5 0 0 1-6 5.7L7 19.5a2 2 0 0 1-3-3l9-8.3M5.5 18h.01", "Mends what is damaged, brings loose things to their place, finishes what others left and hands builders what they need."],
   ["Miner", 4, 0, "M4 8.5c5-5 11-5 16 0M12 5v16M10 4.8h4", "Breaks ore, props up tunnels and lays rails. The village sends the same people again, and feeds them from its store."],
   ["Herder", 0, 3, "M9 21V8a4 4 0 0 1 8 0c0 2-2 3-3 2", "Brings cattle home, tames them and keeps the pen."],
   ["Fisher", 2, 4, "M3 12c4-6 10-6 14 0-4 6-10 6-14 0zM17 12l4-4v8zM7.5 11h.01", "Builds boats and fishes, also through the ice."],
@@ -92,7 +93,6 @@ const ALL = [
   ["Miller", 1, 5, "M4 13c0-5 16-5 16 0v4c0 5-16 5-16 0zM4 13c0 5 16 5 16 0M12 12.5h.01", "Runs the mill."],
   ["Wolf tamer", 0, 4, "M8 16.5c0-3 2-4 4-4s4 1 4 4-2 3-4 3-4 0-4-3zM5.5 11.5v.5M9.5 7v1M14.5 7v1M18.5 11.5v.5", "Raises wolves that guard homes."],
   ["Trader", 1, 4, "M12 3v18M7 21h10M4 7h16M4 7l-2 6h5zM20 7l-3 6h5z", "Carries goods between villages."],
-  ["Maintainer", 2, 5, "M14 7.5a4.5 4.5 0 0 1 6-4.2l-3 3 1.2 1.5 3-3a4.5 4.5 0 0 1-6 5.7L7 19.5a2 2 0 0 1-3-3l9-8.3M5.5 18h.01", "Mends what is damaged, brings loose things to their place, finishes what others left and hands builders what they need."],
 ].map(([name, column, row, lines, gives]) => ({ name, column, row, lines, gives }));
 
 const SEA = { ground: "#0f2730", tile: "#1b3b46", rim: "#3a5f6b", soft: "#9db9c1", ink: "#ffffff", warn: "#ffb08c", coming: "#7fb8ff" };

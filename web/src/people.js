@@ -170,6 +170,7 @@ export class People {
       const beneath = view.beneath(i);
       const [x, y] = moves.place(i);
       if (beneath ? !beneath.seen : !view.camera.sees(x, y)) continue;
+      if (body.floor && view.storeys[body.floor > 1.5 ? 0 : 1] > 0.5 && view.openness(view.land.tile(x, y)) > 0.5) continue; // that floor is lifted off
       const tall = stature(now.age[i], now.size[i]);
       const group = rgb(view.groups.of(now, i, view.selected));
       const well = soak(group, now.soaked[i]);

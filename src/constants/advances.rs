@@ -113,28 +113,28 @@ pub const TO_FARMER: usize = 33;
 pub const TO_HUNTER: usize = 34;
 pub const TO_CARRIER: usize = 35;
 pub const TO_STEWARD: usize = 36;
-pub const TO_MINER: usize = 37;
-pub const TO_HERDER: usize = 38;
-pub const TO_FISHER: usize = 39;
-pub const TO_GUARD: usize = 40;
-pub const TO_MASTER: usize = 41;
-pub const TO_HELPER: usize = 42;
-pub const TO_PLANNER: usize = 43;
-pub const TO_STOREKEEPER: usize = 44;
-pub const TO_MAYOR: usize = 45;
-pub const TO_FORESTER: usize = 46;
-pub const TO_FARM_KEEPER: usize = 47;
-pub const TO_CARPENTER: usize = 48;
-pub const TO_WALL_KEEPER: usize = 49;
-pub const TO_WATCH_LEADER: usize = 50;
-pub const TO_FIGHTER: usize = 51;
-pub const TO_SCOUT: usize = 52;
-pub const TO_HEALER: usize = 53;
-pub const TO_COOK: usize = 54;
-pub const TO_MILLER: usize = 55;
-pub const TO_TAMER: usize = 56;
-pub const TO_TRADER: usize = 57;
-pub const TO_MAINTAINER: usize = 58;
+pub const TO_MAINTAINER: usize = 37;
+pub const TO_MINER: usize = 38;
+pub const TO_HERDER: usize = 39;
+pub const TO_FISHER: usize = 40;
+pub const TO_GUARD: usize = 41;
+pub const TO_MASTER: usize = 42;
+pub const TO_HELPER: usize = 43;
+pub const TO_PLANNER: usize = 44;
+pub const TO_STOREKEEPER: usize = 45;
+pub const TO_MAYOR: usize = 46;
+pub const TO_FORESTER: usize = 47;
+pub const TO_FARM_KEEPER: usize = 48;
+pub const TO_CARPENTER: usize = 49;
+pub const TO_WALL_KEEPER: usize = 50;
+pub const TO_WATCH_LEADER: usize = 51;
+pub const TO_FIGHTER: usize = 52;
+pub const TO_SCOUT: usize = 53;
+pub const TO_HEALER: usize = 54;
+pub const TO_COOK: usize = 55;
+pub const TO_MILLER: usize = 56;
+pub const TO_TAMER: usize = 57;
+pub const TO_TRADER: usize = 58;
 
 pub const ADVANCES: [Advance; N_ADVANCES] = [
     built("Hut", &[], 0, &[(Good::Wood, 3.0)], &[SETTLE]),
@@ -161,11 +161,18 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     built("Smithy", &[TO_STORE], 8, &[(Good::Wood, 3.0), (Good::Stone, 2.0)], &[RAISE]),
     built("Watchtower", &[TO_STORE], 8, &[(Good::Wood, 4.0)], &[RAISE]),
     built("Drum or horn", &[TO_HUT], 0, &[(Good::Wood, 1.0)], &[MAKE_DRUM]),
-    of("Village hall", false, Coming, &[TO_STORE], 8, &[], &[]),
-    of("Storeroom", false, Coming, &[TO_HALL, TO_BARREL], 8, &[], &[]),
-    of("Workshop", false, Coming, &[TO_HALL], 8, &[], &[]),
-    later("Cellar", &[TO_HALL]),
-    later("Hall tower", &[TO_HALL, TO_TOWER]),
+    // The parts of a village center: see constants/center.rs.
+    built("Village hall", &[TO_STORE], 8, &[(Good::Wood, 4.0)], &[RAISE]),
+    built(
+        "Storeroom",
+        &[TO_HALL, TO_BARREL],
+        8,
+        &[(Good::Wood, 3.0), (Good::Barrel, 2.0)],
+        &[RAISE],
+    ),
+    built("Workshop", &[TO_HALL], 8, &[(Good::Wood, 2.0), (Good::Stone, 1.0)], &[RAISE]),
+    built("Cellar", &[TO_HALL], 8, &[(Good::Wood, 1.0), (Good::Stone, 2.0)], &[RAISE]),
+    built("Hall tower", &[TO_HALL], 8, &[(Good::Wood, 3.0)], &[RAISE]),
     later("Castle", &[TO_HALL_TOWER, TO_CELLAR]),
     later("Well", &[TO_STORE]),
     later("Smokehouse", &[TO_GRANARY]),
@@ -186,6 +193,8 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     trade("Hunter", Yes, &[], &[CHASE]),
     trade("Carrier", Yes, &[TO_STORE], &[CARRY, FIREWOOD, HAUL_STONE, HAUL_ORE, BRING_WATER]),
     trade("Steward", Yes, &[TO_STORE], &[GUARD]),
+    // Mends, finishes and tidies with the goals of others: see world/upkeep.rs.
+    trade("Maintainer", Yes, &[TO_STORE], &[]),
     trade("Miner", Yes, &[], &[MINE, SHORE_UP, LAY_TRACK]),
     trade(
         "Herder",
@@ -213,11 +222,10 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     dreamt("Miller", &[TO_MILL]),
     dreamt("Wolf tamer", &[TO_HERDER, TO_KENNEL]),
     dreamt("Trader", &[TO_CARRIER, TO_MARKET]),
-    trade("Maintainer", Coming, &[TO_STORE], &[]),
 ];
 pub const N_ADVANCES: usize = 59;
 /// The buildings come before it, and the trades from it on.
 pub const FIRST_TRADE: usize = TO_BUILDER;
 /// Where each trade that people can have stands in this table, in the order of TRADE_NAMES.
 pub const OF_TRADE: [usize; TRADES] =
-    [TO_BUILDER, TO_MASON, TO_SMITH, TO_FARMER, TO_HUNTER, TO_CARRIER, TO_STEWARD, TO_MINER, TO_GUARD];
+    [TO_BUILDER, TO_MASON, TO_SMITH, TO_FARMER, TO_HUNTER, TO_CARRIER, TO_STEWARD, TO_MINER, TO_GUARD, TO_MAINTAINER];

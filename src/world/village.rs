@@ -138,6 +138,7 @@ impl World {
         }
         let v = self.villages.len() - 1;
         self.begin_with_cores(v);
+        self.begin_with_center(v);
         let (t, look) = (self.villages.tile[v] as usize, self.common_food());
         let some = MOST_STORED * self.rng.unit();
         let whose = self.whose_store(v);
@@ -157,7 +158,7 @@ impl World {
         if !self.has_cores {
             return;
         }
-        for k in 0..CORES.len() {
+        for k in 0..ALONE {
             if self.rng.unit() >= CORES_ODDS {
                 continue;
             }
@@ -193,7 +194,8 @@ impl World {
     pub fn give_cores(&mut self) -> bool {
         let mut any = false;
         for v in (0..self.villages.len()).filter(|&v| self.has_cores && self.villages.number[v] >= 0).collect::<Vec<_>>() {
-            for k in 0..CORES.len() {
+            any |= self.give_center(v);
+            for k in 0..ALONE {
                 if self.core_of(v, k).is_some() {
                     continue;
                 }

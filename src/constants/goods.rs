@@ -25,6 +25,8 @@ pub enum Good {
     /// What a smithy makes: iron blades for tools, and iron points for arrows.
     Blade,
     Point,
+    /// Weapons that lie about, one bundle each. They are kept as `Arms`.
+    Gear,
 }
 
 /// How a body carries something.
@@ -53,7 +55,7 @@ pub struct GoodKind {
 
 /// The one table of goods, in the order of `Good` [chosen].
 #[rustfmt::skip]
-pub const GOODS: [GoodKind; 18] = [
+pub const GOODS: [GoodKind; 19] = [
     GoodKind { name: "food",   carried: Carried::Arms,     room: 1.0 / 3.0, rots: 0.0,            a_barrel: 3.0, heap: f64::MAX },
     GoodKind { name: "wood",   carried: Carried::Shoulder, room: 1.0,       rots: 1.0 / 20_000.0, a_barrel: 0.0, heap: 8.0 },
     GoodKind { name: "stone",  carried: Carried::Shoulder, room: 1.0,       rots: 0.0,            a_barrel: 0.0, heap: 8.0 },
@@ -73,12 +75,13 @@ pub const GOODS: [GoodKind; 18] = [
     GoodKind { name: "gems",   carried: Carried::Pouch,    room: 0.1,       rots: 0.0,            a_barrel: 0.0, heap: 40.0 },
     GoodKind { name: "blade",  carried: Carried::Pouch,    room: 0.1,       rots: 1.0 / 20_000.0, a_barrel: 0.0, heap: 8.0 },
     GoodKind { name: "point",  carried: Carried::Pouch,    room: 0.01,      rots: 1.0 / 20_000.0, a_barrel: 0.0, heap: 72.0 },
+    GoodKind { name: "gear",   carried: Carried::Shoulder, room: 0.3,       rots: 0.0,            a_barrel: 0.0, heap: 1.0 },
 ];
 
 impl Good {
-    pub const ALL: [Good; 18] = {
+    pub const ALL: [Good; 19] = {
         use Good::*;
-        [Food, Wood, Stone, Ore, Earth, Salt, Bait, Rod, Coal, Copper, Gold, Barrel, Clay, Flint, Iron, Gems, Blade, Point]
+        [Food, Wood, Stone, Ore, Earth, Salt, Bait, Rod, Coal, Copper, Gold, Barrel, Clay, Flint, Iron, Gems, Blade, Point, Gear]
     };
 
     pub fn info(self) -> &'static GoodKind {

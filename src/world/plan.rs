@@ -8,7 +8,7 @@ use crate::constants::*;
 use crate::simulation::World;
 
 /// One quarter, by its number along x and along y.
-type Quarter = (i32, i32);
+pub(super) type Quarter = (i32, i32);
 
 /// The quarter that a square lies in, or that the lane on its near sides belongs to.
 fn quarter_at((x, y): (i32, i32)) -> Quarter {
@@ -135,13 +135,14 @@ impl World {
             _ if !self.on_plan => false,
             A_WALL | A_TOWER => {
                 self.lane_in_use(t) && !self.on_edge(t)
-                    || matches!(self.meant_for(t), HOMES_HERE | GREEN | PENS | GRAVES)
+                    || matches!(self.meant_for(t), HOMES_HERE | GREEN | PENS | GRAVES | CENTER_HERE)
             }
             A_FIELD => !self.may_till(t),
             A_WINDBREAK..=A_HOUSE => {
                 self.lane_in_use(t) || !matches!(self.meant_for(t), WILD | HOMES_HERE)
             }
-            _ => self.in_lane(t) || matches!(self.meant_for(t), PENS | GRAVES),
+            A_CENTER => self.in_lane(t) || matches!(self.meant_for(t), PENS | GRAVES | HOMES_HERE),
+            _ => self.in_lane(t) || matches!(self.meant_for(t), PENS | GRAVES | CENTER_HERE),
         };
         if taken {
             Why::Lane
@@ -205,6 +206,13 @@ impl World {
             } else if self.meant_for(t) == PENS {
                 self.give_up_quarter(t);
             }
+        }
+    }
+
+    /// The quarter that begins on this square is for this from now on.
+    pub(super) fn set_quarter(&mut self, corner: (i32, i32), what: u8) {
+        if let Some(k) = self.row_of_quarter(quarter_at(corner)).filter(|&k| k < self.quarters.len()) {
+            self.quarters[k] = what;
         }
     }
 
@@ -426,7 +434,7 @@ impl World {
     }
 
     /// The quarters no further than so many tiles from tile t, with how far each is.
-    fn quarters_near(&self, t: usize, reach: i32) -> impl Iterator<Item = (i32, Quarter)> {
+    pub(super) fn quarters_near(&self, t: usize, reach: i32) -> impl Iterator<Item = (i32, Quarter)> {
         let (x, y) = self.map.grid.place(t);
         let (from, to) = (quarter_at((x - reach, y - reach)), quarter_at((x + reach, y + reach)));
         let all = (from.1..=to.1).flat_map(move |v| (from.0..=to.0).map(move |u| (u, v)));
@@ -461,7 +469,7 @@ impl World {
                 && self.work_on(n).is_none()
                 && self.home_on(n).is_none();
             dry && !self.before_a_door(n)
-                && !matches!(self.meant_for(n), FIELDS_HERE | PENS | GRAVES)
+                && !matches!(self.meant_for(n), FIELDS_HERE | PENS | GRAVES | CENTER_HERE)
         };
         let near = (-2..=2).flat_map(|b| (-2..=2).map(move |a| (a, b))).filter_map(
             |(a, b): (i32, i32)| {
@@ -519,6 +527,19 @@ impl World {
             .filter(|&n| free(n) && !in_the_way(n))
             .min_by_key(|&n| (!self.lies_a_heap(n), far(n), n));
         best.unwrap_or(t)
+    }
+
+    /// The stack of this ware on the green nearest to the store of village v that has room for more.
+    pub(super) fn stack_for(&self, v: usize, ware: Ware) -> Option<usize> {
+        let store = self.villages.tile[v] as usize;
+        let spots: &[(i32, i32)] = if ware == Ware::Wood { &WOOD_STACK } else { &STONE_STACK };
+        let free = |n: usize| {
+            let dry = self.map.kind[n] > FRESH && !self.tiles.wet[n] && self.tiles.fire[n] <= 0;
+            dry && self.home_on(n).is_none() && self.work_on(n).is_none() && self.heap_of(ware, n) + 1.0 <= HEAP
+        };
+        let greens = self.quarters_near(store, TIDIES_WITHIN).filter(|&(_, q)| self.quarter(q) == GREEN);
+        let all = greens.flat_map(|(far, q)| spots.iter().filter_map(move |&s| self.square_in(q, s)).map(move |n| (far, n)));
+        all.filter(|&(_, n)| free(n)).min().map(|(_, n)| n)
     }
 
     /// The lot that a home on this plot may grow into.

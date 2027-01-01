@@ -232,7 +232,8 @@ export class Trees {
 
   draw(scene) {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
-    const clearing = [...scene.interest.slice(0, 2), CLEARED, scene.interest[2]];
+    const [x, y, clear, wide = CLEARED] = scene.interest;
+    const clearing = [x, y, wide, clear];
     program.use({ ...scene, snowy: 1, sway: 1, nearby: 1e4, clearing });
     this.kinds.forEach(({ model }) => model.draw(scene));
   }

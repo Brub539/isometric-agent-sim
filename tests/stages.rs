@@ -7,6 +7,7 @@ use isosim_engine::world::stages::stage_of;
 /// A lived-in island whose places have been counted, with the same limit on every kind for all sizes.
 fn counted(seed: u64, most: [u16; STAGE_KINDS]) -> World {
     let mut w = World::new(Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART }, seed);
+    w.has_centers = false; // with centers they decide how many homes there can be
     w.begin_lived_in(YEAR / 4, YEAR / 4 + DAY);
     w.tick = YEAR / 4 / DAY * DAY + 150;
     w.look_around();

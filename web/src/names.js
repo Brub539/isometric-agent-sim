@@ -113,7 +113,7 @@ export const GOALS = [
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
 /** The trades, by the numbers of the engine, how many there are of each person's skills, and from which on one is a master. */
-export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard"];
+export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard", "maintainer"];
 export const MASTER = 0.7;
 /** Who plans for a village, what it can open, what of its troubles a choice is for, and what its people have to know for each level:
  * the same as in constants/planners.rs. */
@@ -122,7 +122,7 @@ export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "
 export const TROUBLES = ["people go hungry", "the store is empty", "food spoils", "the fields take all their time", "their tools are blunt", "they were robbed", "hunters come close", "fires broke out", "their roofs are bad", "people fall ill"];
 export const KNOWS_FOR = [0, 50, 75, 100, 130, 160];
 /** The goods, by the numbers of the engine. */
-export const GOODS = ["food", "wood", "stone", "ore", "earth", "salt", "bait", "rods", "coal", "copper", "gold", "barrels", "clay", "flint", "rich iron", "gems"];
+export const GOODS = ["food", "wood", "stone", "ore", "earth", "salt", "bait", "rods", "coal", "copper", "gold", "barrels", "clay", "flint", "rich iron", "gems", "blades", "points", "weapons"];
 
 /** What somebody does on the way to a goal, in the order of the engine. */
 export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there", "fetching salt", "rowing", "letting the wind do it", "holding a rod", "making a rod", "digging for bait", "cutting up the catch", "cutting a hole in the ice", "breaking rock", "below ground", "setting props", "laying rails", "leading an animal", "fetching the ox", "plowing", "loading the sledge", "looking for the herd", "pushing the herd on", "holding the gate"];

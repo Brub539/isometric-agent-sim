@@ -16,12 +16,12 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 11 | 10 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 72 | 71 | 68 | 69 |
-| **Trained brains**, mean of three | **160** | **154** | **145** | **150** |
-| Each of the three | 168, 151, 160 | 161, 145, 156 | 155, 138, 143 | 161, 145, 144 |
+| Whatever is possible, by lot | 11 | 11 | 10 | 11 |
+| People who follow [rules written by hand](src/planner) | 72 | 74 | 68 | 71 |
+| **Trained brains**, mean of three | **161** | **155** | **147** | **149** |
+| Each of the three | 169, 153, 162 | 163, 150, 153 | 159, 138, 144 | 157, 145, 144 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (152 against 70). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (70 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 152 instead of 169, mostly since nobody has children in a shortage any more.
+Counting all sizes the same, that is more than twice as many as with the rules (153 against 71). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (71 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 153 instead of 169, mostly since nobody has children in a shortage any more.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -64,16 +64,37 @@ So people do more kinds of work and carry more iron, but fewer are alive, and th
 
 Villages differ more from each other, and two planners in the same place would mostly choose differently. But none of this is learned: the choice is a rule that weighs, and whoever is called goes to work without its brain being asked. `PLANNERS=0`, `PASSES=0` and `MINERS=0` turn the three parts off, and the first two can be changed on the page.
 
+### A center for each village, and somebody who mends
+
+Without a center a village may have 14 homes. A hall lets it have 14 more, and there people ask for work and hear what there is to do. Around the hall, above it and below it a village adds one room at a time, the one that it can use most: a stewards' room, a storeroom, a workshop, a cellar, a loft for those without a home, a tower, a vault. Each is good for more homes, and later its walls can be changed to stone. The last that was built falls first when it burns or rots. Zoom in on a hall to look inside, floor by floor.
+
+Maintainers mend doors, homes and fences, finish what was begun and left, and put away what lies about. It takes little skill, so it is a way in for people without a trade. In a count on 18 islands about 3 in 10 homes had a broken door with them, instead of almost 5 in 10.
+
+Counted on the same 12 islands of 128 tiles, each time with planners, miners and guards:
+
+| | Third year, without | with | Fourth year, without | with |
+| --- | ---: | ---: | ---: | ---: |
+| People alive on an island | 214 | 195 | 164 | 157 |
+| Grown people who starve, in 100 of their days | 5.5 | 4.1 | 3.9 | 2.7 |
+| Smithies on an island | 0.1 | 0.3 | 0.3 | 0.7 |
+| Village work on offer, for 100 days of grown people | 27 | 39 | 29 | 37 |
+| Begun village work that gets finished | 59% | 61% | 65% | 69% |
+| Grown people with an iron tool | 15.0% | 13.2% | 15.4% | 10.5% |
+
+On 24 other islands 210 people lived instead of 231 in the third year (give or take 19), and 168 instead of 191 in the fourth (16), so the two may cost a few lives. None of the 36 islands died out. Within ten days four villages in ten finish a hall, and hardly any adds more than a tower. By the second year there is about one room to each hall.
+
+Here too the brains learned nothing new: the village offers the work, and whoever has a hand free takes it. `CENTER=0` and `MAINTAINERS=0` turn the two off.
+
 ### What they have learned
 
 Something counts as learned only if it is chosen clearly more often than by lot in the situations where it pays, and less where it doesn't. To find out, the same moment is put to the same person twice with one thing changed (`isosim moments`):
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 37% | 68% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.6% | 39% | 4% | 3 of 3 |
+| Hungry | eat, or go for food | 36% | 67% | 10% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.5% | 38% | 4% | 3 of 3 |
 | Tired | lie down to sleep | 11% | 20% | 6% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 8% | 19% | 5% | 3 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 8% | 18% | 5% | 3 of 3 |
 | One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
@@ -84,12 +105,12 @@ Where only one of the three learned something, the numbers are that one's. In da
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Villages shrink after two years.** People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 183 people live on an island instead of 289 (give or take 53), and 84 children grow up for every 100 adults who die instead of 91.
+- **Villages shrink after two years.** On 24 islands with everything in, 310 people live after four days and 149 after four years. People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 86 children grow up for every 100 adults who die. In a count over twelve years, one mend before this version, the number stayed near 140 on average from the fifth year on. But single islands swing widely, and two of twelve died out in the seventh year.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Few people are specialists.** In the fourth year 4 or 5 of 100 grown people are masons, 11 carry and about 1 in 200 is a smith. Only one island in three has a smithy. The development map shows what each trade lacks.
+- **Few people are specialists.** In the fourth year about 4 of 100 grown people are masons, 11 carry and 1 is a smith. Two islands in three have a smithy. The development map shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by their own choice.** Villages send miners now, and 15 in 100 grown people carry an iron tool, but most ore stays at the mine, and thirst ends many trips.
-- **Broken doors stay broken.** Homes stand longer now, but hardly anybody mends what thieves broke: after four years 44% of finished homes have a broken door.
+- **Many doors stay broken.** After four years 44% of finished homes had a broken door before there were maintainers. With them it is about 3 in 10 in the second week, and it hasn't been counted over years.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
 - **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 43 of 48 islands, and on 36 without this rule and without animals that fight back. Without people they last everywhere.
 

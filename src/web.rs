@@ -485,6 +485,34 @@ pub extern "C" fn wares() -> bool {
     })
 }
 
+/// The center of each village that has begun one: the tile of its hall, the first tile of its ground, the way of its door, how many
+/// homes its village has and may have, the uids of the three who run it or -1, and how many parts it has. Then each of them: which
+/// of PARTS_OF_CENTER, its bay along x and along y, its floor, and how much of it stands, from 0 to 1.
+#[no_mangle]
+pub extern "C" fn centers() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        p.numbers.clear();
+        for c in w.centers.iter().filter(|c| !c.parts.is_empty()) {
+            let v = w.villages.number.iter().position(|&n| n >= 0 && n == c.of);
+            let corner = w.map.grid.tile(c.corner.0, c.corner.1).unwrap_or(0);
+            let homes = v.map_or([0, 0], |v| [*w.places.homes_of.get(v).unwrap_or(&0), w.homes_allowed(v)]);
+            let runs = v.map_or([-1; 3], |v| [w.villages.planner[v], w.villages.deputies[v][0], w.villages.deputies[v][1]]);
+            p.numbers.extend([c.tile as f32, corner as f32, c.way as f32, homes[0] as f32, homes[1] as f32]);
+            p.numbers.extend(runs.map(|uid| uid as f32));
+            let core = c.holds_core().and_then(|p| c.parts.iter().position(|q| q == p));
+            p.numbers.push(core.map_or(-1.0, |k| k as f32));
+            p.numbers.push(c.parts.len() as f32);
+            for part in &c.parts {
+                let stands = if part.done { 1.0 } else { w.begun_share(c) };
+                p.numbers.extend([part.kind as f32, part.at[0] as f32, part.at[1] as f32, part.at[2] as f32, stands as f32, part.made as f32]);
+            }
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
 /// The table of what the core buildings cost and do: for each line the building, the value in force, the usual one, the least and
 /// the most.
 #[no_mangle]

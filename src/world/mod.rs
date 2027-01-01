@@ -1,7 +1,7 @@
 //! The island: land, water, weather, plants and animals.
 
 use crate::columns::table;
-use crate::constants::{BOAT_KINDS, GOALS, LOTS, N_PLANNERS, NOBODY};
+use crate::constants::{BOAT_KINDS, GOALS, LOTS, N_PLANNERS, NOBODY, ON_A_RACK};
 
 pub mod alarms;
 pub mod animals;
@@ -17,6 +17,7 @@ pub mod circle;
 pub mod climate;
 pub mod calls;
 pub mod chores;
+pub mod center;
 pub mod cores;
 pub mod council;
 pub mod currents;
@@ -78,6 +79,7 @@ pub mod teams;
 pub mod terrain;
 pub mod tides;
 pub mod trees;
+pub mod upkeep;
 pub mod village;
 pub mod volcano;
 pub mod water;
@@ -327,7 +329,9 @@ table! {
         people: i32 = 0,
         grown: i32 = 0,
         /// The rows of its core buildings among the homes, in the order of CORES, or -1.
-        core: [i32; 4] = [-1; 4],
+        core: [i32; 5] = [-1; 5],
+        /// The uids of those who help the planner to run the village, or -1.
+        deputies: [i32; crate::constants::DEPUTIES] = [-1; crate::constants::DEPUTIES],
         /// Biomass to be kept back for the winter for each of them.
         keep: f64 = 0.0,
         /// Biomass over time: brought by its people, taken as rations, paid for work, and stolen.
@@ -337,6 +341,8 @@ table! {
         robbed: f64 = 0.0,
         /// The tick in which its planner last heard that something was done: see world/calls.rs.
         told: i32 = -1000,
+        /// How sound the spears are that lean in its store beside the one at hand, or 0.
+        rack: [f64; ON_A_RACK] = [0.0; ON_A_RACK],
         /// When somebody was last struck or chased off on the way to a mine.
         beset: i32 = i32::MIN / 2,
         /// Food that it hands out in a day, as of late.
@@ -384,6 +390,8 @@ table! {
         turns: bool = false,
         /// What it is for: the row in OPENINGS that somebody was called for, or -1 for everyday work.
         way: i8 = -1,
+        /// It is for a maintainer: see world/upkeep.rs.
+        upkeep: bool = false,
         /// The skill of the best in the village whose trade it is, or -1: see `World::is_asked`.
         skill: f64 = 0.0,
         /// Work without an end is paid by the time, SHIFT ticks of it with the full wage; else each piece is.
@@ -403,6 +411,9 @@ table! {
         /// Biomass earned with it so far, since when it is offered, and how often in a row somebody gave it up.
         spent: f64 = 0.0,
         since: i32 = 0,
+        /// When it was first offered, and whether it is to make a house of a hut that stands.
+        begun: i32 = 0,
+        larger: bool = false,
         failed: i32 = 0,
     }
 }

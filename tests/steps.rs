@@ -275,8 +275,8 @@ fn buildings_and_fields_lie_level_and_nobody_digs_under_them() {
         let mut w = island(40 + seed, 96, 40);
         w.begin_lived_in(YEAR / 4, YEAR / 2);
         for h in 0..w.homes.len() {
-            if w.homes.strength[h] <= 0.0 {
-                continue;
+            if w.homes.strength[h] <= 0.0 || w.homes.what[h] as usize == A_CENTER {
+                continue; // each of its bays lies level by itself
             }
             let squares: Vec<usize> = w.tiles_of(w.plot_of(h)).collect();
             assert!(squares.iter().all(|&s| w.map.lies(s) == w.map.lies(squares[0])), "home {h} stands aslant");

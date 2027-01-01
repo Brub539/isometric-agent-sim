@@ -70,7 +70,9 @@ impl World {
         let lacks = match core {
             Some(h) => {
                 let load_in = self.agents.job[i] >= 0 && did && self.homes.done[h] == self.tick - 1;
-                if load_in || self.homes.sound[h] && self.share_up(h) >= 1.0 - 1e-6 || did && self.homes.sound[h] && self.lacks_loads(h).iter().sum::<f64>() < 0.5 {
+                let begun = self.begun_part(h).is_some();
+                let whole = self.homes.sound[h] && !begun && self.share_up(h) >= 1.0 - 1e-6;
+                if load_in || whole || did && !begun && self.homes.sound[h] && self.lacks_loads(h).iter().sum::<f64>() < 0.5 {
                     return Do::Done;
                 }
                 self.lacks_loads(h)
@@ -229,8 +231,12 @@ impl World {
         match goal {
             RAISE => {
                 let v = v?;
-                let begun = (0..4).filter_map(|k| self.core_of(v, k)).find(|&h| self.lacks_work(h));
-                begun.map(|h| self.homes.tile[h] as usize).or_else(|| (0..4).filter(|&k| self.core_of(v, k).is_none()).find_map(|k| self.core_ground(v, k)))
+                let begun = self.center_work(v).map(|n| n.0);
+                if begun.is_some() {
+                    return begun;
+                }
+                let begun = (0..ALONE).filter_map(|k| self.core_of(v, k)).find(|&h| self.lacks_work(h));
+                begun.map(|h| self.homes.tile[h] as usize).or_else(|| (0..ALONE).filter(|&k| self.core_of(v, k).is_none()).find_map(|k| self.core_ground(v, k)))
             }
             BURN_COAL => at(1),
             SMITH => at(2),

@@ -216,8 +216,10 @@ fn the_planner_hears_when_something_is_done() {
 
 #[test]
 fn whoever_the_head_calls_begins_before_any_news_of_it() {
-    for full in [0.6, 1.0] {
+    for (full, passes) in [(0.6, true), (1.0, true), (1.0, false)] {
         let (mut w, _, v) = by_day();
+        w.set_passes(passes);
+        w.has_centers = !passes;
         (w.has_planners, w.calls_people, w.has_cores) = (true, true, true);
         (w.villages.ways[v], w.villages.plan[v]) = (1 << TOWER_WAY, TOWER_WAY as i32);
         for i in 0..w.agents.len() {

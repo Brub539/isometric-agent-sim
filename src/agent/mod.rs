@@ -308,6 +308,11 @@ table! {
         bidden: i32 = -1,
         reports: bool = false,
         fed_till: i32 = 0,
+        /// Work with a number below this it has heard of, and the last tick in which it asked in the hall of its village.
+        news: i32 = 0,
+        inquired: i32 = -10_000,
+        /// And when it last looked there for a trade to take up.
+        looked: i32 = -10_000,
         /// The last tick in which it made up its own mind.
         chose: i32 = 0,
         /// The job that somebody else offered and that this is for, or -1.
@@ -348,6 +353,7 @@ table! {
         practice: [f64; TRADES] = [0.0; TRADES],
         /// Its trade, or -1, when it last worked at that, and since when it goes from one piece of work to the next.
         trade: i8 = -1,
+        trade_since: i32 = 0,
         worked_at: i32 = -1,
         shift: i32 = -1000,
         /// The way that its village has called it for, or -1, and since when.
@@ -360,6 +366,8 @@ table! {
         ways: u32 = 0,
         /// Ticks that it has worked for others today.
         today: i32 = 0,
+        /// Weapons that it brings to where they belong: how sound the spear, the bow and the shield are, and arrows.
+        bundle: [f64; 4] = [0.0; 4],
         /// What it has a gift for, from -1 to 1 for each trade, half from its parents.
         gift: [f64; TRADES] = [0.0; TRADES],
         /// Whose helper it is: uid and row, or -1; in which trade, and when they last worked together.
