@@ -321,6 +321,7 @@ fn a_wall_hides_from_arrows_and_a_tower_sees_over_it() {
 #[test]
 fn a_grazer_kicks_whoever_is_close_and_not_a_spear() {
     let (mut w, _) = field(1, 0);
+    w.spares = false;
     beast(&mut w, 11.5, 10.5);
     w.step(&acts(&w, &[HUNT]));
     assert!(w.agents.hurt[0] > 0.5 * FIGHTS_BACK[1], "kicked");
@@ -335,6 +336,7 @@ fn a_grazer_kicks_whoever_is_close_and_not_a_spear() {
 #[test]
 fn an_archer_brings_a_grazer_down_from_afar() {
     let (mut w, _) = field(1, 0);
+    w.spares = false;
     archer(&mut w, 0);
     let mut hunted = 0;
     for _ in 0..30 {

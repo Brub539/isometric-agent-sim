@@ -485,6 +485,7 @@ fn a_mind_knows_whom_its_hands_would_reach() {
 fn hunt_for_a_day(seed: u64) -> bool {
     let set = Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING };
     let mut w = World::new(set, seed);
+    w.spares = false;
     let i = (0..w.agents.len()).find(|&i| w.agents.age[i] > ADULT).unwrap();
     let away = |w: &World, a: usize| {
         (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i])

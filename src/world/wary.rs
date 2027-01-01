@@ -1,6 +1,6 @@
 //! What hunting does to wild animals: they lie low among trees, reeds and the thickets that come up where a wood was cut,
 //! where people find them only from close by, and those that were hunted learn to fear them and teach it to their young.
-//! Nobody is kept from hunting.
+//! People hunt them only when they are hungry.
 
 use super::animals::*;
 use crate::constants::*;
@@ -10,6 +10,17 @@ impl World {
     /// Fear of people, from 0 to 1. It is calm below nothing.
     pub fn wariness(&self, a: usize) -> f64 {
         (-self.animals.calm[a]).max(0.0)
+    }
+
+    /// Would i hunt animal a? Whoever has enough leaves wild ones alone, but finishes a hunt that it has begun or was called
+    /// to, and strikes a wolf that is after somebody. What families keep has rules of its own: see `is_game`.
+    pub fn would_hunt(&self, i: usize, a: usize) -> bool {
+        let (w, g) = (&self.animals, &self.agents);
+        !(self.spares && self.circle.on)
+            || w.owner[a] >= 0
+            || g.energy[i] + g.broth[i] < HUNTS_BELOW_FULL * g.cap[i]
+            || g.goal[i] == CHASE && g.goal_row[i] == a as i32
+            || w.kind[a] == HUNTER && w.mode[a] == CHASING
     }
 
     /// Can nobody make out a wild animal from so far away (squared)? Whoever runs is heard and seen from further, and whoever

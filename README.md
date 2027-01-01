@@ -16,12 +16,12 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 11 | 10 | 10 | 10 |
-| People who follow [rules written by hand](src/planner) | 83 | 77 | 80 | 81 |
-| **Trained brains**, mean of three | **167** | **167** | **158** | **163** |
-| Each of the three | 176, 156, 170 | 175, 159, 166 | 166, 152, 156 | 172, 156, 161 |
+| Whatever is possible, by lot | 10 | 11 | 10 | 11 |
+| People who follow [rules written by hand](src/planner) | 73 | 77 | 74 | 73 |
+| **Trained brains**, mean of three | **172** | **168** | **158** | **162** |
+| Each of the three | 178, 166, 172 | 176, 161, 167 | 165, 150, 159 | 169, 158, 159 |
 
-Counting all sizes the same, that is twice as many as with the rules (164 against 80). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (80 instead of 93), since they don't know the harvest, the animals or the illnesses, while the trained people keep nearly as many as then (169).
+Counting all sizes the same, that is more than twice as many as with the rules (165 against 74). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (74 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -49,15 +49,15 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 36% | 68% | 11% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.5% | 38% | 4% | 3 of 3 |
+| Hungry | eat, or go for food | 36% | 66% | 10% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.6% | 39% | 4% | 3 of 3 |
 | Tired | lie down to sleep | 10% | 18% | 6% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 7% | 17% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 14% | 8% | 1 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 7% | 16% | 5% | 3 of 3 |
+| One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
-**Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt, giving food to strangers who are hungry. People do most of them, but not clearly more when it matters. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
+**Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt, giving food to strangers who are hungry. People do most of them, but not clearly more when it matters. Hunting looks learned in `isosim moments`, where nobody hunts on a full stomach, but that is the rule and not the brain. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
 
 ### What doesn't work yet
 
@@ -68,7 +68,7 @@ Much that people can do brings them nothing so far, and they hardly choose it. M
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by choice.** Caves, ore and coal are there, and told to people can work them.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
-- **Wild animals die out.** With people on the island all four kinds were left on 5 of 16 islands after three years, and without people on all 16.
+- **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 39 of 48 islands, and on 36 without this rule. Without people they last everywhere.
 
 [results/trials.md](results/trials.md) lists what was tried and what came back. Its first part is about an earlier version of the world.
 
@@ -98,7 +98,7 @@ It uses all cores and shows how long a life lasts as the brains learn. Stop it w
 
 A brain is asked some 26 times a day. It chooses one of 58 goals and the place or person that it is about, or to go on with what it is at. These things it doesn't have to work out:
 
-- **On offer** is what a body can see or remember and could do now: the best meals in sight, the nearest water, fire, wood, stone and animal, home, family, a hungry child, work that somebody pays for. Whether it is wise is not said. A home of others is on offer to rob only where one can tell that there is food in it.
+- **On offer** is what a body can see or remember and could do now: the best meals in sight, the nearest water, fire, wood, stone and animal, home, family, a hungry child, work that somebody pays for. Whether it is wise is not said. A wild animal is on offer only to somebody who is hungry, and a hunt that is under way may be finished. A home of others is on offer to rob only where one can tell that there is food in it.
 - **Carried out** by ordinary acts, one a tick, by the rules that hold for all: whoever wants to build a hut fetches the wood, carries it there and sets it, and somebody else can go on where it stopped. The way is found for them.
 - **Seen through.** Whoever looks after a field or builds a home goes back to it after a drink, a meal, a night or a fright without choosing again. What somebody leaves undone who dies or falls ill is taken up by those they live with. Real hunger, danger and a crying child come first: then they are asked.
 - **Asked again** when it is done, can't be gone on with, or something happens: a need gets worse, a blow, a child that cries, a hunter, strangers at home.

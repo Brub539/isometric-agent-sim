@@ -767,6 +767,16 @@ pub extern "C" fn send_drive(x: f64, y: f64, t: usize) -> bool {
     })
 }
 
+/// Do people hunt wild animals only when they are hungry, from now on?
+#[no_mangle]
+pub extern "C" fn spares(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.spares = yes > 0;
+        true
+    })
+}
+
 /// Lets each family see to its animals by itself in its spare time, or leaves that to what people choose.
 #[no_mangle]
 pub extern "C" fn farms(yes: usize) -> bool {
