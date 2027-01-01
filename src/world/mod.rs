@@ -65,6 +65,7 @@ pub mod signs;
 pub mod slides;
 pub mod soil;
 pub mod squares;
+pub mod stages;
 pub mod stores;
 pub mod sunlight;
 pub mod drives;

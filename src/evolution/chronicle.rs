@@ -151,7 +151,7 @@ pub struct Standing {
 }
 
 impl Standing {
-    /// The stage, by "How camps grow into empires": 0 a camp, 1 held ground, 2 touching borders, 3 a village. The two
+    /// The stage: 0 a camp, 1 held ground, 2 touching borders, 3 a village. The two
     /// after that, a stronghold and a realm, need towers and ties between villages that the world doesn't have yet.
     pub fn stage(&self) -> usize {
         match self {

@@ -521,7 +521,7 @@ impl World {
         let seed = self.in_hands(i).is_some_and(|f| f.look < MEAT && f.amount >= 2.0 * SEEDLING);
         let (x, y) = self.map.grid.place(t);
         let sows = |n: usize| seed && self.map.lies(n) == self.map.lies(t) && self.map.kind[n] > FRESH && self.vacant(n) && self.carries_plant(n);
-        let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.lies(n) == self.map.lies(t);
+        let grows = |n: usize| self.tiles.plant_at[n] >= 0 && self.tiles.tilled[n] < DUG && self.map.lies(n) == self.map.lies(t) && self.keeps_bed(n);
         let field = self.field_number(t);
         self.fields_around(t).into_iter().filter(|&n| n != t && (grows(n) || sows(n) || self.joins_field(n))).min_by_key(|&n| {
             let (u, v) = self.map.grid.place(n);
@@ -533,7 +533,7 @@ impl World {
     /// Fields fill up blocks of their size, that lie side by side all over the island.
     pub fn field_place(&self, t: usize) -> usize {
         let t = if self.on_plan { self.best_bed(t) } else { t };
-        if !self.on_grid || self.tiles.plant_at[t] >= 0 || self.on_plan && self.joins_field(t) {
+        if !self.on_grid || self.tiles.plant_at[t] >= 0 || self.on_plan && self.joins_field(t) || !self.keeps_bed(t) {
             return t;
         }
         let (x, y) = self.map.grid.place(t);

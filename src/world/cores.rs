@@ -141,7 +141,7 @@ impl World {
 
     /// Could village v begin one of this kind around tile t?
     pub fn may_begin_core(&self, v: usize, k: usize, t: usize) -> bool {
-        self.core_of(v, k).is_none() && self.core_plot(k, t).is_some()
+        self.core_of(v, k).is_none() && !self.takes_no_more(OF_CORES + k, t) && self.core_plot(k, t).is_some()
     }
 
     fn core_plot(&self, k: usize, t: usize) -> Option<Plot> {

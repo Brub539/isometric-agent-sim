@@ -547,7 +547,7 @@ impl World {
             let (u, v) = self.map.grid.place(n);
             (u - x).abs().max((v - y).abs()) as f64 <= AT_THE_FIELD - 1.0
         };
-        let needs = |n: usize| usize::try_from(self.tiles.plant_at[n]).is_ok_and(|f| self.plants.care[f] < CARED_WELL || self.tiles.tilled[n] < CARED_WELL);
+        let needs = |n: usize| self.keeps_bed(n) && usize::try_from(self.tiles.plant_at[n]).is_ok_and(|f| self.plants.care[f] < CARED_WELL || self.tiles.tilled[n] < CARED_WELL);
         let free = |n: usize| self.home_on(n).is_none() && self.use_of(i, FARM, n).is_none_or(|what| self.has_room(i, what, n));
         self.nearest_around(at, AT_THE_FIELD as i32, |n| near(n) && needs(n) && free(n))
     }

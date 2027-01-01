@@ -6,7 +6,7 @@ On islands they never saw, about twice as many of them are alive over a year as 
 
 The world, the networks, the gradients and the 3D page are written from scratch, in Rust and plain JavaScript, with one dependency ([rayon](https://github.com/rayon-rs/rayon), for the cores).
 
-![People, huts and fields on an island of this version](docs/village.jpg)
+![People, huts and fields on an island](docs/village.jpg)
 
 **See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing, **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
 
@@ -16,12 +16,12 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 11 | 10 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 85 | 79 | 81 | 80 |
-| **Trained brains**, mean of three | **171** | **168** | **160** | **165** |
-| Each of the three | 177, 163, 173 | 179, 161, 164 | 174, 153, 154 | 174, 158, 163 |
+| Whatever is possible, by lot | 11 | 10 | 10 | 10 |
+| People who follow [rules written by hand](src/planner) | 83 | 77 | 80 | 81 |
+| **Trained brains**, mean of three | **167** | **167** | **158** | **163** |
+| Each of the three | 176, 156, 170 | 175, 159, 166 | 166, 152, 156 | 172, 156, 161 |
 
-Counting all sizes the same, that is twice as many as with the rules (166 against 81). Part of that lead is not earned: the rules keep fewer people alive than in the version before this one (81 instead of 93), since they don't know its harvest, its animals or its illnesses, while the trained people keep as many as before.
+Counting all sizes the same, that is twice as many as with the rules (164 against 80). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (80 instead of 93), since they don't know the harvest, the animals or the illnesses, while the trained people keep nearly as many as then (169).
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -39,7 +39,9 @@ A family's ox pulls the plow, grain ripens once a year and is brought home on sl
 | People with a finished home | 25% | 44% | 15% | 36% |
 | Children who grow up for each adult who dies | 2.0 | 1.6 | 1.0 | 1.1 |
 
-So a village with them has a third fewer people after ten days, runs more by itself, and has no fewer people after four years. Some of the four-year numbers were counted one step before the newest version.
+So a village with them has a third fewer people after ten days, runs more by itself, and has no fewer people after four years. Some of the four-year numbers were counted one step before that version.
+
+All of them are from before villages had limits. A village now takes on only so many fields, homes, pens and buildings at each size ([the table](src/constants/stages.rs)), so that farming doesn't crowd out everything else. On 48 islands over ten days people spend 14% of their waking time on fields and grain instead of 17%, and a little more on homes. Crafts and mines have not grown by it. It may cost some lives: 303 people against 321 after ten days (give or take 13), and 199 against 236 after four years on 18 islands (29). `GROWN=0` or **World** on the page switches the limits off.
 
 ### What they have learned
 
@@ -47,11 +49,11 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 36% | 68% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.4% | 38% | 4% | 3 of 3 |
+| Hungry | eat, or go for food | 36% | 68% | 11% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.5% | 38% | 4% | 3 of 3 |
 | Tired | lie down to sleep | 10% | 18% | 6% | 3 of 3 |
 | Tired, and home is elsewhere | go home to sleep | 7% | 17% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 13% | 8% | 1 of 3 |
+| One's own child is hungry | give it food | 7% | 14% | 8% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
@@ -102,6 +104,7 @@ A brain is asked some 26 times a day. It chooses one of 58 goals and the place o
 - **Asked again** when it is done, can't be gone on with, or something happens: a need gets worse, a blow, a child that cries, a hunter, strangers at home.
 - **Together.** When somebody sets out to drive a herd, the code says who walks where: behind it, at its sides, and at the pen.
 - **By custom** a village comes about where eight grown people of three families or more live around an empty hut. That becomes their store. Whoever the others know best offers work for what is missing, a plan keeps lanes free and homes with homes, and whoever did a piece of village work well is asked first the next time. Nobody has to bring anything or take any work.
+- **Within limits** that grow with its people, a village begins no more fields, homes, pens, walls or buildings. Fields beyond them go wild. Nobody is told what to do instead.
 - **By themselves** families see to their animals in their spare time, people who tire in deep water make for the nearest shore, bodies fall asleep on the spot when they are worn out, and doors fall shut.
 
 ## The world

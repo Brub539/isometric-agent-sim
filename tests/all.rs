@@ -29,6 +29,7 @@ mod plague;
 mod plan;
 mod rules;
 mod squares;
+mod stages;
 mod standing;
 mod steps;
 mod harvest;

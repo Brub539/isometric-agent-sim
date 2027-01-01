@@ -4,6 +4,7 @@
 import { el } from "./dom.js";
 import { Balance } from "./balance.js";
 import { Limiting } from "./limits.js";
+import { Growing } from "./stages.js";
 
 /**
  * A row: `under` a heading, its `name`, what it `says` in one line, and one of
@@ -28,6 +29,7 @@ export const SETTINGS = [
     lands: true,
   },
   { under: "Villages", name: "Pay for work", says: "What a village's steward offers at most.", choice: { None: 0, Half: 0.5, Usual: 1, Double: 2 }, first: "Usual", call: "wages" },
+  { under: "Villages", name: "What a village takes on", says: "The most fields, homes and buildings at each size, so that people turn to other work.", panel: (act) => new Growing(act) },
   { under: "Fields", name: "Everyone farms", says: "Everyone tends fields until late summer, then brings the grain home.", switch: false, call: "farm", needs: "harvest" },
   { under: "Fields", name: "Go to the next field", says: "", does: "fields", needs: "harvest" },
   { under: "The dead", name: "Bodies rot", says: "Bodies foul the air until they are buried or bones, and make people and animals ill.", switch: true, call: "rot" },

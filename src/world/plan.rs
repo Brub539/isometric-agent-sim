@@ -120,12 +120,13 @@ impl World {
     /// live on what grows close to where they sleep.
     pub fn may_till(&self, t: usize) -> bool {
         let free = || self.home_on(t).is_none() && self.site_on(t).is_none() && !self.before_a_door(t);
-        !self.on_plan
+        let may = !self.on_plan
             || !self.in_lane(t)
                 && match self.meant_for(t) {
                     HOMES_HERE => free(),
                     what => matches!(what, WILD | FIELDS_HERE),
-                }
+                };
+        may && self.keeps_bed(t)
     }
 
     /// Why the plan keeps this building off tile t.
@@ -693,6 +694,7 @@ impl World {
             && self.carries_plant(t)
             && self.map.kind[t] > FRESH
             && self.goes_on_with_fields(t).is_some()
+            && self.keeps_bed(t)
     }
 
     /// The bed that somebody works who set out for tile t. That is the plant there if it stands where a field or a garden
@@ -709,7 +711,7 @@ impl World {
             if far > FIELDS_WITHIN || self.work_on(n).is_some_and(|k| !self.works.gate[k]) {
                 return None;
             }
-            let f = self.tiles.plant_at[n];
+            let f = if self.keeps_bed(n) { self.tiles.plant_at[n] } else { -1 };
             let more = if self.meant_for(n) == FIELDS_HERE {
                 let wants =
                     f >= 0 && (self.plants.care[f as usize] < 0.5 || self.tiles.tilled[n] < DUG);
