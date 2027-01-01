@@ -29,10 +29,10 @@ impl World {
         })
     }
 
-    /// A fire or a hut keeps hunters away, and so does company as long as they are not desperate.
+    /// A fire or a hut keeps hunters away, and so does company or a guard as long as they are not desperate.
     pub fn safe(&self, i: usize, desperate: bool) -> bool {
         let company = self.set.has(COMPANY) && self.friends_around(i) >= MOBBING;
-        company && !desperate
+        (company || self.is_warded(i)) && !desperate
             || self.roof(self.tile(i)) >= HUT
             || self.fire_near(self.agents.x[i], self.agents.y[i])
     }

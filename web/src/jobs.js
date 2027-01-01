@@ -4,14 +4,16 @@
 import { el } from "./dom.js";
 import { fullName } from "./owners.js";
 import { ADULT, GOALS, TRADES, goal } from "./names.js";
-import { trade } from "./village.js";
+import { planOf, trade } from "./village.js";
 
 const FOOD = 0; // the number of a good
 const [HOME, GUARD, CARRY] = [goal("Build a home"), goal("Stand guard"), goal("Carry goods")];
 const kinds = (...names) => names.map(goal);
+const MINING = kinds("Mine", "Prop up", "Lay rails");
 
 /** What a steward looks for, the most pressing first, as in `see_to_village` in the engine's council.rs. For each: what it is
- * called, why it has this place, and whether a piece of work is of it, by its goal, whom it is for and what is carried. */
+ * called, why it has this place, and whether a piece of work is of it, by its goal, whom it is for and what is carried.
+ * Some are sent without an offer: then whether somebody is at it, by its goal and its job. */
 const WANTED = [
   ["Put out a fire", "It can't wait for its turn.", (what) => kinds("Put out a fire").includes(what)],
   ["Keep the store", "From there the steward sees what is missing.", (what) => what === GUARD],
@@ -25,7 +27,8 @@ const WANTED = [
   ["Put water by the walls", "To have it there when something burns.", (what) => what === goal("Bring water")],
   ["Plant trees", "Wood near the store is running out.", (what) => what === goal("Plant trees")],
   ["Build in stone, raise walls", "Once nothing above is missing.", (what) => kinds("Set stone", "Raise a wall").includes(what)],
-  ["Mine ore", "Only when the store has food to spare.", (what) => kinds("Mine", "Prop up", "Lay rails").includes(what)],
+  ["Mine ore", "While people are well fed, one in ten is sent.", (what) => MINING.includes(what), (what) => MINING.includes(what)],
+  ["Guard the miners", "Only after trouble on the way to a mine: one goes along with up to three of them.", () => false, (what, job) => what === GUARD && job < 0],
 ];
 
 const IDLE = "No trade yet";
@@ -50,16 +53,17 @@ export function jobsOf(now, group, number) {
   const v = number >= 0 ? Array.from(now.villages?.number ?? []).indexOf(number) : -1;
   const { jobs } = now;
   const board = v >= 0 && jobs ? Array.from(jobs.number, (_, k) => k).filter((k) => jobs.number[k] >= 0 && jobs.village[k] === v) : [];
-  const wanted = WANTED.map(([name, why, is]) => {
+  const wanted = WANTED.map(([name, why, is, sent]) => {
     const of = board.filter((k) => is(jobs.goal[k], jobs.person[k], jobs.good[k]));
     const at = of.map((k) => grown.filter((i) => now.job[i] === k).length);
-    return { name, why, offers: of.length, at: at.reduce((a, b) => a + b, 0), free: of.filter((k, n) => !at[n] && !(jobs.goal[k] === GUARD && jobs.person[k] >= 0)).length };
+    const without = sent ? grown.filter((i) => now.job[i] < 0 && sent(now.aim[i], now.job[i])).length : 0;
+    return { name, why, offers: of.length + without, at: at.reduce((a, b) => a + b, without), free: of.filter((k, n) => !at[n] && !(jobs.goal[k] === GUARD && jobs.person[k] >= 0)).length };
   });
-  return { grown: grown.length, people, missing: TRADES.filter((_, t) => !by.has(t)), village: v >= 0, wanted };
+  return { grown: grown.length, people, missing: TRADES.filter((_, t) => !by.has(t)), village: v >= 0, wanted, plan: planOf(now, v) };
 }
 
 /** The same as parts of a page. `open`: the trades that are folded out. `follow`: goes to somebody, by row. */
-export function aboutJobs(now, { grown, people, missing, village, wanted }, open, follow) {
+export function aboutJobs(now, { grown, people, missing, village, wanted, plan }, open, follow) {
   const fold = ({ trade: t, all, doing }) => {
     const masters = all.filter((i) => trade(now, i).startsWith("master")).length;
     const name = t < 0 ? IDLE : TRADES[t];
@@ -78,6 +82,7 @@ export function aboutJobs(now, { grown, people, missing, village, wanted }, open
     ...people.map(fold),
     missing.length > 0 && el("p", { class: "missing" }, el("b", {}, "Nobody is a: "), missing.join(", ")),
     el("h2", {}, "What the village wants done, first things first"),
+    plan && el("p", {}, el("b", {}, "It is setting up: "), plan),
     village
       ? el("ol", { class: "wanted" }, ...wanted.map((one) => el("li", { class: one.offers ? undefined : "none" }, el("span", {}, one.name, el("i", {}, one.why)), el("small", {}, stands(one)))))
       : el("p", {}, "No store yet, so nobody hands out work. Everybody does what seems best to them."),

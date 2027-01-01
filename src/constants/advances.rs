@@ -34,12 +34,8 @@ pub struct Advance {
     pub grown: usize,
     /// Goods that go into it. Those of a core building can be changed on a running island: see FACTS.
     pub takes: &'static [(Good, f64)],
-    /// What people set out for who work on it.
+    /// What people set out for who work on it. Who looks after it and whether a village has to choose it: see planners.rs.
     pub goals: &'static [u8],
-    /// From which level on a village may choose it, or 0 where nothing is locked. Nothing reads it yet.
-    pub level: u8,
-    /// The planner who looks after it, by its number in PLANNERS in web/src/advances.js, or None as long as nobody does. Nothing reads it yet.
-    pub planner: Option<usize>,
 }
 
 const fn of(
@@ -51,7 +47,7 @@ const fn of(
     takes: &'static [(Good, f64)],
     goals: &'static [u8],
 ) -> Advance {
-    Advance { name, trade, made, needs, grown, takes, goals, level: 0, planner: None }
+    Advance { name, trade, made, needs, grown, takes, goals }
 }
 const fn built(
     name: &'static str,
@@ -190,7 +186,7 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     trade("Hunter", Yes, &[], &[CHASE]),
     trade("Carrier", Yes, &[TO_STORE], &[CARRY, FIREWOOD, HAUL_STONE, HAUL_ORE, BRING_WATER]),
     trade("Steward", Yes, &[TO_STORE], &[GUARD]),
-    trade("Miner", Coming, &[], &[MINE, SHORE_UP, LAY_TRACK]),
+    trade("Miner", Yes, &[], &[MINE, SHORE_UP, LAY_TRACK]),
     trade(
         "Herder",
         NoTrade,
@@ -198,7 +194,7 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
         &[MAKE_PEN, BRING_ANIMAL, KEEP_ANIMALS, SLAUGHTER, BREAK_IN, DRIVE],
     ),
     trade("Fisher", NoTrade, &[], &[FISHING, BUILD_BOAT, LOAD_BOAT, UNLOAD_BOAT, SAIL]),
-    trade("Guard", NoTrade, &[], &[GUARD, SOUND_ALARM]),
+    trade("Guard", Yes, &[], &[GUARD, SOUND_ALARM]),
     // Anybody who knows a trade well, and whoever learns it beside them.
     trade("Master", Yes, &[], &[]),
     trade("Helper", Yes, &[TO_MASTER], &[]),
@@ -222,3 +218,6 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
 pub const N_ADVANCES: usize = 59;
 /// The buildings come before it, and the trades from it on.
 pub const FIRST_TRADE: usize = TO_BUILDER;
+/// Where each trade that people can have stands in this table, in the order of TRADE_NAMES.
+pub const OF_TRADE: [usize; TRADES] =
+    [TO_BUILDER, TO_MASON, TO_SMITH, TO_FARMER, TO_HUNTER, TO_CARRIER, TO_STEWARD, TO_MINER, TO_GUARD];

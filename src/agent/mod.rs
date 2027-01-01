@@ -1,7 +1,7 @@
 //! Foragers: their bodies, what they sense and what they can do.
 
 use crate::columns::table;
-use crate::constants::{ALLIES, KNOWN_PITS, N_GENES, SORTS, TRADES};
+use crate::constants::{ALLIES, KNOWN_PITS, NEWS, N_GENES, PLACES_KNOWN, SORTS, TRADES, TROUBLES};
 use genes::Genes;
 
 pub mod aboard;
@@ -300,6 +300,14 @@ table! {
         field_at: i32 = -1,
         /// The number of the job of a village that it was last at, or -1.
         had_job: i32 = -1,
+        /// The rows of jobs that it has heard of, a bit for each; the number of the job that somebody has asked it to do just now,
+        /// that one's uid, and the number of the last job that it was asked to do by name, or -1; whether it has something to report; and until when its village feeds it like those at work.
+        heard: [i32; NEWS] = [0; NEWS],
+        asked: i32 = -1,
+        asked_by: i32 = -1,
+        bidden: i32 = -1,
+        reports: bool = false,
+        fed_till: i32 = 0,
         /// The last tick in which it made up its own mind.
         chose: i32 = 0,
         /// The job that somebody else offered and that this is for, or -1.
@@ -342,6 +350,14 @@ table! {
         trade: i8 = -1,
         worked_at: i32 = -1,
         shift: i32 = -1000,
+        /// The way that its village has called it for, or -1, and since when.
+        called_for: i8 = -1,
+        called_at: i32 = -1,
+        /// What it has been through of each of TROUBLES, from 0 to 1; where it knows each of PLACES_KNOWN, or -1; and the ways of every
+        /// village that it lived in, a bit for each.
+        lived: [f32; TROUBLES] = [0.0; TROUBLES],
+        knows_of: [i32; PLACES_KNOWN] = [-1; PLACES_KNOWN],
+        ways: u32 = 0,
         /// Ticks that it has worked for others today.
         today: i32 = 0,
         /// What it has a gift for, from -1 to 1 for each trade, half from its parents.

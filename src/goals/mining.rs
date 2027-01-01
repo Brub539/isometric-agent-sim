@@ -57,7 +57,14 @@ impl World {
                 return next;
             }
             let there = self.ore_at(FIRST_LODE + (-2 - self.agents.seam[i]) as u8, at) >= 0.5;
-            return if there { Do::Act(HANDLE) } else { Do::Stuck };
+            if there {
+                return Do::Act(HANDLE);
+            }
+            if !self.miners {
+                return Do::Stuck;
+            }
+            // Somebody else took it. Behind this way in there may be more.
+            self.agents.seam[i] = -1;
         }
         let Some(door) = self.door_at(i, at) else { return Do::Stuck };
         let finds = &self.below.doors[door].finds;
@@ -84,7 +91,7 @@ impl World {
                 }
             }
             if !self.has_wood(i, ENOUGH) {
-                return self.fetch(i, Ware::Wood, BRINGS).unwrap_or(Do::Stuck);
+                return self.fetch_wood(i);
             }
         }
         if self.agents.pick[i] < 0.9 && self.agents.makes[i] == 1 + Craft::Pick as u8 || self.agents.pick[i] < 2.0 * PICK_LEAST {
@@ -96,9 +103,40 @@ impl World {
         let props = find.soft >= RISKY && self.agents.careful[i] > 0.4;
         let dark = self.agents.torch[i] < 0.5 * TORCH;
         if (props && !self.has_wood(i, ENOUGH)) || (dark && !self.has_wood(i, TORCH_WOOD)) {
-            return self.fetch(i, Ware::Wood, BRINGS).unwrap_or(Do::Stuck);
+            return self.fetch_wood(i);
         }
         self.go_in(i, at, door)
+    }
+
+    /// Wood for a handle, for light and for props: off the pile of its village or of its home if that is nearer than any
+    /// trees it knows of.
+    fn fetch_wood(&mut self, i: usize) -> Do {
+        if !self.miners {
+            return self.fetch(i, Ware::Wood, BRINGS).unwrap_or(Do::Stuck);
+        }
+        let t = self.ground(i);
+        let far = |n: usize| {
+            let ((x, y), (u, v)) = (self.map.grid.place(t), self.map.grid.place(n));
+            (x - u).abs().max((y - v).abs())
+        };
+        let trees = usize::try_from(self.map.wood[t]).map_or(i32::MAX, far);
+        match self.woodpile_for(i).map(|h| self.homes.tile[h] as usize) {
+            Some(n) if far(n) < trees && self.agents.load[i] <= 0.0 => {
+                self.now_does(i, FETCHES_WOOD);
+                if self.is_beside(t, n) {
+                    return Do::Act(HANDLE);
+                }
+                self.go(i, n).unwrap_or(Do::Act(HANDLE))
+            }
+            _ => self.fetch(i, Ware::Wood, BRINGS).unwrap_or(Do::Stuck),
+        }
+    }
+
+    /// The home with wood to spare that i may take some of for its work below.
+    pub(crate) fn woodpile_for(&self, i: usize) -> Option<usize> {
+        let store = self.village_of(i).and_then(|v| self.storehouse(v));
+        let own = usize::try_from(self.agents.home[i]).ok().and_then(|t| self.home_on(t));
+        store.into_iter().chain(own).find(|&h| self.homes.wood[h] >= 1.0 + BRINGS)
     }
 
     /// To the way in, and through it, with whatever has to be dug away first.
@@ -314,7 +352,7 @@ impl World {
         let wants = |d: &crate::world::below::ways::Door| if act == SHORE { d.bare } else { d.trail };
         let Some(door) = doors.iter().position(|d| d.tile as usize == at && d.open && wants(d) > 0) else { return Do::Stuck };
         if !self.has_wood(i, wood + TORCH_WOOD) {
-            return self.fetch(i, Ware::Wood, BRINGS).unwrap_or(Do::Stuck);
+            return self.fetch_wood(i);
         }
         self.go_in(i, at, door)
     }

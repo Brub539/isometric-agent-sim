@@ -40,6 +40,23 @@ pub const MINES_FROM: f64 = 9.0;
 /// The share of its grown people that a village sends into mines at a time, and how full those have to be.
 pub const SENT_BELOW: f64 = 0.1;
 pub const FULL_ENOUGH_TO_DIG: f64 = 0.65;
+/// After somebody was struck or chased off on the way to a mine, guards go along for so many ticks: half a day.
+pub const WATCHFUL: i32 = 400;
+/// Guards who go along to a mine, for how many miners there one is enough, and how far one sees trouble coming: a beginner and a
+/// master, in tiles. So near a guard has to be for somebody to feel safe with it.
+pub const MINERS_A_GUARD: usize = 3;
+pub const WATCHES: [f64; 2] = [6.0, 12.0];
+pub const WARDS: f64 = 8.0;
+/// Ticks for which somebody who struck one of them is not let off, and tiles that one is driven away from the mine.
+pub const HUNTS_DOWN: i32 = 60;
+pub const DRIVES_OFF: f64 = 14.0;
+/// How full a village keeps those whom it sends, out of its store.
+pub const FED_TO_SERVE: f64 = 0.8;
+/// How full and how little thirsty those have to be who go back to what they had begun.
+pub const BACK_TO_THE_MINE: (f64, f64) = (0.5, 0.6);
+/// How little thirsty whoever sets out for the mine has to be, where that is a trade: more than half of those who turned back for a
+/// need were thirsty.
+pub const DRANK_FOR_THE_MINE: f64 = 0.8;
 pub const FEWEST_TO_DIG: f64 = 6.0;
 /// Food that whoever watches puts into a store at a time, in biomass: eight days for one grown person.
 pub const GIFT: f64 = 20.0;
@@ -147,3 +164,18 @@ pub const ASKS_ITSELF: i32 = 100;
 /// Ticks between two counts of who lives where, and tiles from which the hungry go back to the table of their house or village.
 pub const COUNTS_MOUTHS: i32 = 50;
 pub const KNOWS_TABLE: f64 = 40.0;
+/// Ticks between two rounds of news, tiles from the store within which one hears of all there is to do, and from a place of work.
+pub const NEWS_EVERY: i32 = 4;
+pub const HEARS_AT_STORE: f64 = 6.0;
+pub const SEES_WORK: f64 = 6.0;
+/// Tiles from which somebody is asked to lend a hand or to go on with something, ticks for which a village feeds whoever is about to
+/// work for it, and how full, of 1, that one has to be at least.
+pub const HAILS_FROM: f64 = 10.0;
+pub const FED_FOR: i32 = 120;
+pub const FIT_WHEN_FED: f64 = 0.45;
+/// What is told, beside 1 to 3 in `World::word_for`: that there is work to do.
+pub const OF_WORK: i32 = 4;
+/// Times 32, the rows of jobs that somebody can keep in mind. Of jobs in later rows everybody knows.
+pub const NEWS: usize = 8;
+/// Ticks after which those who have nothing to do think again of what they have heard of.
+pub const ASKS_AGAIN: i32 = 40;

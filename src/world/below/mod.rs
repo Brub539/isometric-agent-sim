@@ -10,6 +10,7 @@ use crate::simulation::World;
 
 pub mod digging;
 pub mod goods;
+pub mod kettles;
 pub mod make;
 pub mod ways;
 

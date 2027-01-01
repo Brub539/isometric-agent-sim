@@ -219,7 +219,7 @@ impl World {
                 // Not from a field, a child or somebody they court: fewer would be born for it.
                 // Once it will soon smell nobody waits for that any more.
                 let spare = matches!(a.goal[i], IDLE | EXPLORE | PICK_UP | HANDIWORK | MARK_LAND | VISIT | WALL)
-                    || soon && !matches!(a.goal[i], NAP | WATER | MEAL | FEED | ATTACK | RAID | GUARD | COURT | GATHER | TEND | CHASE);
+                    || soon && !(self.miners && a.sent[i]) && !matches!(a.goal[i], NAP | WATER | MEAL | FEED | ATTACK | RAID | GUARD | COURT | GATHER | TEND | CHASE);
                 let well = a.energy[i] > FED_FOR_IT * a.cap[i] && a.water[i] > 0.4 * WATER_FULL && a.hurt[i] < 0.25 && self.tiles.reek[self.tile(i)] < 0.9;
                 lives(i) && a.age[i] >= ADULT && a.asleep[i] <= 0 && !a.ordered[i] && spare && well && a.pregnant[i] == 0 && !nurses(i) && far(i) < CALLED_FROM
             };

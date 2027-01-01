@@ -246,6 +246,70 @@ fn deep_iron_and_coal_make_steel() {
     assert!(copper < iron && iron < steel, "{copper} {iron} {steel}");
 }
 
+/// Somebody grown with a roof over the head, who stands at home.
+fn housed(w: &mut World) -> (usize, usize) {
+    let i = (0..w.agents.len()).find(|&i| w.agents.age[i] >= ADULT).unwrap();
+    let t = w.tile(i);
+    w.agents.load[i] = 1.0;
+    w.build(i, t);
+    let h = w.home_on(t).unwrap();
+    w.homes.strength[h] = HUT;
+    (i, h)
+}
+
+#[test]
+fn copper_becomes_kettles_that_boil_the_poison_out() {
+    let mut w = island(3);
+    w.kettles = true;
+    let (i, h) = housed(&mut w);
+    let t = w.tile(i);
+    w.weather = [0, 0];
+    (w.agents.load[i], w.agents.rock[i], w.agents.ore[i], w.agents.lode[i], w.agents.cut[i]) = (1.0, true, true, COPPER, 0.0);
+    for _ in 0..200 {
+        w.tiles.fire[t] = FUEL_FULL;
+        if w.agents.load[i] > 0.0 {
+            w.smelt(i, t);
+        }
+    }
+    assert!(w.homes.kettle[h] > 0.99 && w.agents.load[i] <= 0.0);
+    w.tiles.fire.fill(0);
+    w.fires.clear();
+    let meal = isosim_engine::agent::hands::Food { look: 0, amount: 1.0, toxin: 0.8, bitter: 0.0, dry: 0.0, foul: 0.0 };
+    let poison = |w: &mut World, kettle: f64, wood: f64| {
+        (w.homes.kettle[h], w.homes.wood[h], w.agents.poison[i]) = (kettle, wood, 0.0);
+        w.swallow(i, meal, true);
+        (w.agents.poison[i], w.homes.wood[h])
+    };
+    let (raw, _) = poison(&mut w, 0.0, 1.0);
+    let (boiled, left) = poison(&mut w, 1.0, 1.0);
+    w.map.wood[t] = -1;
+    let (cold, _) = poison(&mut w, 1.0, 0.0);
+    assert!(boiled < 0.1 * raw && left < 1.0, "{boiled} {raw} {left}");
+    assert!((cold - raw).abs() < 1e-9, "no kettle boils without wood or twigs");
+}
+
+#[test]
+fn a_kettle_outlives_the_home_it_stood_in() {
+    let mut w = island(3);
+    w.kettles = true;
+    let (_, h) = housed(&mut w);
+    let (x, y) = w.map.grid.centre(w.homes.tile[h] as usize);
+    let near = |w: &World, i: usize| (w.agents.x[i] - x).hypot(w.agents.y[i] - y) < BLADES_REACH - 2.0;
+    let other = (0..w.agents.len()).filter(|&i| w.agents.age[i] >= ADULT && w.agents.home[i] < 0 && near(&w, i));
+    let others: Vec<usize> = other.collect();
+    let new = others.into_iter().find_map(|i| {
+        let t = w.tile(i);
+        w.agents.load[i] = 1.0;
+        w.build(i, t);
+        w.home_on(t).filter(|&k| k != h)
+    });
+    let new = new.expect("nobody else can build here");
+    w.homes.strength[new] = HUT;
+    (w.homes.kettle[h], w.homes.strength[h]) = (1.0, 1e-9);
+    w.age_homes();
+    assert!(w.homes.kettle[h] <= 0.0 && w.homes.kettle[new] > 0.9);
+}
+
 #[test]
 fn without_the_switch_nothing_is_there() {
     let w = World::new(Settings { w: 64, h: 64, founders: 20, parts: EVERY_PART }, 5);
@@ -327,6 +391,22 @@ fn a_place_to_dig_may_be_buried_higher_than_any_hill() {
 }
 
 #[test]
+fn digging_makes_a_miner_and_a_miner_digs_faster_under_a_safer_roof() {
+    let ticks = |skill: f64| {
+        let (mut w, _) = miner(COAL, 0);
+        w.take_up_trade(0, MINING);
+        w.agents.practice[0] = [0.0; TRADES];
+        w.agents.practice[0][MINING] = skill;
+        let t = work(&mut w, 4000, |w| w.agents.lode[0] == COAL).unwrap();
+        (t, w.agents.practice[0][MINING], w.agents.practice[0][STONEWORK])
+    };
+    let (slow, learnt, mason) = ticks(0.0);
+    let (fast, _, _) = ticks(0.95);
+    assert!(fast < slow, "{fast} {slow}");
+    assert!(learnt > 0.0 && mason <= 0.0, "digging is a trade of its own");
+}
+
+#[test]
 fn a_village_calls_nobody_to_the_mine_who_was_told_to_do_something_else() {
     let (mut some, mut told) = (0, 0);
     for seed in 0..6 {
@@ -343,6 +423,7 @@ fn a_village_calls_nobody_to_the_mine_who_was_told_to_do_something_else() {
         if w.villages.len() == 0 {
             w.ask(7, 0);
         }
+        w.villages.ways.fill(1 << MINE_WAY);
         let sent = |mut w: World| {
             (0..w.villages.len()).filter(|&v| w.villages.number[v] >= 0).collect::<Vec<_>>().into_iter().for_each(|v| w.send_miners(v));
             w.agents.sent.iter().filter(|&&s| s).count()
@@ -355,6 +436,109 @@ fn a_village_calls_nobody_to_the_mine_who_was_told_to_do_something_else() {
         told += sent(w);
     }
     assert!(some > 0 && told == 0, "{some} {told}");
+}
+
+/// An island with a village whose people are all rested and fed, at noon.
+fn village(seed: u64) -> Option<(World, usize)> {
+    let mut w = World::new(Settings { w: 80, h: 80, founders: 80, parts: EVERY_PART }, 15_000 + seed);
+    w.begin_lived_in(YEAR / 4, YEAR / 4 + 1);
+    while w.light() < 0.5 {
+        w.tick += 20;
+    }
+    w.know_mines();
+    rest(&mut w);
+    if w.villages.len() == 0 {
+        w.ask(7, 0);
+    }
+    let v = (0..w.villages.len()).find(|&v| w.villages.number[v] >= 0)?;
+    w.villages.ways.fill(1 << MINE_WAY); // What is not open to it a village sends nobody for.
+    Some((w, v))
+}
+
+fn rest(w: &mut World) {
+    for i in 0..w.agents.len() {
+        let a = &mut w.agents;
+        (a.energy[i], a.water[i], a.asleep[i]) = (a.cap[i], WATER_FULL, 0);
+        (a.tired[i], a.load[i], a.job[i], a.hurt[i]) = (0.0, 0.0, -1, 0.0);
+    }
+}
+
+#[test]
+fn a_village_sends_the_same_miners_again_and_a_guard_along() {
+    let mut tried = 0;
+    for (mut w, v) in (0..8).filter_map(village) {
+        let sent = |w: &World, goal: fn(u8) -> bool| -> Vec<i32> {
+            (0..w.agents.len()).filter(|&i| w.agents.sent[i] && goal(w.agents.goal[i])).map(|i| w.agents.uid[i]).collect()
+        };
+        w.send_miners(v);
+        let miners = sent(&w, |g| g != GUARD);
+        if miners.is_empty() {
+            continue;
+        }
+        tried += 1;
+        w.send_miners(v);
+        assert!(sent(&w, |g| g == GUARD).is_empty(), "nobody guards against nothing");
+        w.villages.beset[v] = w.tick;
+        w.send_miners(v);
+        let guards = sent(&w, |g| g == GUARD);
+        assert!(!guards.is_empty() && guards.len() <= miners.len(), "{miners:?} {guards:?}");
+        for &uid in miners.iter().chain(&guards) {
+            let i = w.row_of(uid).unwrap();
+            let own = if miners.contains(&uid) { MINING } else { GUARDING };
+            assert!(w.trade(i) == Some(own) || !matches!(w.trade(i), None | Some(FIELDWORK | HUNTING)));
+        }
+        // All stop, and the next ones to go are those who know it.
+        let known = |w: &World| (0..w.agents.len()).filter(|&i| w.trade(i) == Some(MINING) && w.agents.energy[i] > 0.0).count();
+        for i in 0..w.agents.len() {
+            let t = w.tile(i);
+            w.begin_goal(i, IDLE, t, None);
+        }
+        rest(&mut w);
+        let before = known(&w);
+        w.send_miners(v);
+        let again = sent(&w, |g| g != GUARD);
+        assert!(known(&w) == before || again.len() > before, "{miners:?} {again:?}");
+        let old = again.iter().filter(|uid| miners.contains(uid)).count();
+        assert!(old > 0, "{miners:?} {again:?}");
+        w.guards = false;
+        assert_eq!(w.trade_in(GUARD), None);
+    }
+    assert!(tried >= 2, "{tried}");
+}
+
+#[test]
+fn a_guard_drives_off_whoever_strikes_a_miner() {
+    let mut tried = 0;
+    for (mut w, v) in (0..8).filter_map(village) {
+        w.send_miners(v);
+        w.villages.beset[v] = w.tick;
+        w.send_miners(v);
+        let of = |w: &World, guards: bool| (0..w.agents.len()).find(|&i| w.agents.sent[i] && (w.agents.goal[i] == GUARD) == guards);
+        let (Some(guard), Some(miner)) = (of(&w, true), of(&w, false)) else { continue };
+        let Some(other) = (0..w.agents.len()).find(|&i| w.agents.energy[i] > 0.0 && w.agents.age[i] >= ADULT && w.agents.village[i] != v as i32 && w.agents.line[i] != w.agents.line[guard]) else { continue };
+        tried += 1;
+        let at = w.map.grid.centre(w.agents.goal_at[guard] as usize);
+        for i in 0..w.agents.len() {
+            (w.agents.x[i], w.agents.y[i]) = if [guard, miner, other].contains(&i) { at } else { (1.0, 1.0) };
+        }
+        let goal = w.agents.goal[other];
+        w.agents.goal[other] = if goal == ATTACK { IDLE } else { goal };
+        w.look_around();
+        let does = |w: &World| matches!(w.clone().pursue(guard), Do::Act(HIT));
+        assert!(!does(&w), "nobody is struck for being there");
+        (w.agents.hits[other], w.agents.hits_at[other]) = (miner as i32, w.tick);
+        assert!(does(&w), "but for a blow");
+        w.guards = false;
+        assert!(!does(&w));
+        // And when nobody is at work there any more the guard is done.
+        w.guards = true;
+        for i in (0..w.agents.len()).filter(|&i| i != guard) {
+            let t = w.tile(i);
+            w.begin_goal(i, IDLE, t, None);
+        }
+        assert!(matches!(w.pursue(guard), Do::Done));
+    }
+    assert!(tried >= 2, "{tried}");
 }
 
 #[test]

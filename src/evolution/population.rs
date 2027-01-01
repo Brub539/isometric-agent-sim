@@ -429,13 +429,25 @@ impl Population {
                     actions[i] = act;
                     None
                 }
-                Do::Done => Some(DONE),
+                Do::Done => {
+                    world.has_finished(i);
+                    Some(DONE)
+                }
                 Do::Stuck => {
                     world.fails(i);
                     Some(STUCK)
                 }
             });
             let Some(why) = why else { continue };
+            // Whoever is asked to do something does it, unless something worse has come up: see world/calls.rs.
+            if world.is_hailed(i) && world.answers(i, why) {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
+            }
             // Whoever sees a piece of work through goes back to it by itself, see world/chores.rs.
             if why == STUCK {
                 world.work_fails(i);
@@ -465,7 +477,7 @@ impl Population {
                     Some(k) => world.next_in_shift(i, k),
                     None => why == DONE && world.back_to_work(i),
                 };
-                let goes_on = goes_on || world.agents.job[i] < 0 && world.sees_it_through(i, why);
+                let goes_on = goes_on || world.agents.job[i] < 0 && (world.does_its_duty(i) || world.sees_it_through(i, why));
                 if goes_on {
                     world.settle_mind(i, why);
                     actions[i] = match world.pursue(i) {
@@ -492,7 +504,7 @@ impl Population {
             let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
             take_up(world, i, &brain.senses, choice);
             world.sets_mind_on(i);
-            world.goes_to_work(i);
+            let _ = world.goes_to_work(i) || world.turns_to_duty(i);
             thought[i] = true;
             actions[i] = match world.pursue(i) {
                 Do::Act(act) => act,

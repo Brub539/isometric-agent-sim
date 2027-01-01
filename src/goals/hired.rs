@@ -142,9 +142,82 @@ impl World {
         }
     }
 
+    /// Has i somebody beside it who guards it? Or is it one of those?
+    pub(crate) fn is_warded(&self, i: usize) -> bool {
+        let a = &self.agents;
+        if !self.guards || !a.sent[i] {
+            return false;
+        }
+        if a.goal[i] == GUARD {
+            return true;
+        }
+        let guards = |j: usize| a.goal[j] == GUARD && a.sent[j] && a.village[j] == a.village[i] && a.asleep[j] <= 0;
+        (0..a.len()).any(|j| guards(j) && a.energy[j] > 0.0 && self.apart2(i, j) <= WARDS * WARDS)
+    }
+
+    /// Whom a guard of village v drives off: a stranger near it who is after one of them or has just struck one.
+    fn threat(&self, i: usize, at: usize) -> Option<usize> {
+        let a = &self.agents;
+        let v = a.village[i];
+        let (x, y) = self.map.grid.centre(at);
+        let ours = |j: usize| a.village[j] == v && a.energy[j] > 0.0;
+        let mut found: Option<(f64, usize)> = None;
+        self.crowd.each(a.x[i], a.y[i], between(WATCHES, self.knack(i, GUARDING)).min(self.sight()), |j| {
+            let after = a.goal[j] == ATTACK && self.goal_person(j).is_some_and(ours);
+            let struck = self.tick - a.hits_at[j] <= HUNTS_DOWN && usize::try_from(a.hits[j]).is_ok_and(ours);
+            let near = (a.x[j] - x).hypot(a.y[j] - y) <= DRIVES_OFF;
+            let bad = a.village[j] != v && a.energy[j] > 0.0 && a.asleep[j] <= 0 && (after || struck) && near;
+            let d2 = self.apart2(i, j);
+            if bad && !self.akin(i, j) && !self.is_below(j) && found.is_none_or(|best| (d2, j) < best) {
+                found = Some((d2, j));
+            }
+        });
+        found.map(|f| f.1)
+    }
+
+    /// Goes along with those of its village who are at work in the mine behind this entrance: beside them on the way,
+    /// and at the entrance while they are below. It is over when they are done.
+    fn guard_mine(&mut self, i: usize, at: usize) -> Do {
+        let a = &self.agents;
+        let ward = |j: &usize| {
+            a.village[*j] == a.village[i] && a.energy[*j] > 0.0 && a.goal_at[*j] == at as i32 && matches!(a.goal[*j], MINE | SHORE_UP | LAY_TRACK)
+        };
+        let all: Vec<usize> = (0..a.len()).filter(ward).collect();
+        let calm = self.village_of(i).is_none_or(|v| self.tick - self.villages.beset[v] > WATCHFUL);
+        if all.is_empty() || calm {
+            return Do::Done;
+        }
+        self.practise(i, GUARDING);
+        if let Some(j) = self.threat(i, at) {
+            self.agents.meets[i] = self.agents.uid[j];
+            if self.enemy(i).is_some_and(|e| e.0 == j) {
+                return self.work(i, HIT);
+            }
+            let there = self.tile(j);
+            if let Some(next) = self.go(i, there) {
+                return next;
+            }
+        }
+        // The one who is out in the open and farthest from the others' way in needs it most.
+        let (x, y) = self.map.grid.centre(at);
+        let far = |j: usize| (self.agents.x[j] - x).hypot(self.agents.y[j] - y);
+        let out = all.into_iter().filter(|&j| !self.is_below(j) && far(j) > 2.0).max_by(|&p, &q| far(p).total_cmp(&far(q)).then(q.cmp(&p)));
+        let there = out.map_or(at, |j| self.tile(j));
+        if self.tile(i) != there {
+            if let Some(next) = self.go(i, there) {
+                return next;
+            }
+        }
+        self.now_does(i, WAITS);
+        Do::Act(REST)
+    }
+
     /// Stays at a place, and strikes at whoever breaks in there or carries off what is not theirs.
     pub(super) fn stand_guard(&mut self, i: usize, at: usize) -> Do {
         let h = self.home_on(at);
+        if self.guards && self.agents.sent[i] {
+            return self.guard_mine(i, at);
+        }
         let foe = self.enemy(i).map(|e| e.0).filter(|&j| {
             let stranger = h.is_some_and(|h| !self.belongs(j, h));
             let loot = self.agents.held[j] > 0.0 && h.is_some_and(|h| self.agents.held_whose[j] == self.whose_home(h).code());

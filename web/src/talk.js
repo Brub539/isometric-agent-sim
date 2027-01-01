@@ -38,7 +38,11 @@ const MARKS = [
     s.rod([0.55, 0.85, 0.3], [0.55, 0.57, 0.3], [0.09, 0.05], own());
     s.ball([0.55, 0.43, 0.3], [0.07, 0.07, 0.06], own(), { sides: 7, rows: 4 });
   },
-]; // about places or nobody, well, ill, with fear
+  (s) => {
+    s.rod([0.55, 0.4, 0.29], [0.55, 0.78, 0.29], [0.05, 0.05], own());
+    s.rod([0.36, 0.76, 0.3], [0.74, 0.76, 0.3], [0.1, 0.1], own());
+  },
+]; // about places or nobody, well, ill, with fear, and a hammer for work to do
 
 function bubble(mark) {
   const solid = new Solid();

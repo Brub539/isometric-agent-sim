@@ -55,6 +55,12 @@ impl<const N: usize> AsColumn for [[f64; N]] {
     }
 }
 
+impl<const N: usize> AsColumn for [[f32; N]] {
+    fn column(&self) -> Column<'_> {
+        Column::F32(self.as_flattened())
+    }
+}
+
 impl<const N: usize> AsColumn for [[i32; N]] {
     fn column(&self) -> Column<'_> {
         Column::I32(self.as_flattened())

@@ -71,8 +71,9 @@ const PERHAPS = Object.entries({
   ...table("agents", "horn sounded alarm alarm_new alarm_what spies spies_what coal"),
   loot: "agents.held_whose",
   ...table("agents", "village job owed wage trade practice"),
-  ...table("agents", "named dreaded master learns talks_with talked_at told_of told gift"),
+  ...table("agents", "named dreaded master learns talks_with talked_at told_of told gift called_for"),
   stores: "homes.village",
+  kettle: "homes.kettle",
   pile_whose: "tiles.pile_whose",
   beams: "homes.timber",
   ...table("agents", "sick bears"),
@@ -92,7 +93,7 @@ const LONG = 64; // ticks between two looks from which on nobody is followed fro
 const ARMS = "tile spear bow shield arrows whose horn".split(" "); // those on the ground
 const BUCKETS = "tile sound water whose".split(" "); // those that stand about
 const WORKS = "tile wood stone gate door struck house rails".split(" ");
-const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds".split(" ");
+const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why".split(" ");
 const JOBS = "number village goal tile person by_day pay offers parts taken done failed turns good".split(" ");
 const BOATS = "number x y bow_x bow_y parts begun sound water tied whose crew rowers speed wood stone ore food look barrels cured whole lots lines_were landed landed_at".split(" ");
 const SHOALS = "x y kind fresh fish full".split(" ");
@@ -431,7 +432,8 @@ export class WorldView {
     const { now, land } = this;
     let [best, near] = [-1, REACH];
     for (let i = 0; i < now.px.length; i++) {
-      if (now.energy[i] <= 0) continue;
+      // Somebody who came this moment is not drawn yet.
+      if (now.energy[i] <= 0 || !this.moves.bodies[i]) continue;
       const beneath = this.beneath(i);
       if (beneath && !beneath.seen) continue;
       const [x, y] = this.moves.place(i);

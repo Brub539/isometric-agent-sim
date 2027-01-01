@@ -4,7 +4,6 @@
 //! or when the master dies, and then the helper takes over. Nobody is told to begin or to stay.
 
 use crate::constants::*;
-use crate::world::council::trade_of;
 use crate::simulation::World;
 use crate::world::Kind;
 
@@ -44,7 +43,7 @@ impl World {
         self.trades
             && craft
             && a.asleep[j] <= 0
-            && trade_of(a.goal[j]).is_some_and(|t| self.could_teach(j, i, t))
+            && self.trade_in(a.goal[j]).is_some_and(|t| self.could_teach(j, i, t))
     }
 
     /// May i go into home h and eat there, because its master lives there?
@@ -56,12 +55,12 @@ impl World {
     /// Who is at the same trade beside i, and so much better that i learns by looking: its master, or the best of those
     /// whom it knows.
     fn works_beside(&self, i: usize) -> Option<usize> {
-        let trade = trade_of(self.agents.goal[i]).filter(|_| self.trades)?;
+        let trade = self.trade_in(self.agents.goal[i]).filter(|_| self.trades)?;
         let mine = self.master_of(i);
         let mut best = (0.0, None);
         self.each_near(i, TEACHES_FROM, |j| {
             let a = &self.agents;
-            let same = a.asleep[j] <= 0 && trade_of(a.goal[j]) == Some(trade);
+            let same = a.asleep[j] <= 0 && self.trade_in(a.goal[j]) == Some(trade);
             if !same
                 || mine.is_some_and(|m| m != j)
                 || mine.is_none() && !(self.could_teach(j, i, trade) && self.knows(i, j) >= KNOWN)
@@ -120,7 +119,7 @@ impl World {
             }
             let along = self.helped(i).filter(|&j| self.within_teaching(i, j));
             let Some(j) = along.or_else(|| self.works_beside(i)) else { continue };
-            let Some(trade) = trade_of(self.agents.goal[j]) else { continue };
+            let Some(trade) = self.trade_in(self.agents.goal[j]) else { continue };
             self.thank(j, i, much * LIKES_HELP);
             self.thank(i, j, 0.5 * much * LIKES_HELP);
             if !self.trades {

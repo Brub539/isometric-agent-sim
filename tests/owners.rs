@@ -190,6 +190,7 @@ pub fn village(n: usize) -> (World, usize, usize) {
     w.tiles.plant_at[t] = -1;
     hut(&mut w, 0);
     let v = w.dedicate(0).unwrap();
+    w.set_passes(false); // everybody knows of every job at once: news of it is for tests/calls.rs
     (w, t, v)
 }
 

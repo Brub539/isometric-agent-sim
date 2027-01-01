@@ -158,6 +158,17 @@ pub struct World {
     pub pays_farmers: bool,
     /// Villages send people to bring ripe grain from the fields to the store. CARRIES=0: everybody brings in their own.
     pub sends_carriers: bool,
+    /// How work is passed on, see world/calls.rs: news of it goes from one to the next; people ask each other by name; the village's work
+    /// goes before small wants; nobody gets up for a trifle; and the village feeds those who work for it. PASSES=0 turns all of it off,
+    /// and NEWS, HAILS, FIRST, STEADY and FEEDS with 0 or 1 a part.
+    pub news: bool,
+    pub hails: bool,
+    pub village_first: bool,
+    pub steady: bool,
+    pub feeds_workers: bool,
+    /// For trials: how often somebody was asked, that in place of whoever stopped, how often they came, how often
+    /// somebody went of itself, and how often somebody idle got up for news.
+    pub passed: [u32; 5],
     /// Whoever has an armful of grain brings it under a roof by itself.
     pub brings_in: bool,
     /// How much more grain a field bears than EARS says, and how much faster it fills, see GRAIN_YIELDS.
@@ -172,6 +183,11 @@ pub struct World {
     pub has_limits: bool,
     /// What the core buildings of villages cost and do, in the order of FACTS, and whether there are any.
     pub facts: [f64; N_FACTS],
+    /// Mining is a trade of its own, and a village sends the same people again. Somebody goes along with them and stands guard.
+    /// Copper becomes kettles.
+    pub miners: bool,
+    pub guards: bool,
+    pub kettles: bool,
     /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
     pub lasting: bool,
     pub has_cores: bool,
@@ -311,6 +327,19 @@ pub struct World {
     pub workdays: bool,
     /// What lies in a store in autumn is kept for the winter, but for those who need it at once.
     pub saves: bool,
+    /// Planners choose what a village opens next, see world/planners.rs. For trials: what is not open can't be begun; larger villages
+    /// have a planner for each side; people are called for what is open and kept fed; who somebody is makes a difference to what it
+    /// chooses; and the head teaches somebody.
+    pub has_planners: bool,
+    pub locks: bool,
+    pub splits: bool,
+    pub calls_people: bool,
+    pub by_person: bool,
+    pub heirs: bool,
+    /// What every village opens first, for trials: FIRST_WAY=3.
+    pub first_way: Option<usize>,
+    /// Nobody takes the place of a head planner who lives, for trials.
+    pub sure_heads: bool,
     /// What a village takes on at its stage of growth, see world/stages.rs.
     pub places: crate::world::stages::Places,
 }
@@ -326,6 +355,11 @@ fn setting(name: &str) -> Option<String> {
 /// CARRIES, KEEPS, DOORS, CHORES, HEIRS and DRAFT.
 fn in_chain(part: &str) -> bool {
     setting(part).or_else(|| setting("CHAIN")).is_none_or(|v| v == "1")
+}
+
+/// And is this part of passing on work?
+fn in_passes(part: &str) -> bool {
+    setting(part).or_else(|| setting("PASSES")).is_none_or(|v| v == "1")
 }
 
 impl World {
@@ -419,16 +453,34 @@ impl World {
             summer: setting("SUMMER").and_then(|v| v.parse().ok()).unwrap_or(LEAVES_IN_SUMMER),
             pays_farmers: told("FARMPAY", "1"),
             sends_carriers: in_chain("CARRIES"),
+            news: in_passes("NEWS"),
+            hails: in_passes("HAILS"),
+            village_first: in_passes("FIRST"),
+            steady: in_passes("STEADY"),
+            feeds_workers: in_passes("FEEDS"),
+            passed: [0; 5],
             brings_in: !told("BRINGS", "0"),
             yields: setting("YIELD").and_then(|v| v.parse().ok()).unwrap_or(GRAIN_YIELDS),
             larders: !told("LARDERS", "0"),
             told_to_farm: false,
             limits: usual_limits(),
             has_limits: !told("PLACES", "0"),
+            // PLANNERS=0 is a world where nobody chooses what a village opens.
+            has_planners: !told("PLANNERS", "0") && set.has(VILLAGES),
+            locks: !told("LOCKS", "0"),
+            splits: !told("SPLIT", "0"),
+            calls_people: !told("CALLS", "0"),
+            by_person: !told("PERSON", "0"),
+            heirs: !told("HEIRS_OF", "0"),
+            sure_heads: false,
+            first_way: setting("FIRST_WAY").and_then(|v| v.parse().ok()),
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
             places: crate::world::stages::Places::new(!told("GROWN", "0")),
             facts: usual_facts(),
             lasting: !told("LASTING", "0"),
+            miners: !told("MINERS", "0"),
+            guards: !told("MINERS", "0") && !told("GUARDS", "0"),
+            kettles: told("KETTLES", "1"),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),
             villages: Villages::new(0),
             jobs: Jobs::new(0),
@@ -713,7 +765,9 @@ impl World {
         self.found_villages();
         self.count_villages();
         self.run_jobs();
+        self.spread_news();
         self.run_chores();
+        self.run_planners();
         self.begin_rations();
         self.see_to_teams();
         self.look_for_herds();

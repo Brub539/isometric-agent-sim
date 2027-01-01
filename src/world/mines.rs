@@ -197,15 +197,18 @@ impl World {
         if a.cut[i] >= 1.0 {
             // Ore from deep down makes a better edge than what lies in the grass, and copper a softer one.
             let deep = self.agents.lode[i] > 0;
-            let best = self.best_edge(i, fire);
+            let copper = self.kettles && self.agents.lode[i] == COPPER && self.make_kettles(i);
+            let best = if copper { 0.0 } else { self.best_edge(i, fire) };
             let a = &mut self.agents;
-            (a.load[i], a.cut[i], a.ore[i], a.lode[i]) = (0.0, 0.0, false, 0);
-            if a.iron[i] < best || a.tool[i] < 0.5 {
+            (a.load[i], a.cut[i], a.ore[i], a.lode[i], a.load_whose[i]) = (0.0, 0.0, false, 0, 0);
+            if copper {
+                // All of it went into the kettles.
+            } else if a.iron[i] < best || a.tool[i] < 0.5 {
                 (a.tool[i], a.iron[i]) = (1.0, a.iron[i].max((a.iron[i].max(0.0) + best * if deep { good.max(PURE) } else { good }).min(best)));
             } else {
                 self.add_points(i, FORGED * good, true);
             }
-            if deep {
+            if deep && !copper {
                 self.share_blades(i, best);
             }
             self.agents.forged_at[i] = self.tick;

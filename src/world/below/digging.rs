@@ -141,8 +141,8 @@ impl World {
             return 0.0;
         }
         let strength = if sound { 1.0 + HEAD * grade } else { 0.25 };
-        let pace = self.agents.mass[i] * strength * self.pace_at(i, STONEWORK) * self.pace_below(i);
-        self.practise(i, STONEWORK);
+        let pace = self.agents.mass[i] * strength * self.pace_at(i, if self.miners { MINING } else { STONEWORK }) * self.pace_below(i);
+        self.practise(i, if self.miners { MINING } else { STONEWORK });
         let wear = PICK_WEAR * (1.0 - HEAD_LASTS * grade.min(1.0)) * if self.set.has(NATURE) { between(WEARS, self.agents.careful[i]) } else { 1.0 };
         self.agents.pick[i] = (self.agents.pick[i] - wear).max(0.0);
         self.agents.worked[i] = true;
@@ -167,9 +167,10 @@ impl World {
                 self.below.begun.swap_remove(k);
                 self.open_up(c);
                 self.note(Kind::Delved, self.agents.uid[i], rock as i32, self.below.place(c).0);
-                // The blows shake what hangs over whoever deals them.
+                // The blows shake what hangs over whoever deals them, less if it can tell a bad roof by its sound.
+                let shakes = SHAKES * (1.0 - if self.miners { SOUNDS_THE_ROOF * self.knack(i, MINING) } else { 0.0 });
                 let own = self.agents.below[i];
-                if own >= 0 && self.wants_props(own as usize) && self.rng.unit() < SHAKES {
+                if own >= 0 && self.wants_props(own as usize) && self.rng.unit() < shakes {
                     self.cave_in(own as usize);
                 }
             }
@@ -187,12 +188,14 @@ impl World {
             self.add_points(i, FLINT_POINTS, false);
             return;
         }
+        let whose = self.whose_ore(i);
         let a = &mut self.agents;
         a.goal_had[i] = 1.0;
         if a.load[i] > 0.0 && a.lode[i] == rock {
             a.cart[i] = (a.cart[i] + 1.0).min(CART);
         } else {
             (a.load[i], a.rock[i], a.ore[i], a.earth[i], a.cut[i], a.lode[i]) = (1.0, true, true, false, 0.0, rock);
+            a.load_whose[i] = whose.code();
         }
     }
 
@@ -291,8 +294,8 @@ impl World {
         if self.below.done[c] & what > 0 || !self.has_wood(i, wood) {
             return 0.0;
         }
-        self.agents.steps_in[i] += self.agents.mass[i] * self.pace_at(i, WOODWORK) * self.pace_below(i) / ticks;
-        self.practise(i, WOODWORK);
+        self.agents.steps_in[i] += self.agents.mass[i] * self.pace_at(i, if self.miners { MINING } else { WOODWORK }) * self.pace_below(i) / ticks;
+        self.practise(i, if self.miners { MINING } else { WOODWORK });
         self.agents.worked[i] = true;
         if self.agents.steps_in[i] >= 1.0 {
             self.agents.steps_in[i] = 0.0;
@@ -410,6 +413,16 @@ impl World {
     pub(crate) fn handle_ore(&mut self, i: usize) -> f64 {
         let t = self.tile(i);
         let lode = self.agents.lode[i];
+        let digs = self.miners && matches!(self.agents.goal[i], MINE | SHORE_UP | LAY_TRACK) && self.agents.seam[i] > -2;
+        if digs && self.agents.load[i] <= 0.0 {
+            // Wood for its work, off the pile by the wall.
+            let Some(h) = self.woodpile_for(i).filter(|&h| self.is_beside(t, self.homes.tile[h] as usize)) else { return 0.0 };
+            self.homes.wood[h] -= 1.0;
+            let a = &mut self.agents;
+            (a.load[i], a.rock[i], a.ore[i], a.earth[i], a.cut[i], a.lode[i], a.load_whose[i]) = (1.0, false, false, false, 0.0, 0, 0);
+            a.worked[i] = true;
+            return WORK_COST;
+        }
         if self.agents.load[i] <= 0.0 {
             let Some(kind) = self.agents.seam[i].checked_add(2).filter(|&k| k <= 0).map(|k| -k as usize) else { return 0.0 };
             let good = FIRST_LODE + kind as u8;
@@ -417,8 +430,10 @@ impl World {
                 return 0.0;
             }
             self.take_ore(good, t, 1.0);
+            let whose = self.whose_ore(i);
             let a = &mut self.agents;
             (a.load[i], a.rock[i], a.ore[i], a.earth[i], a.cut[i], a.lode[i]) = (1.0, true, true, false, 0.0, good);
+            a.load_whose[i] = whose.code();
             (a.goal_had[i], a.worked[i]) = (1.0, true);
             return WORK_COST;
         }
@@ -439,7 +454,7 @@ impl World {
             self.lay_ore(lode, self.homes.tile[h] as usize, some, Whose::Nobody);
         }
         let a = &mut self.agents;
-        (a.load[i], a.ore[i], a.lode[i], a.worked[i]) = (0.0, false, 0, true);
+        (a.load[i], a.ore[i], a.lode[i], a.load_whose[i], a.worked[i]) = (0.0, false, 0, 0, true);
         self.note(Kind::Hauled, self.agents.uid[i], lode as i32, t);
         WORK_COST
     }

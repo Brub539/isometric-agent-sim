@@ -317,9 +317,14 @@ impl World {
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
             self.count_loads(h);
             self.wear_door(h);
+            self.homes.kettle[h] = (self.homes.kettle[h] - 1.0 / KETTLE_LASTS).max(0.0);
             self.keep_home(h);
+            if self.homes.kettle[h] > 0.0 && (self.tick + h as i32) % KETTLE_MOVES == 0 && self.is_left(h) {
+                self.hand_on_kettle(h);
+            }
             if self.homes.strength[h] <= 0.0 {
-                self.homes.strength[h] = 0.0;
+                self.hand_on_kettle(h);
+                (self.homes.strength[h], self.homes.kettle[h]) = (0.0, 0.0);
                 self.uncover(h);
                 self.note(Kind::Ruined, -1, self.homes.owner[h], t);
                 self.mark(t);

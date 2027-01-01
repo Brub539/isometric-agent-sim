@@ -29,6 +29,22 @@ export const SETTINGS = [
     lands: true,
   },
   { under: "Villages", name: "Pay for work", says: "What a village's steward offers at most.", choice: { None: 0, Half: 0.5, Usual: 1, Double: 2 }, first: "Usual", call: "wages" },
+  {
+    under: "Villages",
+    name: "Planners",
+    says: "The people a village trusts choose what it opens next, by what troubles them and who they are.",
+    choice: { Off: 0, Guide: 2, Unlock: 1 },
+    first: "Unlock",
+    call: "planners",
+  },
+  {
+    under: "Villages",
+    name: "Pass work on",
+    says: "News of work goes from one to the next, whoever stops asks somebody by name to go on, and the village's work goes before small wants.",
+    switch: true,
+    call: "passes",
+    lands: true,
+  },
   { under: "Villages", name: "What a village takes on", says: "The most fields, homes and buildings at each size, so that people turn to other work.", panel: (act) => new Growing(act) },
   {
     under: "Families",

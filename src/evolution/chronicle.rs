@@ -96,6 +96,12 @@ pub enum What {
     FirstPen,
     /// A field that an animal plowed: whose animal.
     FirstPlowed,
+    /// Somebody plans for the village from now on.
+    PlansNow,
+    /// Its head planner chose what comes next: who, what of OPENINGS, and why, as the trouble and 100 times what tipped it.
+    Chose,
+    /// And that works now: whose plan it was, and what.
+    PlanWorks,
 }
 use What::*;
 
@@ -346,6 +352,9 @@ impl Chronicle {
         if kind == Kind::Poured && w.home_on(t).is_some() && w.tiles.blaze[w.heart(t)] > 0.0 {
             self.fought.insert(w.heart(t), who);
         }
+        if matches!(kind, Kind::Chose | Kind::PlanDone | Kind::Seated) {
+            return self.planned(w, kind, who, whom, t);
+        }
         let strength = w.home_on(t).map_or(0.0, |h| w.homes.strength[h]);
         if kind == Kind::Built && strength.floor() == HUT {
             if let Some(&much) = self.from.get(&who) {
@@ -382,6 +391,24 @@ impl Chronicle {
         };
         let about = if matches!(what, FirstHelper | FirstLearnt) { [who, whom, -1] } else { [who, -1, -1] };
         self.first(w, what, g, t, about);
+    }
+
+    /// What the planners of the village whose store is at t came to.
+    fn planned(&mut self, w: &World, kind: Kind, who: i32, whom: i32, t: usize) {
+        let all = &w.villages;
+        let Some(v) = (0..all.len()).find(|&v| all.number[v] >= 0 && all.tile[v] as usize == t) else {
+            return;
+        };
+        let Some(g) = self.group(all.planner[v]) else { return };
+        match kind {
+            Kind::Chose => {
+                let why = all.why[v][0].max(0) + 100 * all.why[v][1];
+                self.tell(w, What::Chose, g, t, [who, whom, why]);
+            }
+            Kind::PlanDone => self.tell(w, PlanWorks, g, t, [who, whom, -1]),
+            _ if whom == HEAD_SIDE as i32 => self.tell(w, PlansNow, g, t, [who, -1, -1]),
+            _ => {}
+        }
     }
 
     /// The group that lives nearest to something that nature did, and no further off than that.
