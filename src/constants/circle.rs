@@ -112,7 +112,7 @@ pub const SMALL_MEAL: f64 = 0.3;
 pub const STAYS_OUT: i32 = 50;
 /// How much closer one has to come to find a wary one: this share of the way.
 pub const WARY_HIDE: f64 = 0.5;
-/// How many times further off one is found that runs or bleeds.
+/// How many times further off one is found that runs, charges or bleeds.
 pub const RUNS_SEEN: f64 = 2.0;
 /// Share of its stores, with what it digests, below which somebody hunts wild animals.
 pub const HUNTS_BELOW_FULL: f64 = 0.5;

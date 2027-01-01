@@ -15,8 +15,9 @@ pub const COURTING: f64 = 25.0;
 pub const MATE_REACH: f64 = 2.5;
 /// Mean difference in body genes beyond which two cannot have children.
 pub const SPECIES_GAP: f64 = 0.30;
-/// A parent must be at least this full.
-pub const BIRTH_FULL: f64 = 0.55;
+/// A parent must be at least this full, as a share of all one can store. From half full on children were born into every
+/// shortage, so an island filled up until everybody was hungry [chosen: counted at 0.55, 0.75 and 0.85].
+pub const BIRTH_FULL: f64 = 0.75;
 /// 45 years, for females [real: menopause a little later].
 pub const FERTILE_END: i32 = 5400;
 /// Ticks, 9 months [real].

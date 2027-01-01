@@ -176,6 +176,10 @@ fn hunted_animals_learn_to_hide() {
     w.animals.mode[b] = 0;
     let far = 0.8 * w.circle.found_from;
     assert!(w.escapes_eye(b, far * far), "a wary one among trees");
+    let was = w.animals.mode[b];
+    w.animals.mode[b] = isosim_engine::world::animals::TURNED;
+    assert!(!w.escapes_eye(b, far * far), "one that charges is seen from there");
+    w.animals.mode[b] = was;
     w.animals.calm[b] = 0.0;
     assert!(!w.escapes_eye(b, far * far), "one that was never hunted is found from there");
     w.animals.owner[b] = 1;

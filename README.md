@@ -16,12 +16,12 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 11 | 11 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 72 | 76 | 73 | 76 |
-| **Trained brains**, mean of three | **167** | **163** | **160** | **159** |
-| Each of the three | 180, 153, 169 | 173, 157, 158 | 169, 152, 159 | 172, 153, 153 |
+| Whatever is possible, by lot | 11 | 10 | 10 | 11 |
+| People who follow [rules written by hand](src/planner) | 71 | 71 | 68 | 70 |
+| **Trained brains**, mean of three | **159** | **156** | **149** | **150** |
+| Each of the three | 167, 148, 161 | 174, 143, 150 | 157, 140, 149 | 160, 144, 147 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (162 against 74). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (74 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
+Counting all sizes the same, that is more than twice as many as with the rules (153 against 70). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (70 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 153 instead of 169, mostly since nobody has children in a shortage any more.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -51,11 +51,11 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 35% | 66% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.6% | 38% | 4% | 3 of 3 |
-| Tired | lie down to sleep | 10% | 18% | 6% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 7% | 17% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 13% | 9% | 1 of 3 |
+| Hungry | eat, or go for food | 37% | 68% | 10% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.6% | 39% | 4% | 3 of 3 |
+| Tired | lie down to sleep | 11% | 20% | 6% | 3 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 8% | 19% | 5% | 3 of 3 |
+| One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
@@ -65,9 +65,9 @@ Where only one of the three learned something, the numbers are that one's. In da
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Villages outgrow their island.** An island fills up to more people than it can feed, and then loses many of them. In the third and fourth year fewer children grow up than adults die, with the harvest and without.
+- **Villages shrink after two years.** People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 183 people live on an island instead of 289 (give or take 53), and 84 children grow up for every 100 adults who die instead of 91.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Hardly anybody is a specialist.** In ten days 1 or 2 of 100 grown people come to live by one trade, and no village gets a smith. The development map shows what each trade lacks.
+- **Hardly anybody is a specialist.** In ten days 1 or 2 of 100 grown people come to live by one trade, and next to no village gets a smithy. The development map shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by choice.** Caves, ore and coal are there, and told to people can work them.
 - **Broken doors stay broken.** Homes stand longer now, but hardly anybody mends what thieves broke: after four years 44% of finished homes have a broken door.
@@ -121,7 +121,7 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 - **Climate.** Some islands are warmer or wetter than others, up to 4 C and 15% of the rain, and drift on from there.
 - **Seasons.** A year lasts six days. In winter plants rest and wither, and food rots, slower under a roof. One winter in five is much harder. Nights are dark: people see half as far.
 - **Life.** Everything alive has a parent or was there on the first day. Wolves eat boars, boars eat snakes, and snakes kill wolf cubs, so they hold each other back. Whoever strikes one may have its herd, its pack or its mother after them, a boar in a corner charges, and a snake bites whoever treads on it (`STANDS=0` turns that off). Wild cattle get used to people who do them no harm, and can be driven home, penned, bred and taught to pull. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
-- **People.** Two parents who both want a child, mothers who nurse, families that own and inherit homes. Some are bold, patient or careful, and what they do often they do better. They can give, steal, rob and break in, make tools, barrels, spears, bows and shields, build boats and fish, and put up walls, gates, towers, granaries and smithies. They come to like, trust or fear each other, and bodies that nobody buries make others ill.
+- **People.** Two parents who both want a child and are both three quarters full, mothers who nurse, families that own and inherit homes. Some are bold, patient or careful, and what they do often they do better. They can give, steal, rob and break in, make tools, barrels, spears, bows and shields, build boats and fish, and put up walls, gates, towers, granaries and smithies. They come to like, trust or fear each other, and bodies that nobody buries make others ill.
 - **Whose it is.** Families hold the land that they live and work on, and those of a village hold it together. Posts say so. What grows on land that is plainly somebody's is theirs: others can take it, but whoever sees it thinks less of them.
 - **Room.** Buildings stand on a grid: a hut takes one square, a house two by two, a field three by two. So many fit in or work at each thing, five in a hut and two at a plant, and nobody walks through anybody. There is no limit to how many live, only what the land feeds.
 

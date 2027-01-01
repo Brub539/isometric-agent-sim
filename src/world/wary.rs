@@ -35,7 +35,7 @@ impl World {
         if !self.circle.on || w.owner[a] >= 0 || w.kind[a] == SNAKE {
             return false;
         }
-        let shows = if w.hurt[a] > WARY || [CHASING, FLEEING].contains(&w.mode[a]) { RUNS_SEEN } else { 1.0 };
+        let shows = if w.hurt[a] > WARY || [CHASING, FLEEING, TURNED].contains(&w.mode[a]) { RUNS_SEEN } else { 1.0 };
         let from = self.circle.found_from * shows * (1.0 - WARY_HIDE * self.wariness(a));
         far2 > from * from && self.in_cover(self.animal_tile(a))
     }
