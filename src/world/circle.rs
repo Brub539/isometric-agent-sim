@@ -56,6 +56,9 @@ impl World {
     /// Eats mice where it lies, and strikes at cubs.
     pub(super) fn live_as_snake(&mut self, a: usize) {
         self.animals.hid[a] = self.animals.mode[a] != CHASING && !self.is_out(a);
+        if !self.animals.hid[a] {
+            self.bites_the_foot(a);
+        }
         let t = self.animal_tile(a);
         let mice = self.tiles.mice[t];
         self.tiles.mice[t] -= self.circle.mice_eaten * mice;

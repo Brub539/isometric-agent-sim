@@ -365,6 +365,153 @@ button[aria-pressed="true"] {
   font-weight: 400;
 }
 
+/* The development map: a dark sea with a tile for each building and trade, and under it what is known of the one that was tapped. */
+.sea {
+  display: flex;
+  gap: 18px;
+  margin: 8px -16px 0;
+  padding: 10px 8px;
+  background: #0f2730;
+}
+.sea .side {
+  flex: 1;
+}
+.sea svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.sea [data-k] {
+  cursor: pointer;
+}
+.sea [data-k]:focus-visible {
+  outline-offset: 0;
+}
+.sea .fresh {
+  animation: fresh 1.6s ease-out;
+}
+@keyframes fresh {
+  from {
+    opacity: 0.2;
+    filter: brightness(2.2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sea .fresh {
+    animation: none;
+  }
+}
+#growth .key {
+  font-size: 12px;
+}
+#growth .card {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  max-height: 42dvh;
+  margin: 10px -16px -16px;
+  padding: 2px 6px 14px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 15px 15px 0 0;
+  background: var(--surface);
+  box-shadow: 0 -5px 18px rgb(8 30 42 / 0.28);
+}
+#growth .card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+#growth .card h2 {
+  margin: 0;
+  font-size: 16px;
+}
+#growth .card p {
+  margin: 0;
+  color: var(--ink);
+}
+#growth .card dl {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 7px 10px;
+  margin: 10px 10px 0 0;
+  font-size: 13px;
+}
+#growth dt {
+  color: var(--soft);
+}
+#growth dd {
+  margin: 0;
+}
+#growth dd li + li {
+  margin-top: 5px;
+}
+.jobs summary i {
+  margin-left: 8px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--soft);
+}
+.jobs summary small,
+.jobs li small {
+  font-size: 12px;
+}
+.jobs li button {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0 0 14px;
+  font-size: 14px;
+  text-align: left;
+  color: var(--ink);
+}
+.jobs li button small,
+.wanted small {
+  flex: none;
+  max-width: 58%;
+  font-weight: 400;
+  text-align: right;
+  color: var(--soft);
+}
+.jobs .missing {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.wanted {
+  counter-reset: wanted;
+}
+.wanted li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  counter-increment: wanted;
+}
+.wanted li::before {
+  content: counter(wanted);
+  flex: none;
+  width: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.wanted span {
+  flex: 1;
+}
+.wanted i {
+  display: block;
+  font-size: 12px;
+  font-style: normal;
+  color: var(--soft);
+}
+.wanted .none {
+  color: var(--soft);
+}
+
 /* What they learned. */
 .changed li {
   display: grid;
@@ -1383,6 +1530,21 @@ body:not([data-view="island"]) :is(#stage, #brain),
     width: 390px;
     max-height: calc(100dvh - 240px);
   }
+  #sheet:has(#growth:not([hidden])) {
+    z-index: 2;
+    max-height: calc(100dvh - 96px);
+  }
+}
+@media (max-width: 1179px) {
+  .sea .other {
+    display: none;
+  }
+}
+/* Wide enough for both sides of the map beside a strip of the island. */
+@media (min-width: 1180px) {
+  #sheet:has(.sea:not([hidden])):has(#growth:not([hidden])) {
+    width: 800px;
+  }
 }
 @media (max-width: 820px) {
   body[data-view="island"].watching {
@@ -1401,6 +1563,9 @@ body:not([data-view="island"]) :is(#stage, #brain),
   }
   #sheet:has(#build:not([hidden])) {
     max-height: 40dvh;
+  }
+  #sheet:has(#growth:not([hidden])) {
+    max-height: calc(100dvh - 84px);
   }
   #sizes {
     grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr);

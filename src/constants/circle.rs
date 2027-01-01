@@ -56,6 +56,11 @@ pub struct Circle {
     pub found_from: f64,
     /// Fear that one takes from seeing its like struck by people.
     pub frightens: f64,
+    /// Odds that one of each kind turns on whoever struck it or one of its own; for a snake, that it bites in a tick whoever walks
+    /// past within reach.
+    pub brave: [f64; ANIMALS],
+    /// How much of that is left against a wolf, or another animal.
+    pub braves_wolves: f64,
 }
 
 pub const USUAL_CIRCLE: Circle = Circle {
@@ -80,7 +85,27 @@ pub const USUAL_CIRCLE: Circle = Circle {
     keeps_to: [0.0, 0.0, 3.0, 3.0],
     found_from: 1.0,
     frightens: 0.5,
+    brave: [0.7, 0.6, 0.6, 0.01],
+    braves_wolves: 0.25,
 };
+/// What a charge does to a grown person, where a wound of 1 kills, and a snake's bite.
+pub const GORES: [f64; ANIMALS] = [0.25, 0.14, 0.18, 0.2];
+/// Tiles from which others of its kind come to the help of one, how many have to be there before they do, and how many come at once.
+pub const COMES_FROM: [f64; ANIMALS] = [8.0, 4.0, 4.0, 0.0];
+pub const STANDS_FROM: [usize; ANIMALS] = [2, 4, 3, 99];
+pub const COME_AT_ONCE: usize = 2;
+/// Ticks that one keeps at it, tiles from which it strikes and from which it lets go, ticks between two charges, and the share of what
+/// kills it after which it has had enough.
+pub const TURNS_FOR: i32 = 24;
+pub const STRIKES_FROM: f64 = 0.9;
+pub const GIVES_UP_AT: f64 = 7.0;
+pub const GATHERS_ITSELF: i32 = 10;
+pub const GIVES_IN: f64 = 0.5;
+/// Tiles within which a boar that can't get away turns round.
+pub const CORNERED: f64 = 2.0;
+/// Tiles within which one treads on a snake, and ticks until it has venom again.
+pub const TREADS_ON: f64 = 0.5;
+pub const EMPTY_FANGS: i32 = 800;
 /// Share of what a grown one gives that is on the smallest.
 pub const SMALL_MEAL: f64 = 0.3;
 /// Ticks that a snake stays out of its hole, or in it, at least.
@@ -98,3 +123,6 @@ pub const FEAR_WEARS_OFF: f64 = 1.0 / 9600.0;
 pub const THICKET: f64 = 0.08;
 /// Share of its rest after running that the most wary do without.
 pub const GETS_UP: f64 = 0.9;
+
+/// How hurt somebody is who leaves wild animals be, where those fight back.
+pub const LEAVES_BE: f64 = 0.4;

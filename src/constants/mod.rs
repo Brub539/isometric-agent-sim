@@ -11,6 +11,7 @@
 //! year of a body's life lasts 120 ticks. Without that nobody would see a winter, let alone a
 //! grandchild.
 
+mod advances;
 mod animals;
 mod below;
 mod boats;
@@ -46,6 +47,7 @@ mod walls;
 mod weapons;
 mod wonders;
 
+pub use advances::*;
 pub use animals::*;
 pub use below::*;
 pub use boats::*;

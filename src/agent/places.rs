@@ -394,7 +394,7 @@ impl World {
         }
     }
 
-    /// The nearest animal. Returns where it is if it hunts.
+    /// The nearest animal. Returns where it is if it hunts or has turned on people.
     fn offer_animal(&self, i: usize, here: usize, reach: f64, out: &mut Senses) -> Option<usize> {
         let mut nearest = (f64::MAX, None);
         self.each_animal_in_view(i, reach, |a, d2| {
@@ -402,7 +402,7 @@ impl World {
             if self.animals.kind[a] == SNAKE {
                 return;
             }
-            let hunts = self.animals.kind[a] == HUNTER;
+            let hunts = self.is_dangerous(a);
             // Whoever looks for game sees the wild ones first.
             let d2 = if hunts { 0.1 * d2 } else if self.animals.owner[a] >= 0 { KEPT_LOOKS_FAR * d2 } else { d2 };
             if d2 < nearest.0 && self.animal_tile(a) != here {
@@ -410,12 +410,12 @@ impl World {
             }
         });
         let a = nearest.1?;
-        let (t, kind) = (self.animal_tile(a), self.animals.kind[a]);
+        let t = self.animal_tile(a);
         let near = self.offer(out, ANIMAL, (i, here), t, true);
         out.places[ANIMAL][self.looks_like(a)] = near;
         self.describe_animal(a, near, &mut out.places[ANIMAL]);
         out.prey = a as i32;
-        (kind == HUNTER).then_some(t)
+        self.is_dangerous(a).then_some(t)
     }
 
     /// Straight on, as far as one can walk, or away from a hunter. Turns where the way ends.

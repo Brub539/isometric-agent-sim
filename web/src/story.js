@@ -139,7 +139,7 @@ export class Story {
 
 /** The story as a panel: a button for each group, how far it has come, its curves and what happened to it. */
 export class StoryView {
-  /** `act`: go(tile), colour(group), ask(...calls) that answers with what `Beside.ask` gives. */
+  /** `act`: go(tile), colour(group), map() that opens the development map, ask(...calls) that answers with what `Beside.ask` gives. */
   constructor(box, story, act) {
     Object.assign(this, { box, story, act });
     this.who = el("div", { class: "chips", role: "group", "aria-label": "Whose story" });
@@ -148,7 +148,8 @@ export class StoryView {
     this.curve = el("canvas", { "aria-label": "People, homes and land, day by day" });
     this.key = el("p", { class: "key" });
     this.list = el("ol", { class: "lines" });
-    box.replaceChildren(this.who, this.stage, this.next, this.curve, this.key, this.list);
+    this.map = el("button", { class: "wide", onclick: () => act.map() }, "Development map");
+    box.replaceChildren(this.who, this.stage, this.next, this.map, this.curve, this.key, this.list);
   }
 
   pick(group) {
@@ -209,5 +210,5 @@ export class StoryView {
   }
 }
 
-const short = (name) => sentence(name.replace(/^the (.*) camp$/, "$1"));
+export const short = (name) => sentence(name.replace(/^the (.*) camp$/, "$1"));
 export const sentence = (text) => text[0].toUpperCase() + text.slice(1);

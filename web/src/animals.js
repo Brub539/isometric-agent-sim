@@ -13,6 +13,7 @@ const SIZE = [0.62, 0.86, 0.6, 0.72]; // of each kind: from nose to tail, in til
 const GROWN_AT = 400; // ticks, as in the engine
 const [BODY, HEAD, LEG, SPINE] = [0, 1, 2, 6]; // legs are parts 2 to 5
 const GRAZES = [0, 1.5, 0.55, 0]; // how far each kind bends its head to the ground where it stands still
+const LOWERS = [0, 1.5, 1, 0]; // and how far it lowers it to strike
 const HIDES = ["#777d88", "#9a6238", "#4d453f", "#6f7d2e"];
 const [HAND, NECK] = [0.3, 0.52]; // tiles over the ground: where a rope is held, and of its size where it is tied
 const SAG = 0.1; // tiles that a rope hangs through
@@ -20,6 +21,7 @@ const JUMP = 5; // tiles in a tick: farther than anything runs, so it is another
 const SICKLY = [0.72, 0.86, 0.46]; // what is left of its colours
 const STRIDE = 1.6; // steps to a tile
 const ROOM = 0.64; // tiles that each of a herd takes up
+const [LEAPS, LUNGE, CLOSE] = [0.45, 0.42, 0.55]; // seconds that a charge takes, tiles that it goes forward, and how near it gets
 const ASIDE = 1.2; // tiles from where it is to where it is drawn, at most
 
 const [AFAR, NEAR] = ["30.0", "11.0"]; // pixels to a tile between which their coat fades into the ground
@@ -210,11 +212,21 @@ export class Animals {
   }
 
   /** What is drawn of it: its place, its collar, and what its legs and head do there. */
-  pose({ now, land, groups }, body, dt) {
+  pose({ now, land, groups, moves, charged }, body, dt) {
     const { a } = body;
     const kind = now.akind[a];
-    const [x, y] = [body.x + body.apart[0], body.y + body.apart[1]];
-    const grazes = GRAZES[kind] * body.down;
+    let [x, y] = [body.x + body.apart[0], body.y + body.apart[1]];
+    const leap = charged?.get(a);
+    const part = leap ? (moves.time - leap.since) / LEAPS : 1;
+    const lunge = part < 1 ? Math.sin(Math.PI * part) : 0;
+    if (lunge) {
+      const way = Math.atan2(leap.at[0] - x, leap.at[1] - y);
+      body.heading += Math.atan2(Math.sin(way - body.heading), Math.cos(way - body.heading)) * 0.5;
+      const far = lunge * Math.min(LUNGE, Math.max(0, Math.hypot(leap.at[0] - x, leap.at[1] - y) - CLOSE));
+      [x, y] = [x + far * Math.sin(way), y + far * Math.cos(way)];
+    }
+    // Horns and tusks go in with the head down.
+    const grazes = lunge ? 0.5 * LOWERS[kind] * lunge : GRAZES[kind] * body.down;
     const lies = kind === WOLF ? body.down : 0;
     const grown = Math.min(1, now.aage[a] / GROWN_AT);
     const spot = [x, tread(body, land, x, y, land.at(x, y), body.speed, dt), y, SIZE[kind] * (0.5 + 0.5 * grown)];

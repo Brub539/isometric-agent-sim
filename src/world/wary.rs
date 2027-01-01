@@ -16,11 +16,16 @@ impl World {
     /// to, and strikes a wolf that is after somebody. What families keep has rules of its own: see `is_game`.
     pub fn would_hunt(&self, i: usize, a: usize) -> bool {
         let (w, g) = (&self.animals, &self.agents);
+        // Where animals fight back whoever is badly hurt leaves them be, but for one that is after people.
+        let after_people = w.kind[a] == HUNTER && w.mode[a] == CHASING || w.mode[a] == TURNED && w.prey[a] >= 0;
+        if self.stands && self.circle.on && g.hurt[i] > LEAVES_BE && w.owner[a] < 0 && !after_people {
+            return false;
+        }
         !(self.spares && self.circle.on)
             || w.owner[a] >= 0
             || g.energy[i] + g.broth[i] < HUNTS_BELOW_FULL * g.cap[i]
             || g.goal[i] == CHASE && g.goal_row[i] == a as i32
-            || w.kind[a] == HUNTER && w.mode[a] == CHASING
+            || after_people
     }
 
     /// Can nobody make out a wild animal from so far away (squared)? Whoever runs is heard and seen from further, and whoever

@@ -56,6 +56,7 @@ export const SETTINGS = [
   { under: "Below ground", name: "Look below ground", says: "Cuts the island open, level by level.", does: "below", needs: "mines" },
   { under: "Below ground", name: "Send miners", says: "Eight people near the middle of the view go and dig.", does: "miners", needs: "mines" },
   { under: "Animals", name: "Only the hungry hunt", says: "Whoever has eaten enough leaves wild animals alone.", switch: true, call: "spares" },
+  { under: "Animals", name: "Animals fight back", says: "Herds, mothers, boars and wolf packs turn on whoever hurts one of them, and snakes bite whoever treads too close.", switch: true, call: "stands" },
   { under: "Animals", name: "Balance", says: "How many there are of each kind, and what happens when you tip it.", panel: (act) => new Balance(act) },
   { under: "Buildings", name: "Sizes", says: "How many squares each building takes.", opens: "sizes" },
 ];

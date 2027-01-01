@@ -8,6 +8,8 @@ pub const ROAMING: u8 = 0;
 pub const CHASING: u8 = 1;
 pub const TIRED: u8 = 2;
 pub const FLEEING: u8 = 3;
+/// Goes at whoever struck it or one of its own: see stands.rs.
+pub const TURNED: u8 = 4;
 
 impl World {
     #[inline]
@@ -171,6 +173,8 @@ impl World {
             self.live_at_work(a);
         } else if self.follows_rope(a) {
             // It goes where it is led.
+        } else if self.animals.mode[a] == TURNED {
+            self.stand(a);
         } else if kind == GRAZER {
             self.graze(a);
         } else if kind == BOAR {

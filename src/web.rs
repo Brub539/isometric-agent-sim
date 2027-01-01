@@ -9,7 +9,7 @@ use crate::brain::network::odds;
 use crate::brain::reasons::Usual;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
-use crate::constants::{BUILDINGS, SIZES as TAKES};
+use crate::constants::{ADVANCES, BUILDINGS, SIZES as TAKES};
 use crate::agent::arrival::BAND;
 use crate::evolution::chronicle::{walled, Chronicle};
 use crate::evolution::population::{Customs, Population};
@@ -777,6 +777,16 @@ pub extern "C" fn spares(yes: usize) -> bool {
     })
 }
 
+/// Do animals come to the help of their own and turn on whoever hurts them, from now on?
+#[no_mangle]
+pub extern "C" fn stands(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.stands = yes > 0;
+        true
+    })
+}
+
 /// Lets each family see to its animals by itself in its spare time, or leaves that to what people choose.
 #[no_mangle]
 pub extern "C" fn farms(yes: usize) -> bool {
@@ -925,6 +935,60 @@ pub extern "C" fn curve(group: i32) -> bool {
     on(|p| {
         let dots = p.chronicle.dots.iter().filter(|d| d.group == group);
         p.numbers = dots.flat_map(|d| [d.tick as f32, d.people as f32, d.homes as f32, d.patches as f32]).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The table of buildings and trades, one after the other: how far it is made, whether it is a trade, grown people for it, its
+/// level, who looks after it or -1, then how many others it needs first and which, and how many goods it takes and for each which and how much.
+#[no_mangle]
+pub extern "C" fn advance_table() -> bool {
+    on(|p| {
+        p.numbers.clear();
+        for a in &ADVANCES {
+            let planner = a.planner.map_or(-1.0, |k| k as f32);
+            p.numbers.extend([
+                a.made as u8 as f32,
+                a.trade as u8 as f32,
+                a.grown as f32,
+                a.level as f32,
+                planner,
+                a.needs.len() as f32,
+            ]);
+            p.numbers.extend(a.needs.iter().map(|&k| k as f32));
+            p.numbers.push(a.takes.len() as f32);
+            p.numbers
+                .extend(a.takes.iter().flat_map(|&(good, much)| [good as u8 as f32, much as f32]));
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// How far each group that is followed has come: its number, how many grown people it has, and for each advance in the order of MARK
+/// in web/src/advances.js since when it is open, begun and there, how many there are and were, offers made and taken, since when a trade is tried and known and by how many, and how tries ended.
+#[no_mangle]
+pub extern "C" fn advances() -> bool {
+    on(|p| {
+        p.numbers.clear();
+        for s in p.chronicle.standings() {
+            let Some(c) = p.chronicle.advances.groups.get(&s.group) else { continue };
+            p.numbers.extend([s.group as f32, s.grown as f32]);
+            for m in &c.marks {
+                p.numbers.extend([
+                    m.open as f32,
+                    m.begun as f32,
+                    m.first as f32,
+                    m.now as f32,
+                    m.most as f32,
+                    m.offered as f32,
+                    m.taken as f32,
+                    m.tried as f32,
+                    m.known as f32,
+                    m.know as f32,
+                ]);
+                p.numbers.extend(m.ends.map(|n| n as f32));
+            }
+        }
         tell(&mut p.answer, p.numbers[..].column())
     })
 }

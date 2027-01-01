@@ -5,7 +5,7 @@ use super::hands::Food;
 use super::senses::Senses;
 use crate::constants::*;
 use crate::simulation::World;
-use crate::world::animals::{CHASING, FLEEING};
+use crate::world::animals::{CHASING, FLEEING, TURNED};
 use crate::world::owners::Whose;
 use crate::world::Kind;
 
@@ -210,6 +210,7 @@ impl World {
         self.robs_herd(i, a);
         let ours = self.is_our_animal(i, a);
         self.animals.hurt[a] += wound;
+        self.rouse(a, i as i32); // before the alarm, which leaves no herd calm
         self.alarm(a);
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
             self.fates[kind][ANIMALS + 2] += 1;
@@ -223,7 +224,7 @@ impl World {
             self.may_leave_horn(i, a);
         } else if self.set.has(WEAPONS)
             && self.is_livestock(a)
-            && self.animals.mode[a] != FLEEING
+            && !matches!(self.animals.mode[a], FLEEING | TURNED)
         {
             (self.animals.mode[a], self.animals.prey[a]) = (FLEEING, i as i32);
             self.animals.clock[a] = STAMINA[kind];

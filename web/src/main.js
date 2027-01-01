@@ -2,6 +2,7 @@
 
 import { KEPT, memory, network } from "./brain.js";
 import { aboutBoat, windNow } from "./boats.js";
+import { Advancing } from "./advances.js";
 import { Beside } from "./beside.js";
 import { aboutDead, aboutVault, health } from "./bodies.js";
 import { aboutFish } from "./shoals.js";
@@ -27,7 +28,7 @@ import { nameOf, results } from "./results.js";
 import { Scene } from "./scene.js";
 import { SHAPES, Shaping } from "./shaping.js";
 import { Settings } from "./settings.js";
-import { Story, StoryView, dayOf, sentence } from "./story.js";
+import { Story, StoryView, dayOf, sentence, short } from "./story.js";
 import { TRAINED, UNTRAINED } from "./groups.js";
 import { because, weighed } from "./why.js";
 import { gestures } from "./gestures.js";
@@ -55,11 +56,11 @@ const SMALL = 820; // pixels of width below which a panel and the island can't b
 const AROUND = 9; // tiles across the screen around where something happened
 const STANDS = 2000; // milliseconds between two looks at how the groups stand
 /** The sheets over the bar, one at a time: what each is called, and what part of the page it is. */
-const SHEETS = { story: ["What happened", "story"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
+const SHEETS = { story: ["What happened", "story"], growth: ["Development map", "growth"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null, sheet: null };
 const story = new Story();
-let engine, view, scene, training, pulse, shaping, driving, placing, settings, sizes, annals, learning, cutting;
+let engine, view, scene, training, pulse, shaping, driving, placing, settings, sizes, annals, learning, cutting, advancing;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
@@ -82,6 +83,7 @@ function land() {
   learning?.hear(null);
   Object.assign(page, { thoughts: [], map: null, fitted: false, leaving: false, why: null, stood: 0, told: undefined });
   cutting?.begin();
+  advancing?.begin();
   visit(-1);
   follow(-1);
   play(true);
@@ -113,6 +115,10 @@ function open(name) {
   }
   build(name === "build" ? (page.kind ?? "Buildings") : null);
   if (name === "story") stand();
+  if (name === "growth") {
+    advancing.group = story.group ?? "all";
+    stand();
+  }
   if (name === "learning") {
     learning.picked = null;
     learning.tell();
@@ -137,6 +143,7 @@ async function stand() {
   if (!(await engine.more(["standings"]))) return;
   story.stand(engine.ask("standings"));
   if (page.sheet === "story") annals.tell(everyone());
+  if (page.sheet === "growth") advancing.look();
 }
 
 /** Goes to where something happened, and says it there. */
@@ -704,7 +711,16 @@ function wire() {
     go,
     look: (x, y) => ((view.follow = false), view.camera.fly({ x, y, far: view.camera.span(2 * AROUND) })),
     colour: (group) => view.groups.colour(group),
+    map: () => open("growth"),
     ask: async (...call) => ((await engine.more(call)) ? engine.ask(...call) : null),
+  });
+  advancing = new Advancing($("growth"), page.reached, {
+    ...act,
+    name: (group) => short(story.name(group)),
+    village: (group) => story.standings.find((one) => one.group === group)?.village ?? -1,
+    colour: (group) => view.groups.colour(group),
+    now: () => view.now,
+    follow: (i) => follow(i),
   });
   learning = new Learning($("learning"), training, page.learned, { land: () => (open(null), begin(page.seed)), train: () => (open(null), training.go(training.phase)) });
   if (page.findings) learning.box.append(page.findings);
@@ -791,13 +807,14 @@ function brainsOf(file, genes) {
 }
 
 async function main() {
-  const [wasm, brains, found, learned] = await Promise.all(
-    ["engine.wasm", "data/school.bin", "data/results.json", "data/learned.json"].map(load),
+  const [wasm, brains, found, learned, reached] = await Promise.all(
+    ["engine.wasm", "data/school.bin", "data/results.json", "data/learned.json", "data/advances.json"].map(load),
   );
   engine = await Beside.open(wasm, WANTS, () => begin(page.seed));
   [view, pulse] = [new WorldView(engine), new Pulse(engine)];
-  const [findings, counted] = [found, learned].map((file) => JSON.parse(new TextDecoder().decode(file)));
+  const [findings, counted, advances] = [found, learned, reached].map((file) => JSON.parse(new TextDecoder().decode(file)));
   const school = brainsOf(brains.buffer, engine.genes);
+  page.reached = advances;
   page.learned = counted.brain === nameOf(school.brains.at(-1)) ? counted : null;
   if (findings.cards.length) {
     const box = el("div", { id: "results" });

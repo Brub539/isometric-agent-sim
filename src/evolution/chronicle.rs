@@ -4,6 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::advances::Advances;
 use super::groups::{Seen, Watcher, HELD};
 use crate::constants::*;
 use crate::simulation::World;
@@ -207,6 +208,8 @@ pub struct Chronicle {
     looked: i32,
     seen: Option<Seen>,
     standings: Vec<Standing>,
+    /// Which buildings and trades each group has come to.
+    pub advances: Advances,
 }
 
 const DOTS: i32 = DAY / 8;
@@ -245,6 +248,7 @@ impl Chronicle {
         for e in &w.events {
             self.event(w, e.kind, e.who, e.whom, e.tile as usize);
         }
+        self.advances.note(w, &self.of);
         self.saved(w);
         if w.tick % COUNTS == 0 {
             self.beasts.push((w.tick, w.count_animals()));
@@ -524,6 +528,8 @@ impl Chronicle {
         for s in &standings {
             self.follow(w, s, &people[&s.group]);
         }
+        let followed: Vec<Standing> = standings.iter().filter(|s| self.bands.contains_key(&s.group)).cloned().collect();
+        self.advances.look(w, &followed, &people);
         self.standings = standings;
         self.of = people.iter().flat_map(|(&g, rows)| rows.iter().map(move |&i| (a.uid[i], g))).collect();
         if w.tick % DOTS < LOOK {

@@ -481,29 +481,33 @@ fn a_mind_knows_whom_its_hands_would_reach() {
     assert_eq!(w.agents.helped[2], w.agents.uid[0]);
 }
 
-/// Does someone with a sharp tool who runs after the nearest grazer for a day bring it down?
-fn hunt_for_a_day(seed: u64) -> bool {
+/// Does someone with a sharp tool who runs after the nearest grazer for a day bring it down? `many` go together. `stands`: do
+/// the animals fight back?
+fn hunt_for_a_day(seed: u64, many: usize, stands: bool) -> bool {
     let set = Settings { w: 64, h: 64, founders: 45, parts: EVERYTHING };
     let mut w = World::new(set, seed);
-    w.spares = false;
-    let i = (0..w.agents.len()).find(|&i| w.agents.age[i] > ADULT).unwrap();
+    (w.spares, w.stands) = (false, stands);
+    let who: Vec<usize> = (0..w.agents.len()).filter(|&i| w.agents.age[i] > ADULT).take(many).collect();
     let away = |w: &World, a: usize| {
-        (w.animals.x[a] - w.agents.x[i]).hypot(w.animals.y[a] - w.agents.y[i])
+        (w.animals.x[a] - w.agents.x[who[0]]).hypot(w.animals.y[a] - w.agents.y[who[0]])
     };
     let prey = (0..w.animals.len()).filter(|&a| w.animals.kind[a] == GRAZER);
     let prey = prey.min_by(|&a, &b| away(&w, a).total_cmp(&away(&w, b))).unwrap();
     // Close enough to see it.
-    (w.agents.x[i], w.agents.y[i]) = (w.animals.x[prey] + 2.0, w.animals.y[prey]);
+    for &i in &who {
+        (w.agents.x[i], w.agents.y[i]) = (w.animals.x[prey] + 2.0, w.animals.y[prey]);
+    }
     for _ in 0..DAY {
-        w.agents.tool[i] = 1.0;
-        let near = w.wild_neighbour(i) == Some(prey);
-        let act = match w.quarry(i, prey) {
-            _ if near => HUNT,
-            Some(t) => w.step_towards(i, t).unwrap_or(REST),
-            None => REST,
-        };
         let mut acts = vec![REST; w.agents.len()];
-        acts[i] = act;
+        for &i in &who {
+            w.agents.tool[i] = 1.0;
+            let near = w.wild_neighbour(i) == Some(prey);
+            acts[i] = match w.quarry(i, prey) {
+                _ if near => HUNT,
+                Some(t) => w.step_towards(i, t).unwrap_or(REST),
+                None => REST,
+            };
+        }
         w.step(&acts);
         if w.animals.food[prey] <= 0.0 {
             let hunted = w.events.iter().find(|e| e.kind == Kind::Hunted);
@@ -517,8 +521,16 @@ fn hunt_for_a_day(seed: u64) -> bool {
 
 #[test]
 fn whoever_keeps_after_prey_mostly_brings_it_down() {
-    let caught = (1..=20).filter(|&seed| hunt_for_a_day(seed)).count();
+    let caught = (1..=20).filter(|&seed| hunt_for_a_day(seed, 1, false)).count();
     assert!(caught >= 10, "{caught} of 20, though some get away into the forest");
+}
+
+/// A herd that stands by its own is often too much for one, and not for three.
+#[test]
+fn company_helps_against_a_herd_that_stands() {
+    let caught = |many: usize| (1..=40).filter(|&seed| hunt_for_a_day(seed, many, true)).count();
+    let (one, three) = (caught(1), caught(3));
+    assert!(three > one + 6, "three {three} of 40, one {one}");
 }
 
 #[test]
