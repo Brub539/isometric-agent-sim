@@ -120,9 +120,9 @@ impl World {
 
     /// The animal that i can strike, or else shoot at, and whether it takes an arrow.
     pub fn game(&self, i: usize) -> Option<(usize, bool)> {
-        self.wild_neighbour(i).map(|a| (a, false)).or_else(|| {
+        self.wild_neighbour(i).filter(|&a| self.would_hunt(i, a)).map(|a| (a, false)).or_else(|| {
             let reach = if self.is_archer(i) { self.range(i) } else { return None };
-            let open = |a: usize| self.odds_at_animal(i, a) > 0.0 && (!self.drives || self.is_game(i, a) || self.animals.uid[a] == self.agents.stalks[i]);
+            let open = |a: usize| self.would_hunt(i, a) && self.odds_at_animal(i, a) > 0.0 && (!self.drives || self.is_game(i, a) || self.animals.uid[a] == self.agents.stalks[i]);
             self.nearest_animal(i, reach, open).map(|a| (a, true))
         })
     }

@@ -71,6 +71,8 @@ pub struct World {
     pub wonders: u32,
     /// Who eats whom among the animals, and how fast. CIRCLE=0 is a world with wolves and cattle only.
     pub circle: Circle,
+    /// Do people leave wild animals alone unless they are hungry? See world/wary.rs. SPARES=0 turns it off.
+    pub spares: bool,
     pub teams: Teams,
     /// What people are about who move a herd together, see world/drives.rs, and whether they do that at all: DRIVES=0 turns it
     /// off, and HUNTS=1 has them hunt like that as well.
@@ -362,6 +364,7 @@ impl World {
             wonders,
             fates: [[0; ANIMALS + 3]; ANIMALS],
             circle: Circle { on: !told("CIRCLE", "0"), ..USUAL_CIRCLE },
+            spares: !told("SPARES", "0"),
             teams: Teams::new(0),
             plans: vec![],
             drives: in_chain("DRAFT") && !told("DRIVES", "0"),

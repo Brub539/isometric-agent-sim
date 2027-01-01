@@ -279,3 +279,30 @@ fn nobody_sets_out_to_build_a_pen_where_there_is_no_room() {
     assert!(waits(true), "graves all around");
     assert!(!waits(false), "the same place without them");
 }
+
+/// Whoever has enough leaves wild animals alone, and a hungry one hunts. What somebody began hungry it may finish, and a wolf
+/// that is after people is always struck.
+#[test]
+fn only_the_hungry_hunt() {
+    let (mut w, i, a) = herder();
+    let here = w.animal_tile(a);
+    w.set_trees(here, 0.0);
+    w.look_again();
+    let fed = |w: &mut World, much: f64| (w.agents.energy[i], w.agents.broth[i]) = (much * w.agents.cap[i], 0.0);
+    w.begin_goal(i, IDLE, w.ground(i), None);
+    fed(&mut w, 0.9);
+    assert!(!w.would_hunt(i, a) && w.game(i).is_none());
+    fed(&mut w, 0.3);
+    assert!(w.would_hunt(i, a) && w.game(i).is_some());
+    let t = w.animal_tile(a);
+    w.begin_goal(i, CHASE, t, Some(a));
+    fed(&mut w, 0.9);
+    assert!(w.would_hunt(i, a), "it finishes what it began");
+    w.begin_goal(i, IDLE, t, None);
+    (w.animals.kind[a], w.animals.mode[a]) = (HUNTER, isosim_engine::world::animals::CHASING);
+    assert!(w.would_hunt(i, a), "a wolf in the act");
+    w.animals.mode[a] = isosim_engine::world::animals::ROAMING;
+    assert!(!w.would_hunt(i, a));
+    w.spares = false;
+    assert!(w.would_hunt(i, a), "as it was");
+}

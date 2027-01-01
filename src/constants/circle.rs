@@ -89,6 +89,8 @@ pub const STAYS_OUT: i32 = 50;
 pub const WARY_HIDE: f64 = 0.5;
 /// How many times further off one is found that runs or bleeds.
 pub const RUNS_SEEN: f64 = 2.0;
+/// Share of its stores, with what it digests, below which somebody hunts wild animals.
+pub const HUNTS_BELOW_FULL: f64 = 0.5;
 /// Tiles from which its like sees what people do to an animal, and fear that wears off in a tick: about two years for all.
 pub const SAW_IT: f64 = 12.0;
 pub const FEAR_WEARS_OFF: f64 = 1.0 / 9600.0;

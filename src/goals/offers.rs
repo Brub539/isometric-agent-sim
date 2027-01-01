@@ -129,7 +129,7 @@ impl World {
             RAID => self.set.has(RAIDS) && worker && self.worth_robbing(t),
             CHASE => {
                 let game = if here { self.wild_neighbour(i) } else { usize::try_from(s.prey).ok() };
-                worker && game.is_some_and(|a| self.is_game(i, a))
+                worker && game.is_some_and(|a| self.is_game(i, a) && self.would_hunt(i, a))
             }
             LIGHT_FIRE => {
                 let dry = self.weather[0] <= 0 || self.sheltered(t);
