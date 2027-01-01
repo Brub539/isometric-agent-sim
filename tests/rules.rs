@@ -274,6 +274,25 @@ fn a_full_body_lasts_from_one_noon_to_the_next() {
 }
 
 #[test]
+fn children_come_when_there_is_enough() {
+    // At 60% full two people have none, unless the island is told that it will do. Three quarters are enough.
+    for (full, asks, children) in [(0.6, BIRTH_FULL, false), (0.6, 0.55, true), (0.8, BIRTH_FULL, true)] {
+        let mut w = world(2, AGEING | DISEASE);
+        meet(&mut w, 2);
+        w.birth_full = asks;
+        (w.agents.female[0], w.agents.female[1]) = (true, false);
+        for i in 0..2 {
+            (w.agents.genes[i], w.agents.pregnant[i], w.agents.rest[i]) = ([0.5; N_GENES], 0, 0);
+            w.agents.energy[i] = full * w.agents.cap[i];
+        }
+        w.court();
+        (0..2).for_each(|i| w.woo(i));
+        w.conceive();
+        assert_eq!(w.agents.pregnant[0] > 0, children, "{full} full, where {asks} is asked for");
+    }
+}
+
+#[test]
 fn a_child_gets_its_genes_from_two_parents_who_pay() {
     let mut w = world(2, AGEING | DISEASE);
     meet(&mut w, 2);

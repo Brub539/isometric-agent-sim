@@ -78,6 +78,8 @@ pub struct World {
     /// often each kind has struck somebody so.
     pub stands: bool,
     pub charges: [u32; ANIMALS],
+    /// How full both parents have to be before they have a child, from 0 to 1. BIRTH sets it for a trial.
+    pub birth_full: f64,
     pub teams: Teams,
     /// What people are about who move a herd together, see world/drives.rs, and whether they do that at all: DRIVES=0 turns it
     /// off, and HUNTS=1 has them hunt like that as well.
@@ -373,6 +375,7 @@ impl World {
             circle: Circle { on: !told("CIRCLE", "0"), ..USUAL_CIRCLE },
             spares: !told("SPARES", "0"),
             stands: !told("STANDS", "0"),
+            birth_full: std::env::var("BIRTH").map_or(BIRTH_FULL, |v| v.parse().unwrap()),
             charges: [0; ANIMALS],
             teams: Teams::new(0),
             plans: vec![],

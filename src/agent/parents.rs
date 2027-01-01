@@ -7,7 +7,7 @@ use crate::simulation::World;
 impl World {
     fn fertile(&self, i: usize) -> bool {
         let a = &self.agents;
-        a.energy[i] > BIRTH_FULL * a.cap[i]
+        a.energy[i] > self.birth_full * a.cap[i]
             && a.age[i] >= ADULT
             && !(a.female[i] && a.age[i] > FERTILE_END)
             && a.rest[i] == 0

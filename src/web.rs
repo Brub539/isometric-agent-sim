@@ -777,6 +777,16 @@ pub extern "C" fn spares(yes: usize) -> bool {
     })
 }
 
+/// How full do both parents have to be before they have a child, from now on, from 0 to 1?
+#[no_mangle]
+pub extern "C" fn birth_full(share: f64) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.birth_full = share.clamp(0.0, 1.0);
+        true
+    })
+}
+
 /// Do animals come to the help of their own and turn on whoever hurts them, from now on?
 #[no_mangle]
 pub extern "C" fn stands(yes: usize) -> bool {

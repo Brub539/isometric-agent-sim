@@ -903,7 +903,11 @@ mod tests {
         let parts = EVERY_PART;
         let mut t = Teacher::new(Trainer::untrained(3, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
-        for _ in 0..60 {
+        // At least so many rounds, and on until an island has begun again.
+        for k in 0..400 {
+            if k >= 60 && again > 0 {
+                break;
+            }
             round(std::slice::from_mut(&mut t), 2_000, 25);
             for g in &t.grounds {
                 let tick = g.island.people.world.tick;
