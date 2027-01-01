@@ -94,6 +94,11 @@ impl World {
             && self.home_on(t).is_some_and(|h| self.homes.owner[h] >= 0 && self.store_of(h).is_none() && !self.belongs(i, h))
     }
 
+    /// The same for a meal on the spot: a helper eats at its master's.
+    pub fn others_table(&self, i: usize, t: usize) -> bool {
+        self.others_larder(i, t) && !self.home_on(t).is_some_and(|h| self.boards_at(i, h))
+    }
+
     /// Whose the food is that lies on tile t.
     pub fn whose_heap(&self, t: usize) -> Whose {
         Whose::from(self.tiles.pile_whose[t])
@@ -101,10 +106,10 @@ impl World {
 
     /// Whose everything is that lies in home h.
     pub fn whose_home(&self, h: usize) -> Whose {
-        match self.store_of(h) {
-            Some(v) => self.whose_store(v),
-            None if self.homes.owner[h] < 0 => Nobody,
-            None => House(self.homes.house[h]),
+        match usize::try_from(self.homes.village[h]) {
+            Ok(v) => self.whose_store(v),
+            _ if self.homes.owner[h] < 0 => Nobody,
+            _ => House(self.homes.house[h]),
         }
     }
 
@@ -216,6 +221,12 @@ impl World {
                 *whose = 0;
             }
         }
+        for k in 0..self.buckets.len() {
+            let forgotten = self.home_on(self.buckets.tile[k] as usize).is_none() && self.tick - self.buckets.since[k] > CLAIM_LASTS;
+            if self.buckets.sound[k] > 0.0 && (!stands(self.buckets.whose[k]) || forgotten) {
+                self.buckets.whose[k] = 0;
+            }
+        }
         for k in 0..self.arms.len() {
             let t = self.arms.tile[k] as usize;
             let forgotten =
@@ -253,8 +264,7 @@ impl World {
             }
         });
         for j in saw {
-            let how = self.known.get(i, j);
-            self.known.set(i, j, how * AFTER_THEFT);
+            self.resent(j, i, AFTER_THEFT, HATES_THEFT);
         }
     }
 }

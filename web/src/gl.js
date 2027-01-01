@@ -85,6 +85,19 @@ export class Rows {
     this.length++;
   }
 
+  /** Adds the rows of another list from one to before another. */
+  copy(all, from, to) {
+    const { wide } = this;
+    const need = (this.length + to - from) * wide;
+    if (need > this.numbers.length) {
+      const more = new Float32Array(Math.max(need, this.numbers.length * 2));
+      more.set(this.numbers);
+      this.numbers = more;
+    }
+    this.numbers.set(all.subarray(from * wide, to * wide), this.length * wide);
+    this.length += to - from;
+  }
+
   /** Moves those rows to the front of which `good` holds, given their first three numbers. Returns how many. */
   first(good) {
     const { numbers, wide, length } = this;
@@ -93,7 +106,12 @@ export class Rows {
       const at = k * wide;
       if (!good(numbers[at], numbers[at + 1], numbers[at + 2])) continue;
       const to = front++ * wide;
-      if (to !== at) for (let n = 0; n < wide; n++) [numbers[to + n], numbers[at + n]] = [numbers[at + n], numbers[to + n]];
+      if (to === at) continue;
+      for (let n = 0; n < wide; n++) {
+        const kept = numbers[to + n];
+        numbers[to + n] = numbers[at + n];
+        numbers[at + n] = kept;
+      }
     }
     return front;
   }
@@ -106,7 +124,7 @@ export class Rows {
 const POINT = [3, 3, 4, 1]; // numbers for the place, normal, paint and part of each corner
 const FIRST = POINT.length; // where the numbers of each copy begin
 
-const REACHES = 2.5; // tiles from the spot of a copy to its farthest corner, at most
+export const REACHES = 2.5; // tiles from the spot of a copy to its farthest corner, at most
 
 /** One solid, drawn as many times as there are rows, in a single call. */
 export class Model {
@@ -128,13 +146,14 @@ export class Model {
 
   /**
    * Each row begins with the spot: x, height and y. With a camera those that only cast their shadows into its
-   * picture come last, and are left out when the eye looks.
+   * picture come last, and are left out when the eye looks. `shown`: how many come first, where that is known.
    */
-  load(rows, camera = null) {
+  load(rows, camera = null, shown = undefined) {
     const { gl } = this;
     this.copies = this.shown = rows.length;
     if (!rows.length) return;
-    if (camera) this.shown = rows.first((x, height, y) => camera.shows(x, height, y, REACHES));
+    if (shown !== undefined) this.shown = shown;
+    else if (camera) this.shown = rows.first((x, height, y) => camera.shows(x, height, y, REACHES));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rows);
     gl.bufferData(gl.ARRAY_BUFFER, rows.filled, gl.DYNAMIC_DRAW);
   }
@@ -183,6 +202,13 @@ export class Surface {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers[1]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+  }
+
+  /** Puts others in the place of those corners from number `at` on. */
+  put(at, corners) {
+    const { gl } = this;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
+    gl.bufferSubData(gl.ARRAY_BUFFER, at * 4, corners);
   }
 
   drop() {
@@ -248,23 +274,41 @@ export class Patches {
         const [x, y] = [Math.min(w - 1, Math.max(0, (t % w) + i)), Math.min(h - 1, Math.max(0, ((t / w) | 0) + j))];
         squares.add((y - (y % PIECE)) * w + x - (x % PIECE));
       }
-    for (const t of squares) this.square(land, t % w, (t / w) | 0);
-    this.join();
+    let fits = true;
+    for (const t of squares) {
+      const { at, room } = this.parts.get(t);
+      this.square(land, t % w, (t / w) | 0);
+      const part = Object.assign(this.parts.get(t), { at, room });
+      fits &&= part.corners.length <= room;
+      if (fits) this.surface.put(at, this.filled(part));
+    }
+    if (!fits) this.join();
   }
 
-  /** Makes one surface of all squares. Every four corners are a quad, of two triangles. */
+  /** The corners of a square, and nothing in the rest of its room. */
+  filled({ corners, room }) {
+    const all = new Float32Array(room);
+    all.set(corners);
+    return all;
+  }
+
+  /** Makes one surface of all squares, each with some room to spare. Every four corners are a quad, of two triangles. */
   join() {
     const parts = [...this.parts.values(), this.last];
-    const all = new Float32Array(parts.reduce((n, { corners }) => n + corners.length, 0));
-    const quads = all.length / this.wide / 4;
+    const quad = 4 * this.wide;
+    let at = 0;
+    for (const part of parts) {
+      const quads = part.corners.length / quad;
+      part.at = at;
+      part.room = quads && part !== this.last ? (Math.ceil(quads * SPARE) + 16) * quad : part.corners.length;
+      at += part.room;
+    }
+    const all = new Float32Array(at);
+    for (const part of parts) all.set(part.corners, part.at);
+    const quads = at / quad;
     const triangles = new Uint32Array(quads * 6);
     for (let q = 0; q < quads; q++) for (let k = 0; k < 6; k++) triangles[q * 6 + k] = q * 4 + SPLIT[k];
-    let at = 0;
-    this.pieces = parts.map(({ corners, x, y }) => {
-      all.set(corners, at);
-      at += corners.length;
-      return { x, y, first: ((at - corners.length) / this.wide / 4) * 6, count: (corners.length / this.wide / 4) * 6 };
-    });
+    this.pieces = parts.map(({ x, y, at, room }) => ({ x, y, first: (at / quad) * 6, count: (room / quad) * 6 }));
     this.beyond = this.pieces.pop();
     this.pieces = this.pieces.filter(({ count }) => count);
     this.surface.load(all, triangles);
@@ -276,6 +320,7 @@ export class Patches {
     if (this.beyond.count) this.surface.draw(this.beyond.first, this.beyond.count);
   }
 }
+const SPARE = 1.25; // times the room that a square of the surface needs, it gets
 const SPLIT = [0, 1, 2, 0, 2, 3]; // the corners of a quad, in turn around it
 
 /** A picture whose pixels are the colours of tiles. Each keeps a texture unit of its own. */

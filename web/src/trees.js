@@ -1,7 +1,8 @@
 // Forest: trees in groups wherever the ground is forest and nobody has built or dug. Scenery, but it stands
 // for something real: wood to build with, and cover.
 
-import { Model, Rows } from "./gl.js";
+import { finish } from "./chores.js";
+import { Model, REACHES, Rows } from "./gl.js";
 import { FOREST, MARSH } from "./names.js";
 import { COPY, STANDING, Solid, own, programs } from "./solids.js";
 import { chance, mix, rgb } from "./theme.js";
@@ -14,10 +15,11 @@ const [BARREN, LYING] = [2, 3]; // places of the leafless and of fallen trunks a
 const EACH = 3; // trees on a tile of forest, at most
 const SAPLING = 0.2; // size of the youngest, next to a grown tree
 const SMOULDERS = 4; // ticks after which they are looked at anew where trees were cut or burn
-const LATELY = 0.5; // and seconds, however fast the clock runs
+const RESTS = 1.2; // seconds between two times that they are planted, however fast the clock runs
 const FELLED = 0.15; // of the wood on a tile
 const BROWN = rgb(TWIG).map((c) => c / 255);
 const BLACK = [0.13, 0.11, 0.1]; // what fire leaves of them
+const SQUARE = 8; // tiles along a square of the land whose trees are drawn or not, all of them
 const EVERY = 40; // ticks after which their leaves are coloured anew
 const LIES = 0.05; // of the wood on a tile, from where on a trunk shows that fell
 const AGED = 0.35; // how much larger the oldest are than the youngest that are full grown
@@ -108,78 +110,112 @@ export class Trees {
       near: new Model(gl, solid, COPY),
       far: new Model(gl, simple[k], COPY),
       rows: new Rows(COPY),
-      all: [],
+      all: new Float32Array(0),
     }));
+    this.squares = [];
   }
 
-  /** Only those that can be seen are drawn. */
-  gather(view, dt, still) {
+  /** Only those that can be seen are drawn, a square of the land at a time. `rests`: the eye does not move. */
+  gather(view, dt, still, rests) {
     // While somebody looks for a place to build they are cut short, so that one sees the squares.
     const short = view.grid?.low ? SHORT : 1;
-    if (!this.plant(view) && still && this.short === short) return;
-    this.short = short;
-    for (const kind of this.kinds) {
+    this.plant(view);
+    if (!this.fresh && rests && this.short === short) return;
+    Object.assign(this, { short, fresh: false });
+    const { camera } = view;
+    const seen = this.squares.filter(({ x, high, y }) => camera.shows(x, high, y, SQUARE));
+    // Those of which only the shadows could show come last: see Model.load.
+    const near = seen.filter(({ x, high, y }) => camera.shows(x, high, y, SQUARE / 2 + REACHES));
+    const beside = seen.filter((square) => !near.includes(square));
+    this.kinds.forEach((kind, k) => {
       const { rows, all } = kind;
-      kind.model = view.camera.distant ? kind.far : kind.near;
+      kind.model = camera.distant ? kind.far : kind.near;
       rows.clear();
-      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) {
-        const [x, high, y, size, ...rest] = tree;
-        rows.add(x, high, y, size * short, ...rest);
+      for (const { from, to } of near) rows.copy(all, from[k], to[k]);
+      const shown = rows.length;
+      for (const { from, to } of beside) rows.copy(all, from[k], to[k]);
+      if (short !== 1) for (let at = 3; at < rows.length * COPY; at += COPY) rows.numbers[at] *= short;
+      kind.model.load(rows, camera, shown);
+    });
+  }
+
+  /** Works out anew where trees stand and in which colour, if anything has changed. */
+  plant(view) {
+    const { now, land, built: homes, chores } = view;
+    const begin = () => {
+      Object.assign(this, { land, homes, tick: now.tick, woods: now.trees, looked: now.trees });
+      return this.grow(view);
+    };
+    if (this.land !== land) return finish(begin());
+    const since = Math.abs(now.tick - this.tick);
+    const due = this.homes !== homes || since >= EVERY || (since >= SMOULDERS && this.felled(now, chores));
+    if (due) chores.begin("trees", RESTS, begin);
+  }
+
+  /** A little at a time, and the old ones stand until all of the new do. */
+  *grow({ now, land, year }) {
+    const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
+    const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
+    const { width: w, height: h } = land;
+    const [all, squares] = [this.kinds.map(() => []), []];
+    this.growing = all;
+    for (let y0 = 0; y0 < h; y0 += SQUARE)
+      for (let x0 = 0; x0 < w; x0 += SQUARE) {
+        const from = all.map((rows) => rows.length / COPY);
+        for (let y = y0; y < Math.min(h, y0 + SQUARE); y++)
+          for (let x = x0; x < Math.min(w, x0 + SQUARE); x++) if (!built.has(y * w + x)) this.tile(now, land, y * w + x, autumn, year);
+        const to = all.map((rows) => rows.length / COPY);
+        const [x, y] = [x0 + SQUARE / 2, y0 + SQUARE / 2];
+        if (to.some((n, k) => n > from[k])) squares.push({ x, y, high: land.at(x, y), from, to });
+        yield;
       }
-      kind.model.load(rows, view.camera);
+    this.kinds.forEach((kind, k) => (kind.all = Float32Array.from(all[k])));
+    Object.assign(this, { squares, fresh: true });
+  }
+
+  /** Whatever stands or lies on tile t. */
+  tile(now, land, t, autumn, year) {
+    const kind = land.kind[t];
+    const wood = now.trees?.[t] ?? (kind === FOREST ? 1 : 0);
+    const lies = now.fallen?.[t] > LIES;
+    if (!lies && !(wood > 0) && !now.char.size) return;
+    if (now.beds.has(t)) return;
+    if (lies) this.lie(t, now.fallen[t]);
+    const burnt = now.char.has(t);
+    if (kind === MARSH || !(wood > 0 || burnt)) return;
+    const aged = 1 + AGED * (Math.min(1, now.old?.[t] ?? 0.5) - 0.5);
+    const dark = 0.8 * (now.char.get(t) ?? 0);
+    if (kind === FOREST)
+      stands(land, t, wood).forEach(({ at, size }, k) => {
+        const large = (0.75 + 0.5 * chance(t, 30 + k)) * aged;
+        if (size > SAPLING) this.stand(t, k, at, large * size, autumn, year, dark);
+        else if (burnt) this.snag(t, k, at, large);
+        else if (size > 0) this.stand(t, k, at, large * SAPLING, autumn, year);
+      });
+    else if (wood > 0) {
+      const { at, size } = planted(land, t, wood);
+      this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
     }
   }
 
-  /** Works out anew where trees stand and in which colour, if anything has changed. Returns whether it has. */
-  plant({ now, land, year, built: homes, moves }) {
-    const known = this.land === land && this.homes === homes;
-    const since = Math.abs(now.tick - this.tick);
-    const lately = since < SMOULDERS || moves.time - this.time < LATELY || now.trees === this.woods;
-    if (known && since < EVERY && (lately || !this.felled(now))) return false;
-    this.time = moves.time;
-    // Not in the same frame in which the ground is painted.
-    Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
-    const built = new Set(now.house.filter((_, h) => now.strength[h] > 0));
-    const autumn = Math.max(0, 1 - Math.abs(year - 0.55) / 0.2);
-    this.woods = now.trees;
-    this.kinds.forEach((kind) => (kind.all = []));
-    land.kind.forEach((kind, t) => {
-      const wood = now.trees?.[t] ?? (kind === FOREST ? 1 : 0);
-      if (built.has(t) || now.beds.has(t)) return;
-      if (now.fallen?.[t] > LIES) this.lie(t, now.fallen[t]);
-      if (kind === MARSH || !(wood > 0 || now.char.has(t))) return;
-      const aged = 1 + AGED * (Math.min(1, now.old?.[t] ?? 0.5) - 0.5);
-      const [dark, burnt] = [0.8 * (now.char.get(t) ?? 0), now.char.has(t)];
-      if (kind === FOREST)
-        stands(land, t, wood).forEach(({ at, size }, k) => {
-          const large = (0.75 + 0.5 * chance(t, 30 + k)) * aged;
-          if (size > SAPLING) this.stand(t, k, at, large * size, autumn, year, dark);
-          else if (burnt) this.snag(t, k, at, large);
-          else if (size > 0) this.stand(t, k, at, large * SAPLING, autumn, year);
-        });
-      else if (wood > 0) {
-        const { at, size } = planted(land, t, wood);
-        this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
-      }
-    });
-    return true;
-  }
-
-  /** Whether somewhere much less stands than at the last look: people cut it, or it burns. */
-  felled({ trees }) {
-    return trees?.some((wood, t) => wood < this.woods[t] - FELLED) ?? false;
+  /** Whether somewhere much less stands than when they were planted: people cut it, or it burns. */
+  felled({ trees }, chores) {
+    if (!trees || trees === this.looked || !chores.turn("felled", RESTS / 2)) return false;
+    this.looked = trees;
+    for (let t = 0; t < trees.length; t++) if (trees[t] < this.woods[t] - FELLED) return true;
+    return false;
   }
 
   /** What lies on tile t of trees that fell: the longer it has lain the smaller and the greener. */
   lie(t, much) {
     const [x, y] = this.land.centre(t).map((c, side) => c + 0.5 * (chance(t, 90 + side) - 0.5));
     const size = 0.5 + 0.6 * Math.min(1, much);
-    this.kinds[LYING].all.push([x, this.land.at(x, y), y, size, ...mix(MOSS, BROWN, Math.min(1, 1.5 * much)), chance(t, 92) * 6]);
+    this.growing[LYING].push(x, this.land.at(x, y), y, size, ...mix(MOSS, BROWN, Math.min(1, 1.5 * much)), chance(t, 92) * 6);
   }
 
   /** What a fire leaves of a tree. */
   snag(t, k, [x, y], size) {
-    this.kinds[BARREN].all.push([x, this.land.at(x, y) - 0.03, y, size * 0.85, ...BLACK, chance(t, 70 + k) * 6]);
+    this.growing[BARREN].push(x, this.land.at(x, y) - 0.03, y, size * 0.85, ...BLACK, chance(t, 70 + k) * 6);
   }
 
   /** One tree, the k-th on its tile. `dark`: how much soot is on it. */
@@ -191,7 +227,7 @@ export class Trees {
     const colour = mix(leaf, mix(...AUTUMN, chance(t, 60 + k)), turns).map((c) => c / 255);
     const shift = 0.05 * (chance(t, 80 + k) - 0.5); // not all on one day
     const bare = !kind && year > BARE[0] + shift && year < BARE[1] + shift;
-    this.kinds[bare ? BARREN : kind].all.push([x, land.at(x, y) - 0.03, y, size, ...mix(bare ? BROWN : colour, BLACK, dark), chance(t, 70 + k) * 6]);
+    this.growing[bare ? BARREN : kind].push(x, land.at(x, y) - 0.03, y, size, ...mix(bare ? BROWN : colour, BLACK, dark), chance(t, 70 + k) * 6);
   }
 
   draw(scene) {

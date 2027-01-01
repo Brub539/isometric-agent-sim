@@ -35,12 +35,16 @@ impl World {
         if !self.set.has(DISEASE) {
             return;
         }
+        if self.decays {
+            self.fall_ill();
+            return self.fall_ill_among_beasts();
+        }
         for i in 0..self.agents.len() {
             let open = self.agents.sick[i] == 0 && self.agents.immune[i] == 0;
             if self.agents.energy[i] <= 0.0 || !open {
                 continue;
             }
-            let mut spared = 1.0 - SPILLOVER;
+            let mut spared = 1.0 - SPILLOVER * self.bad_air(self.ground(i));
             self.crowd.each(self.agents.x[i], self.agents.y[i], CONTACT_REACH, |j| {
                 let near = self.apart2(i, j) <= CONTACT_REACH * CONTACT_REACH;
                 if j != i && self.agents.sick[j] > 0 && self.agents.energy[j] > 0.0 && near {

@@ -111,6 +111,7 @@ fn a_home_burns_down_unless_somebody_pours() {
     let left_on = |seed: u64, pails: usize| {
         let (mut w, t) = (seed..).find_map(|seed| meadow_on(seed, 0)).unwrap();
         w.agents.home[0] = t as i32;
+        w.has_buckets = false; // how much more a building takes since then is in buckets.rs
         while w.roof(t) < HOUSE {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
             build!(w, 0, t);
@@ -126,15 +127,16 @@ fn a_home_burns_down_unless_somebody_pours() {
         w.roof(t)
     };
     // Where the wind carries it is chance, so several are lit.
-    let left = |pails| (0..8).map(|k| left_on(1 + 20 * k, pails)).sum::<f64>() / 8.0;
+    let left = |pails| (0..24).map(|k| left_on(1 + 20 * k, pails)).sum::<f64>() / 24.0;
     assert!(left(0) < 0.1, "{} is left", left(0));
     assert!(left(3) > 0.6 * HOUSE, "{} is left", left(3));
 }
 
 #[test]
 fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
-    let hurt = |grass: f64, asleep: i32| {
+    let hurt_with = |beside: bool, grass: f64, asleep: i32| {
         let (mut w, t) = meadow(0);
+        w.has_buckets = beside; // with buckets, the heat of a blaze also hurts whoever stands beside it
         w.agents.home[0] = t as i32;
         while w.roof(t) < SOUND_HUT {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
@@ -149,7 +151,9 @@ fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
         (0..10).for_each(|_| w.burn_on());
         (w.agents.hurt[0], w.agents.asleep[0])
     };
+    let hurt = |grass, asleep| hurt_with(false, grass, asleep);
     assert_eq!(hurt(0.0, 0).0, 0.0);
+    assert!(hurt_with(true, 0.0, 0).0 < 0.05, "next to nothing from beside");
     let (wound, asleep) = hurt(0.0, 20);
     assert!(wound > 0.0 && wound < 0.1 && asleep == 0, "one tick of it wakes: {wound}");
     assert!(hurt(1.0, 0).0 > 0.1, "grass burns all around");
@@ -310,6 +314,8 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
 fn a_crop_makes_more_food_of_the_same_soil() {
     let food = |care: f64, tilled: f64| {
         let (mut w, t) = meadow(0);
+        // With a harvest most of it stands in the ears, see harvest.rs.
+        w.harvests = false;
         if w.tiles.plant_at[t] >= 0 {
             w.uproot(w.tiles.plant_at[t] as usize);
         }
@@ -370,7 +376,7 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     }
     w.sprout(t, seed, 0.6, -2);
     let meat =
-        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0, dry: 0.0 };
+        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0, dry: 0.0, foul: 0.0 };
     w.lay(t, meat);
     w.agents.gut[0] = 0.0;
     w.eat(0, t);

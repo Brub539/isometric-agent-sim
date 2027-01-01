@@ -80,7 +80,7 @@ float noise(vec2 p) {
 /** The share of the sun that reaches a point. */
 float sunlit(vec3 at, vec3 normal) {
   vec3 p = (sunView * vec4(at + normal * shadePixel * 1.6, 1)).xyz * 0.5 + 0.5;
-  if (max(abs(p.x - 0.5), abs(p.y - 0.5)) > 0.495) return 1.0;
+  if (max(abs(p.x - 0.5), abs(p.y - 0.5)) > 0.495 || p.z > 1.0) return 1.0; // nobody looked so far for shade
   vec2 step = 0.75 / vec2(textureSize(shade, 0));
   float sum = 0.0;
   for (int k = 0; k < 4; k++) {

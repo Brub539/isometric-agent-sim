@@ -2,6 +2,7 @@
 // lived ahead. Where it can't live as fast as it should, the clock goes as fast as the island does.
 
 const LOOKS = 30; // at the island in a second, at most
+const FEWER = 14; // where the page has all it can do to draw them
 const SPARE = 1.15; // times as fast as the island lives, the clock tries to go, so that no look has to wait
 const LATELY = 0.2; // how much a look weighs in how fast the island lives
 const COUNTS = 1; // seconds over which it counts how fast it really goes
@@ -32,9 +33,10 @@ export class Pulse {
     if (speed !== this.speed) this.count(null);
     this.speed = speed;
     const { engine } = this;
-    const ticks = Math.max(1, Math.round(speed / LOOKS));
+    const looks = this.late ? FEWER : LOOKS;
+    const ticks = Math.max(1, Math.round(speed / looks));
     // What was still lived ahead for a faster clock goes by at the pace of that one.
-    const pace = Math.max(Math.min(speed, this.can * SPARE), this.span > ticks ? this.span * LOOKS : 0);
+    const pace = Math.max(Math.min(speed, this.can * SPARE), this.span > ticks ? this.span * looks : 0);
     this.at += dt * pace;
     this.passed += dt;
     while (this.at >= this.span && engine.ahead.length && !this.over) {

@@ -13,7 +13,8 @@ impl World {
         if !self.set.has(HERDS) || self.agents.gut[i] >= GUT * self.agents.mass[i] {
             return None;
         }
-        self.nearest_animal(i, REACH, |a| self.gives_milk(a))
+        // What others keep is theirs.
+        self.nearest_animal(i, REACH, |a| self.gives_milk(a) && (self.animals.owner[a] < 0 || self.is_our_animal(i, a)))
     }
 
     /// Drinks from her. What feeds i comes out of what she lives on.
@@ -66,13 +67,14 @@ impl World {
         let mut count = 0;
         self.game_near.each(w.x[a], w.y[a], 3.0, |b| {
             let near = (w.x[b] - w.x[a]).abs().max((w.y[b] - w.y[a]).abs()) < 3.0;
-            count += (b != a && near && w.food[b] > 0.0 && w.kind[b] == GRAZER) as usize;
+            count += (b != a && near && w.food[b] > 0.0 && w.kind[b] == w.kind[a]) as usize;
         });
         (count as f32 / HERD_OF).min(1.0)
     }
 
     /// Grass and dung on tile t as a mind sees them from as near as that.
     pub(super) fn describe_ground(&self, t: usize, near: f32, place: &mut [f32; PLACE]) {
+        self.see_bodies(t, near, place);
         if self.set.has(HERDS) {
             place[P_GRASS] = near * self.tiles.grass[t] as f32;
             place[P_DUNG] = near * (self.tiles.dung[t] / ARMFUL).min(1.0) as f32;
@@ -87,7 +89,15 @@ impl World {
 
     /// What can be seen of animal a from as near as that.
     pub(super) fn describe_animal(&self, a: usize, near: f32, place: &mut [f32; PLACE]) {
-        if !self.set.has(HERDS) || self.animals.kind[a] != GRAZER {
+        if self.animals.sick[a] > 0 {
+            place[P_SICK] = near;
+        }
+        match self.animals.kind[a] {
+            BOAR => place[P_BOAR] = near,
+            SNAKE => place[P_SNAKE] = near,
+            _ => {}
+        }
+        if !self.set.has(HERDS) || !self.is_livestock(a) {
             return;
         }
         place[P_CALM] = near * self.animals.calm[a] as f32;
@@ -102,8 +112,12 @@ impl World {
         if !self.set.has(HERDS) {
             return;
         }
+        if self.circle.on && self.agents.home[i] >= 0 {
+            me[S_HERD] = (self.herd_at_home(i).len() as f32 / HERD_OF).min(2.0);
+            me[S_PEN] = self.pen_of(i).map_or(0.0, |p| self.pen_stands(p)) as f32;
+        }
         me[S_DUNG] = (self.agents.dung[i] / ARMFUL) as f32;
-        let Some(a) = self.wild_neighbour(i).filter(|&a| self.animals.kind[a] == GRAZER) else {
+        let Some(a) = self.wild_neighbour(i).filter(|&a| self.is_livestock(a)) else {
             return;
         };
         me[S_PREY] = 1.0;
@@ -117,7 +131,7 @@ impl World {
 
     /// How far a grazer's wounds are from bringing it down: 0 for unhurt, 1 for about to fall.
     fn bleeds(&self, a: usize) -> f32 {
-        let falls = TOUGH[GRAZER as usize] * self.grown(a);
+        let falls = TOUGH[self.animals.kind[a] as usize] * self.grown(a);
         (self.animals.hurt[a] / falls).min(1.0) as f32
     }
 }

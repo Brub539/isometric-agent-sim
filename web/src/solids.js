@@ -9,7 +9,7 @@ import { rgb } from "./theme.js";
 export const own = (tone = "#ffffff", share = 1) => [...rgb(tone).map((c) => c / 255), share];
 const paint = (colour) => (typeof colour === "string" ? own(colour, 0) : colour);
 
-const CORNER = 11; // numbers for each: place, normal, paint and part
+export const CORNER = 11; // numbers for each: place, normal, paint and part
 const minus = (a, b) => a.map((c, k) => c - b[k]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => v.map((c) => c / (Math.hypot(...v) || 1));
@@ -178,6 +178,9 @@ void main() {
   }
   float snow = snowy * texture(ground, at.xz / size).a * smoothstep(0.35, 0.75, up.y);
   colour = vec4(shine(mix(seen, vec3(0.95, 0.965, 0.98), snow), at, up, open), 1);
+#ifdef PLAIN
+  colour = vec4(tone, 1);
+#endif
 #ifdef VEILS
   colour.a = 1.0 - fade;
 #endif
@@ -187,12 +190,12 @@ void main() {
 /**
  * The two programs of a kind of solid: one to see it, one for its shadow. `shape` is a main for the
  * corners that ends in settle(). A solid that `fades` lets go of single pixels; through one that `veils`
- * one sees what is behind it, if it is drawn last and blended.
+ * one sees what is behind it, if it is drawn last and blended. A `plain` one is a sign, in its colour whatever the light.
  */
-export function programs(gl, shape, { fades = false, veils = false } = {}) {
+export function programs(gl, shape, { fades = false, veils = false, plain = false } = {}) {
   const shade = fades ? `#define SHADE\n#define FADES\n${FRAGMENT}` : "void main() {}";
   return {
-    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : veils ? "#define VEILS\n" : "") + FRAGMENT),
+    lit: new Program(gl, VERTEX + shape, (fades ? "#define FADES\n" : veils ? "#define VEILS\n" : plain ? "#define PLAIN\n" : "") + FRAGMENT),
     shade: new Program(gl, VERTEX + shape, shade),
   };
 }
@@ -203,6 +206,7 @@ export const COPY = 8; // numbers for each copy of a solid that stands still: it
  * go away in the distance. */
 export const STANDING = `
 uniform float sway, nearby;
+uniform vec2 wind;
 uniform vec4 clearing;
 void main() {
   float gone = spot.w < 0.0 ? 0.0 : smoothstep(nearby * 0.75, nearby, distance(eye, spot.xyz));
@@ -214,6 +218,8 @@ void main() {
   float hides = smoothstep(-0.8, 0.1, before) * (1.0 - smoothstep(r * 3.0, r * 5.0, before));
   size *= 1.0 - clearing.w * hides * (1.0 - smoothstep(r * 0.9, r * 1.3, beside));
   vec3 p = point;
-  p.xz += sway * 0.03 * p.y * p.y * sin(time * 1.4 + spot.xz * 0.7);
+  // They lean with the wind, and gusts run through them.
+  vec2 lean = spin(wind, -dress.w);
+  p.xz += sway * p.y * p.y * (0.03 * sin(time * 1.4 + spot.xz * 0.7) + 0.035 * lean * (1.0 + 0.8 * sin(time * 2.1 - (spot.x + spot.z) * 0.5)));
   settle(p, facing, size);
 }`;

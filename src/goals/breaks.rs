@@ -19,6 +19,8 @@ const FROM_HERE: u32 = 3 * NEEDS as u32;
 const ALARMS: u32 = 22;
 /// A wound that nobody overlooks. The kick of a deer is less.
 const BLOW_FELT: f64 = 0.08;
+/// Nor a smell of the dead like this.
+const SMELT_FROM: f64 = 0.2;
 
 /// How many of these steps have been taken, downwards or upwards.
 fn below(steps: &[f64], v: f64) -> u32 {
@@ -71,14 +73,36 @@ impl World {
         there && !self.safe(i, false)
     }
 
+    /// Does i see a home burn, or smoke over its own or over the store of its village?
+    fn sees_fire(&self, i: usize) -> bool {
+        if !self.has_buckets || self.blazes.is_empty() {
+            return false;
+        }
+        let here = self.tile(i);
+        let theirs = |t: usize| self.agents.home[i] == t as i32 || self.village_of(i).is_some_and(|v| self.villages.tile[v] as usize == t);
+        self.blazes.iter().any(|&b| {
+            let t = self.heart(b as usize);
+            self.tiles.home[t] >= 0 && {
+                let far = self.gap_to(i, t);
+                far <= self.sight() && self.clear_view(here, t) || far <= SMOKE_SEEN && theirs(t)
+            }
+        })
+    }
+
     /// The bits that are looked at only now and then.
     fn alarms_now(&self, i: usize) -> u32 {
+        if self.is_below(i) {
+            return 0;
+        }
         let home = usize::try_from(self.agents.home[i]).ok().and_then(|t| self.home_on(t));
         let raided = home.is_some_and(|h| {
             let (hx, hy) = self.map.grid.centre(self.homes.tile[h] as usize);
             self.raided(h) && (hx - self.agents.x[i]).hypot(hy - self.agents.y[i]) <= EARSHOT
         });
-        self.frightened(i) as u32 | (raided as u32) << 1 | self.cry(i) << 2 | (self.trespassed(i) as u32) << 4
+        // From a boat under way one sees hunters and strangers ashore, and neither comes nearer.
+        let under_way = self.aboard(i).is_some_and(|b| !self.boats.tied[b]);
+        (!under_way && self.frightened(i)) as u32 | (raided as u32) << 1 | self.cry(i) << 2 | ((!under_way && self.trespassed(i)) as u32) << 4 | (self.sees_fire(i) as u32) << 5
+            | ((self.tiles.reek[self.tile(i)] > SMELT_FROM) as u32) << 6
     }
 
     /// i has thought about how things are.
@@ -92,17 +116,26 @@ impl World {
     pub fn stirred(&mut self, i: usize) -> Option<u8> {
         let a = &self.agents;
         if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] {
+            self.startled[0] += (self.agents.job[i] >= 0) as u32;
             return Some(STARTLED);
         }
         if a.ordered[i] {
-            let dying = a.energy[i] < 0.1 * a.cap[i] || a.water[i] <= 0.0 || a.hurt[i] > 0.6;
+            let bears = a.bears[i] >= 0 && self.is_below(i);
+            let [food, water] = if bears { TURNS_BACK } else { [0.1, 0.0] };
+            let dying = a.energy[i] < food * a.cap[i] || a.water[i] <= water * WATER_FULL || a.hurt[i] > 0.6;
             return dying.then_some(IN_NEED);
+        }
+        // Whoever has begun to see to the dead brings that to an end, unless their own need is great.
+        if matches!(a.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) || self.drives && (a.goal[i] == DRIVE && a.plan[i] != -1 || self.has_on_rope(i)) {
+            let need = a.energy[i] < 0.3 * a.cap[i] || a.water[i] < 0.15 * WATER_FULL || a.hurt[i] > 0.35 || a.core[i] < CHILLED[1];
+            return if need { Some(IN_NEED) } else { (self.cry(i) > 1).then_some(CALLED) };
         }
         let (was, now) = (a.minds[i], self.minds_now(i));
         let mut eased = was;
         for k in 0..NEEDS {
             let (old, new) = (was >> (3 * k) & 7, now >> (3 * k) & 7);
-            if new > old {
+            // Whoever was sent somewhere does not turn back at the first pang.
+            if new > old && (new > 1 || !a.sent[i]) {
                 return Some(IN_NEED);
             }
             // What got better can get worse again.
@@ -112,9 +145,13 @@ impl World {
         if (was ^ now) >> FROM_HERE & 3 != 0 {
             return Some(NEW_HOUR);
         }
-        if (self.tick + i as i32) % LOOKS_UP == 0 {
+        if (self.tick + i as i32) % LOOKS_UP == 0 && !self.is_below(i) {
             let (old, new) = (was >> ALARMS, self.alarms_now(i));
-            if new & !old & 0b10011 != 0 {
+            // Strangers on their land and a smell of the dead don't stop those who are at work: that waits until the step is done.
+            let heeds = if self.has_chores && self.is_at_work(i) { 0b0100011 } else { 0b1110011 };
+            if new & !old & heeds != 0 {
+                let what = (new & !old & heeds).trailing_zeros() as usize;
+                self.startled[1 + what] += (self.agents.job[i] >= 0) as u32;
                 return Some(STARTLED);
             }
             if new >> 2 & 3 > old >> 2 & 3 {
@@ -122,7 +159,7 @@ impl World {
             }
             self.agents.minds[i] = self.agents.minds[i] & ((1 << ALARMS) - 1) | new << ALARMS;
         }
-        if self.is_called(i) {
+        if self.is_called(i) || self.is_warned(i) {
             return Some(CALLED);
         }
         let a = &self.agents;
@@ -146,8 +183,11 @@ impl World {
         let long = between(PATIENCE, a.patient[i]);
         let long = match a.goal[i] {
             NAP => return i32::MAX,
+            MINE | SHORE_UP | LAY_TRACK if a.job[i] >= 0 || a.sent[i] => return i32::MAX,
             IDLE | VISIT => long * LINGERS,
             ATTACK | RAID => long * FIGHTS_ON,
+            // Who is hired walks to the work and back again before asking whether to go on.
+            _ if a.job[i] >= 0 || self.has_chores && a.chore[i] >= 0 && self.at_chore(i) => long * HIRED_STAYS,
             _ => long,
         };
         long as i32

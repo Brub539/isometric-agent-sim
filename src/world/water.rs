@@ -17,7 +17,17 @@ impl World {
         if self.stirred {
             self.turn_rivers();
         }
+        self.freeze_lakes(ticks);
+        self.rise_and_fall();
+        self.fish_run();
+        self.drift_fog();
         let mut arrives = vec![0.0; self.waters.len()];
+        for &t in &self.map.springs {
+            if let Ok(k) = usize::try_from(self.map.pool[t as usize]) {
+                // A hot one steams away faster.
+                arrives[k] += ticks * SPRING_GIVES * if self.map.hot.contains(&t) { 2.0 } else { 1.0 };
+            }
+        }
         for k in 0..self.waters.len() {
             let pool = &self.map.pools[k];
             let (tiles, down) = (pool.tiles.len() as f64, pool.down);
@@ -42,13 +52,19 @@ impl World {
     /// A pool shrinks to its lowest tiles, and may freeze over.
     pub(super) fn show_water(&mut self, k: usize) {
         let left = self.waters[k].ceil() as usize;
+        let lake = self.map.lake_of(k).filter(|_| !self.frost.is_empty());
         for j in 0..self.map.pools[k].tiles.len() {
             let t = self.map.pools[k].tiles[j] as usize;
             let cold = self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season();
-            let ice = self.map.pools[k].still && cold < FREEZING && self.set.has(TEMPERATURE);
+            let cold = cold + self.map.steams(t, cold);
+            let ice = match lake {
+                Some(lake) => self.ice_holds(lake, t) > 0.0,
+                None => self.map.pools[k].still && cold < FREEZING && self.set.has(TEMPERATURE),
+            };
             let state = (j < left && !ice, j < left && ice);
             if state != (self.tiles.wet[t], self.tiles.ice[t]) {
                 (self.tiles.wet[t], self.tiles.ice[t]) = state;
+                self.shores.stale = true;
                 self.mark(t);
             }
         }
@@ -73,7 +89,7 @@ impl World {
         let breaks = || {
             self.agents.tool[i] >= ICE_PICK || self.fire_near(self.agents.x[i], self.agents.y[i])
         };
-        let open = |n: usize| self.tiles.wet[n] || (self.tiles.ice[n] && breaks());
+        let open = |n: usize| self.tiles.wet[n] || self.tiles.ice[n] && (breaks() || self.hole_is_open(n));
         let mut found = open(t).then_some(t);
         self.map.grid.sides(t, |n| found = found.or_else(|| open(n).then_some(n)));
         found
@@ -81,7 +97,7 @@ impl World {
 
     /// Takes water out of the pool that a tile belongs to.
     pub fn draw(&mut self, t: usize, amount: f64) {
-        let k = self.map.pool[t] as usize;
+        let Ok(k) = usize::try_from(self.map.pool[t]) else { return };
         self.waters[k] = (self.waters[k] - amount / POOLFUL).max(0.0);
     }
 }

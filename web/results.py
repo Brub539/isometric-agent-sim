@@ -157,9 +157,10 @@ def beats(j):
     """The main result: people beside chance, the untrained and written rules, on the same islands."""
     trained = [j.of(n) for n in j.whole]
     rows = []
+    before = [("Untrained brains", [j.of(n, 0) for n in j.whole], None)] if all(j.of(n, 0) for n in j.whole) else []
     for name, groups, tone in [
         ("Random choice", [j.of("lot")], None),
-        ("Untrained brains", [j.of(n, 0) for n in j.whole], None),
+        *before,
         ("Written rules", [j.of("rules")], 1),
         ("Trained brains" if len(trained) > 1 else "This brain", trained, 0),
     ]:
@@ -189,6 +190,8 @@ def learning(j):
     size = 96
     trainings = j.whole
     points = j.points()
+    if len(points) < 2:  # only the finished brains were judged
+        return
     x, unit = j.clock()
     each = [[j.people(j.of(n, p, size)) for p in points] for n in trainings]
     middle = [mean(v) for v in zip(*each)]
@@ -203,7 +206,7 @@ def learning(j):
     series = [*lines, {"name": "Rules", "tone": 1, "y": [round(rules, 1)] * len(x)}, {"name": "Trained", "tone": 0, "y": [round(v, 1) for v in middle]}]
     thin = "Thin lines are the separate trainings. " if lines else ""
     note = f"{thin}Unseen islands of {size} by {size} tiles."
-    return {"kind": "lines", "title": title, "note": note, "xName": unit.capitalize(), "yName": "People for every 100 who landed", "x": [round(v, 2) for v in x], "series": series}
+    yield {"kind": "lines", "title": title, "note": note, "xName": unit.capitalize(), "yName": "People for every 100 who landed", "x": [round(v, 2) for v in x], "series": series}
 
 
 def sizes(j):
@@ -273,7 +276,11 @@ def deeds(j):
         learned.append({**row, "mark": round(x[k - 1] + share * (x[k] - x[k - 1]), 2)})
     learned.sort(key=lambda r: r["mark"])
     chance = "1× is as often as by chance."
-    if learned:
+    if learned and len(points) < 2:
+        title = f"They have learned when to {listed(learned, 'and')}"
+        note = f"Chosen more often than by chance where it helps, and clearly less where it does not. {chance}"
+        yield {"kind": "list", "title": title, "note": note, "rows": [{k: r[k] for k in ("name", "says", "y")} for r in learned]}
+    elif learned:
         early = sum(r["mark"] <= x[1] for r in learned)
         first, last = learned[0]["name"].lower(), learned[-1]["name"].lower()
         title = f"First they learn to {first}, last to {last}" if len(learned) > 1 else f"They have learned to {first} {next(d[1] for d in DEEDS.values() if d[0].lower() == first)}"
@@ -329,7 +336,7 @@ if __name__ == "__main__":
         del args[args.index("--play") : args.index("--play") + 2]
     folder = Path(args[0]) if args else ROOT / "results/page"
     judged = Judged(folder)
-    cards = [beats(judged), learning(judged), *deeds(judged), sizes(judged), *parts(judged), *tree(folder)]
+    cards = [beats(judged), *learning(judged), *deeds(judged), sizes(judged), *parts(judged), *tree(folder)]
     (ROOT / "web/data/results.json").write_text(json.dumps({"about": about(judged), "reward": reward(), "cards": cards}))
     for card in cards:
         print(card["title"])

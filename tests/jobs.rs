@@ -1,6 +1,6 @@
 //! What the rules about work for pay promise.
 
-use super::owners::{a_well, village, FOOD};
+use super::owners::{a_well, hut, people, village, FOOD};
 use isosim_engine::agent::hands::Food;
 use isosim_engine::constants::*;
 use isosim_engine::goals::Do;
@@ -8,17 +8,26 @@ use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
 
 /// Two neighbours with a full store, of which `planner` may offer work.
-fn board(food: f64) -> (World, usize, usize, usize, usize) {
+pub fn board(food: f64) -> (World, usize, usize, usize, usize) {
     let (mut w, t, v) = village(3);
     w.villages.keep[v] = 0.0;
+    w.agents.practice.fill([0.5; TRADES]);
     w.lay(t, Food { amount: food, ..FOOD });
     let planner = w.row_of(w.villages.planner[v]).unwrap();
     let hand = (0..3).find(|&i| i != planner).unwrap();
     (w, t, v, planner, hand)
 }
 
+/// The nearest dry tile to t with nothing on it.
+pub fn open(w: &World, t: usize) -> usize {
+    let (x, y) = w.map.grid.place(t);
+    let far = |n: usize| (w.map.grid.place(n).0 - x).abs().max((w.map.grid.place(n).1 - y).abs());
+    let free = |&n: &usize| n != t && w.map.kind[n] > FRESH && w.home_on(n).is_none() && w.tiles.work[n] < 0;
+    (0..w.map.kind.len()).filter(free).min_by_key(|&n| (far(n), n)).unwrap()
+}
+
 /// Everybody goes on with what they are at, for so many ticks; the others rest.
-fn works(w: &mut World, ticks: usize) {
+pub fn works(w: &mut World, ticks: usize) {
     for _ in 0..ticks {
         let mut acts = vec![REST; w.agents.len()];
         for i in 0..w.agents.len() {
@@ -81,7 +90,7 @@ fn a_piece_is_paid_when_it_is_done_and_fetched_from_the_store() {
 fn who_had_a_part_in_a_piece_has_a_part_in_the_pay() {
     let (mut w, t, _, planner, hand) = board(10.0);
     let other = (0..3).find(|&i| i != planner && i != hand).unwrap();
-    let k = w.offer_work(planner, HAUL_WOOD, t + 1, None, 1.0, false, 1).unwrap();
+    let k = w.offer_work(planner, CARRY, open(&w, t), None, 1.0, false, 1).unwrap();
     w.take_job(hand, k);
     // The first is at it for 30 ticks and gives up, and the other one finishes.
     for _ in 0..30 {
@@ -115,7 +124,7 @@ fn a_guard_earns_by_the_tick_until_the_planner_stops_it() {
 #[test]
 fn no_work_is_offered_that_the_store_cannot_pay() {
     let (mut w, t, v, planner, hand) = board(0.7);
-    let k = w.offer_work(planner, HAUL_WOOD, t + 1, None, 1.0, false, 4).unwrap();
+    let k = w.offer_work(planner, CARRY, open(&w, t), None, 1.0, false, 4).unwrap();
     assert!(w.can_be_hired(hand, k));
     w.villages.keep[v] = 1.0;
     w.tick = YEAR / 3;
@@ -144,21 +153,21 @@ fn a_home_that_is_built_for_somebody_is_theirs() {
 #[test]
 fn a_load_that_was_brought_for_pay_is_not_brought_twice() {
     let (mut w, t, _, planner, hand) = board(10.0);
-    let k = w.offer_work(planner, HAUL_WOOD, t + 1, None, 1.0, false, 5).unwrap();
+    let k = w.offer_work(planner, CARRY, open(&w, t), None, 1.0, false, 5).unwrap();
     w.take_job(hand, k);
     w.agents.load[hand] = 1.0;
     works(&mut w, 8);
-    assert!(w.tiles.heap_wood[t + 1] > 0.9);
+    assert!(w.tiles.heap_wood[open(&w, t)] > 0.9);
     w.take_job(hand, k);
     works(&mut w, 1);
     assert_ne!(w.agents.goal_to[hand], t as i32 + 1);
-    assert!(w.tiles.heap_wood[t + 1] > 0.9);
+    assert!(w.tiles.heap_wood[open(&w, t)] > 0.9);
 }
 
 #[test]
 fn pay_that_never_comes_costs_the_planner_its_good_name() {
     let (mut w, t, _, planner, hand) = board(10.0);
-    let k = w.offer_work(planner, HAUL_WOOD, t + 1, None, 1.0, false, 1).unwrap();
+    let k = w.offer_work(planner, CARRY, open(&w, t), None, 1.0, false, 1).unwrap();
     w.take_job(hand, k);
     w.agents.load[hand] = 1.0;
     works(&mut w, 8);
@@ -198,4 +207,25 @@ fn a_guard_strikes_whoever_breaks_in() {
     w.homes.struck[h] = w.tick;
     works(&mut w, 1);
     assert!(w.events.iter().any(|e| e.kind == Kind::Struck));
+}
+
+/// Whoever lives in a good hut of its own can still lend a hand with the hut of a neighbour.
+#[test]
+fn whoever_has_a_home_can_help_to_build_that_of_another() {
+    let (mut w, t) = people(2);
+    hut(&mut w, 0);
+    (w.agents.x[1], w.agents.y[1]) = w.map.grid.centre(t + 2);
+    w.look_around();
+    hut(&mut w, 1);
+    let h = w.home_on(t + 2).unwrap();
+    w.homes.strength[h] = HUT + 0.1;
+    let had = w.homes.strength[h];
+    w.begin_goal(0, SETTLE, t + 2, None);
+    w.agents.helps[0] = w.agents.uid[1];
+    (w.agents.x[0], w.agents.y[0]) = w.map.grid.centre(t + 2);
+    w.agents.load[0] = 1.0;
+    assert!(w.can_build(0, t + 2));
+    w.build(0, t + 2);
+    assert!(w.homes.strength[h] > had);
+    assert_eq!((w.agents.home[0], w.homes.owner[h]), (t as i32, w.agents.uid[1]));
 }

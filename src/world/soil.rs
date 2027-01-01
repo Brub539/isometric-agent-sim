@@ -13,7 +13,14 @@ impl World {
             self.tiles.moist[t] = self.map.rain[t];
             self.tiles.rich[t] = if dry { 0.35 + 0.5 * self.map.rain[t] } else { 0.0 };
             self.tiles.grass[t] = if self.has_grass(t) { 0.5 } else { 0.0 };
+            self.begin_wild_food(t);
             self.mark(t);
+        }
+        for k in 0..self.map.mud.len() {
+            let t = self.map.mud[k] as usize;
+            if self.map.kind[t] > FRESH {
+                self.tiles.rich[t] = 1.0;
+            }
         }
     }
 
@@ -29,6 +36,7 @@ impl World {
         }
         self.renew_water();
         self.settle_earth();
+        self.slopes_give_way();
         let (wetness, ticks) = (self.wetness(), self.every(SOIL_EVERY) as f64);
         for t in 0..self.map.kind.len() {
             let aim = self.seeps_in(t, wetness).min(1.0);
@@ -36,6 +44,7 @@ impl World {
             if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += ticks * RENEWAL * (1.0 - self.tiles.rich[t]);
                 self.rot_dung(t);
+                self.rot_hay(t);
                 self.grow_over(t, ticks);
                 if self.set.has(STOCKS) {
                     self.dry_off(t);
@@ -43,6 +52,7 @@ impl World {
                     self.grow_trees(t);
                 }
                 self.grow_grass(t);
+                self.grow_wild_food(t);
             }
         }
     }
@@ -69,6 +79,7 @@ impl World {
         let g = self.tiles.grass[t].max(0.02);
         let rate = (1.0 - self.tiles.tilled[t])
             * (1.0 - self.tiles.worn[t])
+            * (1.0 - 0.7 * self.tiles.foul[t])
             * self.grass_rate(t)
             * self.every(SOIL_EVERY) as f64
             * self.tiles.moist[t]
@@ -99,7 +110,10 @@ impl World {
                 all.with(self.pile_on(t))
             };
         } else if self.tiles.pile_look[t] >= 0 && self.tiles.pile[t] > food.amount {
+            self.ledger[10] += food.amount * food.dry;
             return;
+        } else {
+            self.ledger[10] += pile * self.tiles.pile_dry[t];
         }
         if self.tiles.pile_look[t] < 0 || pile <= food.amount {
             self.tiles.pile_whose[t] = whose.code();
@@ -108,6 +122,7 @@ impl World {
         self.tiles.pile[t] = all.amount;
         self.tiles.pile_toxin[t] = all.toxin;
         self.tiles.pile_bitter[t] = all.bitter;
+        self.tiles.pile_foul[t] = all.foul;
         self.tiles.pile_dry[t] = all.dry;
         self.mark(t);
     }
@@ -118,6 +133,7 @@ impl World {
             amount: self.tiles.pile[t],
             toxin: self.tiles.pile_toxin[t],
             bitter: self.tiles.pile_bitter[t],
+            foul: self.tiles.pile_foul[t],
             dry: self.tiles.pile_dry[t],
         }
     }
@@ -134,6 +150,9 @@ impl World {
 
     /// Share of the rot that is kept away from food on t.
     fn keeps(&self, t: usize) -> f64 {
+        if self.is_granary(t) {
+            return self.facts[GRANARY_KEEPS];
+        }
         let (kept, barrels) = (gives(&KEEPS, self.roof(t)), self.in_barrels(t));
         kept + (BARREL_KEEPS - kept).max(0.0) * barrels
     }
@@ -141,12 +160,19 @@ impl World {
     pub fn rot_piles(&mut self) {
         let every = self.every(PILE_EVERY) as usize;
         for t in (self.tick as usize % every..self.tiles.pile.len()).step_by(every) {
-            if self.tiles.pile_look[t] >= 0 {
+            if self.tiles.pile_look[t] >= 0 && !self.swims_there(t) {
                 let (pile, dry) = (self.tiles.pile[t], self.tiles.pile_dry[t]);
-                let lost = every as f64 * ROT * self.spoils(t) * (1.0 - self.keeps(t)) * self.dry_spoils(t, dry);
+                let salted = self.salted(t, every as f64);
+                let lost = every as f64 * ROT * self.spoils(t) * salted * (1.0 - self.keeps(t)) * self.dry_spoils(t, dry);
                 // What is not dry goes first.
+                self.ledger[4] += lost * dry;
                 self.tiles.pile_dry[t] = (dry * pile / (pile - 0.5 * lost).max(1e-9)).min(1.0);
                 self.shrink_pile(t, lost);
+                let spills = every as f64 * self.spills(t) * self.spoils(t);
+                if spills > 0.0 && self.tiles.pile_look[t] >= 0 {
+                    self.ledger[11] += spills.min(self.tiles.pile[t]) * self.tiles.pile_dry[t];
+                    self.shrink_pile(t, spills);
+                }
             }
         }
     }

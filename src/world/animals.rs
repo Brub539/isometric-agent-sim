@@ -12,7 +12,8 @@ pub const FLEEING: u8 = 3;
 impl World {
     #[inline]
     pub fn in_cover(&self, t: usize) -> bool {
-        self.map.kind[t] == FOREST || self.map.kind[t] == MARSH
+        // Where a wood was cut down, a thicket of shoots comes up [real: wild boars lie up in those].
+        self.map.kind[t] == FOREST || self.map.kind[t] == MARSH || self.circle.on && self.tiles.trees[t] >= THICKET
     }
 
     #[inline]
@@ -27,21 +28,26 @@ impl World {
             return;
         }
         for k in 0..self.map.land.len() / TILES_EACH {
-            let kind = HERD[k % HERD.len()];
+            let circle = self.circle.on;
+            let kind = if circle { FIRST_OF_CIRCLE[k % FIRST_OF_CIRCLE.len()] } else { HERD[k % HERD.len()] };
             let fits = |t: &u32| self.map.kind[*t as usize] == GRASS;
             let mut tiles: Vec<u32> = self.map.land.iter().copied().filter(fits).collect();
             if tiles.is_empty() {
                 tiles.clone_from(&self.map.land);
             }
             let t = tiles[self.rng.below(tiles.len())] as usize;
-            for _ in 0..TOGETHER[kind as usize] {
-                let age = GROWN_AT + self.rng.below(GROWN_AT as usize) as i32;
+            let many = if circle { LIVE_TOGETHER[kind as usize] } else { TOGETHER[kind as usize] };
+            // Of all ages where they grow old, or they would all die in the same season.
+            let ages = if circle { self.circle.lives[kind as usize] / 2.0 } else { GROWN_AT as f64 };
+            for _ in 0..many {
+                let age = GROWN_AT + self.rng.below(ages as usize) as i32;
                 self.add_animal(kind, self.map.grid.centre(t), age);
             }
         }
+        self.begin_herds();
     }
 
-    fn add_animal(&mut self, kind: u8, (x, y): (f64, f64), age: i32) -> usize {
+    pub(super) fn add_animal(&mut self, kind: u8, (x, y): (f64, f64), age: i32) -> usize {
         let a = self.blank_animal();
         (self.animals.x[a], self.animals.y[a]) = (x, y);
         (self.animals.kind[a], self.animals.age[a]) = (kind, age);
@@ -87,7 +93,7 @@ impl World {
                 continue;
             }
             let t = ny as usize * self.set.w + nx as usize;
-            let dry = !self.swims(t) && self.tiles.blaze[t] <= 0.0;
+            let dry = (!self.swims(t) || self.wades(a, t) || self.is_flooded(self.animal_tile(a)) || self.animals.errand[a] != 0 && self.is_flooded(t)) && self.tiles.blaze[t] <= 0.0;
             if dry && self.passes(self.animal_tile(a), t, Who::Animal(a)) {
                 (self.animals.x[a], self.animals.y[a]) = (nx, ny);
                 return true;
@@ -106,7 +112,7 @@ impl World {
     }
 
     fn roam(&mut self, a: usize) {
-        if self.is_drawn(a) {
+        if self.migrates(a) || self.is_drawn(a) {
             return;
         }
         if let Some((dx, dy)) = self.to_mother(a) {
@@ -115,8 +121,9 @@ impl World {
             return;
         }
         let d = self.animals.heading[a] as usize;
-        let turn = self.rng.unit() < 0.03;
-        if turn || !self.advance(a, DX[d] * ROAM, DY[d] * ROAM) {
+        let turn = self.rng.unit() < 0.03 || self.circle.on && self.keeps_back(a, d);
+        let pace = ROAM * self.drags(a);
+        if turn || !self.advance(a, DX[d] * pace, DY[d] * pace) {
             self.animals.heading[a] = 1 + self.rng.below(8) as u8;
         }
     }
@@ -126,9 +133,10 @@ impl World {
             return;
         }
         let lit = self.light();
-        self.hunters.clear();
-        let rows = 0..self.animals.len() as u32;
-        self.hunters.extend(rows.filter(|&a| self.animals.kind[a as usize] != GRAZER));
+        self.cubs.clear();
+        let w = &self.animals;
+        self.wild_near.sort(&w.x, &w.y, |a| w.food[a] > 0.0);
+        self.hunters_near.sort(&w.x, &w.y, |a| w.food[a] > 0.0 && w.kind[a] == HUNTER);
         for a in 0..self.animals.len() {
             if self.animals.food[a] > 0.0 {
                 self.live_wild(a, lit);
@@ -144,14 +152,31 @@ impl World {
         if self.animals.mode[a] == TIRED && self.animals.clock[a] == 0 {
             self.animals.mode[a] = ROAMING;
         }
+        if !self.ail(a) {
+            self.animals.food[a] = 0.0;
+            return self.leave_carcass(a);
+        }
+        if self.circle.on && self.animals.kind[a] == HUNTER && (self.tick + a as i32) % self.every(LOOKS_EVERY) == 0 {
+            self.forgets_fear(a);
+        }
         let (speed, sight) = (self.animals.speed[a], self.animals.sight[a]);
         let kind = self.animals.kind[a];
         let build = 0.4 + 0.4 * speed * speed + 0.2 * sight;
-        let lies_up = kind != GRAZER && !self.hunts_now(lit) && self.animals.mode[a] == ROAMING;
-        let effort = if lies_up { LYING_UP } else { 1.0 };
-        self.animals.food[a] -= effort * ANIMAL_COST[kind as usize] * build * self.grown(a);
-        if kind == GRAZER {
+        let lies_up = kind == HUNTER && !self.hunts_now(lit) && self.animals.mode[a] == ROAMING;
+        let effort = if lies_up { LYING_UP } else { self.thrift(a) };
+        let needs = if self.circle.on { self.circle.cost[kind as usize] } else { ANIMAL_COST[kind as usize] };
+        self.animals.food[a] -= effort * needs * build * self.grown(a);
+        let works = self.animals.errand[a] != 0;
+        if works {
+            self.live_at_work(a);
+        } else if self.follows_rope(a) {
+            // It goes where it is led.
+        } else if kind == GRAZER {
             self.graze(a);
+        } else if kind == BOAR {
+            self.live_as_boar(a);
+        } else if kind == SNAKE {
+            self.live_as_snake(a);
         } else if self.animals.mode[a] == FLEEING {
             self.flee(a);
         } else if self.animals.hurt[a] > WARY {
@@ -159,12 +184,14 @@ impl World {
         } else if self.hunts_now(lit) || self.animals.mode[a] == CHASING {
             self.hunt(a);
         }
-        if self.animals.mode[a] == ROAMING {
+        if self.animals.mode[a] == ROAMING && self.animals.led[a] < 0 && !works {
             self.roam(a);
         }
-        if self.animals.food[a] <= 0.0 {
+        if self.animals.food[a] <= 0.0 || self.is_too_old(a) {
+            self.fates[kind as usize][ANIMALS + (self.animals.food[a] > 0.0) as usize] += 1;
             self.animals.food[a] = 0.0;
-        } else if self.animals.food[a] > ANIMAL_BIRTH && self.may_breed(a) {
+            self.leave_carcass(a);
+        } else if self.animals.food[a] > self.bears_at(a) && self.may_breed(a) {
             self.give_birth(a);
         }
     }
@@ -174,12 +201,17 @@ impl World {
         lit < HUNTS_BELOW
     }
 
-    fn graze(&mut self, a: usize) {
+    pub(super) fn crop_grass(&mut self, a: usize) {
         let t = self.animal_tile(a);
         let grass = self.tiles.grass[t];
         self.tiles.grass[t] = grass - GRASS_EATEN * grass;
         self.animals.food[a] += GRAZING * grass * self.grown(a);
         self.swallow_grass(a, t, GRAZING * grass * self.grown(a));
+    }
+
+    fn graze(&mut self, a: usize) {
+        self.crop_grass(a);
+        self.animals.spent[a] = (self.animals.spent[a] - 1.0 / RESTS_FOR).max(0.0);
         self.live_near_people(a);
         if self.animals.mode[a] == ROAMING {
             self.beware(a);
@@ -191,28 +223,39 @@ impl World {
 
     fn may_breed(&self, a: usize) -> bool {
         let w = &self.animals;
-        let rival = |b: &usize| {
-            let (dx, dy) = (w.x[*b] - w.x[a], w.y[*b] - w.y[a]);
+        let rival = |b: usize| {
+            let (dx, dy) = (w.x[b] - w.x[a], w.y[b] - w.y[a]);
             let near = dx * dx + dy * dy < TERRITORY * TERRITORY;
-            *b != a && near && w.kind[*b] == HUNTER && w.food[*b] > 0.0
+            b != a && near && w.kind[b] == HUNTER && w.food[b] > 0.0
         };
-        let grown = w.age[a] >= GROWN_AT;
-        grown && (w.kind[a] == GRAZER || (0..w.len()).filter(rival).count() < PACK)
+        if w.age[a] < GROWN_AT || self.circle.on || w.kind[a] == GRAZER {
+            return w.age[a] >= GROWN_AT && self.has_rested(a);
+        }
+        let mut rivals = 0;
+        self.wild_around((w.x[a], w.y[a]), TERRITORY, false, |b| rivals += rival(b) as usize);
+        rivals < PACK
     }
 
     /// A small one that is much like its mother, who feeds it up with a third of what she has.
     fn give_birth(&mut self, a: usize) {
         let here = (self.animals.x[a], self.animals.y[a]);
         let b = self.add_animal(self.animals.kind[a], here, 0);
-        if self.animals.kind[b] != GRAZER && !self.hunters.contains(&(b as u32)) {
-            self.hunters.push(b as u32);
-            self.hunters.sort_unstable();
-        }
+        self.cubs.push(b as u32);
         self.animals.food[b] = self.animals.food[a] / 3.0;
         self.animals.food[a] -= self.animals.food[b];
         (self.animals.mother[b], self.animals.mother_row[b]) = (self.animals.uid[a], a as i32);
-        self.animals.milk[a] = IN_MILK;
-        self.animals.calm[b] = BORN_CALM * self.animals.calm[a];
+        (self.animals.drove[b], self.animals.mile[b]) = (self.animals.drove[a], self.animals.mile[a]);
+        // She passes on some of what she has got over.
+        self.animals.immune[b] = self.animals.immune[a] / 4;
+        (self.animals.milk[a], self.animals.bore[a]) = (IN_MILK, self.tick);
+        // Fear is learnt whole from her, and calm in part.
+        self.animals.calm[b] = self.animals.calm[a].min(0.0) + BORN_CALM * self.animals.calm[a].max(0.0);
+        self.animals.owner[b] = self.animals.owner[a];
+        if self.drives && self.animals.owner[a] >= 0 {
+            // It is born among people, and belongs where she does.
+            self.animals.calm[b] = self.animals.calm[a].max(0.0);
+            (self.animals.range_x[b], self.animals.range_y[b]) = (self.animals.range_x[a], self.animals.range_y[a]);
+        }
         let change = if self.set.has(ARMS_RACE) { ANIMAL_MUTATION } else { 0.0 };
         let (low, high) = TRAIT_RANGE;
         let speed = self.animals.speed[a] + change * self.rng.normal();

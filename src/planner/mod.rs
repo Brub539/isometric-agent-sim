@@ -101,7 +101,7 @@ impl Planner {
     /// What a bite of this food is worth to it, 1 for a harmless plant.
     fn worth(&self, i: usize, food: &Food) -> f64 {
         match food.look {
-            MEAT => MEAT_ENERGY,
+            MEAT.. => richness(food.look),
             look => self.notes[i].tastes[look as usize],
         }
     }

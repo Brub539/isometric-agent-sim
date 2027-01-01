@@ -76,6 +76,7 @@ impl World {
             lakes: &first.lakes,
             dams: &dams,
             ditches: &ditches,
+            beds: &first.beds,
         };
         let water = rivers(grid, &heights, first.sea, &first.rain, &mut level, course);
         let mut stood = self.stands_everywhere();
@@ -120,6 +121,7 @@ impl World {
         }
         moved.iter().chain(&turned).for_each(|&t| self.mark(t));
         self.turns += 1;
+        self.shores.stale = true;
     }
 
     /// Tile t has become the bed of some water, or is dry land again.

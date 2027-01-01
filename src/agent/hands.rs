@@ -12,7 +12,9 @@ pub struct Food {
     pub amount: f64,
     pub toxin: f64,
     pub bitter: f64,
+    /// How much of what makes ill is in it, from 0 to 1: it grew on fouled ground, or came from a sick animal.
     /// The share of it that is dry grain, which keeps.
+    pub foul: f64,
     pub dry: f64,
 }
 
@@ -26,7 +28,7 @@ impl Food {
         let amount = self.amount + o.amount;
         let blend = |a: f64, b: f64| (a * self.amount + b * o.amount) / amount;
         let (toxin, bitter) = (blend(self.toxin, o.toxin), blend(self.bitter, o.bitter));
-        Food { look: self.look, amount, toxin, bitter, dry: blend(self.dry, o.dry) }
+        Food { look: self.look, amount, toxin, bitter, dry: blend(self.dry, o.dry), foul: blend(self.foul, o.foul) }
     }
 }
 
@@ -62,7 +64,7 @@ impl World {
         if grows {
             let (f, seed) = (f as usize, self.seed_of(f as usize));
             let (look, toxin, bitter) = (seed.look, seed.toxin, seed.bitter);
-            return Some((Source::Plant(f), Food { look, amount: self.food_on(f), toxin, bitter, dry: self.grain_share(f) }));
+            return Some((Source::Plant(f), Food { look, amount: self.food_on(f), toxin, bitter, dry: self.grain_share(f), foul: self.tiles.foul[t] }));
         }
         if sees && self.knows_pit(i, t) && self.tiles.pit[t] > lies.map_or(0.0, |food| food.amount)
         {
@@ -80,6 +82,7 @@ impl World {
             amount: self.agents.held[i],
             toxin: self.agents.held_toxin[i],
             bitter: self.agents.held_bitter[i],
+            foul: self.agents.held_foul[i],
             dry: self.agents.held_dry[i],
         })
     }
@@ -89,6 +92,7 @@ impl World {
         self.agents.held[i] = food.amount;
         self.agents.held_toxin[i] = food.toxin;
         self.agents.held_bitter[i] = food.bitter;
+        self.agents.held_foul[i] = food.foul;
         self.agents.held_dry[i] = food.dry;
     }
 
@@ -131,7 +135,7 @@ impl World {
     pub fn swallow(&mut self, i: usize, food: Food, brought: bool) {
         let cooked =
             brought && self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
-        let mut worth = if food.look == MEAT { MEAT_ENERGY } else { 1.0 };
+        let mut worth = richness(food.look);
         if self.agents.tool[i] > 0.0 {
             worth *= 1.0 + TOOL_FOOD * self.edge(i);
             self.blunt(i, TOOL_WEAR);
@@ -141,6 +145,11 @@ impl World {
             worth *= 1.0 + COOKED;
             toxin *= 1.0 - COOKED_SAFER;
         }
+        if food.foul > 0.0 {
+            self.eat_foul(i, food, cooked);
+        }
+        self.ledger[5] += food.amount;
+        self.ledger[6] += food.amount * food.dry;
         self.agents.gut[i] += food.amount;
         self.agents.broth[i] += food.amount * PLANT_ENERGY * worth;
         self.agents.poison[i] += food.amount * toxin * (1.0 - DETOX * self.agents.genes[i][DIET]);
@@ -152,7 +161,7 @@ impl World {
     /// Eats what lies or grows on tile t.
     pub fn eat(&mut self, i: usize, t: usize) {
         if let Some((from, food)) =
-            self.within_reach(i, t).filter(|(from, _)| *from != Source::Hands)
+            self.edible(i, t)
         {
             self.eat_from(i, t, from, food);
         }
@@ -196,7 +205,14 @@ impl World {
             self.take_growth(i, t);
             self.agents.crops[i] += if self.plants.care[f] > CARE { bite } else { 0.0 };
         }
-        self.remove(i, t, from, bite);
+        self.ledger[match from { Source::Plant(_) => 7, Source::Hands => 8, _ => 9 }] += bite * food.dry;
+        match from {
+            Source::Plant(f) if food.dry == 0.0 => {
+                self.pick_leaves(f, bite);
+                self.mark(t);
+            }
+            _ => self.remove(i, t, from, bite),
+        }
         self.swallow(i, food.portion(bite), matches!(from, Source::Pile | Source::Hands));
         self.agents.worked[i] = true;
     }
@@ -206,7 +222,7 @@ impl World {
         let gulp = DRINK.min(WATER_FULL - self.agents.water[i]);
         let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
         let pool = self.drinks_from(i, t);
-        if !(thirsty && (pool.is_some() || self.agents.pail[i] > 0.0)) && self.milch(i).is_some() {
+        if !(thirsty && (pool.is_some() || self.agents.pail[i] > 0.0 || self.stands_water(i).is_some())) && self.milch(i).is_some() {
             return self.milk(i);
         }
         match pool {
@@ -216,7 +232,10 @@ impl World {
                 self.agents.worked[i] = true;
             }
             Some(_) => {}
-            None => self.sip(i),
+            None => match self.stands_water(i).filter(|_| self.agents.pail[i] <= 0.0) {
+                Some(k) => self.sip_from(i, k),
+                None => self.sip(i),
+            },
         }
         0.0
     }
@@ -230,6 +249,7 @@ impl World {
     pub fn takes_food(&self, i: usize, food: Option<(Source, Food)>) -> bool {
         let holds = self.agents.held_look[i];
         food.is_some_and(|(from, food)| {
+            let food = self.cuts_ears(i, from, food);
             from != Source::Hands
                 && (holds < 0 || self.goes_with(i, food))
                 && self.agents.held[i] < self.arms_full(i)
@@ -243,12 +263,35 @@ impl World {
             || self.finds_dung(i, t)
             || self.finds_shoot(i, t)
             || self.could_sneak(i)
+            || self.finds_goods(i, t)
+            || self.finds_bucket(i)
+    }
+
+    /// Does a bucket stand within its reach, and has it none?
+    fn finds_bucket(&self, i: usize) -> bool {
+        self.has_buckets && self.agents.bucket[i] <= 0.0 && self.bucket_at_hand(i).is_some()
     }
 
     /// Takes food into the hands, or else weapons, water into its bucket, dung, or a shoot.
     /// Returns the energy it took.
     pub fn take_up(&mut self, i: usize, t: usize) -> f64 {
-        if self.takes_food(i, self.within_reach(i, t)) {
+        if self.has_buckets && std::mem::replace(&mut self.agents.pail_to[i], AS_IT_IS) == TO_FILL && self.can_dip(i, t) {
+            return self.dip(i, t);
+        }
+        if self.after_goods(i) && self.finds_iron(i, t).is_some() {
+            self.take_iron(i, t);
+            return 0.0;
+        }
+        if self.after_goods(i) && self.finds_horn(i, t) && !self.is_hidden_from(i, t) {
+            return self.take_horn(i, t);
+        }
+        // Whoever bends down for a bucket or a spear leaves the food alone that lies beside it, also when somebody else
+        // was quicker.
+        let other = self.agents.goal[i] == PICK_UP;
+        if other && !self.takes_else(i, t) {
+            return 0.0;
+        }
+        if !other && self.takes_food(i, self.within_reach(i, t)) {
             self.take(i, t);
             0.0
         } else if self.finds_arms(i, t).is_some() {
@@ -260,6 +303,13 @@ impl World {
             self.gather_dung(i, t)
         } else if self.finds_shoot(i, t) {
             self.pull_shoot(i, t)
+        } else if self.has_cores && self.finds_iron(i, t).is_some() {
+            self.take_iron(i, t);
+            0.0
+        } else if self.has_cores && (self.finds_horn(i, t) || self.may_search(i, t)) {
+            self.take_horn(i, t)
+        } else if self.finds_bucket(i) && !self.could_sneak(i) {
+            self.swap_with_ground(i)
         } else {
             self.sneak(i);
             0.0
@@ -279,6 +329,7 @@ impl World {
 
     pub fn take(&mut self, i: usize, t: usize) {
         let Some((from, food)) = self.within_reach(i, t) else { return };
+        let food = self.cuts_ears(i, from, food);
         let room = (self.arms_full(i) - self.agents.held[i]).max(0.0);
         let holds = self.agents.held_look[i];
         if from == Source::Hands || room <= 0.0 || (holds >= 0 && !self.goes_with(i, food)) {
@@ -288,6 +339,7 @@ impl World {
         let most = match from {
             Source::Pile => food.amount,
             Source::Pit => (DIGS * self.skill(i, from)).min(food.amount),
+            _ if food.dry >= 1.0 => (self.cuts * HANDFUL * self.skill(i, from)).min(food.amount),
             _ => (HANDFUL * self.skill(i, from)).min(food.amount),
         };
         let some = food.portion(self.fair_share(i, from, most.min(room)));
@@ -298,8 +350,17 @@ impl World {
             whose if from == Source::Pile && !due && self.right(i, whose) == Right::Theirs => whose,
             _ => Whose::Nobody,
         };
-        self.remove(i, t, from, some.amount);
+        match from {
+            Source::Plant(f) if food.dry >= 1.0 => {
+                self.pick_grain(f, some.amount);
+                self.mark(t);
+            }
+            _ => self.remove(i, t, from, some.amount),
+        }
         self.hold_more(i, some, loot);
+        if matches!(from, Source::Plant(_)) || from == Source::Pile && self.agents.goal[i] == CARRY {
+            self.put_on_sledge(i);
+        }
         self.agents.worked[i] = true;
     }
 
@@ -315,6 +376,7 @@ impl World {
     pub fn drop_held(&mut self, i: usize) {
         let t = self.tile(i);
         self.tiles.dung[t] += std::mem::take(&mut self.agents.dung[i]);
+        self.tiles.hay[t] += std::mem::take(&mut self.agents.hay[i]);
         if let Some(food) = self.in_hands(i) {
             self.lay_for(self.tile(i), food, self.whose_laid(i));
             self.agents.held[i] = 0.0;

@@ -49,11 +49,57 @@ pub const LAY: u8 = N_ACTIONS as u8;
 pub const PROP: u8 = LAY + 1;
 /// Sets cuttings of green wood into the ground, where they take root.
 pub const SET_TREE: u8 = PROP + 1;
+/// Steps into the boat that it wants to use, and out of the one it is in.
+pub const BOARD: u8 = SET_TREE + 1;
+pub const STEP_OUT: u8 = BOARD + 1;
+/// Pulls at an oar.
+pub const ROW: u8 = STEP_OUT + 1;
+/// Works on a boat with the wood on its shoulder.
+pub const SHIPWRIGHT: u8 = ROW + 1;
+/// Puts what it carries into a boat, and takes something out.
+pub const STOW: u8 = SHIPWRIGHT + 1;
+pub const UNSTOW: u8 = STOW + 1;
+/// Throws water out of the boat.
+pub const BAIL: u8 = UNSTOW + 1;
+/// Takes a barrel up into its arms, at home, or sets it down.
+pub const CASK: u8 = BAIL + 1;
+/// Holds a rod out of a boat; cuts up large fish and rubs salt into the cuts; digs for bait beside the boat; makes a rod.
+pub const ANGLE: u8 = 47;
+pub const GUT_FISH: u8 = ANGLE + 1;
+pub const DIG_BAIT: u8 = GUT_FISH + 1;
+pub const TWINE: u8 = DIG_BAIT + 1;
+/// Cuts a hole in the ice.
+pub const CUT_HOLE: u8 = TWINE + 1;
+/// Hands on what it is carrying for the goal CARRY: picks it up where it lies, or puts it down where it is to go.
+pub const HAND_ON: u8 = 46;
+/// Takes up a body to carry it, opens an animal's body and lays somebody into it, and digs a grave and closes it.
+pub const LIFT: u8 = CASK + 1;
+pub const WRAP: u8 = LIFT + 1;
+pub const INTER: u8 = WRAP + 1;
+/// Sets its bucket down, or takes up one that stands within reach, in place of its own if it has one.
+pub const SET_BUCKET: u8 = 42;
+/// Hands its bucket to whoever is at the same fire, and takes theirs.
+pub const PASS_BUCKET: u8 = 43;
+/// Below ground: breaks rock at the block one faces, goes into it, sets props where one stands, lays rails there; and
+/// out of doors, lifts ore that lies at an entrance or puts it by.
+pub const CUT: u8 = CUT_HOLE + 1;
+pub const INTO: u8 = CUT + 1;
+pub const SHORE: u8 = INTO + 1;
+pub const RAIL: u8 = SHORE + 1;
+pub const HANDLE: u8 = RAIL + 1;
+/// Blows the horn or beats the drum that is at hand.
+pub const SOUND: u8 = 44;
+/// Sets a piece of the fence of a pen; puts an animal on a rope, or lets it go.
+pub const SET_RAIL: u8 = HANDLE + 1;
+pub const ROPES: u8 = SET_RAIL + 1;
+/// Cuts grass or rakes up straw, and puts it down where the animals are.
+pub const MOW: u8 = ROPES + 1;
+pub const STACK_HAY: u8 = MOW + 1;
 
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
 /// Places that a mind is told of beside the one underfoot, and that its goals can be about.
-pub const WAYS: usize = 17;
+pub const WAYS: usize = 26;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -73,8 +119,13 @@ pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
 pub const BURNT: u8 = 9;
-// 10 and 11 are taken: drowning and disease come with other parts of the world.
+pub const DROWNED: u8 = 10;
+// 11 is taken: disease comes with another part of the world.
 pub const FELL: u8 = 12;
+/// Under fallen rock, in foul air, in water that broke in, or of a fall.
+pub const IN_THE_MINE: u8 = 13;
+/// Under falling stones, or earth that slid.
+pub const CRUSHED: u8 = 14;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;
@@ -84,7 +135,7 @@ pub const SIGHT: i32 = 8;
 /// there costs.
 /// The last is what one is at already.
 pub const PLACES: usize = 2 + WAYS;
-pub const PLACE: usize = 110;
+pub const PLACE: usize = 145;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -200,9 +251,54 @@ pub const P_OWN_LAND: usize = 104;
 pub const P_THEIR_LAND: usize = 105;
 pub const P_OWN_POST: usize = 106;
 pub const P_THEIR_POST: usize = 107;
+/// A boat there: how large it is. Whether the way there leads over water, how far the wind helps on it, below 0 against
+/// one, and how full of goods the boat there is.
+pub const P_BOAT: usize = 110;
+pub const P_ACROSS: usize = 111;
+pub const P_TAIL: usize = 112;
+pub const P_CARGO: usize = 113;
+/// What the fish are worth that a boat there could go to.
+pub const P_FISH: usize = 114;
+/// The dead: how large a body lies there, and how large an animal's; how strongly the air smells of them, and how far
+/// the ground is fouled.
+pub const P_BODY: usize = 130;
+pub const P_CARCASS: usize = 131;
+pub const P_REEK: usize = 132;
+pub const P_FOUL: usize = 133;
 /// How much grain stands there or lies there, and how ripe that is: 1 for ripe or cut.
 pub const P_GRAIN: usize = 108;
 pub const P_RIPE: usize = 109;
+/// A way below ground, or half of one where ore only stains the grass; how long it takes to the ore behind it, and how
+/// likely the roofs on the way are to come down; and what the ore is good for.
+pub const P_ENTRANCE: usize = 115;
+pub const P_DEEP: usize = 116;
+pub const P_RISK: usize = 117;
+pub const P_FUEL: usize = 118;
+pub const P_METAL: usize = 119;
+pub const P_KEEPS: usize = 120;
+pub const P_TREASURE: usize = 121;
+/// Of whoever is there: how one likes them and is in awe of them, how they like and fear oneself, what others think of
+/// them, how much better they are at their best trade, and whether they are one's master or one's helper.
+pub const P_LIKED_ONE: usize = 122;
+pub const P_AWE: usize = 123;
+pub const P_LIKES_ME: usize = 124;
+pub const P_FEARS_ME: usize = 125;
+pub const P_NAMED: usize = 126;
+pub const P_BETTER: usize = 127;
+pub const P_MASTER: usize = 128;
+pub const P_HELPER: usize = 129;
+/// One of the core buildings stands there, or could: a granary, a charcoal pit, a smithy, a watchtower. How much of it stands;
+/// loads of charcoal and iron blades that lie there; a horn; and a drum.
+pub const P_CORES: usize = 134;
+pub const P_STANDS: usize = 138;
+pub const P_COAL: usize = 139;
+pub const P_BLADES: usize = 140;
+pub const P_HORN: usize = 141;
+pub const P_DRUM: usize = 142;
+
+/// The animal there is a boar, or a snake.
+pub const P_BOAR: usize = 143;
+pub const P_SNAKE: usize = 144;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -232,7 +328,7 @@ pub const P_DAMP: usize = 80;
 pub const P_JOINS: usize = 81;
 
 /// And what it feels of itself.
-pub const SELF: usize = 97;
+pub const SELF: usize = 115;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -353,6 +449,31 @@ pub const S_TRADES: usize = 89;
 pub const S_HOUR: usize = 94;
 pub const S_UNTIL_DARK: usize = 95;
 pub const S_UNTIL_LIGHT: usize = 96;
+/// It is in a boat; how hard the wind blows; and how full of water its boat is.
+pub const S_ABOARD: usize = 97;
+pub const S_WIND: usize = 98;
+pub const S_HULL: usize = 99;
+/// How good a pickaxe it has, how much of a load of ore from below it carries, and whether it is below ground.
+pub const S_PICK: usize = 100;
+pub const S_LODE: usize = 101;
+pub const S_BELOW: usize = 102;
+/// How people like and how they fear one, and whether one is somebody's helper.
+pub const S_NAMED: usize = 103;
+pub const S_DREADED: usize = 104;
+pub const S_LEARNS: usize = 105;
+/// How strongly it smells of the dead here, how far fouled ground has got into it, and whether it carries a body.
+pub const S_REEK: usize = 106;
+pub const S_STEEPED: usize = 107;
+pub const S_BEARS: usize = 108;
+/// How much of a load of charcoal it carries, whether it has a horn, how loud an alarm still rings in its ears, and
+/// whether somebody of its own village sounded that.
+pub const S_COAL: usize = 109;
+pub const S_HORN: usize = 110;
+pub const S_ALARM: usize = 111;
+pub const S_OUR_ALARM: usize = 112;
+/// How many animals its family has around its home, and how much of the fence of its pen stands.
+pub const S_HERD: usize = 113;
+pub const S_PEN: usize = 114;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;

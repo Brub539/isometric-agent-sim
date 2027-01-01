@@ -32,21 +32,26 @@ impl World {
 
     /// Air temperature as it feels to i on tile t.
     pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
+        if self.is_below(i) {
+            let still = matches!(self.agents.last_action[i], REST | SLEEP);
+            return CAVE_AIR + if still { 0.0 } else { WORK_WARMS } - WET_CHILL * self.agents.soaked[i];
+        }
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
-        let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
+        let wet = if self.in_water(i, t) { 1.0 } else { self.agents.soaked[i] };
+        let cabin = self.under_roof(i);
         // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
         let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
-        let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
+        let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) * (1.0 - cabin) } else { 0.0 };
         let air = self.air(t, lit) - ground;
         // Walls and bedding keep warmth in when it is cold, and the sun out when it is hot.
-        let walls = gives(&HOME_WARMTH, self.roof(t)).min((20.0 - air).max(0.0));
+        let walls = gives(&HOME_WARMTH, self.roof(t).max(CABIN * cabin)).min((20.0 - air).max(0.0));
         let still = matches!(self.agents.last_action[i], REST | SLEEP);
         let works = if self.agents.asleep[i] <= 0 && !still { WORK_WARMS } else { 0.0 };
         self.sunshine(t) + works + air + walls
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
-            - WET_CHILL * wet
-            - WIND_CHILL * self.pours_on(t) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
+            - WET_CHILL * wet * (1.0 - self.map.steam.get(t).map_or(0.0, |&warm| warm as f64))
+            - WIND_CHILL * self.pours_on(t) * (1.0 - cabin) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
     }
 
     /// How much of its usual work i gets done in this heat [real: about half in the sun of a hot noon,
@@ -57,7 +62,7 @@ impl World {
     }
 
     pub fn swims(&self, t: usize) -> bool {
-        (self.map.kind[t] == SEA || self.tiles.wet[t]) && !self.map.floored(t)
+        (self.map.kind[t] == SEA && !self.map.is_firm(t) || self.tiles.wet[t]) && !self.map.floored(t)
     }
 
     /// How much of a storm reaches tile t, from 0 to 1. Trees break half of it, a hut all.
@@ -84,8 +89,11 @@ impl World {
         if !self.set.has(EXPOSED) {
             return;
         }
-        let pours = self.pours_on(t);
-        let change = if self.swims(t) {
+        let pours = self.pours_on(t) * (1.0 - self.under_roof(i));
+        if let Some(b) = self.aboard(i).filter(|_| pours > 0.0) {
+            self.boats.missed[b][ROOF] += 0.02 * pours;
+        }
+        let change = if self.in_water(i, t) {
             1.0
         } else if pours > 0.0 {
             pours / SOAKING
@@ -100,7 +108,7 @@ impl World {
     /// Whoever is tired enough falls asleep.
     pub fn can_sleep(&self, i: usize, t: usize) -> bool {
         let drowsy = if self.light() < 0.05 { DROWSY_IN_THE_DARK } else { DROWSY };
-        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= drowsy
+        self.set.has(SLEEPING) && !self.in_water(i, t) && self.agents.tired[i] >= drowsy
     }
 
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
@@ -116,7 +124,7 @@ impl World {
         }
         if self.agents.asleep[i] <= 0 {
             self.agents.tired[i] = (self.agents.tired[i] + WEARYING).min(1.0);
-            if self.agents.tired[i] >= 1.0 && !self.swims(t) {
+            if self.agents.tired[i] >= 1.0 && !self.in_water(i, t) {
                 self.agents.asleep[i] = SLEEP_CYCLE;
             }
             return;
@@ -241,7 +249,7 @@ impl World {
         }
         if self.agents.sick[i] > 0 {
             let resistance = 1.0 - 0.8 * self.agents.genes[i][RESISTANCE];
-            (harm, why) = (harm + SICK_HARM * resistance, ILLNESS);
+            (harm, why) = (harm + SICK_HARM * resistance * self.agents.fever[i], ILLNESS);
             self.agents.sick[i] -= 1;
             if self.agents.sick[i] == 0 {
                 self.agents.immune[i] = IMMUNE_FOR;

@@ -47,9 +47,9 @@ fn told(w: &mut World, i: usize, goal: u8, most: i32) -> Option<i32> {
 /// Of some people on a few islands, the share that gets it done.
 fn share(goal: u8, before: fn(&mut World, usize), there: fn(&World, usize) -> bool) -> f64 {
     let (mut done, mut all) = (0, 0);
-    for seed in 40..44 {
+    for seed in 40..46 {
         let (w, some) = morning(seed);
-        for &i in some.iter().step_by(6) {
+        for &i in some.iter().step_by(3) {
             let mut w = w.clone();
             before(&mut w, i);
             all += 1;
@@ -93,6 +93,7 @@ fn a_load_that_is_put_down_lies_there_and_somebody_else_takes_it_up() {
         (w.agents.load[k], w.agents.held[k], w.agents.pail[k]) = (0.0, 0.0, 0.0);
     }
     (w.agents.load[i], w.agents.rock[i]) = (1.0, false);
+    (w.agents.earth[i], w.agents.ore[i], w.agents.coal[i], w.agents.lode[i]) = (false, false, false, 0);
     let mut acts = vec![REST; w.agents.len()];
     acts[i] = PUT_DOWN;
     w.step(&acts);
@@ -211,13 +212,9 @@ fn whoever_wants_its_own_post_there_takes_the_other_down_first() {
             Do::Stuck => panic!("stuck"),
         }
         w.step(&acts);
-        for e in &w.events {
-            match e.kind {
-                Kind::Unposted => torn = Some(tick),
-                Kind::Posted => set = Some(tick),
-                _ => {}
-            }
-        }
+        // What is left of it may also rot away in the very tick before the last pull.
+        torn = torn.or((w.posts[b].family != 9999).then_some(tick));
+        set = set.or(w.events.iter().any(|e| e.kind == Kind::Posted).then_some(tick));
     }
     assert!(torn.unwrap() + 5 <= set.unwrap());
     assert_eq!(w.posts[b].family, w.household_of(i));
@@ -240,8 +237,14 @@ fn the_families_one_lives_with_count_as_ones_own() {
         let near = |&&j: &&usize| j != i && w.apart2(i, j) < 9.0 && w.knows(i, j) >= KNOWN;
         some.iter().find(near).copied().filter(|&j| w.household_of(j) != w.household_of(i))
     };
-    let (i, j) = some.iter().find_map(|&i| lives_with(&w, i).map(|j| (i, j))).unwrap();
-    (0..2 * ALLIES_EVERY).for_each(|_| w.step(&vec![REST; w.agents.len()]));
+    // Nobody who dies of age meanwhile.
+    let young = |i: usize| w.agents.age[i] < 3 * ADULT / 2;
+    let (i, j) = some.iter().filter(|&&i| young(i)).find_map(|&i| lives_with(&w, i).map(|j| (i, j))).unwrap();
+    for _ in 0..2 * ALLIES_EVERY {
+        // Nobody is to starve of standing still.
+        w.agents.energy.iter_mut().filter(|e| **e > 0.0).for_each(|e| *e = 200.0);
+        w.step(&vec![REST; w.agents.len()]);
+    }
     assert!(w.is_ours(i, w.household_of(j)) && w.is_ours(i, w.household_of(i)));
     assert!(!w.is_ours(i, 9999) && !w.is_ours(i, -1));
 }
@@ -273,6 +276,7 @@ fn beside_an_owner(theirs: f32, own: f32) -> (World, usize, usize, usize) {
     w.holds.use_land(b, w.agents.house[j], theirs);
     w.holds.use_land(b, w.agents.house[i], own / (1.0 - theirs));
     w.known.set(i, j, 0.8);
+    w.regard.set(j, i, LANDED_FRIENDS, 0.0);
     w.look_around();
     (w, i, j, t)
 }
@@ -288,7 +292,7 @@ fn what_grows_belongs_to_those_who_plainly_hold_the_land() {
         w.take(i, t);
         assert!(w.agents.held[i] > 0.0, "nothing holds back a hand");
         let seen = w.agents.robbed_by[j] == w.agents.uid[i];
-        assert_eq!(seen, w.known.get(j, i) < 0.8);
+        assert_eq!(seen, w.likes(j, i) < LANDED_FRIENDS - 0.01);
         assert_eq!(seen, w.agents.held_whose[i] != 0);
         assert_eq!(seen, w.events.iter().any(|e| e.kind == Kind::Poached));
         seen
@@ -297,4 +301,42 @@ fn what_grows_belongs_to_those_who_plainly_hold_the_land() {
     assert!(!thief(0.9, 0.0, true), "of the same village");
     assert!(!thief(0.45, 0.4, false), "in dispute");
     assert!(!thief(0.3, 0.0, false), "hardly held");
+}
+
+#[test]
+fn whoever_finds_nothing_left_to_gather_looks_further_and_does_not_turn_back() {
+    let (mut found, mut all) = (0, 0);
+    for seed in 40..44 {
+        let (w, some) = morning(seed);
+        let food = |t: usize| (w.things[t].leaves + w.things[t].heap) as f64;
+        let near = |t: usize, r: i32| {
+            let (x, y) = w.map.grid.place(t);
+            let tiles: Vec<usize> = (-r..=r).flat_map(|b| (-r..=r).map(move |a| (a, b))).filter_map(|(a, b)| w.map.grid.tile(x + a, y + b)).collect();
+            tiles
+        };
+        for i in some.into_iter().step_by(3) {
+            // A bare place with plenty two or three tiles off.
+            let bare = |t: &usize| {
+                let free = w.home_on(*t).is_none() && w.map.kind[*t] > FRESH;
+                free && near(*t, 1).iter().all(|&n| food(n) <= 0.0) && near(*t, 3).iter().any(|&n| food(n) > 0.5 && w.home_on(n).is_none())
+            };
+            let Some(at) = near(w.tile(i), 6).into_iter().find(bare) else { continue };
+            let mut w = w.clone();
+            all += 1;
+            (w.agents.held[i], w.agents.load[i], w.agents.asleep[i]) = (0.0, 0.0, 0);
+            w.order(i, GATHER, at, None);
+            for _ in 0..200 {
+                well(&mut w, i);
+                let mut acts = vec![REST; w.agents.len()];
+                let Do::Act(act) = w.pursue(i) else { break };
+                acts[i] = act;
+                w.step(&acts);
+                if w.agents.held[i] > 0.0 {
+                    found += 1;
+                    break;
+                }
+            }
+        }
+    }
+    assert!(all >= 5 && found * 10 >= all * 8, "{found} of {all}");
 }

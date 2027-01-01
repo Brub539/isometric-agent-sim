@@ -79,3 +79,12 @@ fn the_page_knows_the_shape_of_a_brain() {
         names.split("export const MOMENTS = [").nth(1).unwrap().split("\n];").next().unwrap();
     assert_eq!(list.matches("\n  [").count(), MOMENTS.len(), "a name for each moment");
 }
+
+#[test]
+fn the_page_draws_the_lanes_where_the_engine_has_them() {
+    use isosim_engine::settings::*;
+    let page = read_to_string("web/src/lanes.js").unwrap();
+    assert!(page.contains(&format!("[BLOCK_WIDE, BLOCK_DEEP] = [{BLOCK_WIDE}, {BLOCK_DEEP}]")));
+    assert_eq!([WILD, HOMES_HERE, FIELDS_HERE, GREEN, PENS, GRAVES], [0, 1, 2, 3, 4, 5]);
+    assert!(page.contains("[WILD, HOMES, FIELDS, GREEN, PENS, GRAVES] = Array(6).keys()"));
+}

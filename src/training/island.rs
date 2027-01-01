@@ -117,7 +117,10 @@ impl Stage {
     pub fn set(self, world: &mut World) {
         match self {
             Stage::Landing => {}
-            Stage::Settled => world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
+            Stage::Settled => {
+                world.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
+                world.begin_with_teams();
+            }
             Stage::Autumn => world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
             Stage::Lean => {
                 world.begin_lived_in(YEAR * 3 / 5, YEAR * 4 / 5);
@@ -125,7 +128,9 @@ impl Stage {
             }
             Stage::Midst => {
                 world.begin_lived_in(YEAR / 4, YEAR * 3 / 5);
+                world.begin_with_teams();
                 world.begin_busy(1.0);
+                world.begin_at_mines(0.5);
                 world.begin_among_the_hungry(HUNGRY);
             }
         }
@@ -158,6 +163,10 @@ impl Island {
         let mut people = Population::new(set, seed, vec![stock::one(genome)], customs);
         people.world.swing = swing;
         stage.set(&mut people.world);
+        // For lessons: FLEET=n, on every second island a boat for every n grown people.
+        if let Some(n) = std::env::var("FLEET").ok().and_then(|v| v.parse().ok()).filter(|_| seed % 2 == 0) {
+            people.world.begin_with_boats(n);
+        }
         let until = match stage {
             Stage::Autumn => YEAR + SPRING,
             Stage::Midst => people.world.tick + DAY,

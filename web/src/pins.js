@@ -13,6 +13,7 @@ const WIDE = 8;
 const THEIRS = "#ffd23f";
 const STOLEN = "#ff4b3e";
 const WORKS = "#3fc1ff"; // whoever is at a job of the village, and the places of its jobs
+const ILL = "#a6e22e";
 const TALL = { home: 1.45, wall: 1.25, small: 0.55 }; // tiles over the ground
 const LEAST = 15; // pixels
 
@@ -55,7 +56,7 @@ export class Pins {
     this.stores = new Rows(WIDE);
   }
 
-  gather({ now, land, moves, camera, family, home }) {
+  gather({ now, land, moves, camera, family, home, ailing }) {
     this.rows.clear();
     this.stores.clear();
     for (const t of stores(now)) {
@@ -64,6 +65,11 @@ export class Pins {
     }
     this.flags.load(this.stores, camera);
     const store = storeAt(now, home);
+    if (ailing) {
+      const mark = (x, y, high) => camera.sees(x, y) && this.rows.add(x, land.at(x, y) + high, y, 0.24, ...rgb(ILL).map((c) => c / 255), 0);
+      now.sick?.forEach((left, i) => left > 0 && now.energy[i] > 0 && moves.bodies[i] && mark(...moves.place(i), stature(now.age[i], now.size[i]) + 0.25));
+      now.asick?.forEach((left, a) => left > 0 && now.afood[a] > 0 && mark(now.ax[a], now.ay[a], 0.85));
+    }
     if (family >= 0 || store >= 0) {
       const add = (x, y, high, colour) => camera.sees(x, y) && this.rows.add(x, land.at(x, y) + high, y, 0.24, ...rgb(colour).map((c) => c / 255), 0);
       const on = (t, high, colour = THEIRS) => add(...land.centre(t), high, colour);

@@ -2,6 +2,7 @@
 // the light around it all. How much wood is left decides how a fire looks: the engine counts it in ticks.
 
 import { Model, Program, Rows } from "./gl.js";
+import { PIT, core } from "./cores.js";
 import { HUT } from "./house.js";
 import { RIDGE } from "./plots.js";
 import { COPY, Solid, programs } from "./solids.js";
@@ -78,6 +79,7 @@ layout(location = 5) in vec4 dress;
 uniform mat4 view;
 uniform vec3 eye;
 uniform float time, pixel;
+uniform vec2 wind;
 out vec3 n, at;
 out float up, kind, heat, life;
 void main() {
@@ -98,7 +100,7 @@ void main() {
     float puff = (0.75 + 0.35 * size) / size; // as large over a small flame
     p *= (0.5 + 3.4 * age) * life * puff * (dress.g < -1.5 ? 1.0 : 0.0);
     p.y += 0.6 + 2.4 * age * puff;
-    p.xz += (way * 0.25 * age + vec2(0.9, 0.3) * age * age) * puff;
+    p.xz += (way * 0.25 * age + 1.1 * wind * age * age) * puff;
   } else if (part >= ${COALS}.0) {
     kind = 2.0;
     p.xz *= 0.8 + 0.35 * heat;
@@ -245,8 +247,13 @@ export class Fires {
     if (view.dark)
       for (const [t] of view.guests()) {
         const [x, y] = land.centre(t);
-        if (now.strength[now.home[t]] >= HUT && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.4, y, LIVED.size, 0, 1, LIVED.strong, 0);
+        if (now.strength[now.home[t]] >= HUT && !core(now, now.home[t]) && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.4, y, LIVED.size, 0, 1, LIVED.strong, 0);
       }
+    // And the glow of charcoal pits and forges.
+    for (const { corner, wide, deep, lit, what } of view.cores ?? []) {
+      const [x, y] = [(corner % land.width) + wide / 2, ((corner / land.width) | 0) + deep / 2];
+      if (lit && view.dark && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.45, y, what === PIT ? 0.3 : 0.42, 0, 1, LIVED.strong, 0);
+    }
     this.inside.load(this.lived);
   }
 

@@ -81,7 +81,7 @@ impl Planner {
             && w.plants.biomass[f as usize] < 0.6 * (1.0 + w.plants.care[f as usize])
             && w.tiles.rich[t] > 0.4;
         let food = w.within_reach(i, t).map(|(_, food)| food);
-        let good = food.is_none_or(|food| food.look != MEAT && self.worth(i, &food) > 0.2);
+        let good = food.is_none_or(|food| food.look < MEAT && self.worth(i, &food) > 0.2);
         let useful =
             self.knows(GARDENING) && w.growing_warmth(t) > 0.15 && good && (f < 0 || grows);
         useful && w.possible(i)[FARM as usize]

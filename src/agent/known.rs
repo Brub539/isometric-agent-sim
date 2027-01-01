@@ -71,6 +71,7 @@ impl World {
                 }
             }
         }
+        self.befriend_from(first);
     }
 
     /// Nobody knows newborn c yet but its parents.

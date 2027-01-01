@@ -12,7 +12,8 @@ use crate::simulation::World;
 impl World {
     /// The village whose store home h is.
     pub fn store_of(&self, h: usize) -> Option<usize> {
-        usize::try_from(self.homes.village[h]).ok()
+        let v = usize::try_from(self.homes.village[h]).ok()?;
+        (self.villages.tile[v] == self.homes.tile[h]).then_some(v)
     }
 
     /// The village that i belongs to.
@@ -22,7 +23,23 @@ impl World {
 
     /// The village on whose store i stands.
     pub fn at_store(&self, i: usize) -> Option<usize> {
-        self.home_on(self.tile(i)).and_then(|h| self.store_of(h))
+        self.home_on(self.hands_at(i)).and_then(|h| self.store_of(h))
+    }
+
+    /// Where the hands of i reach to: the tile that it stands on, or the store or home at whose door it waits because that is full.
+    pub(crate) fn hands_at(&self, i: usize) -> usize {
+        usize::try_from(self.agents.door[i]).unwrap_or_else(|_| self.tile(i))
+    }
+
+    /// i stands before home or store t, that is its too, and there is no room inside. Nobody starves at the door of a full store:
+    /// those inside hand food out, and take in what is brought.
+    pub(crate) fn waits_at_door(&mut self, i: usize, t: usize) -> bool {
+        let Some(h) = self.home_on(t).filter(|&h| self.hands_out && self.belongs(i, h)) else { return false };
+        let t = self.homes.tile[h] as usize;
+        let near = 1.0 + 0.5 * self.homes.wide[h].max(self.homes.deep[h]) as f64;
+        let waits = self.tile(i) != t && self.gap_to(i, t) <= near && !self.may_enter(i, t);
+        self.agents.door[i] = if waits { t as i32 } else { -1 };
+        waits
     }
 
     /// The home that is the store of village v.
@@ -98,6 +115,8 @@ impl World {
         if self.villages.tile.is_empty() || self.tick % self.every(VILLAGE_EVERY) != 0 {
             return;
         }
+        let fades = 1.0 - self.every(VILLAGE_EVERY) as f64 / DAY as f64;
+        self.villages.feeds.iter_mut().for_each(|f| *f *= fades);
         for v in 0..self.villages.len() {
             if self.villages.number[v] < 0 {
                 continue;
@@ -112,9 +131,11 @@ impl World {
     }
 
     fn dissolve(&mut self, v: usize) {
-        if let Some(h) = self.storehouse(v) {
-            (self.homes.village[h], self.homes.owner[h]) = (-1, -1);
+        if self.storehouse(v).is_some() {
             self.tiles.pile_whose[self.villages.tile[v] as usize] = 0;
+        }
+        for h in (0..self.homes.len()).filter(|&h| self.homes.village[h] == v as i32 && self.homes.strength[h] > 0.0).collect::<Vec<_>>() {
+            (self.homes.village[h], self.homes.owner[h]) = (-1, -1);
         }
         for of in self.agents.village.iter_mut().filter(|of| **of == v as i32) {
             *of = -1;
@@ -153,7 +174,7 @@ impl World {
             let from: Vec<usize> = grown.iter().copied().filter(|&i| a.house[i] == houses[at]).collect();
             for &j in grown {
                 let trust = if v >= 0 && a.village[j] == v { KNOWN * STILL_TRUSTS } else { KNOWN };
-                if !houses.contains(&a.house[j]) && from.iter().any(|&i| self.knows(i, j) >= trust) {
+                if !houses.contains(&a.house[j]) && from.iter().any(|&i| self.on_good_terms(i, j) >= trust) {
                     houses.push(a.house[j]);
                 }
             }
@@ -218,6 +239,13 @@ impl World {
         (self.villages.keep[v] * self.villages.people[v] as f64 * share).min(0.5 * self.stored(v))
     }
 
+    /// From when the grain is ripe until the frost comes what lies in a store is for those who need it at once, and
+    /// whoever can wait for what is theirs waits.
+    pub fn is_saving(&self) -> bool {
+        let year = (self.tick % YEAR) as f64 / YEAR as f64;
+        self.saves && (RIPE_FROM..WINTER_BEGINS).contains(&year)
+    }
+
     /// How much i may take from the store of its village right now, by what everybody there holds to be right:
     /// what it has earned, or for the hungry the rest of a day's ration.
     pub fn allowance(&self, i: usize, v: usize) -> f64 {
@@ -225,8 +253,8 @@ impl World {
             return self.agents.owed[i].min(self.stored(v)) * (self.agents.owed_by[i] == v as i32) as u8 as f64;
         }
         let a = &self.agents;
-        let owed = if a.owed_by[i] == v as i32 { a.owed[i] } else { 0.0 };
         let full = (a.energy[i] + a.broth[i]) / a.cap[i];
+        let owed = if a.owed_by[i] == v as i32 && !(self.is_saving() && full >= CAN_WAIT) { a.owed[i] } else { 0.0 };
         let there = self.stored(v);
         let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
         let ration = if full < NEEDY { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
@@ -245,6 +273,7 @@ impl World {
         self.agents.drew[i] += fair;
         self.villages.shared[v] += fair;
         self.villages.robbed[v] += rest - fair;
+        self.villages.feeds[v] += pay + fair;
     }
 
     /// Rations are forgotten by the day.

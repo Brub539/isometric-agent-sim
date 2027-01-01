@@ -11,9 +11,9 @@ const WAYS = ["any side", "south", "east", "north", "west"]; // as the island li
 const TAKEN = new Set([5, 6, 7]); // reasons that stand there and can be taken away
 
 export class Placing {
-  /** `box`: where the panel goes. `button`: opens and closes it. `act`: more(...calls), ask(...call), build(call), shape(what, t). */
-  constructor(box, button, act, closed) {
-    Object.assign(this, { box, button, act, closed, on: false, what: 2, way: ANY, place: null, tick: -Infinity, version: 0 });
+  /** `box`: where the panel goes. `act`: more(...calls), ask(...call), build(call), shape(what, t). */
+  constructor(box, act, closed) {
+    Object.assign(this, { box, act, closed, on: false, what: 2, way: ANY, place: null, tick: -Infinity, version: 0 });
     const option = (k) => el("option", { value: k }, BUILDINGS[k].name);
     const all = [...BUILDINGS.keys()];
     this.choose = el("select", { "aria-label": "Building", onchange: () => this.pick(+this.choose.value, ANY) });
@@ -26,15 +26,12 @@ export class Placing {
     const key = [["fits", "It fits here"], ["room", "Free, too little room"], ["taken", "Taken"], ["unfit", "Won't carry it"]];
     this.key = el("ul", {}, ...key.map(([name, text]) => el("li", { class: name }, text)));
     box.replaceChildren(el("div", { role: "group", "aria-label": "Place a building" }, this.choose, this.turn, this.put), this.word, this.key);
-    button.onclick = () => this.open(!this.on);
     this.open(false);
   }
 
   open(on) {
     Object.assign(this, { on, place: null, squares: null, tick: -Infinity });
     this.box.hidden = !on;
-    document.body.classList.toggle("placing", on);
-    this.button.setAttribute("aria-pressed", String(on));
     this.version++;
     if (on) this.pick(this.what);
     else this.closed();

@@ -1,0 +1,20 @@
+{
+  "brain": "ff9aeb8a",
+  "steps": [0.0, 24.0, 72.0, 136.0],
+  "islands": 48,
+  "counts": [
+    { "name": "People alive for every 100 who landed", "better": true, "mean": [0.156, 82.525, 147.888, 242.010], "error": [0.064, 5.379, 7.830, 8.582] },
+    { "name": "Starved, of every 100 who lived there", "better": false, "mean": [6.052, 24.642, 16.294, 9.435], "error": [0.443, 1.383, 1.586, 0.949] },
+    { "name": "Huts built by every 100", "better": true, "mean": [12.487, 26.924, 17.109, 19.205], "error": [0.411, 0.699, 0.375, 0.494] },
+    { "name": "Children who grew up", "better": true, "mean": [6.000, 95.208, 134.417, 162.562], "error": [0.304, 2.552, 3.796, 3.444] },
+    { "name": "Gifts of food by each person", "better": true, "mean": [0.753, 1.863, 3.342, 0.814], "error": [0.039, 0.032, 0.051, 0.017] },
+    { "name": "Villages with a store", "better": true, "mean": [0.708, 2.167, 1.979, 1.854], "error": [0.073, 0.100, 0.101, 0.094] }
+  ],
+  "habits": [
+    { "moment": 0, "name": "Hungry", "before": [0.900, 23.687, 35.696, 33.083], "after": [2.168, 41.253, 71.432, 69.945] },
+    { "moment": 1, "name": "Thirsty", "before": [3.099, 3.068, 0.704, 0.380], "after": [37.769, 60.023, 30.545, 22.810] },
+    { "moment": 2, "name": "Tired", "before": [0.462, 7.211, 4.764, 11.138], "after": [1.175, 17.887, 10.117, 18.287] },
+    { "moment": 4, "name": "Own child hungry", "before": [7.876, 4.413, 5.034, 2.396], "after": [10.504, 6.577, 8.198, 4.829] },
+    { "moment": 5, "name": "Stranger hungry", "before": [6.008, 3.770, 2.982, 0.875], "after": [5.636, 5.908, 5.672, 1.807] }
+  ]
+}

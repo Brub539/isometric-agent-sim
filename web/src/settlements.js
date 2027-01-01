@@ -6,16 +6,17 @@ const TOGETHER = 9; // tiles between two people of one settlement, at most
 const FEWEST = 4; // people that count as one
 const INLAND = 2.5; // tiles by which the first look turns away from the sea, at most
 const EVERY = 40; // ticks between two looks
+const RESTS = 1; // and seconds, however fast the clock runs
 
 export class Settlements {
   constructor() {
-    Object.assign(this, { all: [], seen: -Infinity });
+    Object.assign(this, { all: [], seen: -Infinity, time: -Infinity });
   }
 
-  /** The settlements, each with its middle, how many live there and the largest group. */
-  of(now) {
-    if (Math.abs(now.tick - this.seen) < EVERY) return this.all;
-    this.seen = now.tick;
+  /** After every look. `time`: the seconds on the page. The settlements, each with its middle, how many live there and the largest group and family. */
+  of(now, time) {
+    if (Math.abs(now.tick - this.seen) < EVERY || time - this.time < RESTS) return this.all;
+    Object.assign(this, { seen: now.tick, time });
     const left = new Set([...now.energy.keys()].filter((i) => now.energy[i] > 0));
     this.all = [];
     for (const first of left) {
@@ -37,8 +38,10 @@ function settlement(now, members) {
   const middle = (at) => members.reduce((sum, i) => sum + at[i], 0) / members.length;
   const groups = new Map();
   for (const i of members) groups.set(now.group[i], (groups.get(now.group[i]) || 0) + 1);
-  const [group] = [...groups].reduce((a, b) => (b[1] > a[1] ? b : a));
-  return { x: middle(now.px), y: middle(now.py), count: members.length, group };
+  const most = (all) => all.reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+  const houses = new Map();
+  for (const i of members) houses.set(now.kin?.[i], (houses.get(now.kin?.[i]) || 0) + 1);
+  return { x: middle(now.px), y: middle(now.py), count: members.length, group: most([...groups]), house: most([...houses]) };
 }
 
 /** A place to look at first: where most people can be seen, not under trees, and more of the land than of the sea. */

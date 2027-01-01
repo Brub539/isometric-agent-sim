@@ -21,6 +21,8 @@ export class Pace {
     } else if (this.mean < LATE * 0.8 && this.since > this.patience && this.step > 0) {
       this.go(-1);
     }
+    /** Whether the page has all it can do. */
+    this.late = this.step > 0 || this.mean > LATE * 0.85;
     return STEPS[this.step];
   }
 

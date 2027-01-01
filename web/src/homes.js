@@ -3,6 +3,7 @@
 // chimney. What is worn is seen to be missing. The roof lifts off for whoever looks closely, and the
 // walls in front come down.
 
+import { core } from "./cores.js";
 import { Doors } from "./doors.js";
 import { DOOR, HALF, LAYER, LOADS, STATE, TALL, WALLED, WATTLE, built, kind } from "./house.js";
 import { Solid, around, own } from "./solids.js";
@@ -233,7 +234,7 @@ export class Homes {
     this.kinds.forEach(({ rows }) => rows.clear());
     now.house.forEach((t, h) => {
       const strength = now.strength[h];
-      if (strength <= 0) return;
+      if (strength <= 0 || core(now, h)) return; // those are drawn as what they are, in buildings.js
       const stands = view.standing.of(t);
       const { x, y } = stands;
       if (!view.camera.sees(x, y)) return;

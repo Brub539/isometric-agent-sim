@@ -6,10 +6,12 @@ use std::cell::RefCell;
 
 use crate::brain::genome::{of, Mutation, GENES};
 use crate::brain::network::odds;
+use crate::brain::reasons::Usual;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
 use crate::constants::{BUILDINGS, SIZES as TAKES};
-use crate::evolution::groups::Watcher;
+use crate::agent::arrival::BAND;
+use crate::evolution::chronicle::{walled, Chronicle};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::settings::*;
@@ -20,6 +22,8 @@ use crate::training::school::*;
 use crate::world::board::BOARD;
 
 const ALL: u32 = EVERY_PART;
+/// Ticks after which the page wants to know anew who belongs together, as BELONGS in web/src/groups.js.
+const LOOKS: i32 = 20;
 
 #[derive(Default)]
 struct Page {
@@ -37,7 +41,11 @@ struct Page {
     numbers: Vec<f32>,
     /// Four numbers for every event since they were last read: kind, who, to whom, on which tile.
     events: Vec<i32>,
-    watcher: Watcher,
+    chronicle: Chronicle,
+    /// What weighed in somebody's last choice: who, when it was, and the answer.
+    weighed: (i32, i32, Vec<f32>),
+    /// Do the next islands have the chain from field to winter? None for what is usual.
+    chain: Option<bool>,
 }
 
 thread_local! {
@@ -76,22 +84,39 @@ pub extern "C" fn answer() -> *const usize {
     on(|p| p.answer.as_ptr())
 }
 
-/// A new island. Its people all have one brain, each with some changes of its own, and pass them on.
+/// A new island. Its people all have one brain, each with some changes of its own, and pass them on. `untrained`:
+/// 0 for nobody, 1 for every other band and 2 for all has brains that never learned anything.
 ///
 /// # Safety
 /// `brain` must point at GENES numbers.
 #[no_mangle]
-pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *const f32) {
+pub unsafe extern "C" fn begin(size: usize, people: usize, seed: f64, brain: *const f32, untrained: usize) {
     let brain = std::slice::from_raw_parts(brain, GENES);
     let set = Settings { w: size, h: size, founders: people, parts: ALL };
     let mutation = Mutation { odds: 0.01, size: 0.3 };
     let customs = Customs { mind: WHOLE, mutation, ..Customs::default() };
     let stock = stock::varied(brain, 48, mutation, seed as u64);
     on(|p| {
-        p.island = Some(Population::new(set, seed as u64, stock, customs));
-        p.tale = None;
-        p.watcher = Watcher::default();
+        let mut island = Population::new(set, seed as u64, stock, customs);
+        let knows_nothing = |w: &World, i: usize| match untrained {
+            0 => false,
+            1 => w.agents.house[i] as usize / BAND % 2 == 0,
+            _ => true,
+        };
+        island.unlearn(knows_nothing);
+        if let Some(on) = p.chain {
+            island.world.set_chain(on);
+        }
+        p.chronicle = Chronicle::begin(&island.world, |i| if knows_nothing(&island.world, i) { 0.0 } else { 1.0 });
+        p.island = Some(island);
+        (p.tale, p.weighed) = (None, (-1, -1, vec![]));
     })
+}
+
+/// Has the next islands live with the chain from field to winter, or without it.
+#[no_mangle]
+pub extern "C" fn chain(yes: usize) {
+    on(|p| p.chain = Some(yes > 0))
 }
 
 /// An island to compare brains on: everybody has the very same one, and nothing is changed at birth.
@@ -334,8 +359,9 @@ pub unsafe extern "C" fn open_story(
     let brains = story.rounds().into_iter().zip(brains.chunks_exact(GENES).map(of)).collect();
     on(|p| {
         let mut tale = Tale::new(story, brains);
-        p.island = Some(tale.begin(WHOLE));
-        (p.tale, p.watcher) = (Some(tale), Watcher::default());
+        let island = tale.begin(WHOLE);
+        p.chronicle = Chronicle::begin(&island.world, |_| 1.0);
+        (p.island, p.tale) = (Some(island), Some(tale));
         until
     })
 }
@@ -353,6 +379,7 @@ pub extern "C" fn tick(times: usize) -> usize {
             if let Some(tale) = &mut p.tale {
                 tale.go_on(island);
             }
+            p.chronicle.note(&island.world);
             for e in &island.world.events {
                 p.events.extend([e.kind as i32, e.who, e.whom, e.tile as i32]);
             }
@@ -435,10 +462,87 @@ pub extern "C" fn limit(what: usize, most: u8) -> bool {
     on(|p| p.island.as_mut().is_some_and(|i| i.world.set_limit(what, most)))
 }
 
+/// What lies in each core building: the row of the home, and its wood, charcoal, iron blades and points.
+#[no_mangle]
+pub extern "C" fn wares() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        let line = |h: usize| [h as f64, w.kept_in(h, Good::Wood), w.kept_in(h, Good::Coal), w.kept_in(h, Good::Blade), w.kept_in(h, Good::Point)];
+        p.numbers = (0..w.homes.len()).filter(|&h| w.homes.what[h] > 0).flat_map(line).map(|v| v as f32).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The table of what the core buildings cost and do: for each line the building, the value in force, the usual one, the least and
+/// the most.
+#[no_mangle]
+pub extern "C" fn facts() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let line = |(fact, now): (&Fact, &f64)| [fact.of as f64, *now, fact.value, fact.range[0], fact.range[1]].map(|v| v as f32);
+        p.numbers = FACTS.iter().zip(&island.world.facts).flat_map(line).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The names of its lines, as the bytes of one text with a line for each.
+#[no_mangle]
+pub extern "C" fn fact_names() -> bool {
+    on(|p| {
+        let all = FACTS.map(|fact| fact.name).join("\n");
+        p.numbers = all.bytes().map(f32::from).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Changes a line of that table on this island.
+#[no_mangle]
+pub extern "C" fn fact(k: usize, value: f64) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_fact(k, value)))
+}
+
 /// Switches all limits off or on again, and the spot that everybody has with them.
 #[no_mangle]
 pub extern "C" fn limiting(is_on: bool) -> bool {
     on(|p| p.island.as_mut().map(|i| i.world.has_limits = is_on).is_some())
+}
+
+/// From now on village planners pay this share of what is usual for work, or offer none with 0.
+#[no_mangle]
+pub extern "C" fn wages(share: f64) -> bool {
+    on(|p| p.island.as_mut().map(|i| i.world.pays = share).is_some())
+}
+
+/// How many animals there have been: for each look six numbers, the tick, how many of each kind in the order of
+/// KIND_NAMES, and how many of all that families keep. The last is how it is now.
+#[no_mangle]
+pub extern "C" fn beasts() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        let mut all = p.chronicle.beasts.clone();
+        if all.last().is_none_or(|b| b.0 < w.tick) {
+            all.push((w.tick, w.count_animals()));
+        }
+        p.numbers = all
+            .iter()
+            .flat_map(|(tick, n)| std::iter::once(*tick as f32).chain(n.map(|v| v as f32)))
+            .collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Lets so many animals of a kind loose where they find food and nobody is near.
+#[no_mangle]
+pub extern "C" fn let_loose(kind: u8, many: usize) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.let_loose(kind, many) > 0))
+}
+
+/// Takes all animals of a kind off the island.
+#[no_mangle]
+pub extern "C" fn take_away(kind: u8) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.take_away(kind) > 0))
 }
 
 /// What is on tile t that people share: which of LIMITS, how many have a place there, and how many can.
@@ -481,6 +585,21 @@ pub extern "C" fn put_up(what: usize, t: usize, way: u8) -> bool {
     })
 }
 
+/// Lets the island live for so many ticks and then gives every village the four core buildings, whole and in working order, near its
+/// store: for whoever wants to see them at once. Where there is no village yet, the best hut becomes the store of one.
+#[no_mangle]
+pub extern "C" fn give_cores(ticks: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        (0..ticks).for_each(|_| island.tick());
+        let w = &mut island.world;
+        if w.villages.tile.is_empty() {
+            w.ask(7, 0);
+        }
+        w.give_cores()
+    })
+}
+
 /// An island with nobody on it, and one of everything laid out beside a stream, with the sizes given: two numbers
 /// for each building. Answers with six for each thing: what, its corner or -1 where there was no room, squares along
 /// x and y, the way of its door and its middle square.
@@ -517,7 +636,7 @@ pub extern "C" fn events() -> bool {
 pub extern "C" fn territory() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
-        let seen = p.watcher.look(&island.world);
+        let seen = p.chronicle.seen(&island.world, LOOKS);
         p.numbers = vec![seen.people.len() as f32];
         p.numbers.extend(seen.people.iter().chain(&seen.families).map(|&g| g as f32));
         for c in &seen.blocks {
@@ -525,6 +644,22 @@ pub extern "C" fn territory() -> bool {
             p.numbers.extend([c.group as f32, c.how, c.rival as f32, c.part, c.family as f32]);
             p.numbers.extend([at as f32, whose as f32, sound]);
         }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// What each forager thinks of forager i: two numbers for each row, how it likes them, from -1 to 1, and how it fears
+/// them, from 0 to 1.
+#[no_mangle]
+pub extern "C" fn regarded(i: usize) -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let (w, n) = (&island.world, island.world.agents.len());
+        if !w.standing || i >= n {
+            return false;
+        }
+        let of = |j: usize| if j != i && w.agents.energy[j] > 0.0 { [w.likes(j, i), w.fears(j, i)] } else { [0.0; 2] };
+        p.numbers = (0..n).flat_map(of).collect();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }
@@ -539,6 +674,26 @@ pub extern "C" fn goals() -> bool {
     })
 }
 
+/// Has the whole island do one thing with its dead: see AS_THEY_CHOOSE and the customs beside it.
+#[no_mangle]
+pub extern "C" fn custom(which: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.custom = which.min(IN_BEASTS as usize) as u8;
+        true
+    })
+}
+
+/// Do bodies rot and make others ill, from now on? When that ends, those that lie about or in the ground are gone.
+#[no_mangle]
+pub extern "C" fn rot(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.let_rot(yes > 0);
+        true
+    })
+}
+
 /// Tells everybody to farm, or leaves it to them again. Answers whether they are told now.
 #[no_mangle]
 pub extern "C" fn farm(yes: usize) -> bool {
@@ -546,6 +701,71 @@ pub extern "C" fn farm(yes: usize) -> bool {
         let Some(island) = &mut p.island else { return false };
         island.world.told_to_farm = yes > 0 && island.world.harvests;
         p.numbers = vec![island.world.told_to_farm as u8 as f32];
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Lights a hut for whoever watches, and tells some to answer it: see `World::light_by_hand`. Its tile, or -1.
+#[no_mangle]
+pub extern "C" fn light(told: usize, buckets: usize) -> i32 {
+    on(|p| p.island.as_mut().and_then(|i| i.world.light_by_hand(told, buckets)).map_or(-1, |t| t as i32))
+}
+
+/// What people are about who move herds together: for each plan how many numbers follow for it, its stage and its aim (see
+/// world/drives.rs), the middle of the herd and how far it spreads, where it is to go, how many take part and how many tiles of way
+/// are left; then for each of them where it is to stand and whether it waits there; then every second tile of the way.
+#[no_mangle]
+pub extern "C" fn plans() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        p.numbers.clear();
+        for plan in w.plans.iter().flatten() {
+            let way: Vec<usize> = if plan.aim == crate::world::drives::Aim::Rope { vec![] } else { w.way_of(plan).into_iter().step_by(2).collect() };
+            let (to, hands) = (w.map.grid.centre(plan.to), &plan.hands);
+            p.numbers.extend([(9 + 3 * hands.len() + 2 * way.len()) as f64, plan.stage as u8 as f64, plan.aim as u8 as f64, plan.spot.0, plan.spot.1, plan.spread, to.0, to.1, hands.len() as f64, way.len() as f64].map(|v| v as f32));
+            p.numbers.extend(hands.iter().flat_map(|h| [h.post.0 as f32, h.post.1 as f32, h.waits as u8 as f32]));
+            p.numbers.extend(way.into_iter().flat_map(|t| { let (x, y) = w.map.grid.centre(t); [x as f32, y as f32] }));
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Sends people to drive the wild cattle around (x, y) to tile t, into the pen if it lies in one. Answers 1 if they set out, or
+/// else less than 0: minus one less the reason, by the order of `Why`.
+#[no_mangle]
+pub extern "C" fn send_drive(x: f64, y: f64, t: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let there = t < island.world.map.kind.len();
+        let sent = if there { island.world.send_drive((x, y), t) } else { Err(crate::world::drives::Why::NoWay) };
+        p.numbers = vec![sent.map_or_else(|why| -1.0 - why as u8 as f32, |_| 1.0)];
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Lets each family see to its animals by itself in its spare time, or leaves that to what people choose.
+#[no_mangle]
+pub extern "C" fn farms(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.farms = yes > 0;
+        p.numbers = vec![yes.min(1) as f32];
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Gives every family that has a home, or builds one later, an animal that pulls, a plow and a sledge, or leaves
+/// that to them again. Answers whether they are given now.
+#[no_mangle]
+pub extern "C" fn teams(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.gives_teams = yes > 0;
+        if yes > 0 {
+            island.world.give_teams();
+        }
+        p.numbers = vec![yes.min(1) as f32];
         tell(&mut p.answer, p.numbers[..].column())
     })
 }
@@ -558,6 +778,9 @@ pub extern "C" fn order(i: usize, goal: usize) -> bool {
         let Some(island) = &mut p.island else { return false };
         let a = &island.world.agents;
         let there = i < a.len() && a.energy[i] > 0.0 && a.age[i] >= ADULT / 2 && goal < GOALS;
+        if there && goal == MINE as usize {
+            island.world.know_mines_around(i);
+        }
         let place = if there { island.world.place_for(i, goal as u8) } else { None };
         if let Some((at, who)) = place {
             island.world.agents.asleep[i] = 0;
@@ -607,6 +830,88 @@ pub extern "C" fn thought(i: usize) -> bool {
         out.extend(b.choice.memory);
         out.extend(b.memory);
         tell(&mut p.answer, out[..].column())
+    })
+}
+
+/// What weighed in the last choice of the person in this row, see `Brain::weigh`: the goal and how likely it was,
+/// what else it nearly was and how likely, and how likely the goal is out of habit. Then for each of FACTORS, and for
+/// memory: how likely the goal would have been without it, how much of it there is, and how much there usually is.
+#[no_mangle]
+pub extern "C" fn reasons(i: usize) -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let Some(Some(b)) = island.brains.get(i) else { return false };
+        let a = &island.world.agents;
+        if (p.weighed.0, p.weighed.1) == (a.uid[i], a.goal_asked[i]) {
+            return tell(&mut p.answer, p.weighed.2[..].column());
+        }
+        let grown = |(j, b): (usize, _)| if island.world.agents.age[j] >= ADULT { b } else { None };
+        let usual = Usual::of(island.brains.iter().map(Option::as_deref).enumerate().filter_map(grown));
+        let Some(w) = b.weigh(&usual) else { return false };
+        let mut all = vec![w.goal as f32, w.chance, w.other as f32, w.others, w.habit];
+        all.extend(w.without.as_flattened());
+        p.weighed = (a.uid[i], a.goal_asked[i], all);
+        tell(&mut p.answer, p.weighed.2[..].column())
+    })
+}
+
+/// The story of the peoples on the island from line `from` on, seven numbers for each: the tick, what (see `What`), which
+/// group, on which tile, and three more that depend on what it is.
+#[no_mangle]
+pub extern "C" fn annals(from: usize) -> bool {
+    on(|p| {
+        let lines = p.chronicle.moments.get(from..).unwrap_or_default();
+        p.numbers = lines
+            .iter()
+            .flat_map(|m| [m.tick, m.what as i32, m.group, m.tile, m.about[0], m.about[1], m.about[2]])
+            .map(|v| v as f32)
+            .collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// How each group stands, the largest first: sixteen numbers in the order of STANDING in web/src/story.js.
+#[no_mangle]
+pub extern "C" fn standings() -> bool {
+    on(|p| {
+        p.numbers.clear();
+        for s in p.chronicle.standings() {
+            let ids = [s.group, s.family, s.village].map(|v| v as f32);
+            let counts = [s.stage(), s.people, s.grown, s.families, s.huts, s.houses, s.patches, s.neighbours, s.walls, s.gates];
+            p.numbers.extend(ids);
+            p.numbers.extend(counts.map(|v| v as f32));
+            p.numbers.extend([walled(&s) as u8 as f32, s.middle.0 as f32, s.middle.1 as f32]);
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// The curves of one group: for each dot the tick, people, homes and patches of land.
+#[no_mangle]
+pub extern "C" fn curve(group: i32) -> bool {
+    on(|p| {
+        let dots = p.chronicle.dots.iter().filter(|d| d.group == group);
+        p.numbers = dots.flat_map(|d| [d.tick as f32, d.people as f32, d.homes as f32, d.patches as f32]).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// How trained people and untrained ones fare who live on the same island: for each of the two, how many landed, are
+/// alive, were born, grew up, died, starved of those, huts that they built and gifts, then how many died of what, in 16 numbers. After both, for each row how much of
+/// that brain is trained, or -1.
+#[no_mangle]
+pub extern "C" fn sides() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        p.numbers.clear();
+        for s in p.chronicle.both() {
+            let all = [s.landed, s.alive, s.born, s.grown_up, s.died, s.starved, s.huts, s.gifts];
+            p.numbers.extend(all.iter().chain(&s.causes).map(|&v| v as f32));
+        }
+        let a = &island.world.agents;
+        let much = |i: usize| if a.energy[i] > 0.0 { p.chronicle.trained(a.uid[i]).unwrap_or(1.0) } else { -1.0 };
+        p.numbers.extend((0..a.len()).map(much));
+        tell(&mut p.answer, p.numbers[..].column())
     })
 }
 

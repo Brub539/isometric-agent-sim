@@ -176,7 +176,7 @@ pub fn run(args: &[String]) -> Done {
             end = at;
             continue;
         }
-        let rate = RECIPE.rate * smaller;
+        let rate = RECIPE.rate * knob("RATE", 1.0) * smaller;
         let left = if knob("FADE", 0.0) > 0.0 { smaller } else { 1.0 };
         teachers.iter_mut().for_each(|t| {
             let r = &mut t.trainer.recipe;

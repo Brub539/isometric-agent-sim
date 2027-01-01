@@ -901,7 +901,7 @@ mod tests {
     fn a_story_can_be_told_again_to_the_last_bit() {
         let recipe = Recipe { look: 1000, epochs: 1, ..RECIPE };
         let parts = EVERY_PART;
-        let mut t = Teacher::new(Trainer::untrained(4, recipe, parts, WHOLE), 2, 0.6);
+        let mut t = Teacher::new(Trainer::untrained(3, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
         for _ in 0..60 {
             round(std::slice::from_mut(&mut t), 2_000, 25);

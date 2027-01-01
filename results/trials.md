@@ -44,3 +44,17 @@ The island as it is now, with a day of 800 ticks and a year of six days. Unless 
 | Why did people give up fetching wood once so many fit at a tree? | Counted how each errand ends before and after there were limits | Two were cutting at the nearest tree already, and the third gave up. Now it takes the next tree |
 | Why did so many set out to rob homes and come back with nothing? | Looked at 2,700 days of grown people | More than half of those homes had no food in them. Now a home is on offer to rob only where one can tell that there is some. 21% and 6% of people raid on a day instead of 79%, and 26% of raids bring something instead of 8% |
 | Do they learn more in longer trainings? | The three trainings of this version, which went on until people no longer gained by it: 224, 224 and 200 million steps | Yes, by an eighth. For every 100 who landed on 12 islands of 96 tiles 159, 172 and 155 people live after 48 million steps, 179, 185 and 184 at the end |
+
+## Villages that run by themselves
+
+The same island with boats, caves, wild and tame animals, disease, village buildings, plans and the harvest in it. People alive are on islands of 96 tiles, on which 100 landed, after ten days unless something else is said, and "give or take" is the standard error.
+
+| Question | What was done | What came of it |
+| --- | --- | --- |
+| Can people live by a harvest after all? | Work that is seen through and taken over, oxen with plows and sledges, grain that is kept for the winter, and villages that send for it. 48 islands with all of that and without, and 24 islands for four years | 321 people against 491 after ten days (give or take 22), and 216 against 159 after four years (27). Begun work is finished in 58% of cases instead of 49%, and people decide 26 times a day instead of 37. So the harvest is on |
+| Where did the grain go? | Followed it from the stalk to the store for twelve days | Half was never cut, and most of the rest was eaten on the field. Now ears are cut by the armful and kept until they are needed. Under roofs when winter sets in: 750 units instead of 130 |
+| Does a plan for villages help? | Lanes, and quarters for homes, fields and graves. 48 islands each | 499 people against 474 (18), 28% with a finished home instead of 13%, and 2% of homes that nobody lives in instead of 31% |
+| Can buckets put out a fire? | 23 burning huts, and people who were told to help or not | Yes: ten people with ten buckets save 63% of a hut, one saves 15%. By choice about one burning home in sixteen gets any water |
+| Do boats change how people live? | Three brains with boats and without | No: as many people live. They hardly ever set out by themselves |
+| Can wolves, boars and snakes hold each other back? | Wolves eat boars, boars eat snakes, snakes kill wolf cubs. Three years on 16 islands | Without people all four kinds last on all 16. With people on 5: they hunt them out and turn their land into fields |
+| Does longer training make villagers? | 48 islands with the brain after 72 and after 200 million steps | More people live (274 for every 100 who landed instead of 209) and fewer starve, but they build no more huts or stores |

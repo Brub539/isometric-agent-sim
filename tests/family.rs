@@ -26,7 +26,7 @@ fn relatives_count() {
     };
     let (mut checked, mut moved) = (0, 0);
     p.tick(); // The rows of the living are known from the first tick on.
-    for _ in 0..500 {
+    for _ in 0..900 {
         let before = account(&p);
         p.tick();
         let after = account(&p);

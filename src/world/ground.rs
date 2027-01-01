@@ -65,7 +65,8 @@ impl World {
         match self.map.props[t] {
             BED.. => GROWTH[GRASS as usize],
             PILLARS => 0.0,
-            _ => GROWTH[self.map.kind[t] as usize],
+            _ if self.map.is_salt(t) => 0.0,
+            _ => GROWTH[self.map.kind[t] as usize] * (1.0 + ASH_FEEDS * self.ash.get(t).copied().unwrap_or(0.0)),
         }
     }
 
@@ -133,6 +134,8 @@ impl World {
             && self.tiles.work[t] < 0
             && self.tiles.fire[t] <= 0
             && self.tiles.site[t] < 0
+            && !self.tiles.grave[t]
+            && !self.tiles.rest[t]
             && !self.before_door_of(t, self.levels_for(i))
             && !self.tiles.wet[t]
             && !self.tiles.ice[t]
@@ -157,6 +160,7 @@ impl World {
         let a = &mut self.agents;
         a.load[i] = (a.load[i] + some).min(1.0);
         (a.rock[i], a.ore[i], a.earth[i], a.cut[i], a.worked[i]) = (true, false, true, 0.0, true);
+        a.coal[i] = false;
         if self.agents.load[i] > 1.0 - 1e-9 {
             self.agents.load[i] = 1.0;
             self.heap_up(t, -1);
@@ -214,6 +218,9 @@ impl World {
             self.map.warmth[t] -= LAPSE * rises as f64;
         }
         self.ground_moved(t);
+        if rises != 0 {
+            self.moved_above(&[t]);
+        }
         self.turns += 1;
         self.stir(t);
     }

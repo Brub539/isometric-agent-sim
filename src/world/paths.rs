@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use super::passage::{Step, Who};
 use super::terrain::{Grid, Land};
+use crate::agent::swimming::dares;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -153,8 +154,8 @@ struct FarWays {
     done: u16,
     ways: Box<[(u16, u8)]>,
 }
-/// Most such goals that are kept.
-const FAR_KEPT: usize = 600;
+/// Most tiles of such ways that are kept, over all goals: 600 of them on a map of 128 by 128.
+const FAR_KEPT: usize = 600 * 128 * 128;
 
 /// The ways to each tile near walls: for strangers first, then for each set of doors.
 #[derive(Default)]
@@ -369,7 +370,8 @@ impl Paths {
         let (nx, ny) = (x + STEP_X[a], y + STEP_Y[a]);
         let Some(to) = land.grid.tile(nx, ny).filter(|_| a > 0) else { return NO_WAY };
         let Some(over) = over(land.step(t, to)) else { return NO_WAY };
-        (FINE * (effort(land, t, to, a % 2 == 0) + over)).round().max(1.0) as u16
+        let Some(swim) = dares(land, t, to) else { return NO_WAY };
+        (FINE * (effort(land, t, to, a % 2 == 0) + over + swim)).round().max(1.0) as u16
     }
 
     pub fn new(land: &Land) -> Self {
@@ -482,7 +484,7 @@ impl Paths {
     /// The way to a tile far off, as the land lies. Walls count only when one comes near.
     fn far_way(&self, land: &Land, here: usize, there: usize) -> Option<(f64, u8)> {
         let mut kept = self.far.borrow_mut();
-        if kept.len() > FAR_KEPT {
+        if kept.len() * land.kind.len() > FAR_KEPT {
             kept.clear();
         }
         let far = kept.entry(there as u32).or_insert_with(|| {
@@ -569,7 +571,8 @@ impl World {
         let (x, y) = self.map.grid.place(t);
         let Some(to) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return NO_WAY };
         let Some(over) = over(self.step_into(t, to, who)) else { return NO_WAY };
-        (FINE * (effort(&self.map, t, to, a % 2 == 0) + over)).round().max(1.0) as u16
+        let Some(swim) = dares(&self.map, t, to) else { return NO_WAY };
+        (FINE * (effort(&self.map, t, to, a % 2 == 0) + over + swim)).round().max(1.0) as u16
     }
 
     /// The ways around tile t have to be worked out anew, because something was raised or lowered

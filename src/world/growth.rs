@@ -18,6 +18,9 @@ impl World {
         if !self.keeps_growth || !self.set.has(LAND) {
             return 0.0;
         }
+        if self.is_sent_for(i, t) {
+            return 0.0;
+        }
         let own = self.own_hold(i, t);
         let all: f32 = self.holds_at(t).iter().filter(|h| h.family >= 0).map(|h| h.how).sum();
         plainly(all - own - own)
@@ -33,7 +36,7 @@ impl World {
     }
 
     /// The family with the most of this land.
-    fn first_there(&self, t: usize) -> Whose {
+    pub(super) fn first_there(&self, t: usize) -> Whose {
         let first = self.holds_at(t).iter().max_by(|a, b| a.how.total_cmp(&b.how));
         first.filter(|h| h.family >= 0).map_or(Whose::Nobody, |h| Whose::House(h.family))
     }
@@ -61,8 +64,7 @@ impl World {
             }
         });
         for (j, loss) in saw {
-            let how = self.known.get(i, j);
-            self.known.set(i, j, how * (1.0 - (1.0 - AFTER_THEFT) * loss));
+            self.resent(j, i, 1.0 - (1.0 - AFTER_THEFT) * loss, HATES_THEFT * loss);
             let a = &mut self.agents;
             (a.robbed_by[j], a.robbed_of[j]) = (a.uid[i], loss);
             a.vexed[j] = self.tick - a.robbed_at[j] > GETS_USED_TO;

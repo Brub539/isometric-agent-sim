@@ -7,6 +7,7 @@ import { clamp } from "./theme.js";
 export const HOME = 20; // numbers for each part of a home
 const WINDBREAK = 1; // strength of one that is finished
 export const HUT = 2; // strength from which there are walls and a roof
+const BEGUN = 1.6; // until then whoever builds a hut still lives behind the windbreak, and that is what one sees
 const SOUND = 2.25; // strength of a hut that is finished
 export const HOUSE = 3;
 const DOORS = [0.7, 3]; // what a sound door bears in a hut and in a house
@@ -35,6 +36,7 @@ export function built(now, h) {
     return { ...step, loads: strength < HALFWAY ? 0 : LOADS, bears: strength / HUT };
   }
   if (strength <= WINDBREAK) return { ...step, screen: true, whole: strength / WINDBREAK };
+  if (strength < BEGUN) return { ...step, screen: true };
   const [beams, blocks] = [now.beams[h], now.blocks[h]];
   const more = clamp((strength - SOUND) / (HOUSE - SOUND));
   const whole = clamp((strength - WINDBREAK) / (SOUND - WINDBREAK));

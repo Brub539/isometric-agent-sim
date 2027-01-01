@@ -12,7 +12,7 @@ use crate::world::Kind;
 pub enum Craft {
     /// Out of stones that lie here.
     Tool,
-    /// Out of reeds.
+    /// Out of reeds, or of bark.
     Bucket,
     /// Out of a load of ore, at a fire.
     Iron,
@@ -28,9 +28,21 @@ pub enum Craft {
     Shield,
     /// Out of a piece of wood that one carries: a post that says whose land it is.
     Post,
+    /// Out of a load of wood that one carries, under a roof: a drum to call others with.
+    Drum,
     /// Out of the same: a ladder, against a step that is too tall to climb.
     Ladder,
+    /// Not a thing, but food that keeps: out of salt, at home.
+    Salting,
+    /// Out of a piece of wood that one carries and a sharp edge.
+    Pick,
+    /// For cattle that work, see goals/teams.rs: a plow, a sledge, and teaching one of them. Made only by whoever set out to.
+    Plow,
+    Sledge,
+    Lesson,
 }
+
+const FOR_TEAMS: [Craft; 3] = [Craft::Plow, Craft::Sledge, Craft::Lesson];
 
 impl World {
     /// Tiles within which a blow of i lands.
@@ -57,9 +69,16 @@ impl World {
 
     /// The most food that i can hold beside its weapons. Of grain it carries sheaves, that feed for longer.
     pub fn arms_full(&self, i: usize) -> f64 {
+        if self.agents.cask[i] {
+            return BARREL;
+        }
         let pail = if self.agents.bucket[i] > 0.0 { PAIL_FILLS } else { 0.0 };
-        let sheaves = 1.0 + (SHEAVES - 1.0) * if self.agents.held[i] > 0.0 { self.agents.held_dry[i] } else { 0.0 };
-        sheaves * HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
+        self.lightness(i) * HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
+    }
+
+    /// How much more food there is in an armful of what i holds than in one of leaves or meat: grain is dry and bound in sheaves.
+    pub(super) fn lightness(&self, i: usize) -> f64 {
+        1.0 + (self.sheaves - 1.0) * if self.agents.held[i] > 0.0 { self.agents.held_dry[i] } else { 0.0 }
     }
 
     pub fn turn_to(&mut self, i: usize, (x, y): (f64, f64)) {
@@ -106,6 +125,9 @@ impl World {
     /// a sharp one.
     pub fn craft(&self, i: usize, t: usize) -> Option<Craft> {
         let a = &self.agents;
+        if let Some(&what) = FOR_TEAMS.iter().find(|&&what| a.makes[i] == 1 + what as u8) {
+            return self.can_do_for_team(i, what).then_some(what);
+        }
         let sharp = a.tool[i] >= CARVES;
         let armed = self.set.has(WEAPONS) && sharp;
         let log = self.has_wood(i, BOW_WOOD);
@@ -120,10 +142,15 @@ impl World {
             (self.can_knap(i, t), Craft::Tool),
             (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
             (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
+            // A bucket of bark nobody makes by the way either.
+            (self.has_buckets && a.makes[i] == 1 + Craft::Bucket as u8 && self.map.trees_at(t) && self.can_hollow(i), Craft::Bucket),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
             // Nobody puts one up by the way: only whoever has set out to.
             (a.makes[i] == 1 + Craft::Post as u8 && self.can_post(i, t), Craft::Post),
+            (a.makes[i] == 1 + Craft::Drum as u8 && self.can_hollow_log(i, t), Craft::Drum),
             (a.makes[i] == 1 + Craft::Ladder as u8 && self.can_ladder(i), Craft::Ladder),
+            (a.makes[i] == 1 + Craft::Salting as u8 && self.can_salt(i, t), Craft::Salting),
+            (a.makes[i] == 1 + Craft::Pick as u8 && self.can_make_pick(i), Craft::Pick),
         ];
         let makes = a.makes[i];
         let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
@@ -148,13 +175,17 @@ impl World {
     pub fn make(&mut self, i: usize, t: usize) -> f64 {
         let Some(what) = self.craft(i, t) else { return 0.0 };
         match what {
+            Craft::Plow | Craft::Sledge | Craft::Lesson => return self.work_for_team(i, t, what),
             Craft::Tool => return self.make_tool(i, t),
             Craft::Bucket => return self.hollow(i),
             Craft::Iron => return self.smelt(i, t),
             Craft::Blocks => return self.dress(i),
             Craft::Barrel => return self.cooper(i, t),
             Craft::Post => return self.work_on_post(i, t),
+            Craft::Drum => return self.hollow_log(i, t),
             Craft::Ladder => return self.work_on_ladder(i),
+            Craft::Salting => return self.put_salt(i, t),
+            Craft::Pick => return self.make_pick(i),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }
@@ -234,19 +265,24 @@ impl World {
         a.spear[i] > 0.0 || a.bow[i] > 0.0 || a.shield[i] > 0.0
     }
 
+    /// The row for what lies on tile t, a new one if there is none.
+    pub(crate) fn arms_row(&mut self, t: usize) -> usize {
+        self.arms_on(t).unwrap_or_else(|| {
+            let k = self.arms_free.pop().map_or_else(|| self.arms.push(), |k| k as usize);
+            self.arms.clear(k);
+            self.arms.tile[k] = t as u32;
+            self.tiles.arms[t] = k as i32;
+            k
+        })
+    }
+
     /// Everything goes to the ground. Of two of a kind only the better one is worth keeping.
     pub fn lay_down(&mut self, i: usize) {
         if !self.set.has(WEAPONS) || !self.is_armed(i) {
             return;
         }
         let t = self.tile(i);
-        let k = self.arms_on(t).unwrap_or_else(|| {
-            let k = self.arms_free.pop().map_or_else(|| self.arms.push(), |k| k as usize);
-            self.arms.clear(k);
-            self.arms.tile[k] = t as u32;
-            self.tiles.arms[t] = k as i32;
-            k
-        });
+        let k = self.arms_row(t);
         let a = &self.agents;
         let better = a.spear[i].max(a.bow[i]).max(a.shield[i]);
         let there = self.arms.spear[k].max(self.arms.bow[k]).max(self.arms.shield[k]);
@@ -283,7 +319,7 @@ impl World {
             if !roofed {
                 each.iter_mut().for_each(|sound| worn(sound));
             }
-            if each.iter().all(|sound| **sound <= 0.0) {
+            if each.iter().all(|sound| **sound <= 0.0) && g.horn[k] <= 0.0 {
                 self.tiles.arms[t] = -1;
                 self.arms_free.push(k as u32);
             }

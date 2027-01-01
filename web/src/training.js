@@ -32,7 +32,7 @@ const button = (text, onclick, kind) => el("button", { onclick, class: kind }, t
 
 export class Training {
   /**
-   * `saved`: { steps, brains } from the page. `restart()` begins a new island with the brain of the slider;
+   * `saved`: { steps, brains } from the page. `restart()` begins the island anew with the brain that was picked;
    * `enter(story)` shows one island as it is, and `leave()` goes back from there; `show(open)` opens and
    * closes the training.
    */
@@ -57,10 +57,6 @@ export class Training {
     this.islands = new Islands((k, n) =>
       this.school.ask(k, "ground", n, (told) => told.ground && this.islands.ground(k, told.number, told.ground)),
     );
-    this.slider = $("training").firstChild;
-    this.slider.oninput = () => this.label();
-    this.slider.onchange = () => restart();
-    $("train").onclick = () => this.go(this.phase);
     $("leave").onclick = () => this.close();
     $("islands").onclick = (e) => this.visit(e);
     $("phases").replaceChildren(...Object.entries(PHASES).map(([key, name]) => el("li", { "data-phase": key }, name)));
@@ -70,26 +66,16 @@ export class Training {
     this.from = this.open ? "open" : this.mine ? "mine" : "nothing";
   }
 
-  // The slider over what was trained before, on the island.
+  // Whose brains land on the island: see learning.js, where one picks them.
 
-  /** It has a stop for every saved brain, and one for the brain trained here. */
-  fill(at) {
-    this.slider.max = this.saved.brains.length - 1 + (this.mine ? 1 : 0);
-    this.slider.value = at;
-    this.label();
-  }
-
-  get stage() {
-    return +this.slider.value;
+  /** `at`: which of the saved brains, or one more for the brain trained here. `untrained`: 0 for nobody, 1 for every
+   * other band and 2 for all have brains that never learned anything. */
+  fill(at, untrained = 0) {
+    this.who = { at, untrained };
   }
 
   get brain() {
-    return this.saved.brains[this.stage] ?? this.mine.state.subarray(0, this.genes);
-  }
-
-  label() {
-    const steps = this.saved.steps[this.stage] ?? this.mine.steps / 1e6;
-    $("training").lastChild.textContent = `${+steps.toFixed(1)}M steps${this.stage < this.saved.steps.length ? "" : ", yours"}`;
+    return this.saved.brains[this.who.at] ?? this.mine.state.subarray(0, this.genes);
   }
 
   // Phases.
@@ -379,7 +365,7 @@ export class Training {
       this.from = this.mine ? "mine" : "nothing";
     }
     this.keepsake.write("open", (this.open = null));
-    this.fill(this.mine ? this.saved.brains.length : this.stage);
+    this.fill(this.mine ? this.saved.brains.length : this.who.at);
     if (this.settings.auto) this.begin();
     else this.go("setup");
   }

@@ -6,6 +6,7 @@ pub mod math;
 pub mod network;
 pub mod notebook;
 pub mod packed;
+pub mod reasons;
 
 use crate::agent::senses::Senses;
 use crate::constants::*;

@@ -40,12 +40,16 @@ fn left_alone(seed: u64, often: i32) -> [f64; 8] {
 #[test]
 fn how_often_slow_things_are_looked_after_makes_no_difference() {
     let years = |often| {
-        let all = (0..8).map(|seed| left_alone(seed, often));
-        all.fold([0.0; 8], |sum, one| std::array::from_fn(|k| sum[k] + one[k]))
+        let all: Vec<[f64; 8]> = std::thread::scope(|s| {
+            let runs: Vec<_> =
+                (0..48).map(|seed| s.spawn(move || left_alone(seed, often))).collect();
+            runs.into_iter().map(|run| run.join().unwrap()).collect()
+        });
+        all.into_iter().fold([0.0; 8], |sum, one| std::array::from_fn(|k| sum[k] + one[k]))
     };
     let (usual, twice) = (years(1), years(2));
     for k in 0..8 {
-        // Hunters are few: on 64 islands there are as many either way, on 8 chance alone makes a tenth.
+        // Hunters are few, and what hunts and is hunted swings widely: on 8 islands chance alone makes a tenth for cattle.
         let chance = if k == 7 { 0.3 } else { 0.1 };
         assert!((twice[k] / usual[k] - 1.0).abs() < chance, "number {k}: {usual:?} and {twice:?}");
     }
@@ -57,7 +61,7 @@ fn it_makes_no_difference_how_many_ticks_are_lived_at_once() {
     let brain = random(&mut Rng::from_seed(1));
     assert_eq!(brain.len(), GENES);
     let live = |some: &[usize]| {
-        unsafe { web::begin(48, 60, 3.0, brain.as_ptr()) };
+        unsafe { web::begin(48, 60, 3.0, brain.as_ptr(), 0) };
         some.iter()
             .cycle()
             .scan(0, |lived, n| {

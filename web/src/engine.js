@@ -2,10 +2,10 @@
 
 export const HIDDEN = 64;
 export const MEMORY = 16;
-const PLACES = 19; // the tile underfoot, seventeen where it could go, and what it is at already
-export const PLACE = 110; // numbers a brain gets about one place
-export const SELF = 97; // numbers it gets about its own body
-export const GOALS = 36; // what it can set out to do
+const PLACES = 28; // the tile underfoot, twenty-six where it could go, and what it is at already
+export const PLACE = 145; // numbers a brain gets about one place
+export const SELF = 115; // numbers it gets about its own body
+export const GOALS = 58; // what it can set out to do
 const CLAIM = ["group", "how", "rival", "part", "family", "postat", "posted", "post"]; // what is known of a block of land
 
 /** One time that a brain was asked, layer by layer: name and how many numbers. */
@@ -67,9 +67,11 @@ export class Door {
     return result;
   }
 
-  /** Begins a square island where about so many people land, all with much the same brain. */
-  begin({ size, people, seed, sizes }, brain) {
-    this.lend(brain, (at) => this.calls.begin(size, people, seed, at));
+  /** Begins a square island where about so many people land, all with much the same brain. `untrained`: 0 for
+   * nobody, 1 for every other band and 2 for all has brains that never learned anything. */
+  begin({ size, people, seed, sizes, untrained = 0, chain }, brain) {
+    if (chain !== undefined) this.calls.chain(chain);
+    this.lend(brain, (at) => this.calls.begin(size, people, seed, at, untrained));
     sizes?.forEach(([across, deep], what) => this.calls.resize(what, across, deep));
   }
 
@@ -96,6 +98,17 @@ export class Door {
     return this.calls.column(...place) ? this.answer().slice() : undefined;
   }
 
+  /** The places in a list that hold more than nothing, or undefined where this world has no such list. */
+  filled(name) {
+    const list = this.find(name);
+    if (!list) return undefined;
+    let count = 0;
+    for (let t = 0; t < list.length; t++) if (list[t] > 0) count++;
+    const places = new Uint32Array(count);
+    for (let t = 0, k = 0; k < count; t++) if (list[t] > 0) places[k++] = t;
+    return places;
+  }
+
   /** Shapes tile t from outside: see SHAPES in shaping.js. Tells whether the rules of the island allowed it, and
    * how many of the 4 by 4 patches of that tile are firm now. */
   shape(what, t) {
@@ -120,8 +133,7 @@ export class Engine extends Door {
   /** Who belongs together: a group and a family for each row of people, or -1. And for each block of 4 by 4
    * tiles the group that has the most of it and how much, from 0 to 1, the same of its rival, the family
    * with the largest part, and the post there: its tile, whose it is and how plain. */
-  territory() {
-    const all = this.ask("territory");
+  territory(all = this.ask("territory")) {
     const [n, blocks] = [all[0], (all.length - 1 - 2 * all[0]) / CLAIM.length];
     const of = (k) => Float32Array.from({ length: blocks }, (_, b) => all[1 + 2 * n + b * CLAIM.length + k]);
     const claims = Object.fromEntries(CLAIM.map((name, k) => [name, of(k)]));

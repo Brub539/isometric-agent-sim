@@ -36,7 +36,7 @@ pub fn rainfall(g: Grid, f: &[f64], sea: f64, wind: usize) -> Vec<f64> {
 }
 
 /// Like a sine, from parabolas: up in the first half of a cycle and down in the second.
-fn swing(phase: f64) -> f64 {
+pub(super) fn swing(phase: f64) -> f64 {
     let p = 2.0 * phase;
     if p < 1.0 {
         4.0 * p * (1.0 - p)
@@ -83,11 +83,8 @@ impl World {
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
         let v = self.map.warmth[t] + SEASON_SWING * self.warm_days() + DAY_SWING * self.hour(light);
-        if self.weather[0] > 0 {
-            v - STORM_COOLING
-        } else {
-            v
-        }
+        let v = if self.weather[0] > 0 { v - STORM_COOLING } else { v };
+        v + self.map.steams(t, v)
     }
 
     /// How much warmer this hour is than the usual, in parts of the swing of a day.
@@ -104,6 +101,7 @@ impl World {
     pub fn growing_warmth(&self, t: usize) -> f64 {
         let mean =
             self.map.warmth[t] + self.climate[0] + SEASON_SWING * self.season() + self.lee(t);
+        let mean = mean + 0.7 * self.map.steams(t, mean);
         ((mean - 5.0) / 20.0).clamp(0.0, 1.0)
     }
 
@@ -115,6 +113,9 @@ impl World {
         }
         if self.weather[0] > 0 {
             w += 0.8;
+        }
+        if self.dry_year {
+            w *= DRY_RAIN;
         }
         if self.weather[1] > 0 {
             0.3 * w
@@ -131,7 +132,12 @@ impl World {
             return;
         }
         match self.tick % YEAR {
-            0 => self.winter = 1.0,
+            0 => {
+                self.winter = 1.0;
+                if self.wonders & DROUGHTS != 0 && self.tick > 0 {
+                    self.dry_year = !self.dry_year && self.rng.unit() < DRY_ODDS;
+                }
+            }
             SETTLED if self.rng.unit() < HARD_ODDS => self.winter = HARD,
             _ => {}
         }

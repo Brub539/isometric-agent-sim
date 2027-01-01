@@ -100,7 +100,7 @@ impl World {
         if trees <= 0.0 && !wild || trees >= 1.0 && wild {
             return;
         }
-        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t);
+        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t) || self.kept_clear(t) || self.lane_in_use(t);
         let sown = trees < SEED_TREES && wild && !taken && (reeds || self.seeds_reach(t));
         let g = if sown { SEED_TREES } else { trees };
         let most = if wild { 1.0 } else { (self.tiles.moist[t] / TREES_WANT).min(1.0) };
@@ -116,7 +116,7 @@ impl World {
 
     /// Would young trees that somebody sets on tile t grow there?
     pub fn takes_trees(&self, t: usize) -> bool {
-        let free = self.tiles.home[t] < 0 && self.tiles.work[t] < 0 && self.tiles.tilled[t] <= WORKED && self.tiles.fire[t] <= 0;
+        let free = self.tiles.home[t] < 0 && self.tiles.work[t] < 0 && self.tiles.tilled[t] <= WORKED && self.tiles.fire[t] <= 0 && !self.kept_clear(t) && !self.lane_in_use(t);
         let open = matches!(self.map.kind[t], GRASS | FOREST) && self.tiles.trees[t] < YOUNG_WOOD - CUTTINGS * TREES_SET;
         let wet = self.map.woodland[t] || self.tiles.moist[t] >= 0.6 * TREES_WANT;
         self.set.has(STOCKS) && free && open && wet

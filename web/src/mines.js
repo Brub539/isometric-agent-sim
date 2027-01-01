@@ -41,7 +41,7 @@ export class Mines {
     for (const { rows } of Object.values(this.kinds)) rows.clear();
     if (land !== this.land) {
       this.land = land;
-      this.places = Array.from(land.mines.keys()).filter((t) => land.mines[t]);
+      this.places = Array.from(land.mines.keys()).filter((t) => this.kinds[land.mines[t]]);
     }
     for (const t of this.places) {
       const [x, y] = land.centre(t).map((c, k) => c + 0.3 * (chance(t, 70 + k) - 0.5));

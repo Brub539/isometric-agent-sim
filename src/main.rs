@@ -13,6 +13,7 @@ isosim breed OUT STOCK SEED DAYS [lottery]     peoples with these brains live an
 isosim exam [PART] STOCK...                    how each brain fares, on the same fresh islands
 isosim judge OUT TRAINING...                   how trainings fare beside chance and written rules, for the page
 isosim moments STOCK...                        what they do in the same moment when one thing is changed
+isosim learned                                 what a training changed in how the page's people live
 isosim surprises STOCK                         what they do in some circumstances and not in others
 isosim habits STOCK...                         how people walk, and what they do for nothing
 isosim parts STOCK [PART...]                   what each part of the mind and of the world is worth
@@ -33,6 +34,7 @@ fn main() -> ExitCode {
         Some("habits") if !rest.is_empty() => cli::habits::run(rest),
         Some("parts") if !rest.is_empty() => cli::exam::parts(rest),
         Some("skills") => cli::skills::run(),
+        Some("learned") => cli::learned::run(),
         Some("speed") if !rest.is_empty() => cli::speed::run(&rest[0]),
         _ => {
             println!("{HELP}");

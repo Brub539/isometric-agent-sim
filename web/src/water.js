@@ -42,6 +42,7 @@ in float ice;
 flat in int kind;
 out vec4 colour;
 ${LIT}
+uniform vec2 wind;
 const vec3 SHALLOW = vec3(0.44, 0.73, 0.75), DEEP = vec3(0.13, 0.44, 0.555);
 const vec3 RIVER = vec3(0.42, 0.75, 0.83), FROZEN = vec3(0.87, 0.93, 0.955), FOAM = vec3(0.95, 0.98, 0.98);
 float is(int bit) { return float((int(lies.z) >> bit) & 1); }
@@ -60,7 +61,14 @@ void main() {
   vec2 way = speed > 0.01 ? flow.xy / speed : vec2(0.8, 0.6);
   vec2 along = vec2(dot(at.xz, way), dot(at.xz, vec2(-way.y, way.x)));
   float hurry = mix(0.35, 1.3, min(1.0, speed));
-  float waves = noise(vec2(along.x * mix(1.5, 1.1, fresh) - time * hurry, along.y * mix(2.0, 5.0, fresh)));
+  float waves;
+  if (speed > 0.01) waves = noise(vec2(along.x * mix(1.5, 1.1, fresh) - time * hurry, along.y * mix(2.0, 5.0, fresh)));
+  else {
+    // The sea runs before the wind: two sets of waves, as much of each as it blows that way.
+    vec2 much = abs(wind) + 0.02;
+    waves = much.x * noise(vec2(at.x * 1.5 - sign(wind.x) * time * 0.9, at.z * 0.8)) + much.y * noise(vec2(at.z * 1.5 - sign(wind.y) * time * 0.9, at.x * 0.8 + 40.0));
+    waves = mix(0.5, waves / (much.x + much.y), 0.55 + 0.45 * min(1.5, length(wind)));
+  }
   waves += 0.5 * noise(at.xz * 4.0 + time * 0.3) - 0.75;
   seen += waves * mix(0.05, 0.1, fresh * min(1.0, speed)) * calm;
   seen = mix(seen, FROZEN, ice);

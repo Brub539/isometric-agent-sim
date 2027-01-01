@@ -42,7 +42,10 @@ impl World {
         let (makes, seeks) = (self.agents.makes[i], self.agents.seeks[i]);
         if !self.has_wood(i, LADDER_WOOD - 1e-6) {
             let next = self.fetch(i, Ware::Wood, LADDER_WOOD);
-            self.agents.seeks[i] = seeks;
+            // While it cuts wood that is what it is after, or it would get stone here and put it down again.
+            if next != Some(Do::Act(HEW)) {
+                self.agents.seeks[i] = seeks;
+            }
             return next.filter(|&n| n != Do::Stuck);
         }
         let here = self.ground(i);
