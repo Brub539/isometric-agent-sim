@@ -70,7 +70,7 @@ fn meadow() -> (World, usize, impl Fn(i32, i32) -> usize) {
     (w, i, at)
 }
 
-fn animal(w: &mut World, t: usize) -> usize {
+pub(super) fn animal(w: &mut World, t: usize) -> usize {
     let a = (0..w.animals.len()).find(|&a| w.animals.food[a] <= 0.0).unwrap();
     w.animals.clear(a);
     let b = &mut w.animals;

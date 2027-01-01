@@ -4,7 +4,7 @@
 import { FRESH } from "./names.js";
 
 export const [BLOCK_WIDE, BLOCK_DEEP] = [7, 5]; // squares from one lane to the next, along x and along y
-export const [WILD, HOMES, FIELDS, GREEN, PENS, GRAVES] = Array(6).keys();
+export const [WILD, HOMES, FIELDS, GREEN, PENS, GRAVES, CENTER] = Array(7).keys();
 
 /** Calls `each` with every square that lies in a lane in use, or else in a quarter that is for something, with what that is
  * and with how much a lane is walked: most between two quarters or before homes, least along a field that lies alone. */
@@ -32,7 +32,7 @@ function planned(quarters, { width, height }, each) {
 const LANE = -1;
 
 /** How bare the ground is on the green, among homes, and where animals have their place: see Ground.worn. */
-const BARE = { [GREEN]: 0.8, [HOMES]: 0.25, [PENS]: 0.6 };
+const BARE = { [GREEN]: 0.8, [HOMES]: 0.25, [PENS]: 0.6, [CENTER]: 0.7 };
 export function bared(quarters, land, each) {
   planned(quarters, land, (t, what) => BARE[what] && each(t, BARE[what]));
 }

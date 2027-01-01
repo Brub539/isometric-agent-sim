@@ -1,5 +1,5 @@
 // What a village has besides homes, walls and fields: a granary, a charcoal pit, a smithy and a watchtower, which people
-// build, and a meeting fire, a workshop and so on, which nobody builds yet. They are made here to the squares that they take, so that one sees what a size means. Each is modelled
+// build, and a workshop, a market and so on, which nobody builds yet. They are made here to the squares that they take, so that one sees what a size means. Each is modelled
 // around its middle, with x across and z towards whoever stands before its door.
 
 import { platform } from "./cores.js";
@@ -29,7 +29,7 @@ const SHOWING = STANDING.replace("uniform float sway", "layout(location = 6) in 
 );
 
 /** A flat face that is seen from the side of `out`. From behind it is dark. */
-function facing(solid, corners, colour, out) {
+export function facing(solid, corners, colour, out) {
   const [a, b, c] = corners;
   const [u, v] = [b, c].map((p) => p.map((n, k) => n - a[k]));
   const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -38,7 +38,7 @@ function facing(solid, corners, colour, out) {
 const [UP, DOWN] = [[0, 1, 0], [0, -1, 0]];
 
 /** Walls around a piece of ground, of logs lying on each other or of stones, with a gap in front for a door or all open. */
-function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open = false } = {}) {
+export function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open = false } = {}) {
   const layer = stone ? 0.14 : 0.125;
   for (let k = 0; (k + 0.5) * layer < tall; k++) {
     const y = k * layer;
@@ -66,7 +66,7 @@ function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open 
 }
 
 /** A roof with its ridge across or deep, whichever is longer, over a piece of ground. */
-function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [STRAW, OLD], ends = WOOD } = {}) {
+export function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [STRAW, OLD], ends = WOOD } = {}) {
   const across = x1 - x0 > z1 - z0;
   const [a0, a1, b0, b1] = across ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
   const at = (a, y, b) => (across ? [a, y, b] : [b, y, a]);
@@ -92,14 +92,14 @@ function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [ST
 }
 
 /** Posts at the corners of a piece of ground, and between them where that is far. */
-function posts(solid, [x0, x1, z0, z1], tall, thick = 0.05) {
+export function posts(solid, [x0, x1, z0, z1], tall, thick = 0.05) {
   const between = (a, b) => Array.from({ length: Math.max(1, Math.round((b - a) / 1.1)) + 1 }, (_, k, all) => a + (b - a) * (k / Math.max(1, Math.round((b - a) / 1.1))));
   const spots = [...between(x0, x1).flatMap((x) => [[x, z0], [x, z1]]), ...between(z0, z1).slice(1, -1).flatMap((z) => [[x0, z], [x1, z]])];
   for (const [x, z] of spots) solid.rod([x, 0, z], [x, tall, z], [thick, thick * 0.9], DARK, { sides: 6 });
 }
 
 /** Trodden ground, a hair above the grass. */
-const trodden = (solid, [x0, x1, z0, z1], colour = "#b39a72") => solid.box([x0, -0.06, z0], [x1, 0.012, z1], colour);
+export const trodden = (solid, [x0, x1, z0, z1], colour = "#b39a72") => solid.box([x0, -0.06, z0], [x1, 0.012, z1], colour);
 
 function rails(solid, points, tall = 0.36) {
   for (let k = 0; k < points.length; k++) {
@@ -111,29 +111,13 @@ function rails(solid, points, tall = 0.36) {
   }
 }
 
-const sack = (solid, x, y, z, colour = HIDE) => solid.ball([x, y + 0.09, z], [0.09, 0.11, 0.08], colour, { sides: 7, rows: 4 });
-const heap = (solid, x, z, n = 3) => {
+export const sack = (solid, x, y, z, colour = HIDE) => solid.ball([x, y + 0.09, z], [0.09, 0.11, 0.08], colour, { sides: 7, rows: 4 });
+export const heap = (solid, x, z, n = 3) => {
   for (let k = 0; k < n; k++) for (let m = 0; m < n - k; m++) solid.rod([x + 0.11 * (m + k / 2), 0.05 + 0.095 * k, z - 0.2], [x + 0.11 * (m + k / 2), 0.05 + 0.095 * k, z + 0.2], [0.052, 0.052], k % 2 ? WOOD : PALE, { sides: 6 });
 };
 
 /** Each building by its number in the engine's table: `w` and `d` are half its width and depth. */
 const BUILT = {
-  6: function meetingFire(solid, w, d) {
-    const r = Math.min(w, d);
-    solid.rod([0, -0.08, 0], [0, 0.012, 0], [r, r * 0.98], "#b39a72", { sides: 20 });
-    for (const [x, z] of around(9, Math.min(0.4, r * 0.7))) solid.ball([x, 0.05, z], [0.1, 0.09, 0.1], ROCKS[Math.round(9 * (x + 1)) % 4], { sides: 6, rows: 4 });
-    for (const [x, z] of around(5, 0.2)) solid.rod([x, 0.03, z], [-x * 0.2, 0.3, -z * 0.2], [0.045, 0.03], BLACK, { sides: 5 });
-    if (r < 0.9) return;
-    for (let k = 0; k < 6; k++) {
-      const [a, b] = [-0.2, 0.2].map((o) => (k * Math.PI) / 3 + Math.PI / 6 + o);
-      const out = r * 0.76;
-      solid.rod([out * Math.sin(a), 0.1, out * Math.cos(a)], [out * Math.sin(b), 0.1, out * Math.cos(b)], [0.085, 0.085], k % 2 ? WOOD : "#9a7350", { sides: 7 });
-    }
-    for (const [x, z] of [[-w, -d], [w, -d], [-w, d], [w, d]].map(([x, z]) => [x * 0.9, z * 0.9])) {
-      solid.rod([x, 0, z], [x, 1.05, z], [0.07, 0.06], DARK, { sides: 7 });
-      solid.ball([x, 1.12, z], [0.1, 0.1, 0.1], CLOTHS[1], { sides: 7, rows: 5 });
-    }
-  },
   7: function granary(solid, w, d) {
     const box = [-w * 0.84, w * 0.84, -d * 0.84, d * 0.72];
     for (const x of [box[0] + 0.1, 0, box[1] - 0.1]) for (const z of [box[2] + 0.1, box[3] - 0.1]) solid.rod([x, 0, z], [x, 0.34, z], [0.09, 0.075], ROCKS[1], { sides: 7 }).rod([x, 0.34, z], [x, 0.39, z], [0.15, 0.15], ROCKS[2], { sides: 8 });

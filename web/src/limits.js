@@ -27,9 +27,10 @@ export const LIMITS = [
   ["At a charcoal pit", "Charcoal pit"],
   ["In a smithy", "Smithy"],
   ["On a watchtower", "Watchtower"],
+  ["In a village center", "Village center"],
 ];
 const MOST = 16; // the engine keeps no more places at one thing than that
-const INSIDE = new Set([0, 1, 2, 3, 16, 18]); // those that are about who is in a building
+const INSIDE = new Set([0, 1, 2, 3, 16, 18, 20]); // those that are about who is in a building
 
 /** The limits as the engine tells of them: proposed, in force, and for what is planned inside and at work. */
 export function limitsOf(numbers) {

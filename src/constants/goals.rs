@@ -435,11 +435,13 @@ pub const STEWARDSHIP: usize = 6;
 pub const MINING: usize = 7;
 /// Going along with those who work where it is dangerous, and standing watch there.
 pub const GUARDING: usize = 8;
-pub const TRADES: usize = 9;
+/// Putting things in their place, mending what is worn and finishing what was left.
+pub const UPKEEP: usize = 9;
+pub const TRADES: usize = 10;
 /// Those that a mind is told of so far.
 pub const FELT_TRADES: usize = 5;
 /// What somebody is whose trade it is.
-pub const TRADE_NAMES: [&str; TRADES] = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard"];
+pub const TRADE_NAMES: [&str; TRADES] = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard", "maintainer"];
 /// Everybody gets this good at anything by the way. Only who has it for a trade gets beyond, and from here on is a master.
 pub const BY_THE_WAY: f64 = 0.3;
 pub const MASTER: f64 = 0.7;

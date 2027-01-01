@@ -191,6 +191,12 @@ pub struct World {
     /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
     pub lasting: bool,
     pub has_cores: bool,
+    /// Whether how many homes a village may have hangs on its center, and the centers themselves: see world/center.rs.
+    pub has_centers: bool,
+    pub centers: Vec<crate::world::center::Center>,
+    /// For counting only: parts added to a center, trips to the hall to ask for work, how often word was passed on, and trades
+    /// taken up in a hall.
+    pub asked_for: [u32; 4],
     pub villages: Villages,
     pub jobs: Jobs,
     /// Who has worked how long at each job since its last piece was done, and for what wage.
@@ -323,6 +329,9 @@ pub struct World {
     /// Standing work and who sees to it, see world/rounds.rs, and whether there is any.
     pub rounds: Vec<Round>,
     pub keeps_rounds: bool,
+    /// A village has maintainers, who put things in their place, mend and finish, see world/upkeep.rs. For trials MAINTAINERS=0 is
+    /// a world without.
+    pub maintains: bool,
     /// Whoever has a trade goes to it by itself after whatever else it did, until its day's work is done.
     pub workdays: bool,
     /// What lies in a store in autumn is kept for the winter, but for those who need it at once.
@@ -482,6 +491,10 @@ impl World {
             guards: !told("MINERS", "0") && !told("GUARDS", "0"),
             kettles: told("KETTLES", "1"),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),
+            // CENTER=0 is a world where a village has as many homes as its stage takes on, and word goes around by itself.
+            has_centers: !told("CENTER", "0") && !told("CORES", "0") && set.has(VILLAGES),
+            centers: vec![],
+            asked_for: [0; 4],
             villages: Villages::new(0),
             jobs: Jobs::new(0),
             job_work: vec![],
@@ -559,6 +572,7 @@ impl World {
             lots: vec![],
             rounds: vec![],
             keeps_rounds: !told("ROUNDS", "0"),
+            maintains: !told("MAINTAINERS", "0"),
             workdays: !told("WORKDAYS", "0"),
             saves: !told("SAVES", "0"),
             levels: !told("LEVEL", "0"),
@@ -758,6 +772,7 @@ impl World {
         self.hear_alarms();
         self.get_acquainted();
         self.talk();
+        self.hears_in_the_hall();
         self.keep_ties();
         self.leave_signs();
         self.settle_land();

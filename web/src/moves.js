@@ -8,6 +8,7 @@ import { ADULT, CATTLE, EVENTS, FRESH, PASS_BUCKET, SET_BUCKET, act } from "./na
 import { chance, clamp } from "./theme.js";
 import { LEANS, PIECE, SIDES } from "./ladders.js";
 import { RISE } from "./land.js";
+import { seatIn } from "./parts.js";
 import { aimed } from "./weapons.js";
 
 const UNSEEN = 5; // frames, in one of which somebody out of sight does all that a body does
@@ -248,7 +249,7 @@ export class Moves {
     if (way === null && !sleeps && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
     const stalks = view.stalks(i);
     body.calls = sleeps ? 0 : sounds(now, i);
-    body.up = (body.up ?? 0) + (view.perch(this.land.tile(body.x, body.y)) - (body.up ?? 0)) * ease(5, dt);
+    body.up = (body.up ?? 0) + (view.perch(this.land.tile(body.x, body.y)) + (body.floor ?? 0) - (body.up ?? 0)) * ease(5, dt);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
     const climbs = now.climbed?.[i] > 0;
     const goal = climbs ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks);
@@ -291,11 +292,16 @@ export class Moves {
     const [cx, cy] = this.land.place(home);
     const inside = this.guests.get(home);
     let to = [0, 0];
+    body.floor = 0;
     if (inside) {
       const share = (inside.indexOf(i) + 0.5) / inside.length;
       const turn = this.land.outlook(home) + Math.PI * (0.35 + 1.3 * share);
-      to = [cx + SEAT * Math.sin(turn) - body.x, cy + SEAT * Math.cos(turn) - body.y];
-      if (body.walks < 0.2) body.heading += turned(body.heading, turn + Math.PI) * ease(2, dt);
+      const room = now.centers?.get(home);
+      // In a center everybody is in the room where they have something to do.
+      const seat = room ? seatIn(room, this.land, now, i, inside) : null;
+      body.floor = seat?.high ?? 0;
+      to = seat ? [seat.x - body.x, seat.y - body.y] : [cx + SEAT * Math.sin(turn) - body.x, cy + SEAT * Math.cos(turn) - body.y];
+      if (body.walks < 0.2) body.heading += turned(body.heading, seat ? seat.looks : turn + Math.PI) * ease(2, dt);
     }
     const k = ease(5, dt);
     body.aside = body.aside.map((v, n) => v + (to[n] - v) * k);

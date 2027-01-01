@@ -48,6 +48,12 @@ impl World {
         self.pens.iter().position(|p| p.house >= 0 && p.house == self.agents.house[i])
     }
 
+    /// The pen whose fence i is at: the one that it mends for its village, or that of its family.
+    pub fn pen_at_work(&self, i: usize) -> Option<usize> {
+        let mends = self.agents.goal[i] == MAKE_PEN && self.agents.goal_at[i] >= 0 && self.keeps_up(i);
+        if mends { self.pen_around(self.agents.goal_at[i] as usize) } else { self.pen_of(i) }
+    }
+
     /// The pen that tile t lies in.
     pub fn pen_around(&self, t: usize) -> Option<usize> {
         let place = self.map.grid.place(t);
@@ -251,7 +257,7 @@ impl World {
 
     /// Could i set a rail on tile n, on the pen of its family?
     pub fn may_set_rail(&self, i: usize, n: usize) -> bool {
-        let Some(p) = self.pen_of(i) else { return false };
+        let Some(p) = self.pen_at_work(i) else { return false };
         let load = self.agents.load[i] >= self.rail_wood() - 1e-6 && self.ware_of(i) == Some(crate::world::mines::Ware::Wood);
         load && self.lacks_rail(n) && self.pens[p].on_fence(self.map.grid.place(n)) && self.at_hand(self.ground(i), n) && self.may_raise(i, n)
     }
@@ -266,9 +272,13 @@ impl World {
         }
         self.agents.laid[i] = 0.0;
         self.agents.load[i] = (self.agents.load[i] - self.rail_wood()).max(0.0);
-        let gate = self.pen_of(i).is_some_and(|p| self.pens[p].gate == n);
+        let gate = self.pen_at_work(i).is_some_and(|p| self.pens[p].gate == n);
+        // It belongs to those whose pen it is.
+        let house = self.pen_at_work(i).map_or(-1, |p| self.pens[p].house);
+        let theirs = (0..self.agents.len()).find(|&j| self.agents.energy[j] > 0.0 && self.agents.house[j] == house).unwrap_or(i);
+        let owner = if self.keeps_up(i) { theirs } else { i };
         let new = self.work_on(n).is_none();
-        self.pile_up(n, self.rail_wood(), 0.0, gate, Some(i).filter(|_| new));
+        self.pile_up(n, self.rail_wood(), 0.0, gate, Some(owner).filter(|_| new));
         if let Some(k) = self.work_on(n) {
             self.works.rails[k] = true;
         }

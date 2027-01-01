@@ -311,7 +311,7 @@ export class Mouths {
     this.kinds = Object.fromEntries(Object.entries({ arch: arch(), hole: hole(), stain }).map(([name, solid]) => [name, { model: new Model(gl, solid, COPY), rows: new Rows(COPY) }]));
   }
 
-  gather({ stack: under, land, camera }, dt, still) {
+  gather({ stack: under, land, camera, now }, dt, still) {
     if (!under?.exists || (still && this.seen === under.version)) return;
     this.seen = under.version;
     for (const { rows } of Object.values(this.kinds)) rows.clear();
@@ -330,7 +330,7 @@ export class Mouths {
     if (!camera.distant)
       for (let t = 0; t < under.tiles; t++) {
         const rock = under.stains[t];
-        if (!rock || land.kind[t] <= FRESH) continue;
+        if (!rock || land.kind[t] <= FRESH || now.home[t] >= 0) continue; // floors lie over it
         const [x, y] = land.centre(t).map((c, k) => c + 0.4 * (chance(t, 92 + k) - 0.5));
         if (camera.sees(x, y)) stain.rows.add(x, land.at(x, y), y, 0.8 + 0.5 * chance(t, 94), ...TONES[rock], chance(t, 95) * 6);
       }

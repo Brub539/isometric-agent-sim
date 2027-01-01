@@ -117,9 +117,10 @@ impl World {
     /// Why i looks up from what it is at in this tick, if it does.
     pub fn stirred(&mut self, i: usize) -> Option<u8> {
         let a = &self.agents;
+        // Somebody who helps itself in one's field is no reason to leave a chore half done.
         // Whoever was sent to the mine stays at it, but for real danger.
         let stays = self.miners && a.sent[i];
-        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays {
+        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays && !self.keeps_up(i) {
             if stays && !self.is_below(i) {
                 self.beset(i);
             }
@@ -136,6 +137,33 @@ impl World {
         if matches!(a.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) || self.drives && (a.goal[i] == DRIVE && a.plan[i] != -1 || self.has_on_rope(i)) {
             let need = a.energy[i] < 0.3 * a.cap[i] || a.water[i] < 0.15 * WATER_FULL || a.hurt[i] > 0.35 || a.core[i] < CHILLED[1];
             return if need { Some(IN_NEED) } else { (self.cry(i) > 1).then_some(CALLED) };
+        }
+        // A chore is soon done, and half done it is no use to anybody: whoever keeps the village in order brings one to an end before
+        // it eats or drinks, and looks up only at danger and at a child that cries hard.
+        if self.keeps_up(i) {
+            let need = (a.energy[i] + a.broth[i]) < HUNGER[1] * a.cap[i] || a.water[i] < DRY[1] * WATER_FULL || a.core[i] < CHILLED[1] || a.tired[i] > WORN_OUT[1];
+            if need {
+                return Some(IN_NEED);
+            }
+            if (self.tick + i as i32) % LOOKS_UP == 0 {
+                let (old, new) = (a.minds[i] >> ALARMS, self.alarms_now(i));
+                if new & !old & 0b0100011 != 0 {
+                    self.startled[1 + (new & !old & 0b0100011).trailing_zeros() as usize] += 1;
+                    return Some(STARTLED);
+                }
+                self.agents.minds[i] = self.agents.minds[i] & ((1 << ALARMS) - 1) | new << ALARMS;
+                if new >> 2 & 3 > 1 && new >> 2 & 3 > old >> 2 & 3 {
+                    return Some(CALLED);
+                }
+            }
+            if self.is_called(i) {
+                return Some(CALLED);
+            }
+            // Nor does anybody go on with it in the dark or in a storm, when hunters are about.
+            if self.minds_now(i) & !self.agents.minds[i] & 3 << FROM_HERE != 0 {
+                return Some(NEW_HOUR);
+            }
+            return (self.tick - self.agents.got_on[i] >= self.sticks_to(i)).then_some(RESTLESS);
         }
         let (was, now) = (a.minds[i], self.minds_now(i));
         let mut eased = was;

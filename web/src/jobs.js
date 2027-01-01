@@ -11,6 +11,9 @@ const [HOME, GUARD, CARRY] = [goal("Build a home"), goal("Stand guard"), goal("C
 const kinds = (...names) => names.map(goal);
 const MINING = kinds("Mine", "Prop up", "Lay rails");
 
+/** The work of maintainers, which has the goals of other work. */
+const CHORE = () => false;
+
 /** What a steward looks for, the most pressing first, as in `see_to_village` in the engine's council.rs. For each: what it is
  * called, why it has this place, and whether a piece of work is of it, by its goal, whom it is for and what is carried.
  * Some are sent without an offer: then whether somebody is at it, by its goal and its job. */
@@ -19,6 +22,7 @@ const WANTED = [
   ["Keep the store", "From there the steward sees what is missing.", (what) => what === GUARD],
   ["Bury the dead", "The dead make others ill.", (what) => kinds("Bury in an animal", "Bury the dead").includes(what)],
   ["Tend fields, bring food in", "Food comes before buildings.", (what, whom, good) => what === goal("Tend plants") || (what === CARRY && good === FOOD)],
+  ["Mend doors and homes, put things away", "The maintainers see to it, broken doors first.", CHORE],
   ["Mend the store", "Without its store there is no village.", (what, whom) => what === HOME && whom < 0],
   ["Make barrels for food", "Food that is left over would spoil.", (what) => what === goal("Barrel")],
   ["Build huts for those without", "Some families have no roof.", (what, whom) => what === HOME && whom >= 0],
@@ -54,7 +58,7 @@ export function jobsOf(now, group, number) {
   const { jobs } = now;
   const board = v >= 0 && jobs ? Array.from(jobs.number, (_, k) => k).filter((k) => jobs.number[k] >= 0 && jobs.village[k] === v) : [];
   const wanted = WANTED.map(([name, why, is, sent]) => {
-    const of = board.filter((k) => is(jobs.goal[k], jobs.person[k], jobs.good[k]));
+    const of = board.filter((k) => (jobs.upkeep[k] ? is === CHORE : is(jobs.goal[k], jobs.person[k], jobs.good[k])));
     const at = of.map((k) => grown.filter((i) => now.job[i] === k).length);
     const without = sent ? grown.filter((i) => now.job[i] < 0 && sent(now.aim[i], now.job[i])).length : 0;
     return { name, why, offers: of.length + without, at: at.reduce((a, b) => a + b, without), free: of.filter((k, n) => !at[n] && !(jobs.goal[k] === GUARD && jobs.person[k] >= 0)).length };

@@ -17,12 +17,16 @@ const fn fact(of: usize, name: &'static str, value: f64, range: [f64; 2]) -> Fac
     Fact { of, name, value, range }
 }
 
+pub const A_CENTER: usize = 6;
 pub const A_GRANARY: usize = 7;
 pub const A_PIT: usize = 9;
 pub const A_SMITHY: usize = 10;
 pub const A_WATCHTOWER: usize = 11;
-/// Those that people build.
-pub const CORES: [usize; 4] = [A_GRANARY, A_PIT, A_SMITHY, A_WATCHTOWER];
+/// Those that people build. The center comes last, and has rules of its own: see world/center.rs.
+pub const CORES: [usize; 5] = [A_GRANARY, A_PIT, A_SMITHY, A_WATCHTOWER, A_CENTER];
+pub const THE_CENTER: usize = 4;
+/// The first so many stand alone.
+pub const ALONE: usize = 4;
 
 pub const FACTS: [Fact; N_FACTS] = [
     fact(A_GRANARY, "Loads of wood to build it", 4.0, [1.0, 30.0]),
@@ -57,8 +61,36 @@ pub const FACTS: [Fact; N_FACTS] = [
     fact(A_HUT, "How many times longer the weather takes to wear it down while people live in it", 8.0, [1.0, 50.0]),
     fact(A_HOUSE, "How many times longer the weather takes to wear it down while people live in it", 8.0, [1.0, 50.0]),
     fact(A_HUT, "Share of sparks that still set a hut or house on fire while people live in it", 0.33, [0.0, 1.0]),
+    fact(A_CENTER, "Homes that people may have without a center", 14.0, [0.0, 200.0]),
+    fact(A_CENTER, "Hall: loads of wood", 4.0, [1.0, 60.0]),
+    fact(A_CENTER, "Hall: loads of stone", 0.0, [0.0, 60.0]),
+    fact(A_CENTER, "Hall: homes more", 14.0, [0.0, 200.0]),
+    fact(A_CENTER, "Stewards' room: loads of wood", 3.0, [1.0, 60.0]),
+    fact(A_CENTER, "Stewards' room: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Storeroom: loads of wood", 3.0, [1.0, 60.0]),
+    fact(A_CENTER, "Storeroom: barrels", 2.0, [0.0, 8.0]),
+    fact(A_CENTER, "Storeroom: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Storeroom: food that fits into the store besides", 60.0, [0.0, 400.0]),
+    fact(A_CENTER, "Workshop: loads of wood", 2.0, [1.0, 60.0]),
+    fact(A_CENTER, "Workshop: loads of stone", 1.0, [0.0, 60.0]),
+    fact(A_CENTER, "Workshop: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Workshop: times as fast that people learn their trade", 1.5, [1.0, 4.0]),
+    fact(A_CENTER, "Cellar: loads of wood", 1.0, [1.0, 60.0]),
+    fact(A_CENTER, "Cellar: loads of stone", 2.0, [0.0, 60.0]),
+    fact(A_CENTER, "Cellar: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Cellar: share of the rot kept away from what is in the store", 0.95, [0.0, 1.0]),
+    fact(A_CENTER, "Sleeping loft: loads of wood", 2.0, [1.0, 60.0]),
+    fact(A_CENTER, "Sleeping loft: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Tower: loads of wood", 3.0, [1.0, 60.0]),
+    fact(A_CENTER, "Tower: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "Vault: loads of wood", 1.0, [1.0, 60.0]),
+    fact(A_CENTER, "Vault: loads of stone", 3.0, [0.0, 60.0]),
+    fact(A_CENTER, "Vault: homes more", 10.0, [0.0, 200.0]),
+    fact(A_CENTER, "In stone: loads of stone for each bay", 3.0, [0.5, 60.0]),
+    fact(A_CENTER, "In stone: homes more for each bay", 5.0, [0.0, 200.0]),
+    fact(A_CENTER, "In stone: times as long that it stands without repairs", 4.0, [1.0, 50.0]),
 ];
-pub const N_FACTS: usize = 32;
+pub const N_FACTS: usize = 60;
 pub const GRANARY_WOOD: usize = 0;
 pub const GRANARY_STONE: usize = 1;
 pub const GRANARY_ROOM: usize = 2;
@@ -91,13 +123,42 @@ pub const CORES_FROM: usize = 28;
 pub const HUT_STANDS: usize = 29;
 pub const HOUSE_STANDS: usize = 30;
 pub const HOMES_CATCH: usize = 31;
+pub const FREE_HOMES: usize = 32;
+pub const HALL_WOOD: usize = 33;
+pub const HALL_STONE: usize = 34;
+pub const HALL_HOMES: usize = 35;
+pub const OFFICE_WOOD: usize = 36;
+pub const OFFICE_HOMES: usize = 37;
+pub const STOREROOM_WOOD: usize = 38;
+pub const STOREROOM_BARRELS: usize = 39;
+pub const STOREROOM_HOMES: usize = 40;
+pub const STOREROOM_FOOD: usize = 41;
+pub const WORKSHOP_WOOD: usize = 42;
+pub const WORKSHOP_STONE: usize = 43;
+pub const WORKSHOP_HOMES: usize = 44;
+pub const WORKSHOP_TEACHES: usize = 45;
+pub const CELLAR_WOOD: usize = 46;
+pub const CELLAR_STONE: usize = 47;
+pub const CELLAR_HOMES: usize = 48;
+pub const CELLAR_KEEPS: usize = 49;
+pub const LOFT_WOOD: usize = 50;
+pub const LOFT_HOMES: usize = 51;
+pub const WATCH_WOOD: usize = 52;
+pub const WATCH_HOMES: usize = 53;
+pub const VAULT_WOOD: usize = 54;
+pub const VAULT_STONE: usize = 55;
+pub const VAULT_HOMES: usize = 56;
+pub const STONE_A_BAY: usize = 57;
+pub const STONE_HOMES: usize = 58;
+pub const STONE_LASTS: usize = 59;
 
 /// Loads of wood and of stone that a core building takes, as lines of FACTS.
-pub const TAKES: [[Option<usize>; 2]; 4] = [
+pub const TAKES: [[Option<usize>; 2]; 5] = [
     [Some(GRANARY_WOOD), Some(GRANARY_STONE)],
     [Some(PIT_WOOD), None],
     [Some(SMITHY_WOOD), Some(SMITHY_STONE)],
     [Some(TOWER_WOOD), None],
+    [Some(HALL_WOOD), Some(HALL_STONE)],
 ];
 
 /// Ticks of work with bare hands that it takes to set in a load, and for a pit, which has to be dug.
@@ -137,6 +198,7 @@ pub const fn core_number(what: usize) -> Option<usize> {
         A_PIT => Some(1),
         A_SMITHY => Some(2),
         A_WATCHTOWER => Some(3),
+        A_CENTER => Some(THE_CENTER),
         _ => None,
     }
 }
@@ -147,5 +209,5 @@ const _: () = {
         size.name.as_bytes()[0] == first
     }
     use super::sizes::SIZES;
-    assert!(is(&SIZES[A_GRANARY], b'G') && is(&SIZES[A_PIT], b'C') && is(&SIZES[A_SMITHY], b'S') && is(&SIZES[A_WATCHTOWER], b'W'));
+    assert!(is(&SIZES[A_CENTER], b'V') && is(&SIZES[A_GRANARY], b'G') && is(&SIZES[A_PIT], b'C') && is(&SIZES[A_SMITHY], b'S') && is(&SIZES[A_WATCHTOWER], b'W'));
 };

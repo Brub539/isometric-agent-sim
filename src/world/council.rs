@@ -103,6 +103,9 @@ impl World {
                 return;
             }
         }
+        if let Some(i) = planner.filter(|&i| self.maintains && self.storehouse(v).is_some() && (self.looks_around(v, i) || self.maintainer_looks(v))) {
+            self.point_out_chores(v, i, pay);
+        }
         // What one has seen one tells all at once.
         for _ in 0..LOOKS_AT_ONCE {
             if !self.offers_more(v, pay) {
@@ -142,26 +145,47 @@ impl World {
         (0..self.jobs.len()).filter(|&k| self.jobs.village[k] == v as i32 && self.jobs.number[k] >= 0).collect()
     }
 
-    /// Offers one more piece of work, if anything is lacking and the board is not full.
-    fn offers_more(&mut self, v: usize, pay: f64) -> bool {
-        let (Some(i), Some(h)) = (self.row_of(self.villages.planner[v]), self.storehouse(v)) else { return false };
-        let board = self.board_of(v);
-        let at = self.villages.tile[v] as usize;
-        // Whoever is at the store sees what goes on. From afar one hears of it now and then, and asleep not at all.
-        let (x, y) = self.map.grid.centre(at);
+    /// Whoever is at the store of village v sees what goes on. From afar one hears of it now and then, and asleep not at all.
+    fn looks_around(&self, v: usize, i: usize) -> bool {
+        let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
         let there = (x - self.agents.x[i]).hypot(y - self.agents.y[i]) <= AT_WORK;
         // And whoever brings word that something is done is heard at once.
         let told = self.news && self.tick - self.villages.told[v] <= COUNCIL_EVERY;
-        if self.agents.asleep[i] > 0 || !there && !told && self.tick % SEES_FROM_AFAR >= COUNCIL_EVERY {
+        self.agents.asleep[i] <= 0 && (there || told || self.tick % SEES_FROM_AFAR < COUNCIL_EVERY)
+    }
+
+    /// Offers one more piece of work, if anything is lacking and the board is not full.
+    fn offers_more(&mut self, v: usize, pay: f64) -> bool {
+        let at_work = self.stewards_at_work(v);
+        let first = at_work.first().copied().or_else(|| self.row_of(self.villages.planner[v]));
+        let (Some(i), Some(h)) = (first, self.storehouse(v)) else { return false };
+        let board = self.board_of(v);
+        let at = self.villages.tile[v] as usize;
+        if self.agents.asleep[i] > 0 || at_work.is_empty() && !self.looks_around(v, i) {
             return false;
         }
         let most = ((self.villages.grown[v] / HANDS_AN_OFFER) as usize).clamp(SMALL_BOARD, GREAT_BOARD);
         let most = (between([BEGINNERS_BOARD, 1.0], self.agents.practice[i][STEWARDSHIP]) * most as f64).ceil() as usize;
+        let most = most + self.board_of_hall(v, at_work.len());
         let turns = self.to_spare(v) < 1.0;
-        if !board.iter().any(|&k| self.jobs.goal[k] == GUARD && self.jobs.person[k] >= 0) {
+        let seats = self.stewards_of(v);
+        for s in seats {
             // To keep the store and see to the work is work too, and has its own reward.
-            if let Some(k) = self.offer_work(i, GUARD, at, Some(i), pay * usual(GUARD).1, true, 1) {
-                self.jobs.turns[k] = turns;
+            if board.iter().any(|&k| self.jobs.goal[k] == GUARD && self.jobs.person[k] == self.agents.uid[s]) {
+                continue;
+            }
+            if !self.has_centers && board.iter().any(|&k| self.jobs.goal[k] == GUARD && self.jobs.person[k] >= 0) {
+                continue;
+            }
+            // A helper sits there only while there is work to pass on. It is served the sooner for it, and takes nothing
+            // out of the store.
+            let helps = self.agents.uid[s] != self.villages.planner[v];
+            if helps && !board.iter().any(|&k| self.jobs.person[k] < 0 && self.jobs.taken[k] < self.jobs.parts[k]) {
+                continue;
+            }
+            let office = self.office_of(v);
+            if let Some(k) = self.offer_work(i, GUARD, office, Some(s), pay * usual(GUARD).1, true, 1) {
+                self.jobs.turns[k] = turns || helps;
             }
         }
         // The dead cannot wait. Whoever sees to them is paid, or is helped in turn.
@@ -175,26 +199,33 @@ impl World {
         if self.sends_carriers && !self.pays_farmers {
             self.offer_carrying(v, i, pay, &board);
         }
-        let own_board = |k: usize| self.jobs.way[k] >= 0 || matches!(self.jobs.goal[k], RAISE | BURN_COAL | MAKE_DRUM | SMITH | GUARD);
+        let own_board = |k: usize| self.jobs.way[k] >= 0 || self.jobs.upkeep[k] || matches!(self.jobs.goal[k], RAISE | BURN_COAL | MAKE_DRUM | SMITH | GUARD);
         let in_field = |k: usize| self.jobs.goal[k] == TEND || self.jobs.goal[k] == CARRY && self.jobs.good[k] == Good::Food as u8;
         let on = |goal: u8, t: usize| board.iter().any(|&k| self.jobs.goal[k] == goal && self.jobs.tile[k] as usize == t);
         if board.iter().filter(|&&k| !own_board(k) && !in_field(k)).count() >= most {
             return false;
         }
-        let huts = board.iter().filter(|&&k| self.jobs.goal[k] == SETTLE && self.jobs.person[k] >= 0).count();
+        let huts = board.iter().filter(|&&k| self.jobs.goal[k] == SETTLE && self.jobs.person[k] >= 0 && !self.jobs.larger[k]).count();
         let homeless = if 2 * huts < most { self.homeless(v, &board).zip(plot(self, v, &board)) } else { None };
         // Without its store there is no village.
         let (hut, masons) = (self.homes.what[h] == 0, on(MASON, at));
-        let falls = hut && self.homes.strength[h] < HUT + STORE_AT_RISK && !on(SETTLE, at);
+        // What is worn is mended by the maintainers, and builders make it better.
+        let kept_up = self.maintains && self.homes.strength[h] < MENDED_FROM;
+        let falls = hut && self.homes.strength[h] < HUT + STORE_AT_RISK && !on(SETTLE, at) && !kept_up;
+        let barrel_for = self.hall_of(v).filter(|&c| self.lacks_barrels(c) > 0.0 && !on(COOPER, self.homes.tile[c] as usize));
         let offered = if falls {
             self.offer_work(i, SETTLE, at, None, pay * usual(SETTLE).1, false, 1)
+        } else if let Some(c) = barrel_for {
+            self.offer_work(i, COOPER, self.homes.tile[c] as usize, None, pay * usual(COOPER).1, false, 1)
         } else if hut && self.homes.barrels[h] < 4.0 && self.stored(v) > BARREL * (1.0 + self.homes.barrels[h].floor()) && !on(COOPER, at) {
             self.offer_work(i, COOPER, at, None, pay * usual(COOPER).1, false, 1)
         } else if let Some((j, t)) = homeless {
             self.offer_work(i, SETTLE, t, Some(j), pay * usual(SETTLE).1, false, 1)
-        } else if hut && self.homes.strength[h] < SOUND_HUT - 0.2 && !on(SETTLE, at) {
+        } else if hut && self.homes.strength[h] < SOUND_HUT - 0.2 && !on(SETTLE, at) && !kept_up {
             self.offer_work(i, SETTLE, at, None, pay * usual(FIREWOOD).1, false, 1)
         } else if let Some(k) = self.see_to_cores(i, v, &board, pay) {
+            Some(k)
+        } else if let Some(k) = self.offers_house(v, i, &board, pay) {
             Some(k)
         } else if let Some((good, from, to, loads)) = self.to_be_brought(v, &board) {
             // An armful of food is worth no more than an armful of food.
@@ -582,7 +613,7 @@ impl World {
     /// Asks for help where the store or the home of somebody of the village burns, at the full wage from the start.
     fn offer_for_fire(&mut self, v: usize, i: usize, pay: f64, board: &[usize]) -> bool {
         let store = self.villages.tile[v] as usize;
-        let ours = |t: usize| t == store || (0..self.agents.len()).any(|j| self.agents.village[j] == v as i32 && self.agents.home[j] == t as i32);
+        let ours = |t: usize| t == store || t == self.office_of(v) || (0..self.agents.len()).any(|j| self.agents.village[j] == v as i32 && self.agents.home[j] == t as i32);
         let burns = self.blazes.iter().map(|&b| self.heart(b as usize)).find(|&t| self.tiles.home[t] >= 0 && ours(t));
         let posted = |w: &World, goal: u8, t: usize| board.iter().any(|&k| w.jobs.goal[k] == goal && w.jobs.tile[k] as usize == t);
         if let Some(t) = burns.filter(|&t| !posted(self, ANSWER_FIRE, t)) {

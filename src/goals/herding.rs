@@ -56,7 +56,8 @@ impl World {
 
     /// Goes on with the fence until it is closed, or until patience runs out.
     pub(super) fn make_pen(&mut self, i: usize) -> Do {
-        let Some(p) = self.pen_of(i).or_else(|| self.lay_out_pen(i)) else { return Do::Stuck };
+        let pen = self.pen_at_work(i).or_else(|| if self.keeps_up(i) { None } else { self.lay_out_pen(i) });
+        let Some(p) = pen else { return Do::Stuck };
         let Some(n) = self.rail_for(i, p) else { return Do::Done };
         // Where the trees are it takes a whole load, and then uses that up.
         let empty = self.agents.load[i] < self.rail_wood() - 1e-6 || self.ware_of(i) != Some(Ware::Wood);

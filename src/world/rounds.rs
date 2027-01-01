@@ -28,7 +28,7 @@ impl World {
         let tile = field.map_or(j.tile[k], |t| self.block_of_field(t).min().unwrap_or(t) as u32);
         // Looking after a field and bringing in what it bears is one round.
         let (goal, good) = if field.is_some() { (TEND, 0) } else { (goal, good) };
-        let lasts = matches!(goal, TEND | CARRY | BRING_WATER | PLANT_TREES | COOPER | MASON) && self.keeps_rounds;
+        let lasts = (matches!(goal, TEND | CARRY | BRING_WATER | PLANT_TREES | COOPER | MASON) || j.upkeep[k]) && self.keeps_rounds;
         lasts.then(|| (self.villages.number[j.village[k] as usize], goal, good, tile))
     }
 

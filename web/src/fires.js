@@ -2,7 +2,7 @@
 // the light around it all. How much wood is left decides how a fire looks: the engine counts it in ticks.
 
 import { Model, Program, Rows } from "./gl.js";
-import { PIT, core } from "./cores.js";
+import { CENTER, PIT, core } from "./cores.js";
 import { HUT } from "./house.js";
 import { RIDGE } from "./plots.js";
 import { COPY, Solid, programs } from "./solids.js";
@@ -247,7 +247,7 @@ export class Fires {
     if (view.dark)
       for (const [t] of view.guests()) {
         const [x, y] = land.centre(t);
-        if (now.strength[now.home[t]] >= HUT && !core(now, now.home[t]) && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.4, y, LIVED.size, 0, 1, LIVED.strong, 0);
+        if (now.strength[now.home[t]] >= HUT && [0, CENTER].includes(core(now, now.home[t])) && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.4, y, LIVED.size, 0, 1, LIVED.strong, 0);
       }
     // And the glow of charcoal pits and forges.
     for (const { corner, wide, deep, lit, what } of view.cores ?? []) {

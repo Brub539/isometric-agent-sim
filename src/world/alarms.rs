@@ -82,7 +82,7 @@ impl World {
             }
         }
         for h in 0..self.homes.len() {
-            if !self.is_sound(h, 3) || (self.tick + h as i32) % LOOKS_OUT != 0 {
+            if !self.is_watched_from(h) || (self.tick + h as i32) % LOOKS_OUT != 0 {
                 continue;
             }
             let mut up = vec![];
@@ -109,7 +109,7 @@ impl World {
     pub fn is_lookout(&self, i: usize) -> bool {
         let a = &self.agents;
         let fit = a.energy[i] > 0.0 && a.asleep[i] <= 0 && a.age[i] >= WORKS_FROM && !a.carried[i];
-        fit && self.home_on(self.ground(i)).is_some_and(|h| self.is_sound(h, 3))
+        fit && self.home_on(self.ground(i)).is_some_and(|h| self.is_up_there(i, h))
     }
 
     /// The danger to its village that can be seen from tower h: strangers who come to rob or to fight, fires, and hunters

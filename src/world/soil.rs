@@ -154,7 +154,7 @@ impl World {
             return self.facts[GRANARY_KEEPS];
         }
         let (kept, barrels) = (gives(&KEEPS, self.roof(t)), self.in_barrels(t));
-        kept + (BARREL_KEEPS - kept).max(0.0) * barrels
+        (kept + (BARREL_KEEPS - kept).max(0.0) * barrels).max(self.cellar_keeps(t))
     }
 
     pub fn rot_piles(&mut self) {

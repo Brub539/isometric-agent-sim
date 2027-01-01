@@ -86,6 +86,11 @@ impl World {
     pub fn amount(&self, good: Good, spot: Spot) -> f64 {
         let lies = || self.lot(good, spot).map_or(0.0, |k| self.lots[k].amount);
         match (spot, good) {
+            (Spot::Hands(uid), Good::Gear) => self.row_of(uid).map_or(0.0, |i| (self.agents.bundle[i] != [0.0; 4]) as u8 as f64),
+            (Spot::Ground(t) | Spot::Home(t), Good::Gear) => {
+                let any = |k: usize| self.arms.spear[k] + self.arms.bow[k] + self.arms.shield[k] > 0.0;
+                self.arms_on(t).is_some_and(any) as u8 as f64
+            }
             (Spot::Hands(uid), _) => {
                 let Some(i) = self.row_of(uid) else { return 0.0 };
                 match (good, shouldered(good)) {
@@ -118,6 +123,7 @@ impl World {
                 }
             }
             Spot::Ground(t) if self.map.kind[t] <= FRESH && !self.map.floored(t) => 0.0,
+            Spot::Home(_) if good == Good::Gear => 1.0,
             Spot::Home(t) if good == Good::Barrel => BARRELS - self.home_on(t).map_or(BARRELS, |h| self.homes.barrels[h].ceil()),
             Spot::Home(_) if good == Good::Wood => (WOODPILE + HEAP - has).max(0.0),
             _ => (kind.heap - has).max(0.0),
@@ -127,7 +133,7 @@ impl World {
     /// Does i carry nothing on its shoulder?
     pub fn has_free_shoulder(&self, i: usize) -> bool {
         let mine = Spot::Hands(self.agents.uid[i]);
-        self.agents.load[i] <= 0.0 && !self.lots.iter().any(|l| l.spot == mine && l.good.info().carried == Carried::Shoulder)
+        self.agents.load[i] <= 0.0 && self.agents.bundle[i] == [0.0; 4] && !self.lots.iter().any(|l| l.spot == mine && l.good.info().carried == Carried::Shoulder)
     }
 
     /// Whose a good is that is there.
@@ -175,7 +181,9 @@ impl World {
             }
             (Spot::Home(t), _) if good == Good::Wood => {
                 let Some(h) = self.home_on(t) else { return 0.0 };
-                let by_the_wall = some.min((WOODPILE - self.homes.wood[h]).max(0.0));
+                // A home that is being built has no firewood yet: that is for its walls.
+                let begun = self.maintains && self.homes.strength[h] < HUT;
+                let by_the_wall = if begun { 0.0 } else { some.min((WOODPILE - self.homes.wood[h]).max(0.0)) };
                 self.homes.wood[h] += by_the_wall;
                 self.add_to_heap(Ware::Wood, t, some - by_the_wall, 0.0);
             }
@@ -250,6 +258,9 @@ impl World {
         if good == Good::Food {
             return self.shift_food(from, to, some, whose);
         }
+        if good == Good::Gear {
+            return self.shift_gear(from, to);
+        }
         let cut = match (from, ware(good)) {
             (Spot::Hands(uid), Some(_)) => self.row_of(uid).map_or(0.0, |i| self.agents.cut[i]),
             (Spot::Ground(t) | Spot::Home(t), Some(w)) if w != Ware::Wood => self.tiles.heap_cut[t],
@@ -308,6 +319,9 @@ impl World {
     pub(crate) fn free_shoulder(&mut self, i: usize) {
         let mine = Spot::Hands(self.agents.uid[i]);
         let there = self.spot_on(self.tile(i));
+        if self.agents.bundle[i] != [0.0; 4] {
+            self.shift_gear(mine, there);
+        }
         for k in (0..self.lots.len()).rev() {
             let lot = self.lots[k];
             if lot.spot == mine && lot.good.info().carried == Carried::Shoulder {
@@ -323,6 +337,9 @@ impl World {
             self.put_goods(Good::Salt, here, pouch, Whose::Nobody);
         }
         let mine = Spot::Hands(self.agents.uid[i]);
+        if self.agents.bundle[i] != [0.0; 4] {
+            self.shift_gear(mine, here);
+        }
         while let Some(k) = self.lots.iter().position(|l| l.spot == mine) {
             let lot = self.lots.swap_remove(k);
             let there = self.spot_on(self.tile(i));

@@ -122,6 +122,10 @@ impl World {
     /// Is what job k brings still wanted there, and is there any?
     fn is_wanted(&self, k: usize) -> bool {
         let (good, to) = (Good::from(self.jobs.good[k]), self.spot_on(self.jobs.tile[k] as usize));
+        if self.jobs.upkeep[k] {
+            let left = Spot::from(self.jobs.from[k]).is_some_and(|from| self.amount(good, from) >= WORTH_CARRYING);
+            return (left || self.jobs.taken[k] > 0) && self.room_for(good, to) >= WORTH_CARRYING;
+        }
         let wanted = match to {
             Spot::Home(_) => self.wants(good, to) > 0.0,
             _ => self.room_for(good, to) >= 1.0,
@@ -139,6 +143,7 @@ impl World {
         let steward = self.jobs.goal[k] == GUARD && self.jobs.person[k] >= 0;
         match self.jobs.goal[k] {
             _ if steward => Some(STEWARDSHIP),
+            _ if self.jobs.upkeep[k] => Some(UPKEEP),
             CARRY if self.jobs.good[k] == Good::Food as u8 => Some(FIELDWORK),
             goal => self.trade_in(goal),
         }
@@ -169,7 +174,11 @@ impl World {
                 let left = if self.news { left.max(0.0) } else { left };
                 self.jobs.taken[k] > 0 || a.practice[i][trade] >= (best - NEARLY_AS_GOOD) * left
             }
+            // Who has kept things in order for long enough can learn a trade.
+            Some(UPKEEP) if self.may_move_on(i) => best < 0.0 || waits >= ASKS_LEARNERS,
             Some(_) => waits >= ASKS_OTHERS,
+            // As long as there are people whose work that is, nobody else is bothered with a chore before it has waited for half a day.
+            None if trade == UPKEEP => waits >= ASKS_OTHERS || !self.has_its_maintainers(self.jobs.village[k] as usize),
             None => best < 0.0 || waits >= ASKS_LEARNERS,
         }
     }
@@ -177,7 +186,7 @@ impl World {
     /// Offers work, if i is the planner of its village: `parts` pieces of it, or with `by_day` a place for so
     /// many at a time. Returns the row of the job.
     pub fn offer_work(&mut self, i: usize, goal: u8, t: usize, person: Option<usize>, pay: f64, by_day: bool, parts: i32) -> Option<usize> {
-        let v = self.village_of(i).filter(|&v| self.villages.planner[v] == self.agents.uid[i])?;
+        let v = self.village_of(i).filter(|&v| self.runs_village(i, v))?;
         let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
         let (tx, ty) = self.map.grid.centre(t);
         if (tx - x).hypot(ty - y) > VILLAGE_REACH || pay <= 0.0 || parts <= 0 {
@@ -192,7 +201,7 @@ impl World {
         (j.number[k], j.village[k], j.by[k]) = (self.next_job - 1, v as i32, self.agents.uid[i]);
         (j.goal[k], j.tile[k], j.person[k]) = (goal, t as u32, uid);
         (j.pay[k], j.offers[k], j.by_day[k], j.parts[k]) = (pay, OFFERS_FIRST * pay, by_day, parts);
-        j.since[k] = self.tick;
+        (j.since[k], j.begun[k]) = (self.tick, self.tick);
         self.begins_news(k, i);
         self.jobs.skill[k] = self.best_at(v, self.trade_for(k));
         self.note(Kind::Offered, self.agents.uid[i], -1, t);
@@ -228,6 +237,9 @@ impl World {
         match self.jobs.goal[k] {
             WALL => self.work_on(t).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]) + 1.0 <= MOST_WOOD,
             // A home for somebody is done when the hut stands; to mend it is theirs. The store can become a house.
+            SETTLE if self.jobs.upkeep[k] => home.is_some_and(|h| self.wants_mending(h)) && (person < 0 || self.row_of(person).is_some()),
+            MAKE_PEN => self.pen_around(t).is_some_and(|p| self.pen_stands(p) < 1.0),
+            SETTLE if self.jobs.larger[k] => self.row_of(person).is_some() && home.is_some_and(|h| (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h])),
             SETTLE if person >= 0 => self.row_of(person).is_some() && home.is_none_or(|h| self.homes.strength[h] < HUT),
             SETTLE => home.is_some_and(|h| self.homes.strength[h] < HOUSE - SLIGHT),
             MASON => home.is_some_and(|h| (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h])),
@@ -243,7 +255,7 @@ impl World {
             HAUL_ORE => self.tiles.heap_ore[t] + 1.0 <= HEAP,
             GATHER => self.is_ripe() && self.block_of_field(t).any(|n| self.grain_at(n) > 0.3),
             // Only as long as that one is still the steward.
-            GUARD if person >= 0 => self.villages.planner[self.jobs.village[k] as usize] == person,
+            GUARD if person >= 0 => self.is_steward(person, self.jobs.village[k] as usize),
             TEND => self.tends_now() && self.block_of_field(t).any(|n| self.wants_care(n)),
             ANSWER_FIRE => self.burns_by(t),
             BRING_WATER => self.water_kept(t).0 < 2.5,
@@ -288,6 +300,10 @@ impl World {
         if self.light() < 0.05 {
             return false;
         }
+        // A chore is brought to an end before one rests or drinks, so nobody begins one worn out or thirsty.
+        if j.upkeep[k] && (self.weary(i) > 0.7 || a.water[i] < 0.5 * WATER_FULL) {
+            return false;
+        }
         if j.goal[k] == BURY_IN_BEAST && !(self.may_see_to_bodies(i) && a.bears[i] < 0) {
             return false;
         }
@@ -298,10 +314,14 @@ impl World {
         if a.owed[i] > 0.0 && a.owed_by[i] != v && !j.turns[k] {
             return false;
         }
-        a.village[i] == v || [j.tile[k], self.villages.tile[v as usize]].iter().any(|&t| {
-            let (x, y) = self.map.grid.centre(t as usize);
-            (x - a.x[i]).hypot(y - a.y[i]) <= SIGHT as f64
-        })
+        let sees = |t: usize, from: f64| {
+            let (x, y) = self.map.grid.centre(t);
+            (x - a.x[i]).hypot(y - a.y[i]) <= from
+        };
+        if a.village[i] == v {
+            return self.has_heard(i, k) || sees(j.tile[k] as usize, SEES_WORK);
+        }
+        sees(j.tile[k] as usize, SIGHT as f64) || sees(self.villages.tile[v as usize] as usize, SIGHT as f64)
     }
 
     /// i takes job k for what is offered now. Those who come after it are offered a little less.
@@ -309,7 +329,12 @@ impl World {
         if !self.can_be_hired(i, k) {
             return false;
         }
-        if let Some(trade) = self.trade_for(k).filter(|&trade| self.agents.trade[i] < 0 || trade == STEWARDSHIP) {
+        let may = |trade: usize| match trade {
+            UPKEEP => self.agents.trade[i] < 0 && self.agents.village[i] == self.jobs.village[k] && !self.has_its_maintainers(self.jobs.village[k] as usize),
+            STEWARDSHIP => true,
+            _ => self.agents.trade[i] < 0 || self.may_move_on(i),
+        };
+        if let Some(trade) = self.trade_for(k).filter(|&trade| may(trade)) {
             self.take_up_trade(i, trade);
         }
         self.agents.shift[i] = self.tick;
@@ -324,6 +349,9 @@ impl World {
         self.agents.wage[i] = self.jobs.offers[k];
         // Whoever comes to a job that others are at goes where they are.
         if goal == SETTLE && self.jobs.taken[k] > 0 {
+            self.agents.goal_at[i] = self.jobs.tile[k] as i32;
+        }
+        if self.jobs.upkeep[k] {
             self.agents.goal_at[i] = self.jobs.tile[k] as i32;
         }
         // Where a home does not fit it goes up beside that, and it is still for whom it was asked for.
@@ -392,6 +420,9 @@ impl World {
         }
         self.count_debts();
         if self.tick % JOBS_EVERY == 0 {
+            if self.maintains {
+                self.fill_racks();
+            }
             self.look_at_board();
         }
         if self.tick % DAY == 0 {
@@ -488,7 +519,7 @@ impl World {
     }
 
     /// The skill of the best in village v whose trade this work is, or -1 if it is nobody's there.
-    fn best_at(&self, v: usize, trade: Option<usize>) -> f64 {
+    pub(super) fn best_at(&self, v: usize, trade: Option<usize>) -> f64 {
         let Some(trade) = trade else { return -1.0 };
         let a = &self.agents;
         let all = (0..a.len()).filter(|&j| a.energy[j] > 0.0 && a.village[j] == v as i32 && a.trade[j] == trade as i8);
@@ -498,13 +529,15 @@ impl World {
     /// Whoever has a trade and only wants to pass the time goes to work first, if there is any of its trade and it has not
     /// done its day's work. That is what it said yes to when it took up the trade.
     pub fn goes_to_work(&mut self, i: usize) -> bool {
-        let Some(trade) = self.trade_now(i) else { return false };
-        matches!(self.agents.goal[i], IDLE | VISIT | EXPLORE) && !self.agents.ordered[i] && {
-            self.nearest_work(i, trade).is_some_and(|k| {
-                self.agents.shift[i] = self.tick;
-                self.makes_ready(i) || self.take_job(i, k)
-            })
+        if !matches!(self.agents.goal[i], IDLE | VISIT | EXPLORE) || self.agents.ordered[i] {
+            return false;
         }
+        let goes = self.trade_now(i).and_then(|trade| self.nearest_work(i, trade)).is_some_and(|k| {
+            self.agents.shift[i] = self.tick;
+            self.makes_ready(i) || self.take_job(i, k)
+        });
+        // Who finds nothing goes to where work is given out, rather than stand about.
+        goes || matches!(self.agents.goal[i], IDLE | EXPLORE) && self.asks_in_the_hall(i)
     }
 
     /// Whoever broke off in the middle of a shift to drink, eat or mend a tool goes back to work by itself when that is
@@ -597,11 +630,13 @@ impl World {
     /// The trade that i works at today, as long as it has not done its day's work.
     fn trade_now(&self, i: usize) -> Option<usize> {
         // Whoever the others trust with the store sees to it.
-        let keeps = self.village_of(i).is_some_and(|v| self.villages.planner[v] == self.agents.uid[i]);
+        let keeps = self.village_of(i).is_some_and(|v| self.runs_village(i, v));
         let trade = if keeps { Some(STEWARDSHIP) } else { self.trade(i) };
         // Nobody goes to work of itself who has to see to its own food first.
         let called = self.agents.called_for[i] >= 0;
-        let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= if called { CALLED_WORKS_FROM } else { WELL_FED };
+        // Small chores close by are nothing to eat one's fill for.
+        let enough = if called { CALLED_WORKS_FROM } else if trade == Some(UPKEEP) { FIT_TO_WORK } else { WELL_FED };
+        let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= enough;
         trade.filter(|_| fed && self.agents.today[i] < if called { CALLED_WORKS } else { A_DAYS_WORK } && self.weary(i) < 0.7)
     }
 
@@ -752,5 +787,6 @@ impl World {
         let rank = |i: usize| trust(i) * if a.uid[i] == was { stays } else if a.uid[i] == heir { stays } else { 1.0 };
         let best = all.iter().copied().map(|i| (rank(i), i)).max_by(|p, q| p.0.total_cmp(&q.0).then(q.1.cmp(&p.1)));
         self.villages.planner[v] = best.map_or(-1, |(_, i)| self.agents.uid[i]);
+        self.choose_deputies(v, &all);
     }
 }

@@ -177,6 +177,21 @@ pub struct Advances {
     mined: BTreeMap<i32, i32>,
 }
 
+/// The rows of the parts of a village center, by their numbers in PARTS_OF_CENTER: those that have one.
+const OF_HALL: [(u8, usize); 5] = [
+    (HALL, TO_HALL),
+    (STOREROOM, TO_HALL_STORE),
+    (WORKSHOP, TO_HALL_WORKSHOP),
+    (CELLAR, TO_CELLAR),
+    (WATCH, TO_HALL_TOWER),
+];
+
+/// The part of the center on tile t that is being built, or the hall.
+fn part_of_hall(w: &World, t: usize) -> usize {
+    let begun = w.home_on(t).and_then(|h| w.begun_part(h)).map_or(HALL, |p| p.kind);
+    OF_HALL.iter().find(|of| of.0 == begun).map_or(TO_HALL, |of| of.1)
+}
+
 /// The building that i works on when it is at this goal there.
 fn building_of(w: &World, goal: u8, at: i32) -> Option<usize> {
     Some(match goal {
@@ -191,7 +206,10 @@ fn building_of(w: &World, goal: u8, at: i32) -> Option<usize> {
         WALL => TO_WALL,
         BURY | BURY_IN_BEAST => TO_GRAVES,
         MAKE_DRUM => TO_DRUM,
-        RAISE => TO_GRANARY + w.raises_at(usize::try_from(at).ok()?),
+        RAISE => match usize::try_from(at).ok()? {
+            t if w.raises_at(t) == THE_CENTER => part_of_hall(w, t),
+            t => TO_GRANARY + w.raises_at(t),
+        },
         _ => return None,
     })
 }
@@ -238,7 +256,7 @@ impl Advances {
                     since: a.goal_since[i],
                     step: 0,
                     building: building_of(w, goal, at),
-                    trade: trade_of(goal, keeps),
+                    trade: if w.keeps_up(i) { Some(TO_MAINTAINER) } else { trade_of(goal, keeps) },
                 };
                 let now = self.tries[i];
                 if let Some(c) = of.get(&a.uid[i]).and_then(|g| self.groups.get_mut(g)) {
@@ -331,7 +349,7 @@ impl Advances {
                     let Some(&g) = of.get(&j.by[k]) else { continue };
                     let what = [
                         building_of(w, j.goal[k], j.tile[k] as i32),
-                        trade_of(j.goal[k], j.person[k] >= 0),
+                        if j.upkeep[k] { Some(TO_MAINTAINER) } else { trade_of(j.goal[k], j.person[k] >= 0) },
                     ];
                     if let Some(c) = self.groups.get_mut(&g) {
                         what.into_iter().flatten().for_each(|k| c.marks[k].offered += 1);
@@ -506,8 +524,11 @@ impl Advances {
             .count();
         n[TO_STORE] = village.is_some() as usize;
         if let Some(v) = village {
-            for k in 0..CORES.len() {
+            for k in 0..ALONE {
                 n[TO_GRANARY + k] = w.core_of(v, k).is_some_and(|h| w.is_sound(h, k)) as usize;
+            }
+            for (part, row) in OF_HALL {
+                n[row] = w.has_part(v, part) as usize;
             }
         }
         for &i in rows {

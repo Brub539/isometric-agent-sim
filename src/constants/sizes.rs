@@ -36,7 +36,7 @@ pub const SIZES: [Size; BUILDINGS] = [
     now("Tower", [1, 1], [1, 1], 12, false),
     now("Field", [1, 1], [3, 2], 8, false),
     //    name          chosen  firm door apart open
-    plan("Meeting fire", [3, 3], 8, false, 1, true),
+    plan("Village center", [6, 4], 12, true, 0, false),
     plan("Granary", [2, 2], 16, true, 1, false),
     plan("Workshop", [3, 2], 12, true, 0, false),
     plan("Charcoal pit", [1, 1], 12, false, 2, false),

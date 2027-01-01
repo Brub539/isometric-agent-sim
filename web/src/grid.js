@@ -9,7 +9,7 @@ export const BUILDINGS = [
   ["Wall", "Fence, palisade or stone. Pieces join side by side", [[1, 1]]],
   ["Tower", "The strong corner of a wall", [[1, 1], [2, 2]]],
   ["Field", "Beds of crops, sown square by square", [[1, 1], [2, 2], [3, 2], [3, 3], [4, 3]]],
-  ["Meeting fire", "The middle of the village, where everybody sits", [[1, 1], [2, 2], [3, 3], [4, 4]]],
+  ["Village center", "Gives out work, and decides how many homes there can be. It grows part by part", [[6, 4]]],
   ["Granary", "The store of the village: food hardly rots in it", [[1, 1], [2, 1], [2, 2], [3, 2]]],
   ["Workshop", "Tools, bows, barrels, and hides stretched to dry", [[1, 1], [2, 2], [3, 2], [3, 3]]],
   ["Charcoal pit", "Turns wood into charcoal for the smithy", [[1, 1], [2, 2]]],

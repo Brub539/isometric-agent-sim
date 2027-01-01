@@ -3,11 +3,11 @@
 
 import { person, village } from "./calling.js";
 import { fullName } from "./owners.js";
-import { ADULT, GOODS, KNOWS_FOR, MASTER, OPENINGS, PLANNERS, TRADES, TROUBLES, YEAR } from "./names.js";
+import { ADULT, GOODS, KNOWS_FOR, MASTER, OPENINGS, PLANNERS, TRADES, TROUBLES, YEAR, goal } from "./names.js";
 
 export const MEAL_A_DAY = 2.5; // biomass that a grown person eats in a day
 const WINTER = [0.6, 0.95]; // of the year, as in the engine
-const [SETTLE, GUARD, CARRY] = [16, 28, 29];
+const [SETTLE, GUARD, CARRY, PEN] = [16, 28, 29, goal("Make a pen")];
 /** The jobs by the engine's number of a goal: what they are called on the board, and what somebody at one does. */
 const JOBS = { 16: ["Huts to build", "builds a hut"], 17: ["Stone walls", "sets stone"], 18: ["A wall", "raises a wall"], 14: ["Firewood", "fetches firewood"], 15: ["Fields to tend", "tends the fields"], 21: ["Barrels to make", "makes a barrel"], 25: ["Water to bring", "brings water"], 28: ["A guard", "stands guard"], 29: ["Wood", "brings wood"], 30: ["Stone", "brings stone"], 31: ["Ore", "brings ore"], 33: ["Young trees", "plants trees"], 40: ["A fire to put out", "puts out a fire"], 42: ["Ore to dig", "digs for ore"], 43: ["A tunnel to prop up", "props up a tunnel"], 44: ["Rails to lay", "lays rails"], 46: ["A burial in an animal's body", "buries somebody"], 48: ["A village building", "works on a village building"], 49: ["Charcoal", "burns charcoal"], 51: ["A log drum", "makes a log drum"] };
 
@@ -49,6 +49,11 @@ export function canGive(now, h, hut) {
 
 /** What work k is called on the board, and what somebody at it does. */
 function named(jobs, k) {
+  if (jobs.upkeep?.[k]) {
+    if (jobs.goal[k] === CARRY) return ["Things to put away", `puts away ${GOODS[jobs.good[k]]}`];
+    if (jobs.goal[k] === SETTLE) return jobs.person[k] < 0 ? ["The store to mend", "mends the store"] : ["Homes to mend", "mends a home"];
+    return jobs.goal[k] === PEN ? ["Fences to close", "closes a fence"] : ["A village building to mend", "mends a village building"];
+  }
   if (jobs.goal[k] === CARRY) return [`${GOODS[jobs.good[k]]} to bring`.replace(/^./, (c) => c.toUpperCase()), `brings ${GOODS[jobs.good[k]]}`];
   if (jobs.goal[k] === GUARD && jobs.person[k] >= 0) return ["Keeping the store", "keeps the store"];
   if (jobs.goal[k] === SETTLE && jobs.person[k] < 0) return ["Better walls", "mends the store"];

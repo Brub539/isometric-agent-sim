@@ -144,11 +144,13 @@ impl World {
             if self.villages.number[v] < 0 {
                 continue;
             }
-            let Some((t, hands)) = self.granary_work(v) else { continue };
-            let a = &self.agents;
-            let busy = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.chore[i] == RAISE as i32).count();
-            for _ in busy..hands {
-                self.left_work.push(Left { goal: RAISE, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
+            for (t, hands) in self.first_hall(v).into_iter().chain(self.granary_work(v)) {
+                let a = &self.agents;
+                let at_it = |&i: &usize| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.chore[i] == RAISE as i32 && (!self.has_centers || a.chore_at[i] == t as i32);
+                let busy = (0..a.len()).filter(at_it).count();
+                for _ in busy..hands {
+                    self.left_work.push(Left { goal: RAISE, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
+                }
             }
         }
     }
@@ -350,7 +352,7 @@ impl World {
         let open = (0..self.jobs.len()).filter(|&k| self.jobs.goal[k] != GUARD && !tried(k) && far(k) <= TAKES_OVER_FROM * TAKES_OVER_FROM && self.can_be_hired(i, k));
         // Ripe grain does not wait.
         let grain = |k: usize| self.sends_carriers && self.is_reaping(k);
-        let Some(k) = open.min_by_key(|&k| (!grain(k), self.jobs.number[k] != had, far(k), k)) else { return false };
+        let Some(k) = open.min_by_key(|&k| (!grain(k), self.jobs.number[k] != had, far(k), k)) else { return self.asks_in_the_hall(i) };
         if self.makes_ready(i) {
             return true;
         }

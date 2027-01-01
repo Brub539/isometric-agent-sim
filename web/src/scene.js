@@ -9,6 +9,7 @@ import { Hay } from "./hay.js";
 import { Boats } from "./boats.js";
 import { Buckets } from "./buckets.js";
 import { Buildings } from "./buildings.js";
+import { Centers } from "./center.js";
 import { Fog } from "./fog.js";
 import { Cut, Diggings, Mouths } from "./below.js";
 import { Fish } from "./fish.js";
@@ -79,7 +80,7 @@ export class Scene {
     this.plumes = new Plumes(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.sounds = new Sounds(gl);
     this.dead = new Bodies(gl);
@@ -246,6 +247,7 @@ export class Scene {
       size: [land.width, land.height],
       ring: view.ring(),
       interest: view.interest(),
+      pit: view.opened,
       snowy: 0,
       ground: this.ground.colours,
       state: this.ground.state,

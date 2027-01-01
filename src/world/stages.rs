@@ -18,6 +18,9 @@ pub struct Places {
     pub grown: Vec<usize>,
     pub has: Vec<[usize; STAGE_KINDS]>,
     of_tile: Vec<u16>,
+    /// The village that most of those who live in a place belong to, and how many homes each village has.
+    village: Vec<Option<usize>>,
+    pub homes_of: Vec<usize>,
     /// Beds that a place keeps up.
     kept: Vec<bool>,
 }
@@ -54,13 +57,21 @@ impl Places {
     pub fn at(&self, t: usize) -> Option<usize> {
         self.of_tile.get(t).filter(|&&p| p != NOWHERE).map(|&p| p as usize)
     }
+
+    /// The village that most of those belong to who live around tile t.
+    pub fn village_at(&self, t: usize) -> Option<usize> {
+        self.at(t).and_then(|p| self.village[p])
+    }
 }
 
 impl World {
     /// Has the place around tile t as many of this kind as it takes on at its stage?
     pub fn takes_no_more(&self, kind: usize, t: usize) -> bool {
         let full = |p: usize| self.places.has[p][kind] >= self.places.most(p, kind);
-        self.places.on && self.places.at(t).is_some_and(full)
+        // How many homes a village can have hangs on its center.
+        let by_center = kind == OF_HOMES && self.has_centers && self.governed_by(t).is_some();
+        let by_stage = kind < STAGE_KINDS && !by_center;
+        by_stage && self.places.on && self.places.at(t).is_some_and(full)
     }
 
     /// Is tile t a bed that its place keeps up, or could it become one?
@@ -97,7 +108,7 @@ impl World {
 
     /// Looks at what stands where.
     pub(crate) fn count_what_stands(&mut self) {
-        if !self.places.on || self.tick % COUNTED_EVERY != 0 && !self.places.of_tile.is_empty() {
+        if !(self.places.on || self.has_centers) || self.tick % COUNTED_EVERY != 0 && !self.places.of_tile.is_empty() {
             return;
         }
         let place = |h: usize| self.map.grid.place(self.homes.tile[h] as usize);
@@ -153,6 +164,9 @@ impl World {
             }
             let Some(p) = at(self.homes.tile[h] as usize) else { continue };
             if let Some(k) = self.core_kind(h) {
+                if k >= ALONE {
+                    continue;
+                }
                 has[p][OF_CORES + k] += 1;
             } else if self.homes.village[h] < 0 {
                 has[p][OF_HOMES] += 1;
@@ -196,6 +210,32 @@ impl World {
             kept[t] = *n <= self.places.most(p as usize, OF_FIELDS);
         }
         (self.places.has, self.places.kept) = (has, kept);
+        self.count_homes_of_villages(&lived);
+    }
+
+    /// Which village each place belongs to: that of most who live there.
+    fn count_homes_of_villages(&mut self, lived: &[usize]) {
+        if !self.has_centers {
+            return;
+        }
+        let mut live = vec![vec![0; self.villages.len()]; self.places.grown.len()];
+        let a = &self.agents;
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.village[i] >= 0) {
+            if let Some(p) = usize::try_from(a.home[i]).ok().and_then(|t| self.places.at(t)) {
+                if let Some(n) = live[p].get_mut(a.village[i] as usize) {
+                    *n += 1;
+                }
+            }
+        }
+        let most = |n: &Vec<i32>| (0..n.len()).filter(|&v| n[v] > 0).max_by_key(|&v| (n[v], std::cmp::Reverse(v)));
+        self.places.village = live.iter().map(most).collect();
+        let mut homes = vec![0; self.villages.len()];
+        for &h in lived {
+            if let Some(v) = self.governed_by(self.homes.tile[h] as usize) {
+                homes[v] += 1;
+            }
+        }
+        self.places.homes_of = homes;
     }
 
     /// Changes the most of a kind at a stage on a running island. False if there is no such line.

@@ -44,7 +44,7 @@ export class Growing {
     this.off.textContent = this.on ? "Switch these off" : "Switch these on";
     this.off.setAttribute("aria-pressed", String(!this.on));
     this.usual.disabled = !this.changed.size;
-    this.word.textContent = this.on ? "A village at its limit begins no more of that kind. Fields beyond it go wild." : "Off: a village of any size begins whatever its people like.";
+    this.word.textContent = this.on ? "A village at its limit begins no more of that kind. Fields beyond it go wild. How many homes a village can have is up to its center." : "Off: a village of any size begins whatever its people like.";
     this.list.replaceChildren(...this.table[this.size].map(([, most], k) => this.row(k, most)));
   }
 

@@ -77,6 +77,7 @@ impl World {
             (A_PIT, Good::Wood) => self.facts[PIT_TAKES],
             (A_SMITHY, Good::Ore) => 2.0,
             (A_SMITHY, Good::Coal) => 2.0 * self.facts[FORGE_TAKES],
+            (A_CENTER, Good::Barrel) => self.barrels_asked(h),
             _ => 0.0,
         }
     }
@@ -115,13 +116,16 @@ impl World {
     /// Loads that home h, one of the core buildings, lacks of wood and of stone.
     pub fn lacks_loads(&self, h: usize) -> [f64; 2] {
         let Some(k) = self.core_kind(h) else { return [0.0; 2] };
-        let [wood, stone] = self.loads_of(k);
+        let [wood, stone] = if k == THE_CENTER { self.center_takes(h, true) } else { self.loads_of(k) };
         [wood - self.homes.timber[h], stone - self.homes.rock[h]].map(|lacks| if lacks < A_SPLINTER { 0.0 } else { lacks })
     }
 
     /// How much of it stands, from 0 to 1.
     pub fn share_up(&self, h: usize) -> f64 {
         let Some(k) = self.core_kind(h) else { return self.homes.strength[h] / HOUSE };
+        if k == THE_CENTER {
+            return self.share_of_center(h);
+        }
         let all = self.loads_of(k);
         let [wood, stone] = self.lacks_loads(h);
         1.0 - (wood + stone) / (all[0] + all[1])
@@ -129,6 +133,9 @@ impl World {
 
     /// Would work on it be of use? What has been finished is worth mending once it has got worse by a good part.
     pub fn lacks_work(&self, h: usize) -> bool {
+        if self.homes.what[h] as usize == A_CENTER {
+            return self.center_lacks_work(h);
+        }
         self.share_up(h) < if self.homes.sound[h] { WANTS_MENDING } else { 1.0 - 1e-6 }
     }
 
@@ -136,11 +143,15 @@ impl World {
     /// everywhere. Where one stands it is that.
     pub fn raises_at(&self, t: usize) -> usize {
         let (x, y) = self.map.grid.place(t);
-        self.core_on(t).and_then(|h| self.core_kind(h)).unwrap_or(((x + 2 * y) % 4) as usize)
+        let ground = if self.is_center_ground(t) { THE_CENTER } else { ((x + 2 * y) % 4) as usize };
+        self.core_on(t).and_then(|h| self.core_kind(h)).unwrap_or(ground)
     }
 
     /// Could village v begin one of this kind around tile t?
     pub fn may_begin_core(&self, v: usize, k: usize, t: usize) -> bool {
+        if k == THE_CENTER {
+            return self.core_of(v, k).is_none() && self.center_ground(v) == Some(t);
+        }
         self.core_of(v, k).is_none() && way_of(k).is_none_or(|way| self.has_way(v, way)) && !self.takes_no_more(OF_CORES + k, t) && self.core_plot(k, t).is_some()
     }
 
@@ -185,8 +196,13 @@ impl World {
             Some(h) => h,
             None => {
                 let k = self.raises_at(t);
-                let (Some(plot), Some(v)) = (self.core_plot(k, t), self.village_of(i).or(self.works_for(i))) else { return 0.0 };
-                let h = self.found_core(k, plot);
+                let Some(v) = self.village_of(i).or(self.works_for(i)) else { return 0.0 };
+                let h = if k == THE_CENTER {
+                    self.found_center(v)
+                } else {
+                    self.core_plot(k, t).map(|plot| self.found_core(k, plot))
+                };
+                let Some(h) = h else { return 0.0 };
                 (self.homes.village[h], self.homes.owner[h]) = (v as i32, self.agents.uid[i]);
                 self.villages.core[v][k] = h as i32;
                 h
@@ -209,7 +225,9 @@ impl World {
             self.homes.done[h] = self.tick;
         }
         self.agents.worked[i] = true;
-        if self.share_up(h) >= 1.0 - 1e-6 && !self.homes.sound[h] {
+        if k == THE_CENTER {
+            self.look_over_center(h, self.agents.uid[i]);
+        } else if self.share_up(h) >= 1.0 - 1e-6 && !self.homes.sound[h] {
             self.finish_core(h, self.agents.uid[i]);
         }
         self.weigh_core(h);
@@ -265,12 +283,16 @@ impl World {
 
     /// Its strength in the measure of homes, by how much of it stands. While there is anything of it, that is above 0.
     pub(super) fn weigh_core(&mut self, h: usize) {
+        if self.homes.what[h] as usize == A_CENTER {
+            self.drop_parts(h);
+        }
         let stands = self.share_up(h);
         self.homes.strength[h] = (HOUSE * stands).max(1e-6);
         if self.homes.sound[h] && stands < FALLS_IN {
             self.homes.sound[h] = false;
             (self.homes.door[h], self.homes.smolders[h]) = (0.0, 0);
             self.store_in(h, Good::Wood, f64::NEG_INFINITY);
+            self.hall_falls(h);
             self.note(Kind::Ruined, -1, self.homes.owner[h], self.homes.tile[h] as usize);
         }
         self.mark(self.homes.tile[h] as usize);
@@ -289,14 +311,16 @@ impl World {
         let of = if self.homes.sound[h] { self.share_up(h).max(worn) } else { 1.0 };
         let left = (1.0 - worn / of).max(0.0);
         self.homes.timber[h] *= left;
-        self.homes.rock[h] *= left;
+        let stands = if self.homes.what[h] as usize == A_CENTER { self.facts[STONE_LASTS] } else { 1.0 };
+        self.homes.rock[h] *= 1.0 - (1.0 - left) / stands;
         let t = self.homes.tile[h] as usize;
-        if self.tiles_of(self.plot_of(h)).any(|t| self.swims(t)) {
+        if self.stands_in_water(h) {
             self.homes.timber[h] *= 1.0 - 1.0 / WASHED_AWAY;
         }
         self.weigh_core(h);
         self.wear_door(h);
-        if self.share_up(h) < 0.02 && self.tick - self.homes.since[h] > DAY / 4 {
+        let stays = if self.homes.what[h] as usize == A_CENTER { STAKES_LAST * DAY } else { DAY / 4 };
+        if self.share_up(h) < 0.02 && self.tick - self.homes.since[h] > stays {
             self.note(Kind::Ruined, -1, self.homes.owner[h], t);
             self.homes.strength[h] = 0.0;
             self.uncover(h);
@@ -309,7 +333,7 @@ impl World {
     pub(super) fn char_core(&mut self, h: usize, burns: f64) {
         // A pit is covered with earth.
         let Some(k) = self.core_kind(h).filter(|&k| k != 1) else { return };
-        let all = self.loads_of(k);
+        let all = self.stands_of(h, k);
         self.homes.timber[h] = (self.homes.timber[h] - burns / HOUSE * (all[0] + all[1])).max(0.0);
         self.weigh_core(h);
     }
@@ -318,12 +342,17 @@ impl World {
     pub(super) fn core_burns(&self, h: usize) -> f64 {
         let Some(k) = self.core_kind(h) else { return 0.0 };
         // A pit is covered with earth.
-        if k == 1 { 0.0 } else { (self.homes.timber[h] / self.loads_of(k)[0]).min(1.0) * (1.0 - self.keeps_off_fire(h)) }
+        if k == 1 { 0.0 } else { (self.homes.timber[h] / self.stands_of(h, k)[0]).min(1.0) * (1.0 - self.keeps_off_fire(h)) }
+    }
+
+    /// Loads that what stands of it took, all in all.
+    fn stands_of(&self, h: usize, k: usize) -> [f64; 2] {
+        if k == THE_CENTER { self.center_takes(h, false) } else { self.loads_of(k) }
     }
 
     pub(super) fn keeps_off_fire(&self, h: usize) -> f64 {
         let Some(k) = self.core_kind(h) else { return STONE_KEEPS_FIRE * self.homes.rock[h] / HOUSE_LOADS };
-        let all = self.loads_of(k);
+        let all = self.stands_of(h, k);
         STONE_KEEPS_FIRE * (self.homes.rock[h] / (all[0] + all[1])).min(1.0)
     }
 
@@ -335,6 +364,7 @@ impl World {
         }
         if self.tick % self.every(VILLAGE_EVERY) == 0 {
             self.sort_cores();
+            self.look_over_centers();
         }
         let cracks = 1.0 / (self.facts[DRUM_LASTS] * DAY as f64);
         for h in 0..self.homes.len() {
@@ -384,7 +414,7 @@ impl World {
 
     /// Notes what each village has. One that nobody owns becomes the property of the village that lives around it.
     fn sort_cores(&mut self) {
-        self.villages.core.fill([-1; 4]);
+        self.villages.core.fill([-1; 5]);
         for h in 0..self.homes.len() {
             let Some(k) = self.core_kind(h).filter(|_| self.homes.strength[h] > 0.0) else { continue };
             if self.homes.village[h] < 0 {
@@ -412,8 +442,8 @@ impl World {
         // Dry grain lies closer together than leaves and meat.
         let packs = if self.keeps_grain { 1.0 + (self.packs - 1.0) * self.tiles.pile_dry[t] } else { 1.0 };
         packs * match self.home_on(t) {
-            Some(h) if self.is_sound(h, 0) => self.facts[GRANARY_ROOM],
-            Some(h) => self.facts[HUT_ROOM] * if self.homes.strength[h] > SOUND_HUT + SLIGHT { 2.0 } else { 1.0 } + BARREL * self.homes.barrels[h].floor(),
+            Some(h) if self.is_sound(h, 0) => self.facts[GRANARY_ROOM] + self.storeroom_of(h),
+            Some(h) => self.storeroom_of(h) + self.facts[HUT_ROOM] * if self.homes.strength[h] > SOUND_HUT + SLIGHT { 2.0 } else { 1.0 } + BARREL * self.homes.barrels[h].floor(),
             None => self.facts[HUT_ROOM],
         }
     }
@@ -617,7 +647,9 @@ impl World {
         let Some(h) = self.home_on(t) else { return };
         place[P_DRUM] = near * self.homes.drum[h].max(0.0) as f32;
         let Some(k) = self.core_kind(h) else { return };
-        place[P_CORES + k] = near;
+        if k < ALONE {
+            place[P_CORES + k] = near;
+        }
         place[P_STANDS] = near * self.share_up(h) as f32;
         place[P_COAL] = near * (self.kept_in(h, Good::Coal) / 2.0).min(1.0) as f32;
         place[P_BLADES] = near * (self.kept_in(h, Good::Blade) + self.kept_in(h, Good::Point) / 24.0).min(1.0) as f32;
@@ -651,7 +683,9 @@ impl World {
             let (vx, vy) = self.map.grid.centre(t as usize);
             crate::agent::places::nearness((vx - x).hypot(vy - y))
         };
-        place[P_CORES + self.raises_at(t)] = 1.0;
+        if self.raises_at(t) < ALONE {
+            place[P_CORES + self.raises_at(t)] = 1.0;
+        }
         place[P_VILLAGES] = near(self.villages.tile[v]);
     }
 
@@ -665,12 +699,15 @@ impl World {
         let on = |w: &World, goal: u8| board.iter().any(|&k| w.jobs.goal[k] == goal);
         let at = |w: &World, h: usize| w.homes.tile[h] as usize;
         let has = |w: &World, k: usize| w.core_of(v, k).filter(|&h| w.homes.sound[h]);
-        if !on(self, RAISE) {
-            let begun = (0..4).filter_map(|k| self.core_of(v, k)).find(|&h| self.lacks_work(h));
-            let place = match begun {
+        // Work on the center goes on beside that on other buildings.
+        let center = self.center_work(v).map(|n| n.0);
+        let raised = |w: &World, here: bool| board.iter().any(|&k| w.jobs.goal[k] == RAISE && (Some(w.jobs.tile[k] as usize) == center) == here);
+        if center.is_some() && !raised(self, true) || !raised(self, false) {
+            let begun = || (0..ALONE).filter_map(|k| self.core_of(v, k)).find(|&h| self.lacks_work(h) && !(self.maintains && self.homes.sound[h]));
+            let place = center.filter(|_| !raised(self, true)).or_else(|| match begun() {
                 Some(h) => Some(at(self, h)),
                 None => self.lacks_core(v).and_then(|k| self.core_ground(v, k)),
-            };
+            });
             if let Some(t) = place {
                 // Many hands: as many as there are loads to bring, up to one of so many grown people.
                 let lacks = match self.core_on(t) {
@@ -692,11 +729,13 @@ impl World {
             }
         }
         let tower = has(self, 3);
-        let calls = tower.or(self.storehouse(v));
+        // The drum hangs on the tower, or else in the hall where people meet.
+        let tower = tower.or(self.hall_of(v).filter(|&h| self.is_watched_from(h)));
+        let calls = tower.or(self.hall_of(v)).or(self.storehouse(v));
         if let Some(h) = calls.filter(|&h| self.wants_drum(h) && !on(self, MAKE_DRUM)) {
             return self.offer_work(i, MAKE_DRUM, at(self, h), None, pay * usual_for(MAKE_DRUM), false, 1);
         }
-        let watched = |w: &World, h: usize| board.iter().any(|&k| w.jobs.goal[k] == GUARD && w.jobs.tile[k] as usize == at(w, h));
+        let watched = |w: &World, h: usize| board.iter().any(|&k| w.jobs.goal[k] == GUARD && w.jobs.person[k] < 0 && w.jobs.tile[k] as usize == at(w, h));
         if let Some(h) = tower.filter(|&h| !watched(self, h)) {
             return self.offer_work(i, GUARD, at(self, h), None, pay * usual_for(GUARD), true, 1);
         }
@@ -726,7 +765,7 @@ impl World {
         if none(0) && self.stored(v) > 0.6 * self.room_for_food(t) {
             return Some(0);
         }
-        if none(3) && grown >= 10 {
+        if none(3) && grown >= 10 && !self.has_part(v, WATCH) {
             return Some(3);
         }
         let ore = self.map.vein[t] >= 0 && grown >= 10;
