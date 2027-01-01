@@ -7,8 +7,8 @@
 //! speed was changed so that it can be watched, `[chosen]` a game-design number with no source. The
 //! README lists the sources.
 //!
-//! Two clocks run faster than the day, both `[scaled]`: a year of seasons lasts three days, and a
-//! year of a body's life lasts 60 ticks. Without that nobody would see a winter, let alone a
+//! Two clocks run faster than the day, both `[scaled]`: a year of seasons lasts six days, and a
+//! year of a body's life lasts 120 ticks. Without that nobody would see a winter, let alone a
 //! grandchild.
 
 mod animals;

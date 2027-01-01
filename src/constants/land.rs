@@ -61,10 +61,10 @@ pub const SOIL_EVERY: i32 = 40;
 /// Share of what is missing that rain makes up for in a tick.
 pub const SOAKS: f64 = 0.003;
 /// Share of the missing nutrients that comes back in a tick [chosen: fallow land recovers in
-/// 12 days].
+/// 6 days].
 pub const RENEWAL: f64 = 0.0002;
 
-/// Ticks over which the climate forgets what it was: 60 days, or 20 years of seasons [scaled].
+/// Ticks over which the climate forgets what it was: 30 days, or 5 years of seasons [scaled].
 pub const CLIMATE_MEMORY: f64 = 24_000.0;
 /// By how much islands differ at most in warmth, C, and in rain, as a share [chosen: about as far apart
 /// as Bordeaux and Copenhagen].

@@ -3,13 +3,13 @@
 /// Ticks between two looks at who is with whom, and tiles within which people get to know each other.
 pub const MEET_EVERY: i32 = 8;
 pub const TALKING: f64 = 4.0;
-/// Two who are together know each other half after 150 ticks, two and a half years of a body's life
+/// Two who are together know each other half after 150 ticks, a little more than a year of a body's life
 /// [scaled: about 50 hours make an acquaintance and 200 a friend, Hall 2018].
 pub const GETS_TO_KNOW: f32 = 0.0056;
 /// How much faster those who do something together get to know each other [chosen].
 pub const ALONGSIDE: f32 = 3.0;
 /// Ticks between two rounds of forgetting, and what a tick of it takes: half after 600 ticks apart,
-/// ten years of a body's life [chosen].
+/// five years of a body's life [chosen].
 pub const FORGET_EVERY: i32 = 64;
 pub const FADES: f32 = 0.0011;
 /// From here on somebody counts as known.
@@ -26,7 +26,7 @@ pub const TRAILS: usize = 4;
 /// How much fresher a tick in a block makes the signs of whoever is there, from 0 to 1.
 pub const TREADS: f32 = 0.025;
 /// Ticks between two rounds of wear, and what a tick of it takes from tracks, in dry weather and in a
-/// storm: half are gone after 200 ticks, half a day, or 60 in the rain [chosen].
+/// storm: half are gone after 200 ticks, a quarter of a day, or 60 in the rain [chosen].
 pub const WEAR_EVERY: i32 = 32;
 pub const TRACKS_FADE: f32 = 0.0033;
 pub const TRACKS_IN_RAIN: f32 = 0.0094;

@@ -1,5 +1,9 @@
 # What was tried
 
+## People who choose every act
+
+The first version of the island, with a day of 400 ticks and a year of three days. Its numbers don't hold for the one below.
+
 Each row is a question that was put to the island, and what came back. Numbers are people alive on average over four years for each who landed, on 32 islands of 96 tiles that nothing was trained on, unless something else is said. Two trainings of the same kind differ by some 10%, so one training against another shows only large differences, and it says so where that is all there is.
 
 | Question | What was done | What came of it |
@@ -23,3 +27,20 @@ Each row is a question that was put to the island, and what came back. Numbers a
 | Do they learn more in longer trainings? | Three trainings that went on until people no longer gained by it: 184, 192 and 208 million steps instead of 48 | Yes. For every 100 who landed on 12 islands of 96 tiles 180, 212 and 258 people live after 48 million steps, 233, 302 and 252 at the end. Striking a stranger for food when hungry is learned by all three, before by two. One learns to feed its own hungry child and hungry strangers, and nobody had after 48 million steps. In a fourth training that had come after 72 million steps and was gone again after 96 |
 | Do gifts make more people live? | The three brains above on the same 48 islands of 64 tiles, with gifts and with gifts switched off | No: 2.26 with against 2.34 without, 2.57 against 2.71 and 2.25 against 2.36, give or take .09 each |
 | What makes an old village slow? | Looked where the time goes on islands of 96 tiles with 250 to 290 people and some 400 homes after five years | Ways past fences took 40% of it, because each family worked them out for itself. Now they share what is the same for all: a tick takes up to 16% less time and every life stays the same, bit for bit |
+
+## People who choose goals
+
+The island as it is now, with a day of 800 ticks and a year of six days. Unless something else is said these are people alive on day 10 on islands of 96 tiles, on each of which some 100 landed. Most of it was counted on builds that lacked the last few changes. Trainings of the same kind differ by up to a factor of two, so three against three show only large differences.
+
+| Question | What was done | What came of it |
+| --- | --- | --- |
+| Is it better to choose a goal than every act? | Eleven short trainings from nothing against ten, in four worlds of different harshness, 16 to 24 islands of 64 tiles, two years | More people in three of the four worlds, by a lot where winters are mild (105, 110, 104 against 39, 59, 64), and about as many where they are hard and tools wear out fast (41, 49, 51 against 37, 49) |
+| Why are homes begun and not finished? | Looked at why people stop | 45% stopped out of restlessness. Patience now starts anew with every bit of work done. Most of those who still stop are hungry, thirsty or frightened |
+| Is a hut worth having? | On 32 like islands huts were taken from their owners just before winter, or made into houses | Of 100 owners and small children 14 fewer live two days later without the hut (give or take 5). A house adds nothing sure to a hut, and nobody finishes one by choice |
+| Does held land make people settle? | Nine trainings of 200 million steps: three without land or a sense for the hour, three with land, three with both | 403 to 423 people, 283 to 604, and 475 to 557, with as many huts in all three. No gain in settling can be claimed |
+| Does it matter that a village owns what grows? | Three trainings a side | 510, 508 and 449 people without, 565, 421 and 402 with. Nobody guards, and strangers stay away no more than before. People eat 1 to 3% of their food off the land of others, so there is hardly anything to defend |
+| Why does nobody work for pay? | Every villager was made to gather for the store before winter | There is no food to spare: 64 grown people on day 9 instead of 80. With food put into the store from outside people take work at once, and it is all gone again in a day |
+| Can people learn to live by a harvest? | Fields that ripen all at once in late summer. Seven trainings, then three more against three without | Told to farm, people starve half as often. By themselves they don't learn it: a field that pays in autumn teaches nothing in spring. So the harvest is off |
+| Why did people give up fetching wood once so many fit at a tree? | Counted how each errand ends before and after there were limits | Two were cutting at the nearest tree already, and the third gave up. Now it takes the next tree |
+| Why did so many set out to rob homes and come back with nothing? | Looked at 2,700 days of grown people | More than half of those homes had no food in them. Now a home is on offer to rob only where one can tell that there is some. 21% and 6% of people raid on a day instead of 79%, and 26% of raids bring something instead of 8% |
+| Do they learn more in longer trainings? | The three trainings of this version, which went on until people no longer gained by it: 224, 224 and 200 million steps | Yes, by an eighth. For every 100 who landed on 12 islands of 96 tiles 159, 172 and 155 people live after 48 million steps, 179, 185 and 184 at the end |
