@@ -15,7 +15,7 @@ impl World {
         };
         let all = FUEL_GRASS * self.tiles.grass[t]
             + FUEL_LEAVES * leaves
-            + FUEL_TREES * self.tiles.trees[t];
+            + FUEL_TREES * (self.tiles.trees[t] + self.tiles.fallen[t]);
         all.min(1.0)
     }
 
@@ -101,6 +101,7 @@ impl World {
         self.tiles.grass[t] *= 1.0 - some;
         if let Ok(f) = usize::try_from(self.tiles.plant_at[t]) {
             self.plants.biomass[f] -= some * self.leaves(f);
+            self.plants.grain[f] *= 1.0 - some;
             self.mark(t);
         }
     }
@@ -109,6 +110,7 @@ impl World {
     fn consume(&mut self, t: usize, heat: f64) {
         self.singe(t, heat);
         self.set_trees(t, (self.tiles.trees[t] - BURNS_TREES * heat).max(0.0));
+        self.set_fallen(t, (self.tiles.fallen[t] - BURNS_TREES * heat).max(0.0));
         let some = BURNS_GRASS * heat;
         if self.tiles.pile_look[t] >= 0 {
             self.shrink_pile(t, some * self.tiles.pile[t]);

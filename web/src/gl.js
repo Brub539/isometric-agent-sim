@@ -72,15 +72,30 @@ export class Rows {
     this.length = 0;
   }
 
-  add(...row) {
+  /** Written number by number: this runs for everything there is to see in every frame, and lists cost time. */
+  add() {
     const at = this.length * this.wide;
     if (at + this.wide > this.numbers.length) {
       const more = new Float32Array(this.numbers.length * 2);
       more.set(this.numbers);
       this.numbers = more;
     }
-    this.numbers.set(row, at);
+    const { numbers } = this;
+    for (let k = 0; k < arguments.length; k++) numbers[at + k] = arguments[k];
     this.length++;
+  }
+
+  /** Moves those rows to the front of which `good` holds, given their first three numbers. Returns how many. */
+  first(good) {
+    const { numbers, wide, length } = this;
+    let front = 0;
+    for (let k = 0; k < length; k++) {
+      const at = k * wide;
+      if (!good(numbers[at], numbers[at + 1], numbers[at + 2])) continue;
+      const to = front++ * wide;
+      if (to !== at) for (let n = 0; n < wide; n++) [numbers[to + n], numbers[at + n]] = [numbers[at + n], numbers[to + n]];
+    }
+    return front;
   }
 
   get filled() {
@@ -90,6 +105,8 @@ export class Rows {
 
 const POINT = [3, 3, 4, 1]; // numbers for the place, normal, paint and part of each corner
 const FIRST = POINT.length; // where the numbers of each copy begin
+
+const REACHES = 2.5; // tiles from the spot of a copy to its farthest corner, at most
 
 /** One solid, drawn as many times as there are rows, in a single call. */
 export class Model {
@@ -109,18 +126,25 @@ export class Model {
     gl.bindVertexArray(null);
   }
 
-  load(rows) {
+  /**
+   * Each row begins with the spot: x, height and y. With a camera those that only cast their shadows into its
+   * picture come last, and are left out when the eye looks.
+   */
+  load(rows, camera = null) {
     const { gl } = this;
-    this.copies = rows.length;
+    this.copies = this.shown = rows.length;
     if (!rows.length) return;
+    if (camera) this.shown = rows.first((x, height, y) => camera.shows(x, height, y, REACHES));
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rows);
     gl.bufferData(gl.ARRAY_BUFFER, rows.filled, gl.DYNAMIC_DRAW);
   }
 
-  draw() {
-    if (!this.copies) return;
+  /** `shading`: for the shadows, so with those beside the picture. */
+  draw({ shading } = {}) {
+    const copies = shading ? this.copies : this.shown;
+    if (!copies) return;
     this.gl.bindVertexArray(this.shapes);
-    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, this.count, this.copies);
+    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, this.count, copies);
   }
 }
 
@@ -140,15 +164,30 @@ function attributes(gl, first, sizes, every) {
 export class Surface {
   constructor(gl, sizes, corners, triangles) {
     this.gl = gl;
-    this.count = triangles.length;
     this.shape = gl.createVertexArray();
+    this.buffers = [gl.createBuffer(), gl.createBuffer()];
+    this.load(new Float32Array(corners), new Uint32Array(triangles));
     gl.bindVertexArray(this.shape);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(corners), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
     attributes(gl, 0, sizes, 0);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(triangles), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
+  }
+
+  /** Puts others in the place of all its corners and triangles. */
+  load(corners, triangles) {
+    const { gl } = this;
+    this.count = triangles.length;
+    gl.bindVertexArray(this.shape);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buffers[0]);
+    gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.buffers[1]);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, triangles, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+
+  drop() {
+    this.gl.deleteVertexArray(this.shape);
+    this.buffers.forEach((buffer) => this.gl.deleteBuffer(buffer));
   }
 
   /** Draws the triangles from corner `first` of the list on. */
@@ -156,18 +195,98 @@ export class Surface {
     this.gl.bindVertexArray(this.shape);
     this.gl.drawElements(this.gl.TRIANGLES, count, this.gl.UNSIGNED_INT, first * 4);
   }
+
+  /** Draws those pieces that `sees` says are in sight; pieces side by side go in one call. */
+  drawPieces(all, sees) {
+    let run = null;
+    for (const { x, y, first, count } of [...all, { count: 0 }]) {
+      const seen = count && sees(x, y, PIECE * 0.75);
+      if (seen && run) run.count += count;
+      else if (seen) run = { first, count };
+      if (seen || !run) continue;
+      this.draw(run.first, run.count);
+      run = null;
+    }
+  }
 }
 
-/** A picture whose pixels are numbers: colours of tiles, or heights. Each keeps a texture unit of its own. */
+export const PIECE = 10; // tiles along the side of the pieces of a surface that are left out when out of sight
+
+/** A surface made of flat pieces that are laid square by square, PIECE tiles across. Where the land changes only
+ * the squares around that are laid anew. */
+export class Patches {
+  /** `sizes`: the numbers of a corner. `lay(net, t, x, y)` adds what lies on a tile with `quad`. */
+  constructor(gl, sizes, lay) {
+    Object.assign(this, { gl, sizes, lay, wide: sizes.reduce((a, b) => a + b) });
+  }
+
+  /** `beyond`: lays what lies around the map, which is always drawn. */
+  begin(land, beyond) {
+    this.surface?.drop();
+    this.surface = new Surface(this.gl, this.sizes, [], []);
+    this.parts = new Map();
+    for (let y = 0; y < land.height; y += PIECE) for (let x = 0; x < land.width; x += PIECE) this.square(land, x, y);
+    this.last = { corners: [], x: 0, y: 0 };
+    beyond?.(this.last);
+    this.join();
+  }
+
+  square(land, x0, y0) {
+    const { width: w, height: h } = land;
+    const net = { corners: [], x: x0 + PIECE / 2, y: y0 + PIECE / 2 };
+    for (let y = y0; y < Math.min(h, y0 + PIECE); y++) for (let x = x0; x < Math.min(w, x0 + PIECE); x++) this.lay(net, y * w + x, x, y);
+    net.corners = new Float32Array(net.corners);
+    this.parts.set(y0 * w + x0, net);
+  }
+
+  /** Lays anew whatever lies on these tiles or beside them. */
+  renew(land, tiles) {
+    const { width: w, height: h } = land;
+    const squares = new Set();
+    for (const t of tiles)
+      for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const [x, y] = [Math.min(w - 1, Math.max(0, (t % w) + i)), Math.min(h - 1, Math.max(0, ((t / w) | 0) + j))];
+        squares.add((y - (y % PIECE)) * w + x - (x % PIECE));
+      }
+    for (const t of squares) this.square(land, t % w, (t / w) | 0);
+    this.join();
+  }
+
+  /** Makes one surface of all squares. Every four corners are a quad, of two triangles. */
+  join() {
+    const parts = [...this.parts.values(), this.last];
+    const all = new Float32Array(parts.reduce((n, { corners }) => n + corners.length, 0));
+    const quads = all.length / this.wide / 4;
+    const triangles = new Uint32Array(quads * 6);
+    for (let q = 0; q < quads; q++) for (let k = 0; k < 6; k++) triangles[q * 6 + k] = q * 4 + SPLIT[k];
+    let at = 0;
+    this.pieces = parts.map(({ corners, x, y }) => {
+      all.set(corners, at);
+      at += corners.length;
+      return { x, y, first: ((at - corners.length) / this.wide / 4) * 6, count: (corners.length / this.wide / 4) * 6 };
+    });
+    this.beyond = this.pieces.pop();
+    this.pieces = this.pieces.filter(({ count }) => count);
+    this.surface.load(all, triangles);
+  }
+
+  /** `sees` says whether a round piece of land is in sight. */
+  draw(sees) {
+    this.surface.drawPieces(this.pieces, sees);
+    if (this.beyond.count) this.surface.draw(this.beyond.first, this.beyond.count);
+  }
+}
+const SPLIT = [0, 1, 2, 0, 2, 3]; // the corners of a quad, in turn around it
+
+/** A picture whose pixels are the colours of tiles. Each keeps a texture unit of its own. */
 export class Picture {
-  constructor(gl, unit, wide, high, { heights = false } = {}) {
+  constructor(gl, unit, wide, high) {
     Object.assign(this, { gl, unit, wide, high });
-    this.format = heights ? [gl.RED, gl.FLOAT] : [gl.RGBA, gl.UNSIGNED_BYTE];
+    this.format = [gl.RGBA, gl.UNSIGNED_BYTE];
     this.texture = gl.createTexture();
     this.bind();
-    const inside = heights ? gl.R32F : gl.RGBA8;
-    gl.texImage2D(gl.TEXTURE_2D, 0, inside, wide, high, 0, ...this.format, null);
-    smooth(gl, heights ? gl.NEAREST : gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, wide, high, 0, ...this.format, null);
+    smooth(gl, gl.LINEAR);
   }
 
   bind() {

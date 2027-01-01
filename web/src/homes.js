@@ -234,35 +234,39 @@ export class Homes {
     now.house.forEach((t, h) => {
       const strength = now.strength[h];
       if (strength <= 0) return;
-      const { x, y, size: fits, shut } = view.standing.of(t);
+      const stands = view.standing.of(t);
+      const { x, y } = stands;
       if (!view.camera.sees(x, y)) return;
       const [is, was, strips] = past.colours(t, now, time);
       const [colour, old] = [is, was].map((name) => rgb(name).map((c) => c / 255));
-      const sized = (size) => [x, land.at(x, y), y, size * fits, ...colour, land.outlook(t)];
+      const at = (x, y) => [x, land.at(x, y), y, 1, ...colour, land.outlook(t)];
+      const [house, hut] = [at(x, y), at(stands.hx, stands.hy)];
+      const [large, small] = [[...stands.house, 0], [...stands.hut, 0]];
       const [open, tilt] = [view.openness(t), past.tremor(t, time)];
       const { screen, whole, loads, rocks } = built(now, h);
-      if (screen) return this.screens.rows.add(...sized(fits < 1 ? 0.88 : 1), whole, 0, open, tilt, 0, 0, 0, 0);
-      const size = loads < 0.5 ? 1 : WITHIN;
+      if (screen) return this.screens.rows.add(...hut, whole, 0, open, tilt, 0, 0, 0, 0, ...small);
+      const alone = stands.wide * stands.deep === 1;
+      const inner = loads < 0.5 || !alone ? small : small.map((v) => v * WITHIN);
       if (loads > 0) {
-        if (loads > rocks) this.logs.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
-        if (rocks > 0) this.stones.rows.add(...sized(1), loads, rocks, open, tilt, 0, 0, 0, 0);
+        if (loads > rocks) this.logs.rows.add(...house, loads, rocks, open, tilt, 0, 0, 0, 0, ...large);
+        if (rocks > 0) this.stones.rows.add(...house, loads, rocks, open, tilt, 0, 0, 0, 0, ...large);
       }
       const front = past.front(h, now, time, dt);
-      if (shut) front.wood = 0;
-      this.doors.add(front, sized(loads > 3.5 ? 1 : size), loads > 3.5 ? FRONT : ENTRY, open, tilt, view.camera.distant);
+      const walled = loads > 3.5;
+      this.doors.add(front, walled ? house : hut, walled ? large : inner, walled ? FRONT : ENTRY, open, tilt, view.camera.distant);
       // One lives in the hut until half of the roof is on. So there is always a roof in the colour of the group.
-      if (loads < HALF_ROOFED) this.huts.rows.add(...sized(size), 10 * (1 - whole), 0, open, tilt, ...old, strips);
+      if (loads < HALF_ROOFED) this.huts.rows.add(...hut, 10 * (1 - whole), 0, open, tilt, ...old, strips, ...inner);
       if (loads <= WALLED || open > 0.97) return;
-      this.roofs.rows.add(...sized(1), (10 * (LOADS - loads)) / (LOADS - WALLED), 0, open, tilt, ...old, strips);
+      this.roofs.rows.add(...house, (10 * (LOADS - loads)) / (LOADS - WALLED), 0, open, tilt, ...old, strips, ...large);
     });
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, view.camera));
   }
 
   draw(scene) {
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
       (scene.shading ? pair.shade : pair.lit).use({ ...scene, snowy: ROOFS });
-      model.draw();
+      model.draw(scene);
     }
   }
 }

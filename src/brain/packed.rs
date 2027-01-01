@@ -2,6 +2,7 @@
 //! of the size, and the network never has to look at what is missing.
 
 use crate::agent::senses::Senses;
+use crate::brain::math::pick;
 use crate::constants::*;
 
 #[derive(Clone, Default)]
@@ -12,6 +13,11 @@ pub struct Packed {
     ends: Vec<u16>,
     /// A bit for each place that is on offer.
     offered: u32,
+    /// The goal that one is at, for the last place.
+    pub at: u8,
+    /// The goal of each piece of work that is offered.
+    hired: [u8; OFFERS],
+    works: u8,
 }
 
 impl Packed {
@@ -26,6 +32,7 @@ impl Packed {
         self.facts.clear();
         self.ends.clear();
         self.offered = 1;
+        self.at = s.at;
         self.add(&s.me);
         for q in 0..PLACES {
             // Nobody can choose a place that is not on offer, so nothing is thought about it.
@@ -37,11 +44,15 @@ impl Packed {
             self.add(&s.places[q]);
         }
         s.near.iter().for_each(|near| self.add(&near.place));
+        self.works = s.work.len() as u8;
+        for (k, offer) in s.work.iter().enumerate() {
+            self.hired[k] = offer.goal;
+            self.add(&offer.place);
+        }
     }
 
     fn add(&mut self, all: &[f32]) {
-        let there = all.iter().enumerate().filter(|(_, &x)| x != 0.0);
-        self.facts.extend(there.map(|(k, &x)| (k as u16, x)));
+        pick(all, 0, &mut self.facts);
         self.ends.push(self.facts.len() as u16);
     }
 
@@ -65,9 +76,26 @@ impl Packed {
         self.offered >> q & 1 == 1
     }
 
+    /// How many places are on offer, the one underfoot among them.
+    pub fn places(&self) -> usize {
+        self.offered.count_ones() as usize
+    }
+
     /// How many tiles near by there are.
     #[inline(always)]
     pub fn tiles(&self) -> usize {
+        self.ends.len() - 1 - PLACES - self.works as usize
+    }
+
+    /// The goals of the work that is offered. It is looked at after the tiles near by.
+    #[inline(always)]
+    pub fn hired(&self) -> &[u8] {
+        &self.hired[..self.works as usize]
+    }
+
+    /// Tiles near by and offers of work.
+    #[inline(always)]
+    pub fn more(&self) -> usize {
         self.ends.len() - 1 - PLACES
     }
 

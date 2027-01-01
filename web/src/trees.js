@@ -6,10 +6,11 @@ import { FOREST, MARSH } from "./names.js";
 import { COPY, STANDING, Solid, own, programs } from "./solids.js";
 import { chance, mix, rgb } from "./theme.js";
 
+const SHORT = 0.3; // of their size while the grid shows
 const WOOD = "#6b4f3a";
 const TWIG = "#7d6655";
 const COLD = 14; // C, yearly mean, below which firs grow
-const BARREN = 2; // place of the leafless among the kinds of trees
+const [BARREN, LYING] = [2, 3]; // places of the leafless and of fallen trunks among the kinds of trees
 const EACH = 3; // trees on a tile of forest, at most
 const SAPLING = 0.2; // size of the youngest, next to a grown tree
 const SMOULDERS = 4; // ticks after which they are looked at anew where trees were cut or burn
@@ -18,7 +19,9 @@ const FELLED = 0.15; // of the wood on a tile
 const BROWN = rgb(TWIG).map((c) => c / 255);
 const BLACK = [0.13, 0.11, 0.1]; // what fire leaves of them
 const EVERY = 40; // ticks after which their leaves are coloured anew
-const YARD = 1; // tiles around a home without trees
+const LIES = 0.05; // of the wood on a tile, from where on a trunk shows that fell
+const AGED = 0.35; // how much larger the oldest are than the youngest that are full grown
+const MOSS = rgb("#6d7355").map((c) => c / 255);
 const CLEARED = 1.6; // tiles: how wide a view is opened towards what is being looked at
 const LEAVES = [["#6f9f56", "#8fb35f"], ["#4a7a63", "#5b8a6c"]].map((pair) => pair.map(rgb));
 const BARE = [0.63, 0.93]; // of the year: from when until when leaves are gone, give or take
@@ -56,6 +59,18 @@ function barren() {
   return solid;
 }
 
+/** A trunk that fell, with stumps of its boughs. */
+function trunk() {
+  const solid = new Solid().rod([-0.52, 0.09, 0], [0.5, 0.06, 0.05], [0.095, 0.05], own(), { sides: 6 });
+  solid.rod([0.05, 0.08, 0], [0.24, 0.3, 0.14], [0.035, 0.012], own(), { sides: 4, caps: false });
+  solid.rod([0.22, 0.07, 0.02], [0.42, 0.12, -0.24], [0.03, 0.01], own(), { sides: 4, caps: false });
+  return solid.rod([-0.52, 0.0, 0], [-0.6, 0.16, 0], [0.13, 0.1], own("#d9c9ae"), { sides: 5 });
+}
+
+function trunkFar() {
+  return new Solid().rod([-0.52, 0.08, 0], [0.5, 0.06, 0.05], [0.1, 0.06], own(), { sides: 3, caps: false });
+}
+
 function barrenFar() {
   const thin = { sides: 3, caps: false };
   const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.09, 0.07], own(), thin);
@@ -70,7 +85,7 @@ function shapes() {
   const fir = new Solid().rod([0, 0, 0], [0, 0.3, 0], [0.08, 0.07], WOOD, { sides: 3, caps: false });
   for (const [low, wide, high] of [[0.22, 0.4, 1.0], [0.75, 0.27, 1.4]])
     fir.rod([0, low, 0], [0, high, 0], [wide, 0], own(), { sides: 5, caps: false });
-  return [far, fir, barrenFar()];
+  return [far, fir, barrenFar(), trunkFar()];
 }
 
 /** The trees on a tile of forest: each has its place, and the more wood there is the more have grown. */
@@ -89,7 +104,7 @@ export class Trees {
   constructor(gl) {
     this.programs = programs(gl, STANDING);
     const simple = shapes();
-    this.kinds = [broadleaf(), fir(), barren()].map((solid, k) => ({
+    this.kinds = [broadleaf(), fir(), barren(), trunk()].map((solid, k) => ({
       near: new Model(gl, solid, COPY),
       far: new Model(gl, simple[k], COPY),
       rows: new Rows(COPY),
@@ -98,23 +113,29 @@ export class Trees {
   }
 
   /** Only those that can be seen are drawn. */
-  gather(view) {
-    this.plant(view);
+  gather(view, dt, still) {
+    // While somebody looks for a place to build they are cut short, so that one sees the squares.
+    const short = view.grid?.low ? SHORT : 1;
+    if (!this.plant(view) && still && this.short === short) return;
+    this.short = short;
     for (const kind of this.kinds) {
       const { rows, all } = kind;
       kind.model = view.camera.distant ? kind.far : kind.near;
       rows.clear();
-      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) rows.add(...tree);
-      kind.model.load(rows);
+      for (const tree of all) if (view.camera.sees(tree[0], tree[2])) {
+        const [x, high, y, size, ...rest] = tree;
+        rows.add(x, high, y, size * short, ...rest);
+      }
+      kind.model.load(rows, view.camera);
     }
   }
 
-  /** Works out anew where trees stand and in which colour, if anything has changed. */
+  /** Works out anew where trees stand and in which colour, if anything has changed. Returns whether it has. */
   plant({ now, land, year, built: homes, moves }) {
     const known = this.land === land && this.homes === homes;
     const since = Math.abs(now.tick - this.tick);
     const lately = since < SMOULDERS || moves.time - this.time < LATELY || now.trees === this.woods;
-    if (known && since < EVERY && (lately || !this.felled(now))) return;
+    if (known && since < EVERY && (lately || !this.felled(now))) return false;
     this.time = moves.time;
     // Not in the same frame in which the ground is painted.
     Object.assign(this, { land, homes, tick: known ? now.tick : now.tick - (EVERY >> 1) });
@@ -124,11 +145,14 @@ export class Trees {
     this.kinds.forEach((kind) => (kind.all = []));
     land.kind.forEach((kind, t) => {
       const wood = now.trees?.[t] ?? (kind === FOREST ? 1 : 0);
-      if (kind === MARSH || !(wood > 0 || now.char.has(t)) || now.beds.has(t) || this.yard(t, built)) return;
+      if (built.has(t) || now.beds.has(t)) return;
+      if (now.fallen?.[t] > LIES) this.lie(t, now.fallen[t]);
+      if (kind === MARSH || !(wood > 0 || now.char.has(t))) return;
+      const aged = 1 + AGED * (Math.min(1, now.old?.[t] ?? 0.5) - 0.5);
       const [dark, burnt] = [0.8 * (now.char.get(t) ?? 0), now.char.has(t)];
       if (kind === FOREST)
         stands(land, t, wood).forEach(({ at, size }, k) => {
-          const large = 0.75 + 0.5 * chance(t, 30 + k);
+          const large = (0.75 + 0.5 * chance(t, 30 + k)) * aged;
           if (size > SAPLING) this.stand(t, k, at, large * size, autumn, year, dark);
           else if (burnt) this.snag(t, k, at, large);
           else if (size > 0) this.stand(t, k, at, large * SAPLING, autumn, year);
@@ -138,6 +162,7 @@ export class Trees {
         this.stand(t, 0, at, SAPLING + (1 - SAPLING) * size, autumn, year, dark);
       }
     });
+    return true;
   }
 
   /** Whether somewhere much less stands than at the last look: people cut it, or it burns. */
@@ -145,13 +170,11 @@ export class Trees {
     return trees?.some((wood, t) => wood < this.woods[t] - FELLED) ?? false;
   }
 
-  /** Whether a tile lies around a home. */
-  yard(t, built) {
-    for (let y = -YARD; y <= YARD; y++)
-      for (let x = -YARD; x <= YARD; x++) {
-        if (built.has(t + y * this.land.width + x)) return true;
-      }
-    return false;
+  /** What lies on tile t of trees that fell: the longer it has lain the smaller and the greener. */
+  lie(t, much) {
+    const [x, y] = this.land.centre(t).map((c, side) => c + 0.5 * (chance(t, 90 + side) - 0.5));
+    const size = 0.5 + 0.6 * Math.min(1, much);
+    this.kinds[LYING].all.push([x, this.land.at(x, y), y, size, ...mix(MOSS, BROWN, Math.min(1, 1.5 * much)), chance(t, 92) * 6]);
   }
 
   /** What a fire leaves of a tree. */
@@ -175,6 +198,6 @@ export class Trees {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     const clearing = [...scene.interest.slice(0, 2), CLEARED, scene.interest[2]];
     program.use({ ...scene, snowy: 1, sway: 1, nearby: 1e4, clearing });
-    this.kinds.forEach(({ model }) => model.draw());
+    this.kinds.forEach(({ model }) => model.draw(scene));
   }
 }

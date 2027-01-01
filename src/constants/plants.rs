@@ -43,13 +43,19 @@ pub const PILE_EVERY: i32 = 10;
 pub const PLANT_RATE: f64 = 0.008;
 /// Scales growth. It goes with the square of what the soil gives, so good ground is rich and the
 /// rest is bare.
-pub const PLENTY: f64 = 20.0;
+pub const PLENTY: f64 = 25.0;
 /// Share of its leaves that a plant loses in a tick of hard frost.
 pub const FROST_BITES: f64 = 0.015;
 /// Biomass of a plant that frost cannot get at: nuts, roots and tubers. It feeds a few people through
 /// the winter and not many [chosen: without it few people starve as surely as many, and sooner or
 /// later every people dies out].
 pub const FROSTPROOF: f64 = 0.10;
+/// How far plants rest in the middle of winter, wherever they stand, from 0 for not at all to 1 for
+/// altogether: they grow so much less, and lose WITHERS of their leaves in a tick, down to the ROOTS. At 1
+/// nothing can be picked for a day and a half. [chosen: in milder winters nobody hunts, builds or
+/// puts anything by, and in harder ones more than a third of the children starve]
+pub const WINTER_REST: f64 = 0.5;
+pub const WITHERS: f64 = 0.004;
 /// Ticks, on average.
 pub const PLANT_LIFE: f64 = 4000.0;
 /// Soil nutrient bound in one unit of new biomass.
@@ -79,7 +85,11 @@ pub const SEARCH_RATE: f64 = 0.4;
 pub const HANDLING: f64 = 10.0;
 /// How well a newborn gathers from plants, next to a grown-up [real: children gather little, and
 /// are fed by their parents into their teens, Kaplan et al. 2000].
-pub const CHILD_SKILL: f64 = 0.1;
+pub const CHILD_SKILL: f64 = 0.05;
+/// The share of its pace in finding food that darkness takes from a gatherer, and the light in which
+/// one sees all there is [real: people and other apes gather by day; the numbers are chosen].
+pub const DARK_HIDES: f64 = 1.0;
+pub const FULL_LIGHT: f64 = 0.4;
 /// Biomass a reference gut holds, and what it passes in a tick.
 pub const GUT: f64 = 0.9;
 pub const DIGEST: f64 = 0.03;
@@ -93,3 +103,34 @@ pub const MEAT_ENERGY: f64 = 1.6;
 /// Biomass that food on the ground loses in a tick, and that in the hand.
 pub const ROT: f64 = 0.0015;
 pub const HELD_ROT: f64 = 0.001;
+/// Biomass that a plant under full care puts into its roots for each tick of growth at the best rate,
+/// and the most that they hold.
+pub const ROOT_RATE: f64 = 0.01;
+pub const ROOT_HOLDS: f64 = 1.5;
+/// Biomass that goes into the ground or out of it in a tick, and the share of the rot that the earth keeps
+/// away.
+pub const DIGS: f64 = 0.25;
+pub const PIT_KEEPS: f64 = 0.8;
+/// Tiles from which one sees where somebody digs, ticks for which the earth is loose, and places
+/// that one keeps in mind.
+pub const PIT_SEEN: f64 = 3.0;
+pub const LOOSE_EARTH: i32 = 60;
+pub const KNOWN_PITS: usize = 4;
+
+/// Parts of the year from which and until which grain stands ripe: the end of summer and the first half of autumn, so that
+/// there are two days of light to bring it in. And the share of what still stands after that which falls in a tick.
+pub const RIPE_FROM: f64 = 0.345;
+pub const RIPE_TO: f64 = 0.58;
+pub const SHEDS: f64 = 0.01;
+/// The most grain that a plant bears which is fully cared for in fully worked ground, and how fast its ears fill, next to
+/// PLANT_RATE [chosen: so that a well kept tile gives in a year what CROP_FOOD says, see there].
+pub const EARS: f64 = 12.0;
+pub const EARS_FILL: f64 = 0.002;
+/// How fast dry grain goes bad next to leaves, under a roof and in the rain [real: grain loses 10 to 25% in a year of
+/// storing; ears that lie in the wet sprout or mould within weeks].
+pub const DRY_ROTS: f64 = 0.05;
+pub const DAMP_ROTS: f64 = 0.6;
+/// How many times as much of grain as of leaves somebody carries, bound in sheaves [real: a back load of 25 kg of grain feeds
+/// for more than a month, one of leaves and berries for days]. And the share of grain from which food counts as grain.
+pub const SHEAVES: f64 = 3.0;
+pub const MOSTLY: f64 = 0.5;

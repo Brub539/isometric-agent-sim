@@ -1,7 +1,7 @@
 // How a body moves while it does something. What it does is to be read from this alone: there are no
 // signs over anybody's head.
 
-import { act } from "./names.js";
+import { PROP, act } from "./names.js";
 
 /**
  * For each act a pose at a moment. `k` counts how often it has been done: its fraction is where in the
@@ -36,6 +36,10 @@ export const POSES = {
   [act("Child")]: (k) => ({ lean: 0.1 + 0.05 * wave(k), crouch: 0, left: [0.46, 0.4 + 0.04 * wave(k)], right: [0.46, 0.4 + 0.04 * wave(k)] }), // holds the hands of the other
   [act("Store")]: (k) => ({ lean: 0.15 + 0.5 * wave(k), crouch: 0.35 * wave(k), left: [0.42, 0.45 - 0.33 * wave(k)], right: [0.42, 0.45 - 0.33 * wave(k)] }), // puts it by
   [act("Pour")]: (k) => POURS(k),
+  [act("Dig")]: (k) => ({ lean: 0.3 + 0.45 * chop(k * 0.8), crouch: 0.2, left: [0.34, 0.36 - 0.12 * chop(k * 0.8)], right: [0.46, 0.55 - 0.45 * chop(k * 0.8)] }), // with a spade
+  [PROP]: (k) => ({ lean: 0.3, crouch: 0.15 + 0.15 * chop(k), left: [0.4, 0.75 - 0.35 * chop(k)], right: [0.4, 0.75 - 0.35 * chop(k)] }), // drives a pillar in
+  [act("Eat held")]: (k) => ({ ...IDLE, lean: 0.08, right: [0.3 + 0.04 * wave(k), 0.36 + 0.24 * wave(k)] }),
+  [act("Set down")]: (k) => ({ lean: 0.3 + 0.4 * wave(k), crouch: 0.3 * wave(k), left: [0.4, 0.4 - 0.25 * wave(k)], right: [0.4, 0.4 - 0.25 * wave(k)] }), // a load, onto the ground
   [act("Put down")]: (k) => ({ ...working(k, 0.35), lean: 0.5 }), // sets a load down in its place
 };
 export const TAKES = { lean: 0.12, crouch: 0, left: [0.44, 0.46], right: [0.44, 0.46] }; // a gift

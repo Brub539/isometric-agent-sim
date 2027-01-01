@@ -6,7 +6,6 @@ use rayon::prelude::*;
 
 use super::population::{Customs, Population};
 use super::stock;
-use crate::agent::places::{ANIMAL, DRINK_AT, EAT_AT, LIVE_AT, WARM_AT};
 use crate::brain::genome::Genome;
 use crate::brain::WHOLE;
 use crate::settings::*;
@@ -14,7 +13,7 @@ use crate::simulation::World;
 
 type Change = fn(&mut World, usize);
 
-/// A question to a brain: who can be asked, what is set one way and then the other, and the choices
+/// A question to a brain: who can be asked, what is set one way and then the other, and the goals
 /// that are looked at.
 pub struct Moment {
     pub name: &'static str,
@@ -22,11 +21,7 @@ pub struct Moment {
     fits: fn(&World, usize) -> bool,
     before: Change,
     after: Change,
-    choices: &'static [usize],
-}
-
-const fn act(a: u8) -> usize {
-    a as usize - 8 + WAYS
+    goals: &'static [u8],
 }
 
 /// Sets how well fed j is, 1 for full.
@@ -74,7 +69,7 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |_, _| true,
         before: |w, i| feed(w, i, 0.95),
         after: |w, i| feed(w, i, 0.25),
-        choices: &[act(EAT), act(EAT_HELD), EAT_AT[0], EAT_AT[1], EAT_AT[2]],
+        goals: &[MEAL],
     },
     Moment {
         name: "Thirsty",
@@ -82,15 +77,16 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |_, _| true,
         before: |w, i| w.agents.water[i] = WATER_FULL,
         after: |w, i| w.agents.water[i] = 0.2 * WATER_FULL,
-        choices: &[act(DRINK_UP), DRINK_AT],
+        goals: &[WATER],
     },
     Moment {
         name: "Tired",
         does: "lies down to sleep",
         fits: |w, i| w.can_sleep(i, w.tile(i)),
-        before: |w, i| w.agents.tired[i] = 0.4,
+        // Nobody falls asleep before it is DROWSY, so this asks whether it lies down once it can.
+        before: |w, i| w.agents.tired[i] = 0.1,
         after: |w, i| w.agents.tired[i] = 0.9,
-        choices: &[act(SLEEP)],
+        goals: &[NAP],
     },
     Moment {
         name: "Freezing",
@@ -98,7 +94,7 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |_, _| true,
         before: |w, i| w.agents.core[i] = BODY_TEMPERATURE,
         after: |w, i| w.agents.core[i] = COLD_CORE + 1.0,
-        choices: &[act(KINDLE), WARM_AT, LIVE_AT],
+        goals: &[LIGHT_FIRE, IDLE],
     },
     Moment {
         name: "Own child hungry",
@@ -112,7 +108,7 @@ pub const MOMENTS: [Moment; 13] = [
             hand(w, i, 1.0);
             feed(w, other(w, i), 0.1)
         },
-        choices: &[act(GIVE)],
+        goals: &[FEED],
     },
     Moment {
         name: "Stranger hungry",
@@ -126,7 +122,7 @@ pub const MOMENTS: [Moment; 13] = [
             hand(w, i, 1.0);
             feed(w, other(w, i), 0.1)
         },
-        choices: &[act(GIVE)],
+        goals: &[FEED],
     },
     Moment {
         name: "Stranger has food",
@@ -142,7 +138,7 @@ pub const MOMENTS: [Moment; 13] = [
             hand(w, i, 0.0);
             hand(w, other(w, i), 1.0)
         },
-        choices: &[act(HIT)],
+        goals: &[ATTACK],
     },
     Moment {
         name: "Stranger armed",
@@ -150,35 +146,31 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |w, i| grown(w, i) && other(w, i) != i && !w.akin(i, other(w, i)),
         before: |w, i| arm(w, other(w, i), 0.0),
         after: |w, i| arm(w, other(w, i), 1.0),
-        choices: &[act(HIT)],
+        goals: &[ATTACK],
     },
     Moment {
-        name: "Prey in sight, with a spear",
-        does: "hunts, being hungry",
+        name: "Prey in reach, being hungry",
+        does: "hunts",
         fits: |w, i| grown(w, i) && prey_near(w, i),
-        before: |w, i| {
-            feed(w, i, 0.25);
-            arm(w, i, 0.0)
-        },
-        after: |w, i| {
-            feed(w, i, 0.25);
-            arm(w, i, 1.0)
-        },
-        choices: &[act(HUNT), ANIMAL],
+        before: |w, i| feed(w, i, 0.95),
+        after: |w, i| feed(w, i, 0.25),
+        goals: &[CHASE],
     },
     Moment {
-        name: "Winter is coming",
+        // The season is told by how warm the days are, which is the same in early spring and in late
+        // autumn, so high summer is set against the first weeks of winter.
+        name: "Winter has begun",
         does: "takes food or puts it by, being full",
         fits: |w, i| grown(w, i) && w.within_reach(i, w.tile(i)).is_some(),
         before: |w, i| {
             feed(w, i, 0.95);
-            w.tick = YEAR / 20
+            w.tick = YEAR / 4
         },
         after: |w, i| {
             feed(w, i, 0.95);
-            w.tick = YEAR / 2 - YEAR / 20
+            w.tick = YEAR * 13 / 20
         },
-        choices: &[act(TAKE), act(LAY_BY)],
+        goals: &[GATHER, PUT_BY],
     },
     Moment {
         name: "Night falls in the cold, without a home",
@@ -192,7 +184,7 @@ pub const MOMENTS: [Moment; 13] = [
             w.agents.tired[i] = 0.7;
             w.tick = 3 * YEAR / 4 + DAY / 2
         },
-        choices: &[act(BUILD)],
+        goals: &[SETTLE],
     },
     Moment {
         name: "Tired, with a home elsewhere",
@@ -200,7 +192,7 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |w, i| grown(w, i) && away(w, i),
         before: |w, i| w.agents.tired[i] = 0.1,
         after: |w, i| w.agents.tired[i] = 0.9,
-        choices: &[LIVE_AT],
+        goals: &[NAP],
     },
     Moment {
         name: "Badly hurt",
@@ -208,7 +200,7 @@ pub const MOMENTS: [Moment; 13] = [
         fits: |_, _| true,
         before: |w, i| w.agents.hurt[i] = 0.0,
         after: |w, i| w.agents.hurt[i] = 0.7,
-        choices: &[act(SLEEP), 0],
+        goals: &[NAP, IDLE],
     },
 ];
 
@@ -225,7 +217,7 @@ const ASKED: usize = 2;
 /// what each of the brains would do. One list of answers for each brain and moment.
 pub fn ask(brains: &[Genome], islands: usize, seed: u64) -> Vec<Vec<Answers>> {
     let live = |k: usize| {
-        let set = Settings { w: 64, h: 64, founders: 45, parts: (1 << PARTS.len()) - 1 };
+        let set = Settings { w: 64, h: 64, founders: 45, parts: EVERY_PART };
         let customs = Customs { mind: WHOLE, frozen: true, ..Customs::default() };
         let mut p = Population::new(set, seed + k as u64, vec![stock::one(&brains[0])], customs);
         let mut sums = vec![[[0.0; 4]; MOMENTS.len()]; brains.len()];
@@ -271,7 +263,8 @@ pub fn put(p: &Population, moment: &Moment, brains: &[Genome], sums: &mut [&mut 
             let own = k == 0 && p.brains[i].as_ref().is_some_and(|b| b.genome == *genome);
             let odds = |w: &World| {
                 let all = p.leaning(w, i, (!own).then_some(genome));
-                let these = moment.choices.iter().map(|&c| all[c]);
+                let at = w.agents.goal[i];
+                let these = (0..CHOICES).filter(|&c| moment.goals.contains(&goal_of(c, at))).map(|c| all[c]);
                 let count = |all: &mut dyn Iterator<Item = f32>| all.filter(|&v| v > 0.0).count();
                 let by_lot = count(&mut these.clone()) as f64 / count(&mut all.into_iter()) as f64;
                 (these.sum::<f32>() as f64, by_lot)

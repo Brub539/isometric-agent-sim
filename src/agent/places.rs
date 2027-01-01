@@ -1,4 +1,4 @@
-//! Where one could go. The eyes and the notebook offer up to eleven places, each described in the
+//! Where one could go. The eyes and the notebook offer up to fifteen places, each described in the
 //! same words and with what the way there costs. The mind weighs them and picks; the legs find the
 //! way.
 
@@ -16,9 +16,16 @@ pub const FAMILY: usize = 6;
 pub const MEET: usize = 7;
 pub const ANIMAL: usize = 8;
 pub const WARM_AT: usize = 9;
-pub(super) const BUILD_AT: usize = 10;
-const ONWARD: usize = 11;
-pub(super) const STONES_AT: usize = 12;
+pub const BUILD_AT: usize = 10;
+pub const ONWARD: usize = 11;
+/// Stones for a tool, or boulders to cut for whoever has one.
+pub const STONES_AT: usize = 12;
+/// The hungriest of its own children that it hears.
+pub const CHILD_AT: usize = 13;
+/// The nearest vein of iron.
+pub const IRON_AT: usize = 14;
+/// The nearest home of strangers in sight that is worth anything.
+pub const THEIRS_AT: usize = 15;
 
 /// Tiles between two places to eat that count as two.
 const APART: f64 = 2.5;
@@ -29,7 +36,7 @@ const HALFWAY: f64 = 6.0;
 /// Tiles that one looks ahead when going on into the unknown.
 const AHEAD: i32 = 6;
 
-fn nearness(cost: f64) -> f32 {
+pub(crate) fn nearness(cost: f64) -> f32 {
     (HALFWAY / (HALFWAY + cost)) as f32
 }
 
@@ -39,7 +46,7 @@ type Meal = (f64, usize, Option<Recollection>);
 
 impl World {
     /// Cost of the way to a tile. Too far to tell counts as somewhat further than a bird flies.
-    fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
+    pub(crate) fn cost(&self, i: usize, here: usize, there: usize) -> f64 {
         self.way(i, here, there).map_or_else(
             || {
                 let ((x, y), (gx, gy)) = (self.map.grid.place(here), self.map.grid.place(there));
@@ -51,7 +58,7 @@ impl World {
 
     /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only
     /// remembered.
-    pub(super) fn offer(
+    pub(crate) fn offer(
         &self,
         out: &mut Senses,
         q: usize,
@@ -74,6 +81,11 @@ impl World {
         if thing.pile != NOTHING {
             raise(place, P_PLANT + thing.pile as usize, near * shown(thing.heap));
         }
+        if self.knows_pit(i, there) {
+            let food = self.pit_on(there);
+            raise(place, P_PLANT + food.look as usize, near * shown(food.amount as f32));
+            place[P_STORE] = near * food.amount.min(1.0) as f32;
+        }
         place[P_WATER] = near * thing.water;
         place[P_FIRE] = near * thing.fire as u8 as f32;
         if thing.home > 0.0 {
@@ -87,8 +99,11 @@ impl World {
         place[P_SLOW] = (1.0 - SPEED[self.ground_at(there) as usize] / 1.05) as f32;
         place[P_COVER] = self.in_cover(there) as u8 as f32;
         place[P_STONE] = near * self.stones_at(there) as u8 as f32;
+        self.see_mine(there, near, place);
         self.describe_ground(there, near, place);
         self.see_walls(here, there, near, place);
+        self.see_ground(i, here, there, near, place);
+        self.see_grain(there, near, place);
         near
     }
 
@@ -123,6 +138,11 @@ impl World {
                 }
             };
             let worth = of(thing.plant, thing.leaves).max(of(thing.pile, thing.heap));
+            // What others have all the places at is no place to eat for now.
+            let full = self.has_limits && worth > MORSEL && self.taken(AT_PLANT, t) > 0 && self.home_on(t).is_none();
+            if full && self.food_use(t).is_some_and(|what| !self.has_room(i, what, t) && !self.is_dying_for(i, what)) {
+                return;
+            }
             if worth > MORSEL {
                 meals.push((worth.min(2.0) / (2.0 + far), t, None));
             }
@@ -131,6 +151,15 @@ impl World {
             let (x, y) = self.map.grid.place(t);
             (((x - x0).pow(2) + (y - y0).pow(2)) as f64).sqrt()
         };
+        for t in self.pits_of(i).filter(|&t| t != here) {
+            if self.tiles.pit_look[t] < 0 && away(t) <= reach {
+                continue;
+            }
+            // How much is left there it only learns on the spot.
+            let much = if away(t) <= reach { self.tiles.pit[t].min(2.0) } else { 1.0 };
+            let old = Recollection { tile: t, much: 1.0, ago: 0.0 };
+            meals.push((much / (2.0 + away(t)), t, Some(old).filter(|_| away(t) > reach)));
+        }
         for old in book.food(self).filter(|old| away(old.tile) > reach) {
             let worth = old.much as f64 * (1.0 - old.ago as f64);
             meals.push((worth / (2.0 + away(old.tile)), old.tile, Some(old)));
@@ -139,6 +168,7 @@ impl World {
         self.offer_meals((i, here), meals, out);
         self.offer_home(i, here, book, out);
         self.offer_materials(i, here, out);
+        self.offer_theirs(i, here, out);
         self.offer_company(i, here, reach, out);
         let threat = self.offer_animal(i, here, reach, out);
         if let Some(t) = fire.1 {
@@ -187,6 +217,9 @@ impl World {
                 out.places[q][P_FOOD_WAS] = near * old.much;
                 out.places[q][P_AGO] = old.ago;
             }
+            if self.agents.pits[i].contains(&(t as i32)) {
+                out.places[q][P_STORE] = near;
+            }
             let (x, y) = self.map.grid.place(t);
             meals.retain(|m| {
                 let (mx, my) = self.map.grid.place(m.1);
@@ -206,6 +239,31 @@ impl World {
         let near = (0..self.homes.len()).filter(empty).map(|h| (far(h), h));
         let (_, h) = near.filter(|n| n.0 <= self.sight()).min_by(|a, b| a.0.total_cmp(&b.0))?;
         Some(self.homes.tile[h] as usize).filter(|&t| t != here)
+    }
+
+    /// Is there food in the home on tile t that is worth the way? It smells, and smoke and crumbs tell of it: whoever has
+    /// the home in sight can tell.
+    pub fn worth_robbing(&self, t: usize) -> bool {
+        self.home_on(t).is_some() && self.things[t].heap as f64 > MORSEL
+    }
+
+    /// The nearest home in sight that is somebody else's and has food in it, or else the nearest without.
+    fn offer_theirs(&self, i: usize, here: usize, out: &mut Senses) {
+        let (x, y) = self.map.grid.centre(here);
+        let mut best = (true, self.sight(), None);
+        for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] >= WINDBREAK && self.homes.owner[h] >= 0) {
+            let t = self.homes.tile[h] as usize;
+            let (hx, hy) = self.map.grid.centre(t);
+            let far = (hx - x).hypot(hy - y);
+            let bare = !self.worth_robbing(t);
+            let better = bare == best.0 && far < best.1 || !bare && best.0 && far < self.sight();
+            if better && t != here && !self.belongs(i, h) && self.clear_view(here, t) {
+                best = (bare, far, Some(t));
+            }
+        }
+        if let Some(t) = best.2 {
+            self.offer(out, THEIRS_AT, (i, here), t, true);
+        }
     }
 
     /// Is someone at the door of the home on tile t, and near enough to be heard from here?
@@ -248,12 +306,23 @@ impl World {
         let a = &self.agents;
         let mut family = (f64::MAX, None);
         let mut other = (f64::MAX, None);
+        let mut friend = (KNOWN / 2.0, None);
         let groups = self.set.has(GROUPS);
         // How many grown people are in view that one knows, and that one doesn't.
         let (mut friends, mut strangers) = (0.0, 0.0);
+        let (mut cry, mut child) = (0.0f32, (f64::MAX, None));
         self.crowd.each(a.x[i], a.y[i], reach, |j| {
             if j == i || a.energy[j] <= 0.0 {
                 return;
+            }
+            if self.parent_of(i, j) {
+                // Its parents know the voice, and need not see it.
+                let far = self.apart2(i, j).sqrt() / (reach + 1.0);
+                cry = cry.max(self.cries(j) * (1.0 - 0.7 * far as f32));
+                let (full, away) = (a.energy[j] / a.cap[j], self.tile(j) != here);
+                if a.age[j] < ADULT && away && !a.carried[j] && full < child.0 {
+                    child = (full, Some(j));
+                }
             }
             let Some(d2) = self.sees(i, a.x[j], a.y[j], reach) else { return };
             if groups && a.age[j] >= ADULT {
@@ -264,8 +333,14 @@ impl World {
                 return;
             }
             let kin = self.ours(i, j);
+            let dear = if groups && !kin { self.knows(i, j) } else { 0.0 };
+            if dear > friend.0 {
+                friend = (dear, Some(j));
+            }
             let strikes = groups && self.knows(i, j) < KNOWN;
             let d2 = if strikes { d2 / (STRIKING * STRIKING) } else { d2 };
+            let glares = groups && self.wrongs(i, j) > KNOWN;
+            let d2 = if glares { d2 / (GLARING * GLARING) } else { d2 };
             let full = a.energy[j] / a.cap[j];
             if kin && full < family.0 {
                 family = (full, Some(j));
@@ -273,15 +348,22 @@ impl World {
                 other = (d2, Some(j));
             }
         });
+        out.me[S_CRIES] = cry;
         out.me[S_FRIENDS] = (friends / CROWD).min(1.0);
         out.me[S_STRANGERS] = (strangers / CROWD).min(1.0);
         // A partner is noticed from further than one can see.
         let mate = usize::try_from(a.mate[i]).ok().filter(|&j| self.tile(j) != here);
-        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, other.1)] {
+        // Whoever made a noise just now draws the eye, even out of sight.
+        let heard = self.heard(i).filter(|&(j, _)| self.tile(j) != here && !a.carried[j]);
+        let meet = heard.map(|h| h.0).or(other.1);
+        for (q, j) in [(FAMILY, mate.or(family.1)), (MEET, meet), (CHILD_AT, child.1), (FRIEND_AT, friend.1.filter(|_| friend.1 != meet))] {
             let Some(j) = j else { continue };
             let near = self.offer(out, q, (i, here), self.tile(j), true);
             self.describe(i, j, near, &mut out.places[q]);
             out.who[q] = j as i32;
+            if let Some((_, loud)) = heard.filter(|h| q == MEET && h.0 == j) {
+                raise(&mut out.places[q], P_RAIDED, loud);
+            }
         }
     }
 
@@ -324,7 +406,7 @@ impl World {
                 let (px, py) = (x + dx * k, y + dy * k);
                 self.map.passable(px - dx, py - dy, px, py)
                     && self.clear_ahead((px - dx, py - dy), (px, py), i)
-                    && self.map.kind[self.map.grid.tile(px, py).unwrap()] > FRESH
+                    && self.map.footing_kind(self.map.grid.tile(px, py).unwrap()) > FRESH
             };
             (1..=AHEAD).take_while(free).last().map(|k| (k, (x + dx * k, y + dy * k)))
         };
@@ -359,10 +441,10 @@ impl World {
 
     /// The step that brings i closer to a tile, or None when it is there.
     pub fn step_towards(&self, i: usize, goal: usize) -> Option<u8> {
-        let here = self.tile(i);
-        if here == goal {
+        if self.tile(i) == self.heart(goal) {
             return None;
         }
+        let here = self.ground(i);
         let (gx, gy) = self.map.grid.centre(goal);
         let (px, py) = (self.agents.x[i], self.agents.y[i]);
         let Some((_, way)) = self.way(i, here, goal) else {

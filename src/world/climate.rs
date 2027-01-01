@@ -1,6 +1,7 @@
 //! Rain, seasons, storms and droughts, and a climate that slowly wanders.
 
 use super::relief::blur;
+use super::sunlight::hour_warmth;
 use super::terrain::{Grid, SIDES as WINDS};
 use crate::constants::*;
 use crate::rng::Rng;
@@ -81,11 +82,20 @@ impl World {
 
     /// Air temperature on tile t, C.
     pub fn air(&self, t: usize, light: f64) -> f64 {
-        let v = self.map.warmth[t] + SEASON_SWING * self.warm_days() + DAY_SWING * (light - 0.45);
+        let v = self.map.warmth[t] + SEASON_SWING * self.warm_days() + DAY_SWING * self.hour(light);
         if self.weather[0] > 0 {
             v - STORM_COOLING
         } else {
             v
+        }
+    }
+
+    /// How much warmer this hour is than the usual, in parts of the swing of a day.
+    fn hour(&self, light: f64) -> f64 {
+        if self.set.has(NIGHT) {
+            hour_warmth(self.tick) - 0.6125
+        } else {
+            light - 0.45
         }
     }
 

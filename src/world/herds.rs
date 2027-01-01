@@ -2,6 +2,7 @@
 //! what they give. Nobody owns an animal, and nothing here asks who somebody is.
 
 use super::animals::ROAMING;
+use super::sunlight::brightness;
 use crate::constants::*;
 use crate::simulation::World;
 
@@ -78,9 +79,52 @@ impl World {
         (0..MEAT as i8).contains(&look) && toxin < REFUSES
     }
 
+    /// Where the hour draws a grazer: to the shade in the heat, and to water when the sun is low, as
+    /// far as there is any near by [real: grazers feed at dawn and dusk and lie up in the heat].
+    fn hour_draws(&self, a: usize) -> Option<usize> {
+        if self.animals.mode[a] != ROAMING {
+            return None;
+        }
+        let here = self.animal_tile(a);
+        let lit = brightness(self.tick);
+        // By night they come out to graze, however warm it is.
+        let hot = lit > 0.0 && self.air(here, self.light()) + FULL_SUN * lit > HOT_FOR_GRAZERS;
+        let shade = |t: usize| self.map.kind[t] == FOREST;
+        let by_water = |t: usize| {
+            let mut wet = false;
+            self.map.grid.sides(t, |n| wet |= self.tiles.wet[n]);
+            wet && !self.tiles.wet[t] && self.map.kind[t] != SEA
+        };
+        let low = self.sun_side().abs();
+        if hot {
+            self.nearest_like(here, shade)
+        } else if low > 0.65 {
+            self.nearest_like(here, by_water)
+        } else {
+            None
+        }
+    }
+
+    /// The nearest tile within reach of a grazer's wandering that is like that.
+    fn nearest_like(&self, here: usize, like: impl Fn(usize) -> bool) -> Option<usize> {
+        let (x, y) = self.map.grid.place(here);
+        let ring = |r: i32| {
+            let edge = move |dx: i32, dy: i32| dx.abs().max(dy.abs()) == r;
+            (-r..=r)
+                .flat_map(move |dy| (-r..=r).map(move |dx| (dx, dy)))
+                .filter(move |&(dx, dy)| edge(dx, dy))
+        };
+        (0..=HOUR_REACH).find_map(|r| {
+            ring(r).filter_map(|(dx, dy)| self.map.grid.tile(x + dx, y + dy)).find(|&t| like(t))
+        })
+    }
+
     /// The tile that a hungry grazer is drawn to: the nearest with a garden plant, or
     /// with feed on the ground or in somebody's hands, or -1.
     fn what_draws(&self, a: usize) -> i32 {
+        if let Some(t) = self.hour_draws(a) {
+            return t as i32;
+        }
         if self.animals.food[a] >= ANIMAL_BIRTH || self.animals.mode[a] != ROAMING {
             return -1;
         }

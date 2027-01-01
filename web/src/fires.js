@@ -195,6 +195,8 @@ void main() {
   colour = vec4(vec3(1.0, 0.55, 0.2) * near * near * dark * strong * (0.12 + 0.01 * sin(time * 8.0)), 0);
 }`;
 
+const LIVED = { size: 0.36, strong: 3.4 }; // the light of a hut that somebody is in
+
 export class Fires {
   constructor(gl) {
     this.gl = gl;
@@ -207,7 +209,8 @@ export class Fires {
     this.far = new Model(gl, flames({ tongues: 4, sides: 5, rows: 4, sparks: 0 }), COPY);
     [this.glow, this.gleam] = [0, 1].map(() => new Model(gl, new Solid().face(square, "#ffffff"), COPY));
     this.wild = new Model(gl, flames({ tongues: 5, sides: 6, rows: 4, sparks: 2, coals: false, smoke: 4 }), COPY);
-    [this.rows, this.ablaze] = [new Rows(COPY), new Rows(COPY)];
+    this.inside = new Model(gl, new Solid().face(square, "#ffffff"), COPY);
+    [this.rows, this.ablaze, this.lived] = [0, 1, 2].map(() => new Rows(COPY));
   }
 
   gather(view) {
@@ -237,6 +240,14 @@ export class Fires {
     this.ablaze.clear();
     spread(view, this.ablaze, camera.spans > SIMPLER);
     [this.wild, this.gleam].forEach((model) => model.load(this.ablaze));
+    // After dark a hut with somebody in it shines, so that one sees who has come home.
+    this.lived.clear();
+    if (view.dark)
+      for (const [t] of view.guests()) {
+        const [x, y] = land.centre(t);
+        if (now.strength[now.home[t]] >= HUT && camera.sees(x, y)) this.lived.add(x, land.at(x, y) + 0.4, y, LIVED.size, 0, 1, LIVED.strong, 0);
+      }
+    this.inside.load(this.lived);
   }
 
   draw(scene) {
@@ -247,7 +258,7 @@ export class Fires {
 
   /** Call after everything that is solid and the water: one sees through flames. */
   shine(scene) {
-    if (!this.burning && !this.ablaze.length) return;
+    if (!this.burning && !this.ablaze.length && !this.lived.length) return;
     const { gl } = this;
     gl.enable(gl.BLEND);
     gl.depthMask(false);
@@ -258,7 +269,7 @@ export class Fires {
     if (scene.dark > 0.05) {
       this.halo.use(scene);
       gl.blendFunc(gl.ONE, gl.ONE);
-      for (const glow of [this.glow, this.gleam]) if (glow.copies) glow.draw();
+      for (const glow of [this.glow, this.gleam, this.inside]) if (glow.copies) glow.draw();
     }
     gl.depthMask(true);
     gl.disable(gl.BLEND);

@@ -1,6 +1,8 @@
 //! Hunters and grazers.
 
-/// Runs its prey down by day.
+/// Light below which hunters hunt, from 0 to 1.
+pub const HUNTS_BELOW: f64 = 0.5;
+/// Runs its prey down.
 pub const HUNTER: u8 = 0;
 /// Eats grass, and is eaten.
 pub const GRAZER: u8 = 1;
@@ -27,6 +29,9 @@ pub const TRAIT_RANGE: (f64, f64) = (0.5, 2.0);
 
 /// Units a tick for an average animal of each kind. Speed counts squared: muscle is dear.
 pub const ANIMAL_COST: [f64; 2] = [0.2, 0.06];
+/// The share of that which a hunter needs while it lies up by day [real: a resting lion burns well under
+/// half of what a hunting one does].
+pub const LYING_UP: f64 = 0.4;
 pub const ANIMAL_FULL: f64 = 160.0;
 /// Bears a young one above this.
 pub const ANIMAL_BIRTH: f64 = 120.0;
@@ -41,7 +46,7 @@ pub const GRASS_RATE: f64 = 0.002;
 /// Tiles a tick when nothing is happening.
 pub const ROAM: f64 = 0.12;
 /// Tiles from which a grazer in cover can be seen.
-pub const COVER_SIGHT: f64 = 2.5;
+pub const COVER_SIGHT: f64 = 3.0;
 /// Hunters leave groups this large alone, unless they have less than this in them.
 pub const MOBBING: usize = 3;
 pub const DESPERATE: f64 = 45.0;

@@ -15,9 +15,23 @@ const STORED: f64 = 6.0;
 /// Odds that a family has fences around plants near by, how many at most, and up to how high, in loads
 /// of wood; and that somebody grown carries a load of it.
 const FENCES_ODDS: f64 = 0.5;
+/// Odds that a family has worked the ground around some of the plants near its home, and how many at most.
+const FIELDS_ODDS: f64 = 0.7;
+const FIELD_TILES: usize = 12;
 const FENCES: usize = 4;
 const FENCE_LOADS: usize = 2;
-const LADEN_ODDS: f64 = 0.3;
+const LADEN_ODDS: f64 = 0.5;
+/// Odds that whoever carries something has a tool of iron, that a home has barrels, and wood by the wall.
+const IRON_ODDS: f64 = 0.35;
+const BARRELS_ODDS: f64 = 0.3;
+const WOODPILE_ODDS: f64 = 0.5;
+const HEARTH_ODDS: f64 = 0.4;
+/// Odds that somebody grown is in the middle of some work with wood, stone or ore.
+const BUSY_ODDS: f64 = 0.4;
+/// Odds that neighbours have a store together, the most that is in it, and tiles from one to the next.
+const STORE_ODDS: f64 = 0.7;
+const MOST_STORED: f64 = 30.0;
+const NEIGHBOURS: f64 = 14.0;
 /// Tiles from where a family stands to its home.
 const NEARBY: i32 = 8;
 
@@ -34,7 +48,8 @@ impl World {
             }
             let Some(t) = self.building_place(i) else { continue };
             let h = self.found_home(t);
-            self.homes.strength[h] = HUT + (HOUSE - HUT) * self.rng.unit();
+            // Some are only begun.
+            self.homes.strength[h] = 0.3 + (HOUSE - 0.3) * self.rng.unit();
             self.homes.timber[h] = HOUSE_LOADS;
             self.count_loads(h);
             self.homes.door[h] = self.sound_door(h);
@@ -46,14 +61,99 @@ impl World {
                     self.agents.home[j] = t as i32;
                 }
             }
+            if self.rng.unit() < BARRELS_ODDS {
+                self.homes.barrels[h] = (1 + self.rng.below(BARRELS as usize)) as f64;
+            }
+            if self.rng.unit() < WOODPILE_ODDS {
+                self.homes.wood[h] = (WOODPILE * self.rng.unit()).floor();
+            }
             if self.rng.unit() < STORES_ODDS {
                 let amount = STORED * self.rng.unit();
+                let dry = if self.harvests { self.rng.unit() } else { 0.0 };
                 let look = self.common_food();
-                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0 });
+                self.lay(t, Food { look, amount, toxin: 0.0, bitter: 0.0, dry });
+            }
+            if self.rng.unit() < HEARTH_ODDS {
+                self.tiles.fire[t] = FUEL_FULL;
+                self.fires.push(t as u32);
             }
             self.mark(t);
         }
+        self.begin_with_store();
+        self.begin_with_fields();
         self.begin_with_fences();
+        self.begin_busy(BUSY_ODDS);
+        self.look_around();
+    }
+
+    /// Where fields have a harvest, some families have tended theirs since spring, and the grain stands as high as it
+    /// does at this time of the year.
+    fn begin_with_fields(&mut self) {
+        if !self.harvests || !self.set.has(FARMING) {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            let grown = self.agents.age[i] >= ADULT;
+            if !grown || !self.agents.female[i] || self.rng.unit() >= FIELDS_ODDS {
+                continue;
+            }
+            let some = 1 + self.rng.below(FIELD_TILES);
+            let (care, worked) = (0.3 + 0.6 * self.rng.unit(), 0.5 + 0.5 * self.rng.unit());
+            for t in self.plants_near(i, some) {
+                let f = self.tiles.plant_at[t] as usize;
+                (self.plants.care[f], self.tiles.tilled[t]) = (care, worked);
+                if self.ripeness() > 0.0 {
+                    self.plants.grain[f] = EARS * care * worked * self.ripeness();
+                }
+                self.mark(t);
+            }
+        }
+    }
+
+    /// Neighbours know each other, and on some islands the hut that most of them live around is their store by now,
+    /// with more or less in it and work to be had.
+    fn begin_with_store(&mut self) {
+        if !self.set.has(VILLAGES) || !self.set.has(GROUPS) || self.rng.unit() >= STORE_ODDS {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            for j in 0..i {
+                let near = self.apart2(i, j) <= NEIGHBOURS * NEIGHBOURS;
+                if near && self.rng.unit() < 0.8 {
+                    let how = 0.4 + 0.6 * self.rng.unit() as f32;
+                    self.known.set(i, j, how);
+                }
+            }
+        }
+        if !self.ask(7, 0) {
+            return;
+        }
+        let v = self.villages.len() - 1;
+        let (t, look) = (self.villages.tile[v] as usize, self.common_food());
+        let some = MOST_STORED * self.rng.unit();
+        let whose = self.whose_store(v);
+        self.lay_for(t, Food { look, amount: some, toxin: 0.0, bitter: 0.0, dry: 0.0 }, whose);
+        // Some of them have brought a part of it.
+        for i in 0..self.agents.len() {
+            if self.agents.village[i] == v as i32 && self.agents.age[i] >= ADULT && self.rng.unit() < 0.3 {
+                let part = (0.1 * some).min(2.0) * self.rng.unit();
+                self.entrust(i, v, part);
+            }
+        }
+    }
+
+    /// Everyone has lived through lean weeks: some are nearly starved and some are half full, and a few
+    /// have found something and hold it in their hands.
+    pub fn go_hungry(&mut self) {
+        let look = self.common_food();
+        for i in 0..self.agents.len() {
+            self.agents.energy[i] = self.agents.cap[i] * (0.15 + 0.6 * self.rng.unit());
+            (self.agents.gut[i], self.agents.broth[i]) = (0.0, 0.0);
+            if self.agents.age[i] >= ADULT && self.rng.unit() < LADEN_ODDS {
+                self.agents.held_look[i] = look as i8;
+                self.agents.held[i] = self.rng.unit();
+            }
+        }
         self.look_around();
     }
 
@@ -65,7 +165,7 @@ impl World {
         for i in 0..self.agents.len() {
             let grown = self.agents.age[i] >= ADULT;
             if grown && self.rng.unit() < LADEN_ODDS {
-                (self.agents.load[i], self.agents.rock[i]) = (1.0, false);
+                self.begin_laden(i);
             }
             if !grown || !self.agents.female[i] || self.rng.unit() >= FENCES_ODDS {
                 continue;
@@ -75,6 +175,107 @@ impl World {
             for t in self.plants_near(i, some) {
                 self.pile_up(t, loads, 0.0, true, Some(i));
             }
+        }
+    }
+
+    /// Some are in the middle of a piece of work, at any point of the way from the rock to the finished
+    /// thing. So people get to know what each step is good for before they can go the whole way.
+    pub fn begin_busy(&mut self, odds: f64) {
+        if !self.set.has(WALLS) {
+            return;
+        }
+        for i in 0..self.agents.len() {
+            if self.agents.age[i] < ADULT || self.rng.unit() >= odds {
+                continue;
+            }
+            let (t, done) = (self.tile(i), self.rng.unit());
+            let hearth = usize::try_from(self.agents.home[i]).unwrap_or(t);
+            let a = &mut self.agents;
+            (a.load[i], a.rock[i], a.ore[i], a.cut[i]) = (0.0, false, false, 0.0);
+            (a.tool[i], a.iron[i]) = (a.tool[i].max(0.5 + 0.5 * done), 0.0);
+            // What an iron tool is worth shows only once those who have one know what to do with it.
+            if self.rng.unit() < IRON_ODDS {
+                (self.agents.tool[i], self.agents.iron[i]) = (1.0, 1.0);
+            }
+            match self.rng.below(8) {
+                0 if !self.agents.female[i] => self.begin_at(i, self.map.vein[t]),
+                1 if !self.agents.female[i] => self.begin_at(i, self.map.quarry[t]),
+                2..=4 => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.rock[i], a.ore[i], a.cut[i]) = (1.0, true, true, done);
+                    self.begin_at(i, hearth as i32);
+                    if self.tiles.fire[hearth] <= 0 {
+                        self.fires.push(hearth as u32);
+                    }
+                    self.tiles.fire[hearth] = FUEL_FULL;
+                }
+                5 => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.rock[i], a.cut[i]) = (1.0, true, done);
+                    self.begin_at(i, hearth as i32);
+                }
+                6 => {
+                    self.agents.load[i] = 1.0;
+                    self.begin_at(i, hearth as i32);
+                }
+                _ => {
+                    let a = &mut self.agents;
+                    (a.load[i], a.points[i], a.bow[i]) = (1.0, QUIVER * done, done);
+                }
+            }
+        }
+    }
+
+    /// Some parents have eaten and their child has not: with food in hand beside it, or some way off, or
+    /// where food grows. Each step of the way is worth something only once the next is known.
+    pub fn begin_among_the_hungry(&mut self, odds: f64) {
+        for j in 0..self.agents.len() {
+            let a = &self.agents;
+            let age = a.age[j];
+            if !(NURSING..11 * LIFE_YEAR).contains(&age) || self.rng.unit() >= odds {
+                continue;
+            }
+            let of = if self.rng.unit() < 0.5 {
+                self.agents.mother_row[j]
+            } else {
+                self.agents.father_row[j]
+            };
+            let Ok(i) = usize::try_from(of) else { continue };
+            self.agents.energy[j] = self.agents.cap[j] * (0.15 + 0.35 * self.rng.unit());
+            (self.agents.gut[j], self.agents.broth[j]) = (0.0, 0.0);
+            self.agents.energy[i] = self.agents.cap[i] * (0.7 + 0.3 * self.rng.unit());
+            let how = self.rng.below(4);
+            if how >= 2 {
+                if let Some(&t) = self.plants_near(j, 6).last() {
+                    self.begin_at(i, t as i32);
+                }
+            }
+            if how < 3 {
+                let look = self.common_food();
+                self.agents.load[i] = 0.0;
+                self.agents.held_look[i] = look as i8;
+                self.agents.held[i] = 0.3 + 0.7 * self.rng.unit();
+                (self.agents.held_toxin[i], self.agents.held_bitter[i]) = (0.0, 0.0);
+            }
+        }
+    }
+
+    fn begin_at(&mut self, i: usize, t: i32) {
+        if let Ok(t) = usize::try_from(t) {
+            (self.agents.x[i], self.agents.y[i]) = self.map.grid.centre(t);
+        }
+    }
+
+    /// Somebody has a load with it, of any kind, or has been at a forge before.
+    fn begin_laden(&mut self, i: usize) {
+        let what = self.rng.below(6);
+        let a = &mut self.agents;
+        a.tool[i] = a.tool[i].max(0.8 * self.rng.unit());
+        (a.load[i], a.rock[i], a.ore[i]) = (1.0, what >= 3, what == 5);
+        a.cut[i] = if what == 4 { 1.0 } else { 0.0 };
+        if self.rng.unit() < IRON_ODDS {
+            (a.tool[i], a.iron[i], a.points[i], a.tips[i]) =
+                (1.0, 1.0, QUIVER * self.rng.unit(), 1.0);
         }
     }
 
@@ -105,11 +306,17 @@ impl World {
             })
             .filter(|&(far, dx, dy)| dx.abs().max(dy.abs()) == far)
             .filter_map(|(_, dx, dy)| self.map.grid.tile(x + dx, y + dy))
-            .find(|&t| self.can_build(i, t))
+            .find(|&t| {
+                self.map.kind[t] > FRESH
+                    && self.map.kind[t] != SNOW
+                    && self.home_on(t).is_none()
+                    && (!self.on_grid || self.could_found(t))
+                    && self.carries_home(t) >= HOUSE
+            })
     }
 
     /// The look of some plant that grows here.
-    fn common_food(&mut self) -> u8 {
+    pub(super) fn common_food(&mut self) -> u8 {
         let there: Vec<usize> =
             (0..self.plants.len()).filter(|&f| self.plants.biomass[f] > 0.0).collect();
         if there.is_empty() {

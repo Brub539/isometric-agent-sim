@@ -30,7 +30,8 @@ impl World {
     /// Whoever of the household goes through a shut door opens it, in or out, and for a moment it is
     /// open to everybody: to the friend one goes out to meet, and to whoever lurks beside it.
     pub(crate) fn through_door(&mut self, i: usize, from: usize, to: usize) {
-        if from == to || !self.set.has(GROUPS) {
+        let within = self.tiles.home[from] >= 0 && self.tiles.home[from] == self.tiles.home[to];
+        if from == to || within || !self.set.has(GROUPS) {
             return;
         }
         if let Some(h) = self.home_on(to).filter(|&h| !self.belongs(i, h)) {
@@ -48,13 +49,34 @@ impl World {
     /// Home is where one sleeps. Whoever has slept in the home of others knows from then on how its
     /// latch opens, and leaves its old home to those who still live there.
     pub fn settle(&mut self, i: usize, t: usize) {
-        let Some(h) = self.home_on(t).filter(|&h| self.homes.owner[h] >= 0) else { return };
+        let lived_in = |&h: &usize| self.homes.owner[h] >= 0 && self.homes.village[h] < 0;
+        let Some(h) = self.home_on(t).filter(lived_in) else { return };
         if !self.set.has(GROUPS) || self.agents.home[i] == t as i32 {
             return;
+        }
+        if !self.at_home_with(i, h) {
+            return;
+        }
+        let empty = !(0..self.agents.len())
+            .any(|j| self.agents.energy[j] > 0.0 && self.agents.home[j] == t as i32);
+        if empty {
+            self.homes.house[h] = self.agents.house[i];
+        } else if self.homes.house[h] != self.agents.house[i] {
+            self.join_house(i, Some(self.homes.house[h]));
         }
         self.bequeath(i);
         self.agents.home[i] = t as i32;
         self.note(Kind::MovedIn, self.agents.uid[i], self.homes.owner[h], t);
+    }
+
+    /// Is one of i's family living in home h, or nobody any more? Others sleep there as guests: it does
+    /// not become theirs.
+    fn at_home_with(&self, i: usize, h: usize) -> bool {
+        let (a, t) = (&self.agents, self.homes.tile[h] as i32);
+        let mut lives =
+            (0..a.len()).filter(|&j| j != i && a.energy[j] > 0.0 && a.home[j] == t).peekable();
+        lives.peek().is_none()
+            || lives.any(|j| self.akin(i, j) || self.parent_of(i, j) || self.parent_of(j, i))
     }
 
     /// How many grown members of its household are in home h and could stand up to someone.
@@ -71,6 +93,15 @@ impl World {
     /// has to see to it that those who break in go out again.
     pub fn may_enter(&self, i: usize, t: usize) -> bool {
         let Some(h) = self.home_on(t) else { return true };
+        if self.tiles.heart[t] >= 0 || self.homes.wide[h] > 1 || self.homes.deep[h] > 1 {
+            // From one of its squares to the next there is nothing in the way.
+            if self.home_on(self.ground(i)) == Some(h) {
+                return true;
+            }
+        }
+        if self.has_limits {
+            return (self.belongs(i, h) || !self.shut(h)) && self.finds_room(i, h);
+        }
         let mut inside = 0.0;
         self.each_inside(h, |j| inside += (j != i && !self.agents.carried[j]) as u8 as f64);
         inside < gives(&ROOM, self.homes.strength[h]) && (self.belongs(i, h) || !self.shut(h))
@@ -79,7 +110,7 @@ impl World {
     /// The home of others next to i whose door is shut.
     pub fn strange_home(&self, i: usize) -> Option<usize> {
         let mut found = None;
-        self.map.grid.sides(self.tile(i), |n| found = found.or(self.home_on(n)));
+        self.map.grid.sides(self.ground(i), |n| found = found.or(self.home_on(n)));
         found.filter(|&h| self.shut(h) && !self.belongs(i, h))
     }
 
@@ -106,10 +137,12 @@ impl World {
     }
 
     pub(super) fn needs_work(&self, i: usize, h: usize) -> bool {
-        self.homes.strength[h] < SOUND_HUT - SLIGHT
-            || self.homes.strength[h] < HOUSE
-                && (self.agents.load[i] > 0.0 || self.map.wood_at(self.homes.tile[h] as usize))
-            || self.homes.door[h] < self.sound_door(h)
+        let wood = self.has_wood(i, 1e-3) || self.map.wood_at(self.homes.tile[h] as usize);
+        let strength = self.homes.strength[h];
+        let most = self.could_be(h);
+        wood && strength < SOUND_HUT.min(most) - SLIGHT
+            || strength < HOUSE.min(most) && strength >= HUT && (wood || self.has_blocks(i)) && !self.must_level(h)
+            || wood && self.homes.door[h] < self.sound_door(h)
             || self.homes.wood[h] > 0.0 && self.homes.door[h] < self.sound_door(h) + BAR
     }
 
@@ -146,12 +179,15 @@ impl World {
         if had != uid && self.homes.strength[h] > 0.0 {
             self.note(Kind::Taken, uid, had, t as usize);
         }
+        self.make_home(i, h);
         self.bequeath(i);
         for j in 0..self.agents.len() {
             if self.parent_of(i, j) && self.agents.age[j] < ADULT {
                 self.agents.home[j] = t as i32;
             } else if self.agents.home[j] == t as i32 && self.agents.line[j] != line {
                 self.agents.home[j] = -1;
+            } else if self.agents.home[j] == t as i32 {
+                self.agents.house[j] = self.agents.house[i];
             }
         }
         (self.homes.owner[h], self.homes.family[h]) = (uid, line);
@@ -164,11 +200,21 @@ impl World {
         if self.home_on(t).is_none() || self.agents.hurt[j] < DRIVEN_OUT {
             return;
         }
-        let (x, y) = self.map.grid.place(t);
-        let out = (1..AROUND).find(|&a| self.map.passable(x, y, x + STEP_X[a], y + STEP_Y[a]));
-        let Some(a) = out else { return };
-        self.agents.x[j] += STEP_X[a] as f64;
-        self.agents.y[j] += STEP_Y[a] as f64;
+        // Straight on in the first direction in which that leads out of it.
+        let (x, y) = self.map.grid.place(self.ground(j));
+        let leads = |a: usize, far: i32| {
+            let (nx, ny) = (x + far * STEP_X[a], y + far * STEP_Y[a]);
+            let n = self.map.grid.tile(nx, ny)?;
+            let step = self.map.passable(nx - STEP_X[a], ny - STEP_Y[a], nx, ny);
+            step.then_some(self.tiles.home[n] == self.tiles.home[t])
+        };
+        let out = (1..=LONGEST as i32).find_map(|far| {
+            let clear = |a: &usize| (1..far).all(|k| leads(*a, k) == Some(true)) && leads(*a, far) == Some(false);
+            (1..AROUND).find(clear).map(|a| (a, far as f64))
+        });
+        let Some((a, far)) = out else { return };
+        self.agents.x[j] += far * STEP_X[a] as f64;
+        self.agents.y[j] += far * STEP_Y[a] as f64;
         self.note(Kind::DrivenOut, self.agents.uid[i], self.agents.uid[j], t);
     }
 }

@@ -55,6 +55,12 @@ impl<const N: usize> AsColumn for [[f64; N]] {
     }
 }
 
+impl<const N: usize> AsColumn for [[i32; N]] {
+    fn column(&self) -> Column<'_> {
+        Column::I32(self.as_flattened())
+    }
+}
+
 /// Finds one of some lists by name: `find!(name; self.map: level kind)`.
 macro_rules! find {
     ($name:expr; $owner:expr => $($field:ident)*) => {

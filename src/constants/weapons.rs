@@ -43,7 +43,14 @@ pub const CARVING: f64 = 0.02;
 pub const SPEAR_WORK: f64 = 0.10;
 pub const SHIELD_WORK: f64 = 0.10;
 pub const BOW_WORK: f64 = 0.10;
-pub const FLETCHED: f64 = 0.5;
+pub const FLETCHED: f64 = 1.0;
+/// Share of a load of wood that a tick of work on a bow and its arrows uses up. Each arrow also takes a
+/// point: of these a tick at the stones gives so many, and the iron out of one load of ore gives so many.
+pub const BOW_WOOD: f64 = 0.05;
+pub const KNAPPED: f64 = 1.0;
+pub const FORGED: f64 = 12.0;
+/// How much deeper iron points go than stone ones.
+pub const IRON_POINTS: f64 = 0.5;
 pub const QUIVER: f64 = 12.0;
 /// What a blow takes from a spear and a shot from a bow, and what a tick takes from anything.
 pub const SPEAR_WEAR: f64 = 0.01;

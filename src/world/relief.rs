@@ -1,7 +1,7 @@
 //! The shape of an island: cones, noise and cliffs, sinking to the sea at the edge of the map.
 
 use super::terrain::Grid;
-use crate::constants::{DX, DY};
+use crate::constants::{CLIFF, CLIFFS_APART, CLIFFS_FROM, CLIFFS_TAPER, DX, DY, LEVELS};
 use crate::rng::Rng;
 
 /// Share of the map under water, and ground added everywhere.
@@ -89,6 +89,31 @@ fn cliffs(g: Grid, f: &mut [f64], crowd: usize, rng: &mut Rng) {
             let edge = if steep { 1.0 } else { 0.12 };
             f[t] += high * if q < edge { q / edge } else { 1.0 };
         });
+    }
+}
+
+/// Draws the levels of a hill together into tall steps, here and there: whoever comes to one has to climb, or go
+/// round to where the ground goes up block by block. Between the steps the land lies flatter than before.
+pub fn break_into_cliffs(g: Grid, f: &mut [f64], sea: f64, keep: &[bool], rng: &mut Rng) {
+    let top = f.iter().cloned().fold(f64::MIN, f64::max);
+    let mut breaks = vec![0.0; f.len()];
+    noise(g, &mut breaks, rng, CLIFFS_APART, 0.75);
+    noise(g, &mut breaks, rng, CLIFFS_APART / 2.5, 0.25);
+    // Levels as `terraces` counts them, and back.
+    let level = |v: f64| {
+        let t = (v - sea) / (top - sea);
+        t * (0.80 + 0.20 * t) * LEVELS as f64
+    };
+    let back = |y: f64| sea + (top - sea) * ((0.64 + 0.80 * y / LEVELS as f64).sqrt() - 0.80) / 0.40;
+    for (t, v) in f.iter_mut().enumerate().filter(|(t, v)| **v > sea && breaks[*t] > CLIFFS_FROM && !keep[*t]) {
+        // From the shore up: the first two levels lie as low as the first, the next three as high as the fourth.
+        let y = level(*v) + 1.0;
+        let step = CLIFF as f64;
+        let bench = (y / step).floor();
+        let part = (y / step - bench).min(0.98);
+        let broken = back((bench * step + part).min(LEVELS as f64 - 0.02));
+        // Towards the ends of a cliff its step gets lower, until one can walk round it.
+        *v += (broken - *v) * ((breaks[t] - CLIFFS_FROM) / CLIFFS_TAPER).min(1.0);
     }
 }
 

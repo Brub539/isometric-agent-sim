@@ -23,12 +23,12 @@ impl World {
         if people == 0 {
             return;
         }
-        let mut camps: Vec<usize> = vec![];
+        let (mut camps, mut near): (Vec<usize>, _) = (vec![], vec![]);
         for k in 0..people.div_ceil(FAMILY) {
             if k % BAND == 0 {
                 camps.push(self.landing_place(&camps));
+                near = self.close_to(camps[camps.len() - 1]);
             }
-            let near = self.close_to(camps[camps.len() - 1]);
             self.land_family(near[(3 * (k % BAND)).min(near.len() - 1)]);
         }
     }
@@ -65,7 +65,7 @@ impl World {
                     sea |= near && self.map.kind[n] == SEA;
                     water += (near && self.tiles.wet[n]) as u8 as f64;
                     let plant = self.tiles.plant_at[n];
-                    food += if plant >= 0 { self.leaves(plant as usize) } else { 0.0 };
+                    food += if plant >= 0 { self.food_on(plant as usize) } else { 0.0 };
                 }
             }
             let score = food * f64::min(water / 3.0, 1.0) * if sea { 1.0 } else { 0.3 };
@@ -82,6 +82,7 @@ impl World {
         };
         let age = years(self, 18, 36);
         let (genes, partner) = (self.founder_genes(), self.founder_genes());
+        self.next_house += 1;
         let mother = self.enter(t, age, genes, Some(true));
         if self.rng.unit() < 0.4 {
             let elder = years(self, 17, 28) + age;
@@ -123,6 +124,7 @@ impl World {
         self.embody(c, self.map.grid.centre(t), age, genes);
         self.agents.female[c] = female.unwrap_or(self.agents.female[c]);
         self.agents.line[c] = self.agents.uid[c];
+        self.agents.house[c] = self.next_house - 1;
         self.agents.water[c] = ARRIVE_THIRSTY;
         c
     }

@@ -2,13 +2,15 @@
 
 use std::sync::Arc;
 
-use super::doing::{carry_on, set_out};
+use super::kin::{Kin, Rows};
 use crate::agent::comfort::KINSHIP;
 use crate::brain::genome::{cross, mutate, random, Genome, Mutation, MEMORY};
 use crate::brain::network;
 use crate::brain::notebook::Notebook;
 use crate::brain::packed::Packed;
-use crate::brain::{Brain, PLACES_KNOWN, TASTES};
+use crate::brain::{lean, Bent, Brain, HOURS, PLACES_KNOWN, TASTES};
+use crate::goals::Do;
+use crate::agent::senses::Senses;
 use crate::rng::Rng;
 use crate::settings::*;
 use crate::simulation::World;
@@ -32,10 +34,12 @@ pub struct Customs {
     /// A control: children get the genes of two of the living drawn by lot, and not those of their
     /// parents. Whoever does well leaves no more behind than anyone else.
     pub lottery: bool,
+    /// For tests: the row of one person plus one, and the choices it does not have.
+    pub barred: (usize, u64),
 }
 
 /// What i senses, with what it remembers of places, plants and people.
-fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
+fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
     let mut s = std::mem::take(&mut brain.senses);
     world.sense(i, &mut s);
     if mind & PLACES_KNOWN == 0 {
@@ -48,20 +52,48 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32) {
         }
     }
     brain.notebook.read(world, &mut s, mind & TASTES != 0, mind & PLACES_KNOWN != 0);
+    world.sense_village(i, world.tile(i), &mut s);
+    if mind & HOURS == 0 {
+        s.me[S_HOUR..=S_UNTIL_LIGHT].fill(0.0);
+    }
+    world.sense_goal(i, world.tile(i), world.agents.goal_why[i], &mut s);
+    kin.feel(world, i, &mut s);
     brain.senses = s;
 }
 
-/// Which of all choices i has, going by what it senses.
-fn offered(world: &World, i: usize, brain: &Brain) -> [bool; CHOICES] {
-    let hands = world.possible(i);
-    std::array::from_fn(|c| match chosen(c) {
-        Choose::Plain(0) => true,
-        Choose::Plain(c @ 1..=WAYS) => brain.senses.goals[c] >= 0,
-        Choose::Plain(c) => hands[c + 8 - WAYS],
-        Choose::Job(job, k) => {
-            brain.senses.near.get(k).is_some_and(|n| n.can[(job - LAY) as usize])
+/// What i is given to by nature.
+fn bent(world: &World, i: usize) -> Bent {
+    world.agents.bent[i].map(|b| (BENT * b) as f32)
+}
+
+/// Sets out for what i has chosen.
+fn take_up(world: &mut World, i: usize, senses: &Senses, choice: usize) {
+    let (goal, q) = match chosen(choice) {
+        Choose::GoOn => return,
+        Choose::Ground(goal, k) => return world.begin_goal(i, goal, senses.near[k].tile as usize, None),
+        Choose::Offer(k) => {
+            // Somebody else may have been quicker by a blink.
+            if !world.take_job(i, senses.work[k].job as usize) {
+                world.begin_goal(i, IDLE, world.tile(i), None);
+            }
+            return;
         }
-    })
+        Choose::Goal(JOIN, q) => return world.join_in(i, senses.who[q] as usize),
+        Choose::Goal(goal, q) => (goal, q),
+    };
+    let here = world.tile(i);
+    let at = if q == 0 { here } else { senses.goals[q] as usize };
+    let row = |r: i32| usize::try_from(r).ok();
+    let who = match goal {
+        FEED | VISIT => row(senses.who[q]),
+        ATTACK if q == 0 => world.enemy(i).map(|e| e.0),
+        ATTACK => row(senses.who[q]),
+        COURT => row(world.agents.mate[i]),
+        CHASE if q == 0 => world.wild_neighbour(i),
+        CHASE => row(senses.prey),
+        _ => None,
+    };
+    world.begin_goal(i, goal, at, who);
 }
 
 #[derive(Clone)]
@@ -79,6 +111,9 @@ pub struct Population {
     pub thought: Vec<bool>,
     /// Genes of children not yet born, by the row of the mother.
     unborn: Vec<Option<Genome>>,
+    kin: Kin,
+    /// The row of everyone alive.
+    rows: Rows,
     dice: Rng,
 }
 
@@ -103,6 +138,8 @@ impl Population {
             rewards: vec![],
             thought: vec![],
             unborn: vec![],
+            kin: Kin::default(),
+            rows: Default::default(),
             dice: Rng::from_seed(seed ^ 0xB4A1_4D1C_E000),
         };
         p.make_room();
@@ -125,6 +162,7 @@ impl Population {
     /// Gives everyone who has just landed, from this row on, a brain and the body that goes with it
     /// if there is one: from the stock, or from their parents if those came along.
     fn land(&mut self, first: usize) {
+        self.kin.land(&self.world, first);
         let has_mother = |w: &World, i: usize| w.agents.mother_row[i] >= 0;
         for i in first..self.brains.len() {
             if self.customs.frozen || !has_mother(&self.world, i) {
@@ -179,7 +217,7 @@ impl Population {
     pub fn teach(&mut self, genome: &Genome) {
         self.stock = Arc::new(vec![Creature { brain: genome.clone(), body: None, generation: 0 }]);
         for brain in self.brains.iter_mut().flatten() {
-            brain.genome.copy_from_slice(&genome[..]);
+            brain.genome = genome.clone();
         }
     }
 
@@ -230,9 +268,16 @@ impl Population {
             self.rewards[i] = self.world.reward(i, self.comfort[i]) as f32;
             self.comfort[i] = self.world.comfort(i);
         }
+        self.rows.note(&self.world);
         self.care();
+        self.kinsfolk();
         self.births();
+        for i in (0..self.brains.len()).filter(|&i| self.world.agents.born[i] > 0) {
+            self.kin.descend(&self.world, i);
+        }
+        self.kin.forget_the_dead(&self.world);
         self.welcome();
+        self.greet();
         self.look_back();
     }
 
@@ -244,6 +289,51 @@ impl Population {
                 self.rewards[p] += KINSHIP as f32 * self.rewards[j];
             }
         }
+    }
+
+    /// The death of relatives is a loss, by how near of kin they are. How well they are doesn't count:
+    /// then everybody would want few of them.
+    fn kinsfolk(&mut self) {
+        let a = &self.world.agents;
+        let mut add = vec![0.0f32; self.rewards.len()];
+        for j in (0..a.len()).filter(|&j| self.brains[j].is_some() && a.died[j] != LIVING) {
+            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
+                // Children not yet grown count already.
+                let child = a.mother[j] == a.uid[i] || a.father[j] == a.uid[i];
+                if !(child && a.age[j] < ADULT) {
+                    add[i] -= weight;
+                }
+            }
+        }
+        self.rewards.iter_mut().zip(add).for_each(|(r, a)| *r += a);
+    }
+
+    /// A newborn's life is a gain for all its relatives, just as its death will be a loss.
+    fn greet(&mut self) {
+        let a = &self.world.agents;
+        for j in (0..self.brains.len()).filter(|&j| a.born[j] > 0) {
+            for (i, weight) in self.kin.who_care(&self.world, j, &self.rows) {
+                if a.mother[j] != a.uid[i] && a.father[j] != a.uid[i] {
+                    self.rewards[i] += weight;
+                }
+            }
+        }
+    }
+
+    /// For the judge of a training: how many relatives i has, by how much they count, how well they are
+    /// together, and how badly off the worst is.
+    pub fn family_of(&self, i: usize, them: &mut Vec<(usize, f32)>) -> [f32; 3] {
+        self.kin.cares_for(&self.world, i, &self.rows, them);
+        them.iter().fold([0.0f32; 3], |t, &(j, weight)| {
+            let well = self.world.comfort(j) as f32;
+            [t[0] + weight / 2.0, t[1] + weight * well / 2.0, t[2].max(1.0 - well)]
+        })
+    }
+
+    /// The same for everyone.
+    pub fn family(&self) -> Vec<[f32; 3]> {
+        let mut them = vec![];
+        (0..self.brains.len()).map(|i| self.family_of(i, &mut them)).collect()
     }
 
     /// Whoever is born brings its parents all the wellbeing it has, just as it takes that away when
@@ -260,10 +350,10 @@ impl Population {
     /// Senses for a brain that does not act on them. Looking makes nobody remember anything, so an
     /// island goes on as if nobody had asked.
     pub fn senses(&mut self, i: usize) -> Option<&Brain> {
-        let Population { world, brains, customs, .. } = self;
+        let Population { world, brains, customs, kin, .. } = self;
         let brain = brains[i].as_mut()?;
         let was = (brain.heading, brain.notebook.clone());
-        sense(world, i, brain, customs.mind);
+        sense(world, i, brain, customs.mind, kin);
         (brain.heading, brain.notebook) = was;
         Some(brain)
     }
@@ -275,19 +365,28 @@ impl Population {
         if let Some(genome) = other {
             (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
         }
-        sense(world, i, &mut brain, self.customs.mind);
+        sense(world, i, &mut brain, self.customs.mind, &self.kin);
         network::think(
             &brain.genome,
             &Packed::new(&brain.senses),
             &brain.memory,
             &mut brain.thought,
         );
-        network::odds(&brain.thought.logits, &offered(world, i, &brain))
+        lean(&mut brain.thought.logits, &bent(world, i), brain.senses.at);
+        network::odds(&brain.thought.logits, &world.on_offer(i, &brain.senses))
+    }
+
+    /// What a judge would be told of i in a world that differs from its own.
+    pub fn viewed(&self, world: &World, i: usize) -> Option<Vec<(u16, f32)>> {
+        let mut brain = self.brains[i].clone()?;
+        sense(world, i, &mut brain, self.customs.mind, &self.kin);
+        let truth = crate::training::truth::tell(world, |j| j == i)[i];
+        Some(crate::training::critic::view(&brain.senses, &brain.memory, &truth))
     }
 
     /// Everyone who is not in the middle of something decides what to do. `thought` says who did.
     pub fn think(&mut self) {
-        let Population { world, brains, actions, customs, dice, thought, .. } = self;
+        let Population { world, brains, actions, customs, dice, thought, kin, .. } = self;
         for (i, slot) in brains.iter_mut().enumerate() {
             thought[i] = false;
             let Some(brain) = slot else { continue };
@@ -295,25 +394,59 @@ impl Population {
                 continue;
             }
             if world.agents.asleep[i] > 0 {
-                (actions[i], brain.busy) = (SLEEP, 0);
+                actions[i] = SLEEP;
                 continue;
             }
-            if let Some(act) = carry_on(world, i, brain, actions[i]) {
-                actions[i] = act;
+            if world.agents.carried[i] {
+                actions[i] = REST;
                 continue;
             }
-            sense(world, i, brain, customs.mind);
-            let can = offered(world, i, brain);
-            let choice = brain.decide(&can, customs.mind, dice) as usize;
-            actions[i] = set_out(world, i, brain, choice);
+            // What comes next is up to the body, as long as nothing comes up.
+            let why = world.stirred(i).or_else(|| match world.pursue(i) {
+                Do::Act(act) => {
+                    actions[i] = act;
+                    None
+                }
+                Do::Done => Some(DONE),
+                Do::Stuck => {
+                    world.fails(i);
+                    Some(STUCK)
+                }
+            });
+            let Some(why) = why else { continue };
+            if matches!(why, DONE | STUCK) {
+                world.job_ends(i, why == DONE);
+            }
+            world.settle_mind(i, why);
+            sense(world, i, brain, customs.mind, kin);
+            let mut can = world.on_offer(i, &brain.senses);
+            if customs.barred.0 == i + 1 {
+                can.iter_mut().enumerate().for_each(|(c, v)| *v &= customs.barred.1.checked_shr(c as u32).unwrap_or(0) & 1 == 0);
+            }
+            let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
+            take_up(world, i, &brain.senses, choice);
             thought[i] = true;
+            actions[i] = match world.pursue(i) {
+                Do::Act(act) => act,
+                Do::Done => REST,
+                Do::Stuck => {
+                    world.fails(i);
+                    REST
+                }
+            };
         }
+    }
+
+    /// Somebody from outside tells i to do this, wherever that is. See `World::order`.
+    pub fn order(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
+        self.world.order(i, goal, at, who);
     }
 
     fn births(&mut self) {
         for i in 0..self.brains.len() {
             let (born, conceived) = (self.world.agents.born[i], self.world.agents.conceived[i]);
-            if born == 0 && conceived > 0 {
+            // Where evolution stands still a child gets its brain from the stock.
+            if born == 0 && conceived > 0 && !self.customs.frozen {
                 self.unborn[i] = self.child_of(i, conceived as usize - 1);
             }
         }

@@ -4,6 +4,7 @@
 
 pub mod adam;
 pub mod critic;
+pub mod even;
 pub mod gradient;
 pub mod island;
 pub mod lesson;
@@ -11,3 +12,4 @@ pub mod patience;
 pub mod ppo;
 pub mod school;
 pub mod truth;
+pub mod usual;

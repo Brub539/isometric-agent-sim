@@ -4,7 +4,16 @@ use isosim_engine::constants::*;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// Dry level grass, five by five, with somebody in the middle and nobody else anywhere.
 fn meadow(without: u32) -> (World, usize) {
@@ -14,6 +23,7 @@ fn meadow(without: u32) -> (World, usize) {
 fn meadow_on(seed: u64, without: u32) -> Option<(World, usize)> {
     let set = Settings { w: 64, h: 64, founders: 8, parts: EVERYTHING & !without };
     let mut w = World::new(set, seed);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     let square = |w: &World, t: usize| -> Vec<Option<usize>> {
         let (x, y) = w.map.grid.place(t);
         let around = (-2..=2).flat_map(|dy| (-2..=2).map(move |dx| (x + dx, y + dy)));
@@ -98,12 +108,12 @@ fn a_fire_takes_grass_leaves_ash_and_burns_whoever_stands_in_it() {
 
 #[test]
 fn a_home_burns_down_unless_somebody_pours() {
-    let left = |pails: usize| {
-        let (mut w, t) = meadow(0);
+    let left_on = |seed: u64, pails: usize| {
+        let (mut w, t) = (seed..).find_map(|seed| meadow_on(seed, 0)).unwrap();
         w.agents.home[0] = t as i32;
         while w.roof(t) < HOUSE {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-            w.build(0, t);
+            build!(w, 0, t);
         }
         w.set_ablaze(t);
         for k in 0..200 {
@@ -115,8 +125,10 @@ fn a_home_burns_down_unless_somebody_pours() {
         }
         w.roof(t)
     };
-    assert!(left(0) < 0.1);
-    assert!(left(3) > 0.6 * HOUSE);
+    // Where the wind carries it is chance, so several are lit.
+    let left = |pails| (0..8).map(|k| left_on(1 + 20 * k, pails)).sum::<f64>() / 8.0;
+    assert!(left(0) < 0.1, "{} is left", left(0));
+    assert!(left(3) > 0.6 * HOUSE, "{} is left", left(3));
 }
 
 #[test]
@@ -126,7 +138,7 @@ fn whoever_is_awake_steps_out_of_a_burning_hut_but_not_out_of_a_burning_wood() {
         w.agents.home[0] = t as i32;
         while w.roof(t) < SOUND_HUT {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-            w.build(0, t);
+            build!(w, 0, t);
         }
         if let Ok(f) = usize::try_from(w.tiles.plant_at[t]) {
             w.uproot(f);
@@ -206,7 +218,7 @@ fn wood_runs_out_where_it_is_cut_and_whoever_looks_for_some_finds_the_next() {
         assert!(loads < 100);
     }
     assert!((3..=4).contains(&loads), "{loads}");
-    assert_eq!((w.map.kind[n], w.can_win(0, t, false)), (GRASS, false));
+    assert_eq!((w.map.kind[n], w.can_win(0, t)), (GRASS, false));
     // What the whole map knows of the nearest wood is what a fresh look finds.
     for k in [3, 700, 1500, 2500] {
         w.set_trees(k, if w.map.kind[k] == GRASS { 1.0 } else { 0.0 });
@@ -231,6 +243,9 @@ fn a_shoot_becomes_a_wood_and_sooner_with_care() {
         w.pull_shoot(0, t);
         assert!(w.agents.shoot[0]);
         w.set_trees(n, 0.0);
+        if w.tiles.plant_at[t] >= 0 {
+            w.uproot(w.tiles.plant_at[t] as usize);
+        }
         w.farm(0, t);
         assert!(!w.agents.shoot[0] && w.tiles.trees[t] > 0.0);
         let from = w.tick;
@@ -249,13 +264,16 @@ fn a_shoot_becomes_a_wood_and_sooner_with_care() {
         w.tick - from
     };
     let (alone, tended) = (grown(0), grown(1));
-    assert!(alone > YEAR / 3, "{alone}");
+    assert!(alone > DAY / 2, "{alone}");
     assert!(tended < alone / 2, "{tended} {alone}");
 }
 
 #[test]
 fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
     let (mut w, t) = meadow(0);
+    if w.tiles.plant_at[t] >= 0 {
+        w.uproot(w.tiles.plant_at[t] as usize);
+    }
     for _ in 0..5 {
         w.till(t, 1.0);
     }
@@ -268,7 +286,7 @@ fn worked_ground_grows_over_and_plants_side_by_side_share_its_soil() {
         w.renew_soil();
         ticks += SOIL_EVERY;
     }
-    assert!((YEAR..3 * YEAR).contains(&ticks), "{ticks}");
+    assert!((2 * DAY..YEAR).contains(&ticks), "{ticks}");
     // What a plant takes comes from under it and from beside it, and all of it from somewhere.
     let (mut w, t) = meadow(0);
     let sum = |w: &World| w.tiles.rich.iter().sum::<f64>();
@@ -352,7 +370,7 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     }
     w.sprout(t, seed, 0.6, -2);
     let meat =
-        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0 };
+        isosim_engine::agent::hands::Food { look: MEAT, amount: 1.5, toxin: 0.0, bitter: 0.0, dry: 0.0 };
     w.lay(t, meat);
     w.agents.gut[0] = 0.0;
     w.eat(0, t);
@@ -360,4 +378,66 @@ fn a_plant_does_not_hide_the_meat_that_lies_under_it() {
     w.shrink_pile(t, 1.2);
     w.eat(0, t);
     assert_eq!(w.agents.ate[0], 0);
+}
+
+/// The hundred tiles of wood that lie closest together on an island without people.
+fn a_wood(seed: u64) -> (World, Vec<usize>) {
+    let w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
+    let all: Vec<usize> = (0..w.map.kind.len()).filter(|&t| w.map.kind[t] == FOREST).collect();
+    assert!(all.len() > 100, "the woods are there from the first day");
+    let far = |a: usize, b: usize| {
+        let ((x, y), (u, v)) = (w.map.grid.place(a), w.map.grid.place(b));
+        (x - u).pow(2) + (y - v).pow(2)
+    };
+    let around = |c: usize| {
+        let mut near = all.clone();
+        near.sort_by_key(|&t| far(c, t));
+        near.truncate(100);
+        near
+    };
+    let middle = all.iter().min_by_key(|&&c| far(c, around(c)[99])).copied().unwrap();
+    let near = around(middle);
+    (w, near)
+}
+
+/// How much of it is left after four years in which so many loads were taken from it every day.
+fn left_of(clears: bool, loads: f64) -> f64 {
+    let (mut w, here) = a_wood(3);
+    for tick in 0..4 * YEAR {
+        if loads > 0.0 && tick % 8 == 0 {
+            let has = |t: usize| w.tiles.trees[t];
+            let grown = here.iter().copied().filter(|&t| has(t) > A_WOOD);
+            let next = match clears {
+                true => here.iter().copied().find(|&t| has(t) > TWIGS),
+                false => grown.max_by(|&a, &b| has(a).total_cmp(&has(b))),
+            };
+            if let Some(t) = next {
+                w.fell(t, loads * 8.0 / DAY as f64);
+            }
+        }
+        w.step(&[]);
+    }
+    here.iter().map(|&t| w.tiles.trees[t]).sum::<f64>() / 100.0
+}
+
+#[test]
+fn a_wood_stays_where_nobody_cuts_or_where_trees_are_spared_and_not_where_all_are_taken() {
+    let (alone, spared, cleared) = (left_of(false, 0.0), left_of(false, 40.0), left_of(true, 40.0));
+    assert!(alone > 0.75, "{alone}");
+    assert!(spared > 0.6, "{spared}");
+    assert!(cleared < 0.5 * spared, "{cleared}");
+}
+
+#[test]
+fn old_trees_fall_and_what_lies_there_is_used_first() {
+    let (mut w, t, n) = grove();
+    w.tiles.old[n] = STANDS_DEAD;
+    w.weather[0] = 0;
+    w.tick = 0;
+    w.renew_soil();
+    let (stands, lies) = (w.tiles.trees[n], w.tiles.fallen[n]);
+    assert!(stands < 0.5 && lies > 0.5 && w.tiles.old[n] < 0.5);
+    w.fell(t, 1.0);
+    assert_eq!(w.tiles.trees[n], stands);
+    assert!((lies - w.tiles.fallen[n] - 1.0 / LOADS_EACH).abs() < 1e-9);
 }

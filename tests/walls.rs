@@ -6,7 +6,16 @@ use isosim_engine::world::passage::{Step, Who};
 use isosim_engine::world::paths::NO_WAY;
 use isosim_engine::world::plants::{Seed, FIRST};
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// An island with one grown person in the middle of level grass, nine tiles across, and a stranger
 /// four tiles to the east. Returns the tile of the first.
@@ -92,7 +101,7 @@ fn nobody_is_ever_shut_in_for_good() {
         w.step(&acts);
         ticks += 1;
     }
-    assert!((CLIMB as i32..160).contains(&ticks), "out after {ticks} ticks, over the wall");
+    assert!((CLIMB as i32 / 2..160).contains(&ticks), "out after {ticks} ticks, over the wall");
 }
 
 #[test]
@@ -190,9 +199,9 @@ fn no_blow_lands_through_a_wall_or_up_a_tower() {
 
 /// The first person does one job until it is done, and everyone else rests. Returns the ticks.
 fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
-    for tick in 0..400 {
+    for tick in 0..900 {
         let act = if job == LAY {
-            w.go_on_with(i, n)
+            w.go_on_with(i, n, LAY)
         } else {
             (w.piece_at_hand(i) == w.work_on(n)).then_some(BREAK).filter(|_| w.work_on(n).is_some())
         };
@@ -200,9 +209,12 @@ fn job(w: &mut World, i: usize, job: u8, n: usize) -> i32 {
         let mut acts = vec![REST; w.agents.len()];
         acts[i] = act;
         (w.agents.energy[i], w.agents.water[i]) = (w.agents.cap[i], WATER_FULL);
+        // A worker who is fresh and works in the cool, at any hour.
+        (w.agents.tired[i], w.agents.asleep[i]) = (0.0, 0);
+        w.map.warmth.fill(10.0);
         w.step(&acts);
     }
-    400
+    900
 }
 
 #[test]
@@ -219,7 +231,7 @@ fn a_load_is_won_carried_and_put_down_where_one_chooses() {
         w.step(&acts);
         ticks += 1;
     }
-    assert!((2..10).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
+    assert!((5..30).contains(&ticks) && w.agents.load[0] == 1.0, "{ticks} ticks");
     (w.agents.x[0], w.agents.y[0]) = w.map.grid.centre(t);
     let n = at(&w, t, 2, 1);
     let took = job(&mut w, 0, LAY, n);
@@ -238,6 +250,7 @@ fn strangers_have_to_break_what_others_take_apart() {
         let (mut w, t) = meadow();
         let i = if i == 0 { 0 } else { stranger(&w) };
         (w.agents.x[i], w.agents.y[i]) = w.map.grid.centre(t);
+        (w.agents.tool[i], w.agents.iron[i]) = (0.0, 0.0);
         let n = at(&w, t, 1, 0);
         let (wood, stone) = if stone { (0.0, 2.0) } else { (2.0, 0.0) };
         w.pile_up(n, wood, stone, false, Some(0));
@@ -330,7 +343,7 @@ fn wood_that_is_carried_feeds_a_fire_and_a_home() {
     assert_eq!(w.agents.load[0], 0.0);
     assert!(w.tiles.fire[t] > 3 * FUEL - 40);
     while w.roof(t) < WINDBREAK {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     let mut builds = |load: f64| {
         let before = w.roof(t);

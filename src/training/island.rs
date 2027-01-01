@@ -15,9 +15,11 @@ use crate::simulation::World;
 pub const SIZES: [usize; 4] = [64, 32, 48, 40];
 pub const ROOM_FOR_ONE: usize = 90;
 /// Ticks after which a people that still lives is left alone: two years.
-pub const LASTS: i32 = 2 * YEAR;
+pub const LASTS: i32 = 3 * YEAR / 2;
 /// Ticks of the new year that are still lived where only a winter is.
 const SPRING: i32 = DAY / 4;
+/// Of the children whose milk has ended, the share that begins hungry beside a parent who has eaten.
+const HUNGRY: f64 = 0.3;
 
 /// What a decision was made from.
 #[derive(Clone)]
@@ -41,6 +43,8 @@ pub struct Moment {
     pub last: bool,
     pub advantage: f32,
     pub aim: [f32; critic::VIEWS],
+    /// How much the brain learns from it next to a usual one: more where something unusual is told.
+    pub weight: f32,
 }
 
 impl Moment {
@@ -53,6 +57,7 @@ impl Moment {
             last: false,
             advantage: 0.0,
             aim: [0.0; critic::VIEWS],
+            weight: 1.0,
         }
     }
 }
@@ -97,10 +102,16 @@ pub enum Stage {
     Settled,
     /// The same in late summer, and lived only until the next spring.
     Autumn,
+    /// Lived in, in the first half of winter, and nobody is full.
+    Lean,
+    /// Lived in, with everyone in the middle of some work, for a day. What one does with a lump of ore
+    /// beside a fire comes up once in thousands of choices elsewhere, which is too rare to learn from.
+    Midst,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 3] = [Stage::Landing, Stage::Settled, Stage::Autumn];
+    pub const ALL: [Stage; 5] =
+        [Stage::Landing, Stage::Settled, Stage::Autumn, Stage::Lean, Stage::Midst];
 
     /// Brings a landing to this stage.
     pub fn set(self, world: &mut World) {
@@ -108,6 +119,15 @@ impl Stage {
             Stage::Landing => {}
             Stage::Settled => world.begin_lived_in(YEAR / 4, YEAR * 11 / 20),
             Stage::Autumn => world.begin_lived_in(YEAR * 2 / 5, YEAR / 2),
+            Stage::Lean => {
+                world.begin_lived_in(YEAR * 3 / 5, YEAR * 4 / 5);
+                world.go_hungry();
+            }
+            Stage::Midst => {
+                world.begin_lived_in(YEAR / 4, YEAR * 3 / 5);
+                world.begin_busy(1.0);
+                world.begin_among_the_hungry(HUNGRY);
+            }
         }
     }
 }
@@ -138,7 +158,11 @@ impl Island {
         let mut people = Population::new(set, seed, vec![stock::one(genome)], customs);
         people.world.swing = swing;
         stage.set(&mut people.world);
-        let until = if stage == Stage::Autumn { YEAR + SPRING } else { LASTS };
+        let until = match stage {
+            Stage::Autumn => YEAR + SPRING,
+            Stage::Midst => people.world.tick + DAY,
+            _ => LASTS,
+        };
         Island { until, ..Island::of(people) }
     }
 
@@ -157,7 +181,7 @@ impl Island {
 
     /// Everything that was decided since this was last asked, with what each decision was worth.
     pub fn weigh(&mut self, critic: &[f32], credit: &Credit, truth: bool) -> Vec<Vec<Moment>> {
-        let truths = truths(&self.people.world, truth);
+        let truths = truths(&self.people, truth, |i| self.people.brains[i].is_some());
         for (i, row) in self.rows.iter_mut().enumerate() {
             let brain = self.people.senses(i);
             let after = brain.map_or([0.0; critic::VIEWS], |b| {
@@ -170,7 +194,7 @@ impl Island {
 
     pub fn tick(&mut self, critic: &[f32], terms: Terms) {
         self.people.think();
-        let truths = truths(&self.people.world, terms.truth);
+        let truths = truths(&self.people, terms.truth, |i| self.people.thought[i]);
         let n = self.people.brains.len();
         self.rows.resize_with(n, Vec::new);
         for i in (0..n).filter(|&i| self.people.thought[i]) {
@@ -198,12 +222,17 @@ impl Island {
     }
 }
 
-fn truths(w: &World, told: bool) -> Vec<Truth> {
-    if told {
-        truth::tell(w)
-    } else {
-        vec![[0.0; TRUTH]; w.agents.len()]
+/// What the critic is told about those who are asked for.
+fn truths(p: &Population, told: bool, asked: impl Fn(usize) -> bool) -> Vec<Truth> {
+    let w = &p.world;
+    if !told {
+        return vec![[0.0; TRUTH]; w.agents.len()];
     }
+    let (mut all, mut them) = (truth::tell(w, &asked), vec![]);
+    for (i, t) in all.iter_mut().enumerate().filter(|(i, _)| asked(*i)) {
+        t[truth::FAMILY..truth::FAMILY + 3].copy_from_slice(&p.family_of(i, &mut them));
+    }
+    all
 }
 
 /// Generalised advantage estimation (Schulman et al. 2016), backwards through one row, for each

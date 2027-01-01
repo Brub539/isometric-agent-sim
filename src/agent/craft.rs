@@ -11,10 +11,17 @@ impl World {
     }
 
     pub fn make_tool(&mut self, i: usize, t: usize) -> f64 {
-        if !self.stones_at(t) || self.agents.tool[i] >= 1.0 {
+        if !self.stones_at(t) || self.agents.iron[i] > 0.0 && self.agents.tool[i] >= CARVES {
             return 0.0;
         }
-        self.agents.tool[i] = (self.agents.tool[i] + SHARPEN).min(1.0);
+        if self.agents.tool[i] >= 1.0 {
+            self.add_points(i, KNAPPED, false);
+            self.agents.worked[i] = true;
+            return WORK_COST;
+        }
+        let some = SHARPEN * self.pace_at(i, STONEWORK);
+        self.practise(i, STONEWORK);
+        self.agents.tool[i] = (self.agents.tool[i] + some).min(1.0);
         self.agents.worked[i] = true;
         WORK_COST
     }
@@ -24,7 +31,7 @@ impl World {
         let sheltered = self.sheltered(t);
         let stacked = self.home_on(t).is_some_and(|h| self.homes.wood[h] >= 1.0);
         let dry =
-            self.map.kind[t] != SEA && !self.tiles.wet[t] && (self.weather[0] == 0 || sheltered);
+            !self.swims(t) && (self.weather[0] == 0 || sheltered);
         let brought = self.has_wood(i, 1.0 / LOGS);
         dry && (stacked || brought || self.map.wood_at(t) || self.wooden_beside(t).is_some())
     }
@@ -46,6 +53,7 @@ impl World {
         let Some(at) = self.hearth(i, t) else { return 0.0 };
         let brought = !self.map.wood_at(t) && self.has_wood(i, 1.0 / LOGS);
         if self.map.wood_at(t) {
+            self.take_growth(i, t);
             self.fell(t, 1.0);
         } else if !brought {
             match self.home_on(t).filter(|&h| self.homes.wood[h] >= 1.0) {
@@ -73,7 +81,7 @@ impl World {
     /// Plants a seed out of the hand, or weeds what grows here, and waters it where there is water at hand.
     pub fn farm(&mut self, i: usize, t: usize) -> f64 {
         if self.tiles.plant_at[t] >= 0 {
-            self.till(t, self.agents.tool[i]);
+            self.till(t, self.edge(i));
             if let Some(pool) = self.drinks_from(i, t).filter(|_| self.tiles.moist[t] < 1.0) {
                 self.tiles.moist[t] = (self.tiles.moist[t] + WATERED).min(1.0);
                 self.draw(pool, BUCKET);
@@ -81,13 +89,21 @@ impl World {
             self.dig_in(i, t);
             let f = self.tiles.plant_at[t] as usize;
             self.plants.care[f] = (self.plants.care[f] + CARE).min(1.0);
-            self.grow(f, TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
+            let pace = self.pace_at(i, FIELDWORK);
+            self.practise(i, FIELDWORK);
+            self.grow(f, pace * TENDED * self.growing_warmth(t) * self.tiles.rich[t]);
+            self.show_pit(i, t);
         } else {
             let seeds = self.in_hands(i).filter(|f| f.look != MEAT && f.amount >= SEEDLING);
-            let Some(food) = seeds.filter(|_| self.vacant(t)) else {
-                return self.raise_trees(i, t);
+            let Some(food) = seeds.filter(|_| self.vacant(t) && self.carries_plant(t)) else {
+                if !self.joins_field(t) {
+                    return self.raise_trees(i, t);
+                }
+                self.till(t, self.edge(i));
+                self.agents.worked[i] = true;
+                return WORK_COST;
             };
-            self.till(t, self.agents.tool[i]);
+            self.till(t, self.edge(i));
             self.use_held(i, SEEDLING);
             self.sprout(
                 t,

@@ -6,7 +6,7 @@ use std::fs::{read_dir, read_to_string};
 
 use isosim_engine::brain::genome::{HIDDEN, MEMORY};
 use isosim_engine::evolution::moments::MOMENTS;
-use isosim_engine::settings::{N_ACTIONS, PLACE, SELF, WAYS};
+use isosim_engine::settings::{GOALS, PLACE, PLACES, SELF};
 
 /// How many things stand between the bracket at the start of `text` and the one that closes it.
 fn arguments(text: &str) -> usize {
@@ -41,7 +41,7 @@ fn the_page_calls_the_engine_as_it_is() {
         for call in text.split("calls.").skip(1) {
             let end = call.find(|c: char| !c.is_alphanumeric() && c != '_').unwrap();
             let (name, rest) = call.split_at(end);
-            if name == "memory" || !rest.starts_with('(') {
+            if ["memory", "map"].contains(&name) || !rest.starts_with('(') {
                 continue;
             }
             let asks = there.get(name).unwrap_or_else(|| panic!("there is no {name}"));
@@ -63,10 +63,15 @@ fn the_page_knows_the_shape_of_a_brain() {
         let rest = page.split(&start).nth(1).unwrap_or_else(|| panic!("there is no {name}"));
         rest.split(';').next().unwrap().parse().unwrap()
     };
-    let steps = 8; // of the acts, those that a goal takes the place of
-    let shape =
-        [("HIDDEN", HIDDEN), ("MEMORY", MEMORY), ("WAYS", WAYS), ("PLACE", PLACE), ("SELF", SELF)];
-    for (name, there) in shape.into_iter().chain([("OUT", N_ACTIONS - steps)]) {
+    let shape = [
+        ("HIDDEN", HIDDEN),
+        ("MEMORY", MEMORY),
+        ("PLACES", PLACES),
+        ("PLACE", PLACE),
+        ("SELF", SELF),
+        ("GOALS", GOALS),
+    ];
+    for (name, there) in shape {
         assert_eq!(number(name), there, "{name}");
     }
     let names = read_to_string("web/src/names.js").unwrap();

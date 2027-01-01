@@ -7,34 +7,46 @@
 //! speed was changed so that it can be watched, `[chosen]` a game-design number with no source. The
 //! README lists the sources.
 //!
-//! Two clocks run faster than the day, both `[scaled]`: a year of seasons lasts three days, and a
-//! year of a body's life lasts 60 ticks. Without that nobody would see a winter, let alone a
+//! Two clocks run faster than the day, both `[scaled]`: a year of seasons lasts six days, and a
+//! year of a body's life lasts 120 ticks. Without that nobody would see a winter, let alone a
 //! grandchild.
 
 mod animals;
 mod body;
 mod families;
+mod goals;
+mod ground;
 mod hands;
 mod herds;
 mod homes;
 mod land;
+mod limits;
 mod mind;
 mod plants;
+mod sizes;
+mod steps;
 mod stocks;
 mod territory;
+mod village;
 mod walls;
 mod weapons;
 
 pub use animals::*;
 pub use body::*;
 pub use families::*;
+pub use goals::*;
+pub use ground::*;
 pub use hands::*;
 pub use herds::*;
 pub use homes::*;
 pub use land::*;
+pub use limits::*;
 pub use mind::*;
 pub use plants::*;
+pub use sizes::*;
+pub use steps::*;
 pub use stocks::*;
 pub use territory::*;
+pub use village::*;
 pub use walls::*;
 pub use weapons::*;

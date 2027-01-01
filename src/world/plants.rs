@@ -49,7 +49,7 @@ impl World {
 
     /// Odds that a seed takes root on t, if nothing else is against it.
     fn welcome(&self, t: usize) -> f64 {
-        GROWTH[self.map.kind[t] as usize] * (self.tiles.moist[t] + 0.3)
+        self.growth(t) * (self.tiles.moist[t] + 0.3)
     }
 
     /// How well the light, the water and the nutrients of a tile let a plant grow, around 0.5.
@@ -65,6 +65,7 @@ impl World {
         let lit = self.light();
         let every = self.every(PLANT_EVERY) as usize;
         let ticks = every as f64;
+        let rests = WINTER_REST * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
         let last = self.plants.len();
         for f in (self.tick as usize % every..last).step_by(every) {
             let b = self.plants.biomass[f];
@@ -72,15 +73,24 @@ impl World {
                 continue;
             }
             let t = self.plants.tile[f] as usize;
-            if self.rng.unit() < ticks / PLANT_LIFE {
+            // What bears grain lives until that is ripe.
+            if self.rng.unit() < ticks / PLANT_LIFE && self.plants.grain[f] < WITHERED {
                 self.uproot(f);
                 continue;
             }
-            self.grow(f, ticks * self.growing(t, lit));
+            let grows = ticks * self.growing(t, lit) * (1.0 - rests);
+            self.grow(f, grows);
+            self.swell(f, grows);
+            self.shed(f, ticks);
             let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
             let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);
             self.plants.biomass[f] -= bites * leaves;
+            if rests > 0.0 {
+                let left = (self.plants.biomass[f] - ROOTS).max(0.0);
+                self.plants.biomass[f] -= (WITHERS * ticks * rests).min(1.0) * left;
+                self.mark(t);
+            }
             self.plants.care[f] *= 1.0 - ticks / CARE_LASTS;
             if self.rng.unit() < SEEDS * ticks * b * lit / MEAN_LIGHT {
                 self.cast_seed(f);
@@ -94,13 +104,19 @@ impl World {
         let t = self.plants.tile[f] as usize;
         let b = self.plants.biomass[f];
         let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
-        let most = 1.0 + BRED * self.plants.care[f];
+        // What a crop gains goes into its ears, where fields have a harvest.
+        let ears = if self.harvests { self.crop(f) } else { 0.0 };
+        let most = 1.0 + BRED * self.plants.care[f] * (1.0 - ears);
         let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
         let more = more.clamp((most - b).min(0.0), (most - b).max(0.0));
         self.plants.biomass[f] = b + more;
-        self.draw_nutrients(t, self.nutrients_in(f) * more);
+        let price = if self.harvests { HARVEST_NUTRIENT } else { self.nutrients_in(f) };
+        self.draw_nutrients(t, price * more);
         self.mark(t);
+        if self.harvests {
+            self.fill_ears(f, ticks);
+        }
     }
 
     /// Nutrients bound in one unit of plant f's food. The better the care and the working of the
@@ -118,7 +134,11 @@ impl World {
         let far = self.rng.unit() < WINDBORNE;
         let reach = if far { WIND_REACH } else { SPREAD_REACH };
         let mut hop = || self.rng.below(2 * reach + 1) as i32 - reach as i32;
-        let Some(t) = g.tile(x + hop(), y + hop()) else { return };
+        let Some(mut t) = g.tile(x + hop(), y + hop()) else { return };
+        // Loose earth next to it catches what falls.
+        if !far && self.is_field(from as usize) {
+            t = self.loose_beside(from as usize, t);
+        }
         let mut seed = self.seed_of(f);
         if self.set.has(ARMS_RACE) {
             seed.toxin = (seed.toxin + PLANT_MUTATION * self.rng.normal()).clamp(0.0, 1.0);
@@ -138,10 +158,13 @@ impl World {
     /// Can anything take root here?
     pub fn vacant(&self, t: usize) -> bool {
         self.tiles.plant_at[t] < 0
-            && GROWTH[self.map.kind[t] as usize] > 0.0
+            && self.growth(t) > 0.0
             && self.tiles.fire[t] <= 0
+            && self.tiles.worn[t] < TROD
             && self.tiles.blaze[t] <= 0.0
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
+            && !(self.on_grid && (self.tiles.home[t] >= 0 || self.site_on(t).is_some()))
+            && !self.before_a_door(t)
     }
 
     fn settle_seed(&mut self, t: usize, seed: Seed, from: i32) {
@@ -167,7 +190,7 @@ impl World {
         self.plants.look[f] = seed.look;
         self.plants.from[f] = from;
         self.plants.biomass[f] = biomass;
-        self.plants.care[f] = 0.0;
+        (self.plants.care[f], self.plants.grain[f]) = (0.0, 0.0);
         self.plants.toxin[f] = seed.toxin;
         self.plants.bitter[f] = seed.bitter;
         self.tiles.plant_at[t] = f as i32;
@@ -177,6 +200,7 @@ impl World {
 
     pub fn uproot(&mut self, f: usize) {
         let t = self.plants.tile[f] as usize;
+        self.lose_grain(f, self.plants.grain[f]);
         self.plants.biomass[f] = 0.0;
         self.looks[self.plants.look[f] as usize] -= 1;
         self.free_plants.push(f as u32);

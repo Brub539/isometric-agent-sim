@@ -1,5 +1,6 @@
 //! Homes: building, wear, and who owns them. For what happens at the door, see doors.rs.
 
+use super::squares::Plot;
 use super::{Event, Kind};
 use crate::constants::*;
 use crate::simulation::World;
@@ -31,7 +32,8 @@ impl World {
     pub fn each_inside(&self, h: usize, mut f: impl FnMut(usize)) {
         let t = self.homes.tile[h] as usize;
         let (x, y) = self.map.grid.centre(t);
-        self.crowd.each(x, y, 1.0, |j| {
+        let reach = self.homes.wide[h].max(self.homes.deep[h]) as f64;
+        self.crowd.each(x, y, reach, |j| {
             if self.agents.energy[j] > 0.0 && self.tile(j) == t {
                 f(j);
             }
@@ -46,6 +48,13 @@ impl World {
     /// for the partner.
     /// With GROUPS relatives who don't live there have to be let in.
     pub fn belongs(&self, i: usize, h: usize) -> bool {
+        if self.is_hired_for(i, h) || self.helps_at(i, h) {
+            return true;
+        }
+        if let Some(v) = self.store_of(h) {
+            let a = &self.agents;
+            return a.village[i] == v as i32 || a.owed_by[i] == v as i32 && a.owed[i] > 0.0;
+        }
         let owner = self.homes.owner[h];
         self.homes.family[h] == self.agents.line[i] && !self.set.has(GROUPS)
             || owner >= 0 && (owner == self.agents.father[i] || owner == self.agents.mother[i])
@@ -55,23 +64,29 @@ impl World {
     /// One works on one's own home, begins another anywhere on dry ground, or moves into a better one
     /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
-        let dry = self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
-        if !self.set.has(HOMES) || !dry {
+        let dry = self.map.floored(t) || self.map.kind[t] > FRESH && self.map.kind[t] != SNOW;
+        let carries = self.home_on(t).map_or_else(|| self.carries_home(t), |h| self.borne(h));
+        if !self.set.has(HOMES) || !dry || carries < WINDBREAK {
             return false;
         }
         let own = usize::try_from(self.agents.home[i]).ok().filter(|&own| own != t);
+        let own = own.filter(|_| !self.crowded_out(i));
         let housed = own.map_or(0.0, |own| self.roof(own));
         match self.home_on(t) {
             Some(h) if self.belongs(i, h) && self.homes.owner[h] >= 0 => {
-                housed <= 0.0 && self.needs_work(i, h)
+                (housed <= 0.0 || self.homes.village[h] >= 0 || self.is_hired_for(i, h)) && self.needs_work(i, h)
             }
             Some(h) => {
-                let free = self.may_enter(i, t) && self.guards(h) == 0;
+                let free = self.may_enter(i, t) && self.guards(h) == 0 && self.given_up(h);
                 housed < self.homes.strength[h] && free
             }
             // Anywhere on dry ground, beside a plant or beside a neighbour: a tile is a hundred metres
-            // wide. The old home stays with those who still live there, or stands open to anybody.
-            None => true,
+            // wide, with wood to begin it. The old home stays with those who still live there, or stands open
+            // to anybody.
+            None => {
+                (self.has_wood(i, 1e-3) || self.map.wood_at(t))
+                    && (!self.on_grid || self.could_found(t))
+            }
         }
     }
 
@@ -83,27 +98,42 @@ impl World {
             return 0.0;
         }
         let h = self.home_on(t).unwrap_or_else(|| self.found_home(t));
+        let lives = self.lives_there(i, t);
         if !self.belongs(i, h) || self.homes.owner[h] < 0 {
-            self.move_into(i, h);
+            self.move_into(lives, h);
         }
-        let pace = 1.0 + self.agents.tool[i];
+        let pace = (1.0 + self.edge(i)) * self.pace_at(i, WOODWORK);
+        self.practise(i, WOODWORK);
         let before = self.homes.strength[h];
         let sound = self.sound_door(h);
+        let most = self.could_be(h);
         if before >= HUT && self.homes.door[h] < sound {
-            let mends = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            let mends = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.homes.door[h] = (self.homes.door[h] + mends).min(sound);
         } else if self.raided(h) && self.homes.wood[h] > 0.0 && before >= HUT {
             self.bar(i, h, pace / HUT_WORK);
         } else if before < WINDBREAK - SLIGHT {
-            self.raise_home(i, h, pace / WINDBREAK_WORK, WINDBREAK);
-        } else if before < SOUND_HUT - SLIGHT && !(before >= HUT && self.agents.load[i] > 0.0) {
-            let work = pace * self.wood_for_hut(i, t, pace) / HUT_WORK;
+            let work =
+                pace * self.wood_for(i, t, BRUSHWOOD * pace / WINDBREAK_WORK) / WINDBREAK_WORK;
+            self.raise_home(i, h, work, WINDBREAK);
+        } else if before < SOUND_HUT - SLIGHT
+            && most >= SOUND_HUT
+            && !(before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)))
+        {
+            self.spread_out(h, A_HUT);
+            let work = pace * self.wood_for(i, t, HUT_WOOD * pace / HUT_WORK) / HUT_WORK;
             self.raise_home(i, h, work * (SOUND_HUT - WINDBREAK), SOUND_HUT);
-        } else if self.agents.load[i] > 0.0 && before < HOUSE {
+        } else if before < most && before >= HUT && (self.has_wood(i, 1e-3) || self.has_blocks(i)) {
+            if self.must_level(h) {
+                return 0.0;
+            }
+            self.spread_out(h, A_HOUSE);
             self.set_in(i, h, pace / SETTING);
-        } else if self.map.wood_at(t) && before < HOUSE {
+        } else if self.map.wood_at(t) && before < most && before >= HUT && !self.must_level(h) {
             // Trees at the door: one load is cut and set in without a way between.
+            self.spread_out(h, A_HOUSE);
             let some = pace / (SETTING + 1.0 / WINNING[0]);
+            self.take_growth(i, t);
             self.fell(t, some);
             self.homes.cut[h] += some;
             let done = self.homes.cut[h] >= 1.0;
@@ -114,24 +144,23 @@ impl World {
         } else {
             self.bar(i, h, pace / HUT_WORK);
         }
-        self.agents.home[i] = t as i32;
+        if self.homes.village[h] < 0 {
+            self.agents.home[lives] = t as i32;
+        }
         self.mark(t);
         self.agents.worked[i] = true;
         WORK_COST
     }
 
-    /// The share of its pace that a tick of work on a hut has: all of it with wood from the trees here,
-    /// or off its own shoulder.
-    fn wood_for_hut(&mut self, i: usize, t: usize, pace: f64) -> f64 {
-        let some = HUT_WOOD * pace / HUT_WORK;
+    /// Uses up so much wood, from the trees here or off the shoulder of i. Returns 1, or 0 where there is none.
+    fn wood_for(&mut self, i: usize, t: usize, some: f64) -> f64 {
         if self.map.wood_at(t) {
+            self.take_growth(i, t);
             self.fell(t, some);
-            1.0
-        } else if self.use_wood(i, some) {
-            1.0
-        } else {
-            NO_WOOD
+            return 1.0;
         }
+        let some = some.min(self.agents.load[i]);
+        (some > 0.0 && self.use_wood(i, some)) as u8 as f64
     }
 
     fn raise_home(&mut self, i: usize, h: usize, work: f64, most: f64) {
@@ -142,6 +171,7 @@ impl World {
         self.homes.strength[h] = after;
         if after >= HUT && before < HUT {
             self.homes.door[h] = self.sound_door(h);
+            self.make_home(self.lives_there(i, t), h);
         }
         if after.floor() > before.floor() {
             self.note(Kind::Built, self.agents.uid[i], -1, t);
@@ -157,7 +187,7 @@ impl World {
         self.agents.load[i] -= some;
         self.add_to_walls(i, h, some, self.agents.rock[i]);
         if self.agents.load[i] < 1e-6 {
-            self.agents.load[i] = 0.0;
+            (self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0);
             self.homes.done[h] = self.tick;
         }
     }
@@ -195,6 +225,12 @@ impl World {
         })
     }
 
+    /// Has i a stone on its shoulder that is cut into blocks? Only those fit into the walls of a house.
+    pub fn has_blocks(&self, i: usize) -> bool {
+        let a = &self.agents;
+        a.load[i] > 0.0 && a.rock[i] && !a.ore[i] && a.cut[i] >= 1.0
+    }
+
     /// How much of a flame the walls of the home on tile t keep off.
     pub fn fireproof(&self, t: usize) -> f64 {
         self.home_on(t).map_or(0.0, |h| STONE_KEEPS_FIRE * self.homes.rock[h] / HOUSE_LOADS)
@@ -206,7 +242,10 @@ impl World {
         self.homes.clear(h);
         self.homes.tile[h] = t as u32;
         self.homes.since[h] = self.tick;
-        self.tiles.home[t] = h as i32;
+        // The best of the ways to put it around this tile, or if none is free just the tile.
+        let near = self.on_grid.then(|| self.best_around(A_WINDBREAK, t)).flatten();
+        let (x, y) = self.map.grid.place(t);
+        self.cover(h, near.unwrap_or(Plot { x, y, wide: 1, deep: 1, way: self.downhill(t) }));
         h
     }
 
@@ -220,7 +259,11 @@ impl World {
             }
             let t = self.homes.tile[h] as usize;
             let mut low = false;
-            self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH);
+            // On a bank of earth or on pillars it stands above high water.
+            let raised = self.map.dug[t] > 0 || self.map.props[t] > 0;
+            for t in self.tiles_of(self.plot_of(h)) {
+                self.map.grid.sides(t, |n| low |= self.map.kind[n] == FRESH && !raised);
+            }
             let mut burns = 0.0;
             // Where fire can get away, it does that to a home instead of eating at it from outside.
             if !self.fires.is_empty() && !self.set.has(STOCKS) {
@@ -230,15 +273,23 @@ impl World {
             let lasts =
                 if self.homes.strength[h] > SOUND_HUT { LASTS[2] } else { LASTS[step.min(1)] };
             let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
-            self.homes.strength[h] -= worn;
+            let sinks =
+                if self.homes.strength[h] > self.borne(h) + SLIGHT { SINKS } else { 1.0 };
+            self.homes.strength[h] -= worn * sinks;
+            if self.tiles_of(self.plot_of(h)).any(|t| self.swims(t)) {
+                self.homes.strength[h] -= 1.0 / WASHED_AWAY;
+            }
             self.homes.strength[h] -= WALLS_BURN * burns.min(1.0);
             self.count_loads(h);
             self.wear_door(h);
+            self.keep_home(h);
             if self.homes.strength[h] <= 0.0 {
                 self.homes.strength[h] = 0.0;
-                self.tiles.home[t] = -1;
+                self.uncover(h);
                 self.note(Kind::Ruined, -1, self.homes.owner[h], t);
                 self.mark(t);
+            } else if self.homes.wide[h] > 1 || self.homes.deep[h] > 1 {
+                self.draw_in(h);
             }
         }
     }
@@ -249,7 +300,7 @@ impl World {
         let uid = self.agents.uid[i];
         for h in (0..self.homes.len()).filter(|&h| self.homes.strength[h] > 0.0).collect::<Vec<_>>()
         {
-            if self.homes.owner[h] != uid {
+            if self.homes.owner[h] != uid || self.homes.village[h] >= 0 {
                 continue;
             }
             let rank = |j: usize| (self.parent_of(i, j), self.agents.age[j]);
@@ -261,6 +312,7 @@ impl World {
             self.homes.owner[h] = heir.map_or(-1, |j| self.agents.uid[j]);
             if let Some(j) = heir {
                 self.homes.family[h] = self.agents.line[j];
+                self.homes.house[h] = self.agents.house[j];
                 self.note(Kind::Inherited, self.agents.uid[j], uid, self.homes.tile[h] as usize);
             }
         }

@@ -12,9 +12,10 @@ const FEW = 40; // clouds of dust
 export const DUST_LASTS = 1.1; // seconds
 const FALLEN = 24; // dead that lie at any time
 const LIES = [0.12, 0.6]; // days that they lie: whoever died in peace, and whoever was killed
-const KILLED = ["animals", "people", "fire"];
+const KILLED = ["animals", "people", "fire", "a fall"];
 const SIEGE = 40; // ticks in which this many blows on one door are a raid, not a knock
 const SERIOUS = 3;
+const HARMLESS = 1; // levels that somebody may fall without raising dust
 const SAME = 10; // tiles within which two raids are told of as one
 export const RAID_SHOWS = 3; // seconds that the small map tells of one
 const SPLINTERS = 3; // from a blow
@@ -169,7 +170,8 @@ export class Past {
       else if (name === "robbed" || name === "stole") this.spill(where(who), now, time);
       else if (name === "struck") this.thud(where(whom), time);
       else if (name === "blocked") this.chip(where(who), where(whom), now, time);
-      else if (name === "drivenOut") this.thud(this.land.centre(t), time);
+      else if (name === "fell" && whom > 2 * HARMLESS) this.thud(where(who) ?? this.land.place(t), time);
+      else if (name === "drivenOut") this.thud(this.land.place(t), time);
       else if (name === "ruined" || name === "razed") this.collapse(t, now, time);
       else if (name === "breached") this.breach(t, now, time);
     }
@@ -181,9 +183,10 @@ export class Past {
     home.blow = time;
     home.blows = [...(home.blows ?? []).filter((tick) => now.tick - tick < SIEGE), now.tick];
     if (home.blows.length >= SERIOUS) this.raid(t, time);
-    const [cx, cy] = this.land.centre(t);
+    const [cx, cy] = this.land.place(t);
     const way = from ? Math.atan2(from[0] - cx, from[1] - cy) : this.land.outlook(t);
-    const [x, y] = [cx + 0.72 * Math.sin(way), cy + 0.72 * Math.cos(way)];
+    const out = 0.5 * Math.max(this.land.stands.get(t)?.wide ?? 1, this.land.stands.get(t)?.deep ?? 1);
+    const [x, y] = [cx + out * Math.sin(way), cy + out * Math.cos(way)];
     this.cloud(x, y, 0.32, 0.3, time, true);
     for (let k = 0; k < SPLINTERS; k++) this.throw(x, y, 0.4, way, 0.5, WOOD, now, time);
   }
@@ -197,10 +200,12 @@ export class Past {
 
   /** The door gives way: its boards fly into the yard and lie there until there is a new one. */
   beatIn(t, now, time) {
-    const [cx, cy] = this.land.centre(t);
+    const [cx, cy] = this.land.place(t);
     const way = this.land.outlook(t);
     this.raid(t, time);
-    const [x, y] = [cx + HALF * Math.sin(way), cy + HALF * Math.cos(way)];
+    const { wide = 1, deep = 1 } = this.land.stands.get(t) ?? {};
+    const out = (this.land.outlook(t) % Math.PI < 0.1 ? deep : wide) / 2;
+    const [x, y] = [cx + out * Math.sin(way), cy + out * Math.cos(way)];
     for (let k = 0; k < 5; k++) this.throw(x, y, 0.3, way, 1, BOARD, now, time, { long: 0.34, leaf: t, lasts: DAY * 2 });
     for (let k = 0; k < 7; k++) this.throw(x, y, 0.35, way, 1, WOOD, now, time);
     for (let k = 0; k < 4; k++) this.cloud(x + 0.3 * this.random() - 0.15, y + 0.3 * this.random() - 0.15, 0.25, 0.5, time, k === 0);

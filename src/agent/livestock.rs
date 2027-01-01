@@ -94,6 +94,7 @@ impl World {
         place[P_YOUNG] = near * (self.animals.age[a] < GROWN_AT) as u8 as f32;
         place[P_IN_MILK] = near * (self.animals.milk[a] > 0) as u8 as f32;
         place[P_HERD] = near * self.herd_around(a);
+        place[P_BLEEDS] = near * self.bleeds(a);
     }
 
     /// What the next blow of i would land on.
@@ -111,5 +112,12 @@ impl World {
         me[S_PREY_MILK] = (self.animals.milk[a] > 0) as u8 as f32;
         me[S_PREY_FAT] = (self.animals.food[a] / ANIMAL_FULL) as f32;
         me[S_PREY_HERD] = self.herd_around(a);
+        me[S_PREY_BLEEDS] = self.bleeds(a);
+    }
+
+    /// How far a grazer's wounds are from bringing it down: 0 for unhurt, 1 for about to fall.
+    fn bleeds(&self, a: usize) -> f32 {
+        let falls = TOUGH[GRAZER as usize] * self.grown(a);
+        (self.animals.hurt[a] / falls).min(1.0) as f32
     }
 }

@@ -5,7 +5,7 @@ use std::io;
 use std::path::Path;
 
 use super::population::Creature;
-use crate::brain::genome::{mutate, Genome, Mutation, GENES};
+use crate::brain::genome::{mutate, of, Genome, Mutation, GENES};
 use crate::constants::N_GENES;
 use crate::rng::Rng;
 
@@ -21,7 +21,7 @@ pub fn one(brain: &Genome) -> Creature {
 pub fn varied(brain: &[f32], count: usize, mutation: Mutation, seed: u64) -> Vec<Creature> {
     let mut dice = Rng::from_seed(seed ^ 0x5702);
     let mut one = || {
-        let mut brain: Genome = brain.to_vec().into_boxed_slice().try_into().unwrap();
+        let mut brain = of(brain);
         mutate(&mut brain, mutation, &mut dice);
         one(&brain)
     };
@@ -41,7 +41,7 @@ pub fn from_numbers(numbers: &[f32]) -> Vec<Creature> {
     let creature = |row: &[f32]| {
         let body: [f64; N_GENES] = std::array::from_fn(|k| row[GENES + k] as f64);
         Creature {
-            brain: row[..GENES].to_vec().into_boxed_slice().try_into().unwrap(),
+            brain: of(&row[..GENES]),
             body: body[0].is_finite().then_some(body),
             generation: row[ROW - 1] as i32,
         }

@@ -6,6 +6,7 @@ use super::senses::Senses;
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::animals::{CHASING, FLEEING};
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 fn flag(b: bool) -> f32 {
@@ -37,7 +38,7 @@ impl World {
     /// The odds that an arrow of i hits something at a point: none where walls and hills hide it.
     fn odds(&self, i: usize, (x, y): (f64, f64), moves: bool) -> f64 {
         let Some(d2) = self.sees(i, x, y, self.range(i)) else { return 0.0 };
-        let (t, u) = (self.tile(i), y as usize * self.set.w + x as usize);
+        let (t, u) = (self.ground(i), y as usize * self.set.w + x as usize);
         let shows = 1.0 - self.hidden(t, u);
         let stands = |t: usize| self.map.level[t] as f64 + self.footing(t);
         let above = stands(t) - stands(u);
@@ -170,8 +171,11 @@ impl World {
             self.note(Kind::Missed, me, whom, t);
             return SHOT_COST;
         }
-        let wound = self.parry(j, ARROW * well, from, me);
+        let iron = 1.0 + IRON_POINTS * self.agents.tips[i];
+        let wound = self.parry(j, ARROW * well * iron, from, me);
         self.agents.harmed[j] = me;
+        self.agents.hit_at[j] = self.tick;
+        (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
         self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.agents.pierced[j] = true;
@@ -193,7 +197,8 @@ impl World {
         let kind = if hit { Kind::Pierced } else { Kind::Missed };
         self.note(kind, self.agents.uid[i], -2 - a as i32, self.animal_tile(a));
         if hit {
-            self.wound_animal(i, a, ARROW_IN_ANIMAL * well);
+            let iron = 1.0 + IRON_POINTS * self.agents.tips[i];
+            self.wound_animal(i, a, ARROW_IN_ANIMAL * well * iron);
         }
         SHOT_COST
     }
@@ -206,7 +211,8 @@ impl World {
         if self.animals.hurt[a] >= TOUGH[kind] * self.grown(a) {
             let amount = MEAT_ON[kind] * self.grown(a) * self.fatness(a);
             self.animals.food[a] = 0.0;
-            self.lay(self.animal_tile(a), Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0 });
+            let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0, dry: 0.0 };
+            self.lay_for(self.animal_tile(a), meat, Whose::House(self.agents.house[i]));
             self.note(Kind::Hunted, self.agents.uid[i], -1, self.animal_tile(a));
         } else if self.set.has(WEAPONS)
             && kind == GRAZER as usize

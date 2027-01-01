@@ -48,11 +48,28 @@ pub const FANNED: f64 = 2.0;
 /// Wound that a tick in a full blaze deals.
 pub const SCORCHES: f64 = 0.05;
 
-/// How fast trees grow in a warm tick [scaled: from saplings to a wood in some two years of seasons],
+/// How fast trees grow in a warm tick [scaled: from saplings to a wood in some three warm days],
 /// and what there is of them where all are gone.
-pub const TREES_GROW: f64 = 0.005;
+pub const TREES_GROW: f64 = 0.0025;
 pub const SEED_TREES: f64 = 0.03;
-/// The same for reeds.
+/// Loads of green wood that go into the ground in a tick of planting, how many trees come of a load, and how
+/// many one sets on a tile: a fifth of a wood [chosen, so that no wood is won by setting it alone].
+pub const CUTTINGS: f64 = 0.1;
+pub const TREES_SET: f64 = 0.2;
+pub const YOUNG_WOOD: f64 = 0.2;
+/// Tiles that seeds of grown trees get to.
+pub const SEEDS_FLY: i32 = 2;
+/// How much of a load young trees give, at the least, next to grown ones.
+pub const THIN: f64 = 0.5;
+/// Ticks that a tree lives [scaled: 120 years of a body's life], up to how many times that it stands if
+/// no storm comes, and how much of the wood on a tile is that of its oldest trees. How much of what fell
+/// rots in a tick, half in a day and a half, and what the soil has of a tile full of it.
+pub const TREES_LIVE: f64 = 14_400.0;
+pub const STANDS_DEAD: f64 = 1.1;
+pub const OLD_ONES: f64 = 0.6;
+pub const LOGS_ROT: f64 = 0.0006;
+pub const LOG_FEEDS: f64 = 0.1;
+/// How fast reeds grow.
 pub const REEDS_GROW: f64 = 0.015;
 /// Loads of wood on a tile that is all wood, what is left when no more can be cut, how much makes a
 /// wood, with its cover and its slow paths, and below how much that is gone.

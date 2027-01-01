@@ -5,13 +5,13 @@ use std::fs::{read_dir, read_to_string};
 use std::path::Path;
 
 use isosim_engine::brain::genome::{random, GENES};
-use isosim_engine::constants::*;
 use isosim_engine::rng::Rng;
 use isosim_engine::settings::*;
 use isosim_engine::simulation::World;
 use isosim_engine::web;
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// What an island without people adds up to in two years: leaves, wet and rich ground, grass, trees,
 /// fresh water, grazers and hunters.
@@ -45,7 +45,9 @@ fn how_often_slow_things_are_looked_after_makes_no_difference() {
     };
     let (usual, twice) = (years(1), years(2));
     for k in 0..8 {
-        assert!((twice[k] / usual[k] - 1.0).abs() < 0.1, "number {k}: {usual:?} and {twice:?}");
+        // Hunters are few: on 64 islands there are as many either way, on 8 chance alone makes a tenth.
+        let chance = if k == 7 { 0.3 } else { 0.1 };
+        assert!((twice[k] / usual[k] - 1.0).abs() < chance, "number {k}: {usual:?} and {twice:?}");
     }
 }
 

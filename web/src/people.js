@@ -1,5 +1,6 @@
 // The people: rounded bodies with eyes, feet and hands, in the colour of their group.
 
+import { tread } from "./tread.js";
 import { Model, Rows } from "./gl.js";
 import { FRESH, SEA } from "./names.js";
 import { stature } from "./moves.js";
@@ -32,12 +33,15 @@ void main() {
   float size = visible(spot.w, 9.0);
   float awake = 1.0 - pose.w;
   if (part == ${SPEAR}.0) {
-    // Upright by the side, or levelled at somebody.
+    // Slung across the back, so that a crowd isn't a thicket of spears; levelled at somebody; or beside whoever sleeps.
     p = gear.x > 0.0 ? p : vec3(0);
-    float a = gear.w * 1.15, s = sin(a), c = cos(a);
-    p.yz = vec2(p.y * c - p.z * s, p.z * c + p.y * s);
-    n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
-    p += vec3(0.31, hands.w, hands.z + 0.12 * gear.w);
+    float up = max(smoothstep(0.0, 0.5, gear.w), pose.w), a = gear.w * 1.15, s = sin(a), c = cos(a);
+    vec3 q = vec3(p.x, p.y * c - p.z * s, p.z * c + p.y * s) + vec3(0.31, hands.w, hands.z + 0.12 * gear.w);
+    vec3 m = vec3(n.x, n.y * c - n.z * s, n.z * c + n.y * s);
+    vec2 slant = vec2(0.82, 0.57);
+    p.y -= 0.25;
+    p = mix(vec3(p.x * slant.y + p.y * slant.x, p.y * slant.y - p.x * slant.x + 0.47, p.z - 0.33), q, up);
+    n = mix(vec3(n.x * slant.y + n.y * slant.x, n.y * slant.y - n.x * slant.x, n.z), m, up);
   }
   if (part == ${BOW}.0) {
     // On the back, or in the left hand.
@@ -62,7 +66,9 @@ void main() {
   }
   // A load rests on the shoulder.
   if (part == ${TIMBER}.0) p = load.z > 0.0 ? vec3(p.x, p.y, p.z * (0.35 + 0.65 * load.z)) + vec3(0.2, 0.86, 0) : vec3(0);
-  if (part == ${ROCK}.0) p = load.w > 0.0 ? p * (0.45 + 0.55 * load.w) + vec3(0, 0.4, 0.42) : vec3(0);
+  // Ore comes as 2 and more, blocks as 4 and more, and earth as 6 and more.
+  float stone = load.w > 0.0 ? mod(load.w, 2.0) : 0.0;
+  if (part == ${ROCK}.0) p = stone > 0.0 ? p * (0.45 + 0.55 * stone) * (load.w > 6.0 ? vec3(1.2, 0.75, 1.15) : load.w > 4.0 ? vec3(1.15, 0.85, 1.0) : vec3(1)) + vec3(0, 0.4, 0.42) : vec3(0);
   if (part == ${SHOOT}.0) p = load.w < 0.0 ? p + vec3(-0.31, hands.y, hands.x) : vec3(0);
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
@@ -90,6 +96,8 @@ void main() {
   p.y += 0.26 * pose.w;
   settle(p, n, size);
   if (part == ${FOOD_HELD}.0) tone = held.rgb;
+  if (part == ${ROCK}.0 && load.w > 2.0) tone = load.w > 6.0 ? vec3(0.45, 0.33, 0.22) : load.w > 4.0 ? vec3(0.86, 0.84, 0.78) : vec3(0.62, 0.33, 0.2);
+  if (part == ${TOOL}.0 && held.w < -1.5) tone = vec3(0.86, 0.9, 0.96); // iron
   if (part == ${EYE}.0) tone = mix(dress.rgb * 0.35, tone, smoothstep(0.4, 0.6, awake)); // shut
 }`;
 
@@ -147,7 +155,7 @@ export class People {
     this.rows = new Rows(WIDE);
   }
 
-  gather(view) {
+  gather(view, dt) {
     const { now, moves } = view;
     this.rows.clear();
     for (let i = 0; i < now.px.length; i++) {
@@ -159,13 +167,24 @@ export class People {
       const group = rgb(view.groups.of(now, i, view.selected));
       const colour = mix(soak(group, now.soaked[i]), HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { lean, crouch, left, right } = body.pose;
-      const spot = [x, this.feet(view, x, y, tall, now.carried[i]) + moves.flight(body), y, tall];
+      const ground = this.feet(view, x, y, tall, now.carried[i]);
+      const falls = moves.falling(body);
+      if (falls !== undefined) body.feet = { x, y, high: falls };
+      const stands = falls ?? (body.hangs > 0.05 && body.over !== undefined ? this.hangs(moves, body, ground, x, y) : tread(body, view.land, x, y, ground, now.carried[i] ? 0 : body.walks, dt));
+      const spot = [x, stands + moves.flight(body), y, tall];
       const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
       this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i));
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
-    this.model.load(this.rows);
+    this.model.load(this.rows, view.camera);
+  }
+
+  /** On the face of a step: the ground below somebody is no measure for it there. */
+  hangs(moves, body, ground, x, y) {
+    const high = moves.footing(body, ground);
+    body.feet = { x, y, high };
+    return high;
   }
 
   /** The dead lie where they fell, without colour, and sink into the ground in the end. */
@@ -183,13 +202,13 @@ export class People {
     const ground = land.at(x, y) + layout.deck(land.tile(x, y));
     if (carried) return ground + 0.24;
     const t = land.tile(x, y);
-    const swims = land.kind[t] === SEA || (land.kind[t] === FRESH && now.wet[t]);
+    const swims = !land.floors.has(t) && (land.kind[t] === SEA || (land.kind[t] === FRESH && now.wet[t]));
     return swims ? Math.max(ground, land.surface(x, y) - tall * 0.62) : ground;
   }
 
   draw(scene) {
     (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
-    this.model.draw();
+    this.model.draw(scene);
   }
 }
 
@@ -197,15 +216,15 @@ export class People {
 const gear = (now, i, body) => [now.spear?.[i] ?? 0, now.bow?.[i] ?? 0, now.shield?.[i] ?? 0, body.aims];
 
 /** What somebody carries that is no food: a bucket and its water, and a load of wood or stone. */
-const burden = ({ bucket, pail, load, rock, shoot }, i) => [
+const burden = ({ bucket, pail, load, rock, shoot, ore, cut, earth }, i) => [
   bucket?.[i] ?? 0,
   pail?.[i] ?? 0,
   rock?.[i] ? 0 : (load?.[i] ?? 0),
-  rock?.[i] ? load[i] : shoot?.[i] ? -1 : 0,
+  rock?.[i] && load[i] > 0 ? Math.min(load[i], 0.99) + (earth?.[i] ? 6 : ore?.[i] ? 2 : cut?.[i] >= 1 ? 4 : 0) : shoot?.[i] ? -1 : 0,
 ];
 
 /** What is in someone's hands: food in its colour, or else a tool. */
 function holds(now, i) {
-  if (now.held_look[i] < 0) return [0, 0, 0, now.tool[i] > 0.1 ? -1 : 0];
+  if (now.held_look[i] < 0) return [0, 0, 0, now.tool[i] > 0.1 ? (now.iron?.[i] > 0 ? -2 : -1) : 0];
   return [...FOOD[now.held_look[i]], 0.5 + 0.5 * Math.cbrt(now.held[i] / FULL_HANDS)];
 }

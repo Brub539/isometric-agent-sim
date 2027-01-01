@@ -55,7 +55,7 @@ impl World {
     }
 
     /// Whoever strikes another is less of a friend to them, so quarrels can break up a group.
-    pub(super) fn estrange(&mut self, i: usize, j: usize) {
+    pub(crate) fn estrange(&mut self, i: usize, j: usize) {
         let how = self.known.get(i, j);
         self.known.set(i, j, how * AFTER_BLOWS);
     }
@@ -102,7 +102,10 @@ impl World {
                 let (ex, ey) = (agents.x[j] - x, agents.y[j] - y);
                 if j < i && agents.energy[j] > 0.0 && ex * ex + ey * ey <= TALKING * TALKING {
                     let how = known.get(i, j);
-                    known.set(i, j, how + meet as f32 * GETS_TO_KNOW * (1.0 - how));
+                    let along = agents.helps[i] == agents.uid[j] || agents.helps[j] == agents.uid[i];
+                    let same = agents.goal_at[i] >= 0 && agents.goal_at[i] == agents.goal_at[j] && agents.goal[i] == agents.goal[j];
+                    let more = if along || same { ALONGSIDE } else { 1.0 };
+                    known.set(i, j, how + meet as f32 * more * GETS_TO_KNOW * (1.0 - how));
                 }
             });
         }

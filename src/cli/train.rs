@@ -9,6 +9,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use isosim_engine::brain::{FACULTIES, WHOLE};
@@ -45,21 +46,63 @@ pub fn run(args: &[String]) -> Done {
         all.iter().enumerate().map(|(k, part)| (asked(part) as u32) << k).sum()
     };
     let (parts, mind) = (all() & !named(&PARTS), WHOLE & !named(&FACULTIES));
-    let recipe = Recipe { blind: asked("blind"), ..RECIPE };
+    let knob = |name: &str, usual: f32| -> f32 {
+        std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual)
+    };
+    let recipe = Recipe {
+        blind: asked("blind"),
+        entropy: knob("ENTROPY", RECIPE.entropy),
+        never: knob("NEVER", RECIPE.never),
+        even: knob("EVEN", RECIPE.even),
+        unusual: knob("UNUSUAL", RECIPE.unusual),
+        ..RECIPE
+    };
+    let mut recipe = recipe;
+    if knob("LEAN", 1.0) == 0.0 {
+        recipe.stages = [isosim_engine::training::island::Stage::Landing; 4];
+    }
+    // STAGES: which stages of life islands begin in, as four numbers, such as 0013.
+    if let Ok(v) = std::env::var("STAGES") {
+        let all = isosim_engine::training::island::Stage::ALL;
+        for (k, c) in v.chars().take(4).enumerate() {
+            recipe.stages[k] = all[(c as usize).saturating_sub('0' as usize).min(all.len() - 1)];
+        }
+    }
+    recipe.credit.views[0].lambda = knob("LAMBDA", recipe.credit.views[0].lambda);
+    recipe.credit.views[0].gamma = knob("GAMMA", recipe.credit.views[0].gamma);
+    recipe.credit.far = knob("FAR", recipe.credit.far);
+    recipe.credit.views[1].gamma = knob("FAR_GAMMA", recipe.credit.views[1].gamma);
+    recipe.credit.views[1].lambda = knob("FAR_LAMBDA", recipe.credit.views[1].lambda);
     let saved = out.join("state.f32");
     let state = stock::load_numbers(&saved)
         .unwrap_or_else(|_| Trainer::untrained(seed, recipe, parts, mind).state());
+    if state.len() != STATE {
+        let out = out.display();
+        return Err(format!("{out} holds the training of an older brain: name another folder").into());
+    }
+    // START: a trained brain to go on from, in another world or with other wants. The judge learns
+    // alone for a while first, since it knows nothing yet.
+    let start = std::env::var_os("START").filter(|_| !saved.exists());
+    let start = start.map(|from| stock::load(Path::new(&from))).transpose()?;
     let teacher = |k| {
         let mut trainer = Trainer::untrained(seed * 1000 + k, recipe, parts, mind);
         trainer.resume(&state);
-        Teacher::new(trainer, ISLANDS, 0.0)
+        if let Some(from) = &start {
+            trainer.go_on_from(&from[0].brain[..]);
+            trainer.swing = 1.0;
+        }
+        let mut teacher = Teacher::new(trainer, ISLANDS, 0.0);
+        if start.is_some() {
+            teacher.listen(40);
+        }
+        teacher
     };
     let mut teachers: Vec<Teacher> = (0..TEACHERS).map(teacher).collect();
     let steps = |teachers: &[Teacher]| teachers[0].trainer.steps as f64 / 1e6;
 
     let last = SAVES[SAVES.len() - 1];
     let until_done = asked("until-done");
-    let most = if until_done { f64::MAX } else { last };
+    let most = if until_done || std::env::var("LONG").is_ok() { f64::MAX } else { last };
     let mut end = std::env::var("MILLIONS").map_or(Ok(most), |v| v.parse::<f64>())?.min(most);
     // How people fared at each look, a line for each.
     let looks = out.join("looks.txt");
@@ -78,6 +121,7 @@ pub fn run(args: &[String]) -> Done {
     let mut log = fs::File::options().create(true).append(true).open(out.join("log.txt"))?;
     let without: Vec<&str> =
         args.iter().skip(2).map(String::as_str).filter(|v| *v != "until-done").collect();
+    let mut slow = teachers[0].trainer.genome.clone();
     let mut story = Story::open(out, seed, &without)?;
     println!("  steps   life  winters  people left  steps/s");
     let (mut clock, mut news, mut lived, mut deaths) = (Instant::now(), done, 0.0, 0.0);
@@ -87,6 +131,7 @@ pub fn run(args: &[String]) -> Done {
             let path = out.join(format!("m{save:04.1}.stock"));
             if !path.exists() {
                 stock::save(&path, &[stock::one(&teachers[0].trainer.genome)])?;
+                stock::save(&out.join(format!("s{save:04.1}.stock")), &[stock::one(&slow)])?;
                 story.save(save)?;
             }
         }
@@ -107,6 +152,7 @@ pub fn run(args: &[String]) -> Done {
                     &out.join(format!("m{end:04.1}.stock")),
                     &[stock::one(&teachers[0].trainer.genome)],
                 )?;
+                stock::save(&out.join(format!("s{end:04.1}.stock")), &[stock::one(&slow)])?;
                 story.save(end)?;
             }
             return page::run(out, true);
@@ -131,9 +177,19 @@ pub fn run(args: &[String]) -> Done {
             continue;
         }
         let rate = RECIPE.rate * smaller;
-        teachers.iter_mut().for_each(|t| t.trainer.recipe.rate = rate);
+        let left = if knob("FADE", 0.0) > 0.0 { smaller } else { 1.0 };
+        teachers.iter_mut().for_each(|t| {
+            let r = &mut t.trainer.recipe;
+            (r.rate, r.entropy, r.never) = (rate, recipe.entropy * left, recipe.never * left);
+        });
         let round = round(&mut teachers, ROUND, SLICE);
         (lived, deaths) = (lived + round.lived, deaths + round.deaths);
+        // The mean of the brains of the last few million steps, where what chance did to one of them
+        // evens out.
+        let share = (round.lived / 1e6 / knob("CALM", 3.0) as f64).min(1.0) as f32;
+        let now = &teachers[0].trainer.genome;
+        let slow = Arc::make_mut(&mut slow);
+        slow.iter_mut().zip(now.iter()).for_each(|(s, g)| *s += share * (g - *s));
         (story.lives, story.islands) = (story.lives + round.deaths, story.islands + round.ended);
     }
 }

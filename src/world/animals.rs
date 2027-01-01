@@ -87,7 +87,7 @@ impl World {
                 continue;
             }
             let t = ny as usize * self.set.w + nx as usize;
-            let dry = self.map.kind[t] != SEA && !self.tiles.wet[t] && self.tiles.blaze[t] <= 0.0;
+            let dry = !self.swims(t) && self.tiles.blaze[t] <= 0.0;
             if dry && self.passes(self.animal_tile(a), t, Who::Animal(a)) {
                 (self.animals.x[a], self.animals.y[a]) = (nx, ny);
                 return true;
@@ -96,13 +96,22 @@ impl World {
         false
     }
 
+    /// The same, but along whatever is in the way until it ends: one keeps to its left, another to its right.
+    pub fn go_round(&mut self, a: usize, dx: f64, dy: f64) -> bool {
+        let side = if self.animals.uid[a] % 2 == 0 { 1.0 } else { -1.0 };
+        (0..4).any(|k| {
+            let (sin, cos) = (side * std::f64::consts::FRAC_PI_4 * k as f64).sin_cos();
+            self.advance(a, dx * cos - dy * sin, dx * sin + dy * cos)
+        })
+    }
+
     fn roam(&mut self, a: usize) {
         if self.is_drawn(a) {
             return;
         }
         if let Some((dx, dy)) = self.to_mother(a) {
             let far = (dx * dx + dy * dy).sqrt();
-            self.advance(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
+            self.go_round(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
             return;
         }
         let d = self.animals.heading[a] as usize;
@@ -138,14 +147,16 @@ impl World {
         let (speed, sight) = (self.animals.speed[a], self.animals.sight[a]);
         let kind = self.animals.kind[a];
         let build = 0.4 + 0.4 * speed * speed + 0.2 * sight;
-        self.animals.food[a] -= ANIMAL_COST[kind as usize] * build * self.grown(a);
+        let lies_up = kind != GRAZER && !self.hunts_now(lit) && self.animals.mode[a] == ROAMING;
+        let effort = if lies_up { LYING_UP } else { 1.0 };
+        self.animals.food[a] -= effort * ANIMAL_COST[kind as usize] * build * self.grown(a);
         if kind == GRAZER {
             self.graze(a);
         } else if self.animals.mode[a] == FLEEING {
             self.flee(a);
         } else if self.animals.hurt[a] > WARY {
             self.shy_away(a);
-        } else if lit > 0.25 || self.animals.mode[a] == CHASING {
+        } else if self.hunts_now(lit) || self.animals.mode[a] == CHASING {
             self.hunt(a);
         }
         if self.animals.mode[a] == ROAMING {
@@ -156,6 +167,11 @@ impl World {
         } else if self.animals.food[a] > ANIMAL_BIRTH && self.may_breed(a) {
             self.give_birth(a);
         }
+    }
+
+    /// Hunters are out from dusk to dawn, when people sleep [real: lions, leopards and wolves].
+    fn hunts_now(&self, lit: f64) -> bool {
+        lit < HUNTS_BELOW
     }
 
     fn graze(&mut self, a: usize) {

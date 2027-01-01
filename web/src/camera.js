@@ -10,7 +10,11 @@ const HIGHEST = 1.4;
 const CLOSEST = 1.7; // tiles across the smaller side of the screen
 const BESIDE = 5; // tiles outside the picture from which a shadow can still fall into it
 const FAR_OFF = 85; // tiles of distance
+const ARRIVED = 1e-5; // so close to where it should be, it is there
 const EASE = 9; // how fast the eye follows where it should be; more is faster
+
+/** On the way from one number to another, and there in the end: then the picture stands still. */
+const nearer = (v, goal, k) => (Math.abs(goal - v) < ARRIVED ? goal : v + (goal - v) * k);
 
 export class Camera {
   constructor(land) {
@@ -79,8 +83,8 @@ export class Camera {
     [this.wide, this.high] = [wide, high];
     const { goal, now } = this;
     const k = 1 - Math.exp(-dt * EASE);
-    for (const name in goal) now[name] += (goal[name] - now[name]) * k;
-    this.level += (this.land.at(now.x, now.y) - this.level) * k;
+    for (const name in goal) now[name] = nearer(now[name], goal[name], k);
+    this.level = nearer(this.level, this.land.at(now.x, now.y), k);
     this.aim();
   }
 
@@ -112,20 +116,40 @@ export class Camera {
 
   /** Whether something that stands there could show, or its shadow. Errs on the side of yes. */
   sees(x, y) {
-    const [sx, sy, far] = this.screen(x, this.land.at(x, y), y);
-    const margin = BESIDE / (Math.max(far, 1) * this.pixel);
-    return far > 0 && sx > -margin && sx < this.wide + margin && sy > -margin && sy < this.high + margin;
+    return this.shows(x, this.land.at(x, y), y, BESIDE);
   }
 
-  /** The point of the world under a point of the screen, on the level of the one in the middle. */
-  under(sx, sy) {
+  /** Whether something at a point that reaches so many tiles to all sides could show. */
+  shows(x, height, y, reach) {
+    const [a, b, far] = project(this.view, x, height, y);
+    const margin = (2 * reach) / (Math.max(far, 1) * this.pixel);
+    return far > 0 && Math.abs(a) < 1 + margin / this.wide && Math.abs(b) < 1 + margin / this.high;
+  }
+
+  /** The tile whose ground shows at a point of the screen. */
+  tileAt(sx, sy) {
+    // Down along the line of sight, from above the highest block, to the first that is in the way.
+    const { land } = this;
+    const highest = land.tops.reduce((a, b) => Math.max(a, b), 0);
+    const [from, to] = [highest + 0.01, -1].map((high) => [...this.under(sx, sy, high), high]);
+    const steps = Math.ceil(16 * Math.hypot(to[0] - from[0], to[1] - from[1])) + 1;
+    for (let k = 0; k <= steps; k++) {
+      const [x, y, high] = from.map((v, c) => v + ((to[c] - v) * k) / steps);
+      const t = land.tile(x, y);
+      if (high <= Math.max(land.at(x, y), land.waters[t])) return t;
+    }
+    return land.tile(...from);
+  }
+
+  /** The point of the world under a point of the screen, on a level: that of the one in the middle, if none is given. */
+  under(sx, sy, level = this.level) {
     const { turn, tilt } = this.now;
     const across = (sx - this.wide / 2) * this.pixel;
     const up = (this.high / 2 - sy) * this.pixel;
     const flat = -Math.cos(tilt) - up * Math.sin(tilt);
     const down = Math.max(0.05, Math.sin(tilt) - up * Math.cos(tilt));
     const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
-    const far = (this.eye[1] - this.level) / down;
+    const far = (this.eye[1] - level) / down;
     const x = this.eye[0] + (sin * flat + cos * across) * far;
     return [x, this.eye[2] + (cos * flat - sin * across) * far];
   }

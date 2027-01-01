@@ -3,20 +3,30 @@
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::brain::notebook::Notebook;
 use isosim_engine::constants::*;
-use isosim_engine::evolution::groups::{groups, land, Watcher};
+use isosim_engine::evolution::groups::{groups, land, Watcher, HELD};
 use isosim_engine::evolution::population::{Customs, Population};
 use isosim_engine::evolution::stock;
 use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 use isosim_engine::world::Kind;
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 /// n grown strangers, rested and well, each in the middle of a tile of grass; two blocks apart if
 /// `apart`, else all on one tile. The first of the tiles comes back.
 fn people(n: usize, apart: usize, without: u32) -> (World, usize) {
     let set = Settings { w: 48, h: 48, founders: 40, parts: EVERYTHING & !without & !WEATHER };
     let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
     w.animals.food.fill(0.0);
     let flat = |w: &World, t: usize| {
         (0..=apart * n.max(1) + 1).all(|k| {
@@ -25,10 +35,14 @@ fn people(n: usize, apart: usize, without: u32) -> (World, usize) {
             })
         })
     };
-    let t = (0..w.map.kind.len()).find(|&t| flat(&w, t)).unwrap();
+    let firm = |t: usize| flat(&w, t) && w.carries_home(t) == HOUSE;
+    let all = 0..w.map.kind.len();
+    let t = all.clone().find(|&t| firm(t)).or(all.clone().find(|&t| flat(&w, t))).unwrap();
     for i in 0..w.agents.len() {
         let a = &mut w.agents;
         (a.line[i], a.mother[i], a.father[i]) = (a.uid[i], -1, -1);
+        a.house[i] = w.next_house;
+        w.next_house += 1;
         (a.mother_row[i], a.father_row[i], a.age[i]) = (-1, -1, 25 * LIFE_YEAR);
         (a.x[i], a.y[i]) = w.map.grid.centre(t + apart * i.min(n));
         (a.genes[i], a.frailty[i], a.energy[i]) = ([0.5; N_GENES], 0.0, 0.0);
@@ -148,7 +162,7 @@ fn at_home() -> (World, usize) {
         if w.roof(t) >= SOUND_HUT {
             (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
         }
-        assert!(w.build(0, t) > 0.0);
+        assert!(build!(w, 0, t) > 0.0);
     }
     let out = [t + 1, t - 1, t + 48, t - 48]
         .into_iter()
@@ -190,7 +204,7 @@ fn whoever_is_right_behind_slips_in_when_somebody_of_the_house_opens_the_door() 
 }
 
 #[test]
-fn whoever_sleeps_in_the_home_of_others_lives_there_from_then_on() {
+fn whoever_sleeps_in_the_home_of_strangers_is_a_guest_there() {
     let (mut w, t) = at_home();
     go_out(&mut w, t);
     (w.agents.x[1], w.agents.y[1]) = w.map.grid.centre(t);
@@ -203,9 +217,8 @@ fn whoever_sleeps_in_the_home_of_others_lives_there_from_then_on() {
         moved |= w.events.iter().any(|e| e.kind == Kind::MovedIn);
         w.agents.tired[1] = 0.8;
     }
-    assert_eq!(w.agents.home[1], t as i32);
-    assert!(moved, "and it can be seen");
-    assert!(w.agents.home[2] != t as i32 && w.may_enter(1, t) && !w.may_enter(2, t));
+    assert_ne!(w.agents.home[1], t as i32);
+    assert!(!moved, "it does not become theirs");
 }
 
 #[test]
@@ -225,23 +238,24 @@ fn a_mind_is_told_who_is_around_and_whose_ground_it_is_on() {
 fn a_watcher_sees_two_groups_and_the_land_of_each() {
     let (mut w, t) = people(4, 0, 0);
     (2..4).for_each(|i| w.agents.x[i] += 12.0);
-    go(&mut w, 200, &[REST; 4]);
+    stay(&mut w, 4, 2 * DAY);
     let of = groups(&w);
     assert!(of[0] == of[1] && of[2] == of[3] && of[0] != of[2]);
     let held = land(&w, &of);
-    assert!(held[w.block_of(t)] == of[0] && held[w.block_of(t + 12)] == of[2]);
-    assert_eq!(held.iter().filter(|&&h| h >= 0).count(), 2);
+    let (a, b) = (held[w.block_of(t)], held[w.block_of(t + 12)]);
+    assert!((a.group, b.group) == (of[0], of[2]) && a.how > HELD && b.how > HELD);
+    assert!((a.rival, b.rival) == (-1, -1) && held.iter().filter(|h| h.group >= 0).count() == 2);
 }
 
 #[test]
-fn whoever_is_struck_by_three_at_once_strikes_back_at_one() {
+fn nobody_strikes_back_without_choosing_to() {
     let (mut w, _) = people(4, 0, 0);
     (0..3).for_each(|i| w.agents.meets[i] = w.agents.uid[3]);
     let mut all = vec![REST; w.agents.len()];
     all[..3].fill(HIT);
     w.step(&all);
     let hurt = |i: usize| w.agents.hurt[i] > 0.0;
-    assert!(hurt(3) && (0..3).filter(|&i| hurt(i)).count() == 1);
+    assert!(hurt(3) && !(0..3).any(hurt));
 }
 
 #[test]
@@ -288,4 +302,64 @@ fn whoever_lands_later_is_a_stranger() {
     assert!(new.clone().all(|i| new.clone().all(|j| i == j || p.world.knows(i, j) > KNOWN)));
     assert!(new.clone().all(|i| (0..first).all(|j| p.world.knows(i, j) == 0.0)));
     p.tick();
+}
+
+/// How much of the block of tile t the family of person i has.
+fn part(w: &World, i: usize, t: usize) -> f32 {
+    let family = w.household_of(i);
+    w.holds_at(t).iter().find(|h| h.family == family).map_or(0.0, |h| h.how)
+}
+
+/// Ticks in which people sleep where they are and want for nothing.
+fn stay(w: &mut World, n: usize, ticks: i32) {
+    for _ in 0..ticks {
+        (0..n).for_each(|i| feed(w, i));
+        w.step(&vec![REST; w.agents.len()]);
+    }
+}
+
+#[test]
+fn land_is_taken_slowly_and_lost_slowly() {
+    let (mut w, t) = people(1, 0, HOMES);
+    stay(&mut w, 1, 40);
+    let visit = part(&w, 0, t);
+    assert!(visit > 0.0 && visit < 0.05, "a visit takes nothing: {visit}");
+    stay(&mut w, 1, 4 * DAY);
+    let lived = part(&w, 0, t);
+    assert!(lived > HELD, "and living there does: {lived}");
+    w.agents.x[0] += 12.0;
+    stay(&mut w, 1, DAY / 2);
+    let left = part(&w, 0, t);
+    assert!(left > 0.6 * lived && left < lived, "it does not fall to others at once: {left}");
+}
+
+#[test]
+fn a_stranger_who_passes_changes_no_border_and_one_who_stays_disputes_it() {
+    let (mut w, t) = people(2, 4, HOMES);
+    let b = w.block_of(t);
+    let (mine, theirs) = (w.household_of(0), w.household_of(1));
+    w.holds.0[b][0] = isosim_engine::world::holds::Hold { family: mine, how: 0.8 };
+    w.agents.x[0] += 4.0;
+    w.agents.x[1] -= 4.0;
+    stay(&mut w, 2, 40);
+    let holder = |w: &World| {
+        let all = w.holds_at(t);
+        all.iter().max_by(|a, b| a.how.total_cmp(&b.how)).unwrap().family
+    };
+    assert_eq!(holder(&w), mine);
+    stay(&mut w, 2, DAY);
+    assert!(part(&w, 1, t) > 0.1 && holder(&w) == mine);
+    stay(&mut w, 2, 4 * DAY);
+    assert_eq!(holder(&w), theirs);
+}
+
+#[test]
+fn all_parts_of_a_block_together_are_never_more_than_all_of_it() {
+    let mut holds = isosim_engine::world::holds::Holds::new(8, 8);
+    let mut dice = isosim_engine::rng::Rng::from_seed(1);
+    for _ in 0..5_000 {
+        holds.use_land(dice.below(4), dice.below(6) as i32, dice.unit() as f32);
+        assert!(holds.0.iter().all(|b| b.iter().map(|h| h.how).sum::<f32>() < 1.001));
+        assert!(holds.0.iter().flatten().all(|h| h.how >= 0.0));
+    }
 }

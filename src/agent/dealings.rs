@@ -37,7 +37,7 @@ impl World {
         match self.home_on(t) {
             Some(h) => self.belongs(i, h),
             None => {
-                let dry = self.map.kind[t] > FRESH;
+                let dry = self.map.kind[t] > FRESH || self.map.floored(t);
                 self.set.has(HERDS) && dry && (lies < 0 || lies == self.agents.held_look[i])
             }
         }
@@ -68,6 +68,7 @@ impl World {
             if some >= 1.0 {
                 self.use_wood(i, some / LOGS);
             } else {
+                self.take_growth(i, t);
                 self.fell(t, 1.0);
             }
             self.homes.wood[h] += some.max(1.0);
@@ -77,8 +78,17 @@ impl World {
             return self.lay_down(i);
         }
         let Some(food) = self.in_hands(i).filter(|_| self.may_store(i, t)) else { return };
+        // Under a roof nobody can tell any more where it came from.
+        let whose = self.whose_laid(i);
+        if let Some(v) = self.at_store(i) {
+            self.villages.brought[v] += food.amount;
+            if self.set.has(VILLAGES) {
+                self.entrust(i, v, STAYS_OWN * food.amount);
+            }
+            self.agents.given[i] += food.amount;
+        }
         self.use_held(i, food.amount);
-        self.lay(t, food);
+        self.lay_for(t, food, whose);
         self.agents.worked[i] = true;
     }
 
@@ -88,15 +98,15 @@ impl World {
         self.neighbour(i).filter(|_| self.set.has(GIFTS)).filter(takes)
     }
 
-    /// Gives a handful to someone.
+    /// Gives someone as much as it can eat.
     pub fn give(&mut self, i: usize) {
         let Some(food) = self.in_hands(i) else { return };
         let Some(j) = self.takes_from(i) else { return };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
-        let amount = HANDFUL.min(food.amount).min(room);
+        let amount = food.amount.min(room);
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
         self.use_held(i, amount);
-        self.swallow(j, food.portion(amount));
+        self.swallow(j, food.portion(amount), true);
         self.agents.helped[j] = self.agents.uid[i];
         self.agents.gifts[i] += amount;
         self.agents.worked[i] = true;
@@ -108,7 +118,8 @@ impl World {
         let free = self.in_hands(i).is_none();
         let some = food.amount.min(self.arms_full(i));
         if free {
-            self.hold(i, food.portion(some));
+            let whose = self.whose_laid(j);
+            self.hold_more(i, food.portion(some), whose);
             self.note(Kind::Robbed, self.agents.uid[i], self.agents.uid[j], self.tile(i));
             self.use_held(j, some);
         }
@@ -118,7 +129,7 @@ impl World {
     /// How hard j strikes with a stone, next to a rested reference body with bare hands.
     pub(crate) fn pounds(&self, j: usize) -> f64 {
         let a = &self.agents;
-        let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * a.tool[j] } else { 1.0 };
+        let tool = if self.set.has(TOOLS) { 1.0 + TOOL_BLOW * self.edge(j) } else { 1.0 };
         a.mass[j] * (1.0 - 0.5 * self.weary(j)) * tool
     }
 
@@ -128,8 +139,8 @@ impl World {
         self.pounds(j).max(self.agents.mass[j] * fit * self.spear_blow(j))
     }
 
-    /// Strikes someone, who loses what it holds and strikes back, unless it was asleep or the blow
-    /// came out of a door. Returns the energy it took.
+    /// Strikes someone, who loses what it holds. Whether that one strikes back is up to it. Returns the
+    /// energy it took.
     pub fn hit(&mut self, i: usize) -> f64 {
         let Some((j, by_arrow)) = self.enemy(i).filter(|_| self.set.has(FIGHTING)) else {
             return 0.0;
@@ -141,18 +152,14 @@ impl World {
         let a = &self.agents;
         let (me, whom, apart2) = (a.uid[i], a.uid[j], self.apart2(i, j));
         let (here, there) = ((a.x[i], a.y[i]), (a.x[j], a.y[j]));
-        let (power, awake) = (self.power(i), a.asleep[j] <= 0);
-        // One body cannot strike back at several at once: that is what friends are for.
-        let free = a.struck_back[j] != self.tick;
+        // Whoever is struck on land that it knows gives way less.
+        let power = self.power(i) * self.on_own_ground(i, STANDS_GROUND) / self.on_own_ground(j, STANDS_GROUND);
         self.turn_to(i, there);
-        if !out_of_door && awake && free && apart2 < self.blow_reach(j).powi(2) {
-            self.agents.struck_back[j] = self.tick;
-            let back = STRUCK_BACK * BLOW * self.power(j);
-            self.agents.hurt[i] += self.parry(i, back, there, whom);
-        }
         let wound = self.parry(j, BLOW * power, here, me);
         self.agents.hurt[j] += wound;
         self.agents.harmed[j] = me;
+        self.agents.hit_at[j] = self.tick;
+        (self.agents.hits_at[i], self.agents.hits[i]) = (self.tick, j as i32);
         self.estrange(i, j);
         self.agents.asleep[j] = 0;
         self.note(Kind::Struck, me, whom, self.tile(j));
@@ -170,7 +177,7 @@ impl World {
     /// Strikes the door of others. Returns the energy it took.
     pub fn break_door(&mut self, i: usize) -> f64 {
         let Some(h) = self.strange_home(i).filter(|_| self.set.has(RAIDS)) else { return 0.0 };
-        self.agents.load[i] = 0.0;
+        self.put_down(i);
         self.batter(i, h, self.pounds(i));
         self.wear_tool(i)
     }
@@ -182,7 +189,9 @@ impl World {
             return self.shoot_animal(i, a);
         }
         self.turn_to(i, (self.animals.x[a], self.animals.y[a]));
-        self.wound_animal(i, a, STRIKE * self.power(i));
+        let pace = self.pace_at(i, HUNTING);
+        self.practise(i, HUNTING);
+        self.wound_animal(i, a, STRIKE * pace * self.power(i));
         self.fight_back(a, i);
         self.wear_blow(i)
     }
@@ -198,7 +207,7 @@ impl World {
     }
 
     pub(crate) fn wear_tool(&mut self, i: usize) -> f64 {
-        self.agents.tool[i] = (self.agents.tool[i] - TOOL_WEAR).max(0.0);
+        self.blunt(i, TOOL_WEAR);
         self.agents.worked[i] = true;
         STRIKE_COST
     }

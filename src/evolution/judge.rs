@@ -6,8 +6,7 @@ use rayon::prelude::*;
 
 use super::population::{Creature, Customs, Population};
 use super::stock;
-use crate::agent::places::{ANIMAL, DRINK_AT, EAT_AT, WARM_AT};
-use crate::brain::genome::GENES;
+use crate::brain::genome::{of, GENES};
 use crate::brain::network::odds;
 use crate::planner::{Planner, SKILLS};
 use crate::settings::*;
@@ -15,16 +14,12 @@ use crate::simulation::World;
 
 type Asks = fn(&World, usize) -> bool;
 
-/// Something that people can choose: its name, the choices that come to it, and when it helps. An act is
+/// Something that people can choose: its name, the goals that come to it, and when it helps. An act is
 /// learned if it is chosen more often than by lot where it helps, and less often where it does not.
 pub struct Deed {
     pub name: &'static str,
-    choices: &'static [usize],
+    goals: &'static [u8],
     helps: Asks,
-}
-
-const fn act(a: u8) -> usize {
-    a as usize - 8 + WAYS
 }
 
 fn cold(w: &World, i: usize) -> bool {
@@ -40,22 +35,22 @@ fn late(w: &World) -> bool {
     w.tick % YEAR >= YEAR / 2
 }
 
-const fn deed(name: &'static str, choices: &'static [usize], helps: Asks) -> Deed {
-    Deed { name, choices, helps }
+const fn deed(name: &'static str, goals: &'static [u8], helps: Asks) -> Deed {
+    Deed { name, goals, helps }
 }
 
 pub const DEEDS: [Deed; 11] = [
-    deed("drink", &[act(DRINK_UP), DRINK_AT], |w, i| w.agents.water[i] < 0.5 * WATER_FULL),
-    deed("eat", &[act(EAT), act(EAT_HELD), EAT_AT[0], EAT_AT[1], EAT_AT[2]], hungry),
-    deed("sleep", &[act(SLEEP)], |w, i| w.agents.tired[i] > 0.6),
-    deed("warm", &[act(KINDLE), WARM_AT], cold),
-    deed("tool", &[act(MAKE)], |w, i| w.agents.tool[i] < 0.3),
-    deed("farm", &[act(FARM)], |w, _| !late(w)),
-    deed("give", &[act(GIVE)], |w, i| w.takes_from(i).is_some_and(|j| hungry(w, j))),
-    deed("hunt", &[act(HUNT), ANIMAL], hungry),
-    deed("build", &[act(BUILD)], cold),
-    deed("store", &[act(LAY_BY)], |w, i| late(w) && !hungry(w, i)),
-    deed("raid", &[act(BREAK)], |w, i| {
+    deed("drink", &[WATER], |w, i| w.agents.water[i] < 0.5 * WATER_FULL),
+    deed("eat", &[MEAL], hungry),
+    deed("sleep", &[NAP], |w, i| w.agents.tired[i] > 0.6),
+    deed("warm", &[LIGHT_FIRE, IDLE], cold),
+    deed("tool", &[TOOL], |w, i| w.agents.tool[i] < 0.3),
+    deed("farm", &[TEND], |w, _| !late(w)),
+    deed("give", &[FEED], |w, i| w.takes_from(i).is_some_and(|j| hungry(w, j))),
+    deed("hunt", &[CHASE], hungry),
+    deed("build", &[SETTLE], cold),
+    deed("store", &[PUT_BY], |w, i| late(w) && !hungry(w, i)),
+    deed("raid", &[RAID], |w, i| {
         let store = |h: usize| w.pile_on(w.homes.tile[h] as usize).amount > 0.0;
         hungry(w, i) && w.strange_home(i).is_some_and(store)
     }),
@@ -66,7 +61,7 @@ pub const DEEDS: [Deed; 11] = [
 pub type Chosen = [[f64; 3]; 2];
 
 /// Years that an island is watched.
-pub const YEARS: usize = 4;
+pub const YEARS: usize = 1;
 
 /// Who lives on an island.
 #[derive(Clone)]
@@ -102,13 +97,14 @@ impl Island {
             let odds = odds(&brain.thought.logits, can);
             let lot = 1.0 / can.iter().filter(|c| **c).count() as f64;
             for (deed, chosen) in DEEDS.iter().zip(&mut self.chosen) {
-                let ways = deed.choices.iter().filter(|&&c| can[c]);
+                let at = brain.told.at;
+                let ways = (0..CHOICES).filter(|&c| can[c] && deed.goals.contains(&goal_of(c, at)));
                 if ways.clone().count() == 0 {
                     continue;
                 }
                 let sum = &mut chosen[!(deed.helps)(w, i) as usize];
                 sum[0] += 1.0;
-                sum[1] += ways.clone().map(|&c| odds[c] as f64).sum::<f64>();
+                sum[1] += ways.clone().map(|c| odds[c] as f64).sum::<f64>();
                 sum[2] += lot * ways.count() as f64;
             }
         }
@@ -137,7 +133,7 @@ pub fn watch(who: &People, size: usize, seed: u64, parts: u32) -> Island {
         // A brain of nothing but zeros has no wishes, so everything possible is as likely.
         let (brain, mind) = match who {
             People::Brain(brain, mind) => (brain.clone(), *mind),
-            _ => (stock::one(&vec![0.0; GENES].into_boxed_slice().try_into().unwrap()), 0),
+            _ => (stock::one(&of(&[0.0; GENES])), 0),
         };
         let customs = Customs { mind, frozen: true, ..Customs::default() };
         let mut p = Population::new(set, seed, vec![brain], customs);

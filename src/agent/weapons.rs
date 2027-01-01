@@ -4,6 +4,7 @@
 use super::senses::direction;
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 /// What can be made.
@@ -11,14 +12,24 @@ use crate::world::Kind;
 pub enum Craft {
     /// Out of stones that lie here.
     Tool,
-    /// Out of a load of wood that one carries.
+    /// Out of reeds.
     Bucket,
+    /// Out of a load of ore, at a fire.
+    Iron,
+    /// Out of a rough stone that one carries.
+    Blocks,
+    /// Out of a load of wood that one carries, at home.
+    Barrel,
     /// Out of a branch, where trees stand.
     Spear,
-    /// With its arrows, where reeds grow.
+    /// With its arrows, out of a load of wood that one carries, and points of stone or iron.
     Bow,
     /// Out of a hide, from a kill that lies here or is in the hands.
     Shield,
+    /// Out of a piece of wood that one carries: a post that says whose land it is.
+    Post,
+    /// Out of the same: a ladder, against a step that is too tall to climb.
+    Ladder,
 }
 
 impl World {
@@ -44,10 +55,11 @@ impl World {
         self.carries(i, SLOWS)
     }
 
-    /// The most food that i can hold beside its weapons.
+    /// The most food that i can hold beside its weapons. Of grain it carries sheaves, that feed for longer.
     pub fn arms_full(&self, i: usize) -> f64 {
         let pail = if self.agents.bucket[i] > 0.0 { PAIL_FILLS } else { 0.0 };
-        HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
+        let sheaves = 1.0 + (SHEAVES - 1.0) * if self.agents.held[i] > 0.0 { self.agents.held_dry[i] } else { 0.0 };
+        sheaves * HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
     }
 
     pub fn turn_to(&mut self, i: usize, (x, y): (f64, f64)) {
@@ -96,22 +108,40 @@ impl World {
         let a = &self.agents;
         let sharp = a.tool[i] >= CARVES;
         let armed = self.set.has(WEAPONS) && sharp;
-        let log = a.load[i] >= 1.0 && !a.rock[i];
+        let log = self.has_wood(i, BOW_WOOD);
         let hide = |look: i8| look == MEAT as i8;
         let shield = armed && a.shield[i] < 1.0;
         let found = [
             (hide(a.held_look[i]) && shield, Craft::Shield),
-            (log && self.can_hollow(i), Craft::Bucket),
-            (a.tool[i] < 1.0 && self.stones_at(t), Craft::Tool),
+            (self.can_smelt(i, t), Craft::Iron),
+            (self.can_dress(i), Craft::Blocks),
+            (self.can_cooper(i, t), Craft::Barrel),
+            (armed && log && self.lacks_arrows(i), Craft::Bow),
+            (self.can_knap(i, t), Craft::Tool),
             (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
-            (armed && self.map.reeds_at(t) && self.lacks_arrows(i), Craft::Bow),
+            (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
+            // Nobody puts one up by the way: only whoever has set out to.
+            (a.makes[i] == 1 + Craft::Post as u8 && self.can_post(i, t), Craft::Post),
+            (a.makes[i] == 1 + Craft::Ladder as u8 && self.can_ladder(i), Craft::Ladder),
         ];
-        found.into_iter().find(|(can, _)| *can).map(|(_, what)| what)
+        let makes = a.makes[i];
+        let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
+        found.into_iter().find(|&(can, what)| can && wished(what)).map(|(_, what)| what)
     }
 
     fn lacks_arrows(&self, i: usize) -> bool {
-        self.agents.bow[i] < 1.0 || self.agents.arrows[i] + FLETCHED <= QUIVER
+        let a = &self.agents;
+        a.bow[i] < 1.0 || a.points[i] >= FLETCHED && a.arrows[i] + FLETCHED <= QUIVER
+    }
+
+    /// Are there stones here that i has a use for: to sharpen its tool, or for the points of arrows? An
+    /// iron edge needs none.
+    fn can_knap(&self, i: usize, t: usize) -> bool {
+        let a = &self.agents;
+        let blunt = a.tool[i] < 1.0 && (a.iron[i] <= 0.0 || a.tool[i] < CARVES);
+        let points = self.set.has(WEAPONS) && a.points[i] + a.arrows[i] + KNAPPED <= QUIVER;
+        self.stones_at(t) && (blunt || points && a.iron[i] <= 0.0)
     }
 
     /// Works on what the material at hand makes. Returns the energy it took.
@@ -120,20 +150,33 @@ impl World {
         match what {
             Craft::Tool => return self.make_tool(i, t),
             Craft::Bucket => return self.hollow(i),
+            Craft::Iron => return self.smelt(i, t),
+            Craft::Blocks => return self.dress(i),
+            Craft::Barrel => return self.cooper(i, t),
+            Craft::Post => return self.work_on_post(i, t),
+            Craft::Ladder => return self.work_on_ladder(i),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }
+        let pace = self.pace_at(i, WOODWORK);
+        self.practise(i, WOODWORK);
         let a = &mut self.agents;
         match what {
             Craft::Bow => {
-                a.bow[i] = (a.bow[i] + BOW_WORK).min(1.0);
-                a.arrows[i] = (a.arrows[i] + FLETCHED).min(QUIVER);
+                a.bow[i] = (a.bow[i] + pace * BOW_WORK).min(1.0);
+                if a.points[i] >= FLETCHED && a.arrows[i] + FLETCHED <= QUIVER {
+                    a.arrows[i] += FLETCHED;
+                    a.points[i] -= FLETCHED;
+                }
             }
-            Craft::Shield => a.shield[i] = (a.shield[i] + SHIELD_WORK).min(1.0),
-            _ => a.spear[i] = (a.spear[i] + SPEAR_WORK).min(1.0),
+            Craft::Shield => a.shield[i] = (a.shield[i] + pace * SHIELD_WORK).min(1.0),
+            _ => a.spear[i] = (a.spear[i] + pace * SPEAR_WORK).min(1.0),
         }
-        a.tool[i] = (a.tool[i] - CARVING).max(0.0);
         a.worked[i] = true;
+        if what == Craft::Bow {
+            self.use_wood(i, BOW_WOOD);
+        }
+        self.blunt(i, CARVING);
         WORK_COST
     }
 
@@ -183,6 +226,7 @@ impl World {
             trade(&mut a.shield[i], &mut g.shield[k]);
         }
         a.worked[i] = true;
+        self.watch_goods(i, t, Whose::from(self.arms.whose[k]));
     }
 
     pub fn is_armed(&self, i: usize) -> bool {
@@ -203,6 +247,12 @@ impl World {
             self.tiles.arms[t] = k as i32;
             k
         });
+        let a = &self.agents;
+        let better = a.spear[i].max(a.bow[i]).max(a.shield[i]);
+        let there = self.arms.spear[k].max(self.arms.bow[k]).max(self.arms.shield[k]);
+        if better > there || self.arms.whose[k] == 0 {
+            (self.arms.whose[k], self.arms.since[k]) = (Whose::Person(a.uid[i]).code(), self.tick);
+        }
         let (a, g) = (&mut self.agents, &mut self.arms);
         g.spear[k] = g.spear[k].max(a.spear[i]);
         g.bow[k] = g.bow[k].max(a.bow[i]);

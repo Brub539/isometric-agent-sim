@@ -3,15 +3,21 @@
 
 import { Animals } from "./animals.js";
 import { Dung } from "./dung.js";
+import { Buildings } from "./buildings.js";
 import { Fires } from "./fires.js";
 import { Food } from "./food.js";
 import { Picture, Shade } from "./gl.js";
 import { BLOCK } from "./groups.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
+import { Ladders } from "./ladders.js";
 import { snow } from "./land.js";
 import { light, sunView } from "./light.js";
+import { Mines } from "./mines.js";
+import { Pillars } from "./pillars.js";
+import { Posts } from "./posts.js";
 import { People } from "./people.js";
+import { Pins } from "./pins.js";
 import { Plants } from "./plants.js";
 import { Plots } from "./plots.js";
 import { Rain } from "./rain.js";
@@ -27,8 +33,9 @@ import { clamp } from "./theme.js";
 const SHADE = 2048; // pixels along the side of the picture that the sun takes
 const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
-const FAR_OFF = [24, 48]; // tiles across the screen between which it begins to show who holds which land
-const OWN = 0.55; // how much it shows where somebody is followed: the land of their group
+const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
+const NEAR_BY = 0.5; // and how much of it shows from close by
+const CALM = 0.3; // seconds at least between two times that changed ground and turned waters are laid anew
 const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
 
 export class Scene {
@@ -39,7 +46,7 @@ export class Scene {
     this.water = new Water(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Trees, People, Animals, Plants, Weapons, Dung, Mines, Pillars, Posts, Ladders, Pins, Buildings].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.solids.push(this.fires, this.traces);
     gl.enable(gl.DEPTH_TEST);
@@ -49,12 +56,18 @@ export class Scene {
   begin(land) {
     this.ground?.drop();
     this.ground = new Ground(this.gl, land);
-    this.claims?.drop();
-    this.claims = new Picture(this.gl, 4, Math.ceil(land.width / BLOCK), Math.ceil(land.height / BLOCK));
+    const blocks = [land.width, land.height].map((tiles) => Math.ceil(tiles / BLOCK));
+    this.claims?.forEach((picture) => picture.drop());
+    this.claims = [4, 5].map((unit) => new Picture(this.gl, unit, ...blocks));
     this.claimed = undefined;
+    this.squares?.drop();
+    this.squares = new Picture(this.gl, 6, land.width, land.height);
+    this.ruled = undefined;
     this.terrain.begin(land);
     this.water.begin(land);
-    this.built = undefined;
+    land.changed.clear();
+    this.calm = CALM;
+    this.built = this.seen = undefined;
   }
 
   /** Fits the canvas to its box. `share` of its full resolution is enough while time is short. */
@@ -68,16 +81,30 @@ export class Scene {
 
   draw(view, dt) {
     const { gl } = this;
-    if (this.built !== view.built) {
-      this.built = view.built;
-      this.terrain.level();
+    if (this.built !== view.built || this.moved !== view.land.moved) {
+      Object.assign(this, { built: view.built, moved: view.land.moved });
       this.ground.stale();
+    }
+    this.calm += dt;
+    const { changed } = view.land;
+    if (changed.size && this.calm > CALM) {
+      for (const drawn of [this.terrain, this.water]) drawn.renew(changed);
+      changed.clear();
+      this.calm = 0;
     }
     this.ground.look(view.now, view.mean);
     const claimed = `${view.groups.seen} ${view.selected}`;
-    if (this.claimed !== claimed) this.claims.load(view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]));
+    if (this.claimed !== claimed && view.groups.land) {
+      const land = view.groups.claims(view.selected < 0 ? -1 : view.now.group[view.selected]);
+      land.forEach((picture, k) => this.claims[k].load(picture));
+    }
     this.claimed = claimed;
-    this.solids.forEach((kind) => kind.gather(view, dt, this.ground));
+    if (view.grid?.picture && this.ruled !== view.grid.version) {
+      this.ruled = view.grid.version;
+      this.squares.load(view.grid.picture);
+    }
+    const still = this.still(view);
+    this.solids.forEach((kind) => kind.gather(view, dt, still));
     const scene = this.describe(view);
     const everything = () => {
       this.terrain.draw(scene, inSight(scene.view, view.land));
@@ -93,10 +120,20 @@ export class Scene {
     gl.clearColor(...scene.haze, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     everything();
-    this.water.draw(scene);
+    this.water.draw(scene, inSight(scene.view, view.land));
     this.traces.veil(scene);
     this.fires.shine(scene);
     this.rain.draw(scene);
+  }
+
+  /** Whether the last picture was of the same tick from the same place. What neither moves nor passes from one
+   * look into another then stays on the graphics chip as it is. */
+  still({ now, camera }) {
+    const { view, wide, high } = camera;
+    const seen = [now, wide, high, ...view];
+    const same = this.seen?.every((v, k) => v === seen[k]) ?? false;
+    this.seen = seen;
+    return same;
   }
 
   /** Everything the shaders ask for, by its name there. */
@@ -122,9 +159,11 @@ export class Scene {
       snowy: 0,
       ground: this.ground.colours,
       state: this.ground.state,
-      claims: this.claims,
-      claiming: Math.max(clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])), view.selected < 0 ? 0 : OWN),
-      heights: this.terrain.heights,
+      claims: this.claims[0],
+      rivals: this.claims[1],
+      claiming: NEAR_BY + (1 - NEAR_BY) * clamp((camera.spans - FAR_OFF[0]) / (FAR_OFF[1] - FAR_OFF[0])),
+      squares: this.squares,
+      gridding: view.grid?.on && view.grid.picture ? 1 : 0,
       shade: this.shade,
     };
   }

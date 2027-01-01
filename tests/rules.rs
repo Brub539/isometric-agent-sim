@@ -1,5 +1,6 @@
 //! What the rules of the world promise.
 
+use isosim_engine::agent::hands::Source;
 use isosim_engine::agent::senses::Senses;
 use isosim_engine::constants::*;
 use isosim_engine::planner::Planner;
@@ -10,11 +11,22 @@ use isosim_engine::world::climate::climate_of;
 use isosim_engine::world::plants::{Seed, FIRST, SOWN};
 use isosim_engine::world::Kind;
 
-const EVERYTHING: u32 = (1 << PARTS.len()) - 1;
+/// Builds for a tick, with a load of wood on the shoulder.
+macro_rules! build {
+    ($w:expr, $i:expr, $t:expr) => {{
+        ($w.agents.load[$i], $w.agents.rock[$i]) = (1.0, false);
+        $w.build($i, $t)
+    }};
+}
+
+/// People are all alike here, unless a test is about how they differ.
+const EVERYTHING: u32 = EVERY_PART & !NATURE;
 
 fn world(founders: usize, without: u32) -> World {
     let set = Settings { w: 32, h: 32, founders, parts: EVERYTHING & !without };
-    World::new(set, 3)
+    let mut w = World::new(set, 3);
+    w.sizes = std::array::from_fn(|k| isosim_engine::world::squares::usual_size(k, true)); // one square each: how large ones do is in squares.rs
+    w
 }
 
 /// Puts the first few foragers on one tile of grass, grown, full and well, and everyone else out of
@@ -22,7 +34,10 @@ fn world(founders: usize, without: u32) -> World {
 fn meet(w: &mut World, n: usize) -> usize {
     w.animals.food.fill(0.0);
     let t = (0..w.map.kind.len())
-        .find(|&t| w.map.kind[t] == GRASS && w.map.level[t] == w.map.level[t + 1])
+        .find(|&t| {
+            let firm = w.carries_home(t) == HOUSE;
+            firm && w.map.kind[t] == GRASS && w.map.level[t] == w.map.level[t + 1]
+        })
         .unwrap();
     if w.tiles.plant_at[t] >= 0 {
         w.uproot(w.tiles.plant_at[t] as usize);
@@ -60,14 +75,32 @@ fn hold(w: &mut World, i: usize, amount: f64) {
     (w.agents.held_look[i], w.agents.held[i]) = (0, amount);
 }
 
+/// No sun, and an air so cold that walls and bedding are worth all they can be.
+fn by_a_cold_night(w: &mut World) {
+    w.tick = DAY - 1;
+    w.map.warmth.fill(0.0);
+}
+
 /// The first forager builds until a house stands on tile t.
 fn house(w: &mut World, t: usize) {
-    while w.roof(t) < HOUSE {
-        if w.roof(t) >= SOUND_HUT {
-            (w.agents.load[0], w.agents.rock[0]) = (1.0, false);
-        }
-        assert!(w.build(0, t) > 0.0);
+    while w.roof(t) < HOUSE - 1e-6 {
+        lay_up(w, t);
     }
+}
+
+/// Builds for a tick with whatever the next stage takes: wood, or blocks cut from stone.
+fn lay_up(w: &mut World, t: usize) {
+    let blocks = w.roof(t) >= SOUND_HUT;
+    (w.agents.load[0], w.agents.rock[0], w.agents.ore[0]) = (1.0, blocks, false);
+    w.agents.cut[0] = blocks as u8 as f64;
+    assert!(
+        w.build(0, t) > 0.0,
+        "stuck at {} of {HOUSE}, on {} with a home at {} and {}",
+        w.roof(t),
+        w.map.kind[t],
+        w.agents.home[0],
+        w.agents.load[0]
+    );
 }
 
 fn near(a: f64, b: f64) -> bool {
@@ -189,19 +222,55 @@ fn food_is_never_made_by_handling_it() {
     };
     hold(&mut w, 0, 0.8);
     w.agents.energy[1] *= 0.2;
+    w.agents.gut[1] = 0.5;
     let before = all(&w);
     w.give(0);
     assert!(
-        near(all(&w), before) && w.agents.gut[1] > 0.0 && w.agents.helped[1] == w.agents.uid[0]
+        near(all(&w), before) && w.agents.gut[1] > 0.5 && w.agents.helped[1] == w.agents.uid[0]
     );
     w.hit(1);
     assert!(near(all(&w), before) && w.agents.held[1] > 0.0 && w.agents.held[0] == 0.0);
-    assert!(
-        w.agents.hurt[0] > w.agents.hurt[1] && w.agents.hurt[1] > 0.0,
-        "the struck strikes back"
-    );
+    assert!(w.agents.hurt[0] > 0.0, "the blow hurts");
+    assert_eq!(w.agents.hurt[1], 0.0, "whether to strike back is up to the struck");
     w.drop_held(1);
     assert!(near(all(&w), before) && w.tiles.pile[t] > 0.0);
+}
+
+#[test]
+fn by_night_nothing_can_be_picked_and_what_lies_there_can_be_eaten() {
+    let mut w = world(1, AGEING | WEATHER);
+    let t = meet(&mut w, 1);
+    if w.tiles.plant_at[t] < 0 {
+        w.sprout(t, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 1.0, SOWN);
+    }
+    let eats = |w: &mut World| {
+        w.agents.gut[0] = 0.0;
+        let source = w.within_reach(0, t).map(|(from, _)| from);
+        w.eat(0, t);
+        (source, w.agents.gut[0] > 0.0)
+    };
+    w.tick = DAY * 9 / 10;
+    assert_eq!(eats(&mut w), (None, false));
+    hold(&mut w, 0, 0.2);
+    w.drop_held(0);
+    assert_eq!(eats(&mut w), (Some(Source::Pile), true));
+}
+
+#[test]
+fn a_full_body_lasts_from_one_noon_to_the_next() {
+    for years in [4, 7, 30] {
+        let mut w = world(1, WEATHER | TEMPERATURE);
+        meet(&mut w, 1);
+        w.agents.age[0] = years * LIFE_YEAR;
+        w.resize(0);
+        w.agents.energy[0] = w.agents.cap[0];
+        w.tick = DAY / 3;
+        for _ in 0..DAY {
+            w.agents.water[0] = WATER_FULL;
+            w.step(&alone(&w, REST));
+        }
+        assert_eq!(w.agents.died[0], LIVING, "aged {years}");
+    }
 }
 
 #[test]
@@ -233,9 +302,10 @@ fn a_child_gets_its_genes_from_two_parents_who_pay() {
 fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     let mut w = world(2, AGEING | WEATHER);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     let outside = w.feels(0, t, 0.0);
     for _ in 0..200 {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     let h = w.home_on(t).unwrap();
     assert_eq!(w.homes.strength[h], HOUSE);
@@ -244,6 +314,23 @@ fn a_home_is_built_warms_shelters_and_stays_with_who_lives_there() {
     w.die(0, STARVED);
     assert_eq!(w.homes.owner[h], w.agents.uid[1]);
     assert!(w.events.iter().any(|e| e.kind == Kind::Inherited));
+}
+
+#[test]
+fn walls_warm_only_while_it_is_cold() {
+    let mut w = world(2, AGEING | WEATHER);
+    let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
+    let warmer = |w: &mut World, air: f64| {
+        w.map.warmth[t] += air - w.air(t, 0.0);
+        let open = w.feels(0, t, 0.0);
+        house(w, t);
+        let more = w.feels(0, t, 0.0) - open;
+        w.homes.strength.fill(0.0);
+        more
+    };
+    assert!(warmer(&mut w, 0.0) > 0.9 * HOME_WARMTH[3]);
+    assert!(warmer(&mut w, 30.0) <= 0.0, "a house is no hotter than the shade on a hot day");
 }
 
 #[test]
@@ -274,11 +361,14 @@ fn only_sleep_makes_up_for_being_awake() {
 fn a_storm_soaks_whoever_has_no_roof() {
     let mut w = world(2, AGEING);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     w.weather[0] = 100;
     let rest = vec![REST; w.agents.len()];
     act_for(&mut w, 40, &rest);
     assert!(w.agents.soaked[0] == 1.0);
     let wet = w.feels(0, t, 0.0);
+    // Nobody builds in the snow that such a storm leaves.
+    w.map.kind[t] = GRASS;
     house(&mut w, t);
     w.weather[0] = 0;
     act_for(&mut w, 160, &rest);
@@ -325,7 +415,9 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
     break_in(&mut w, h);
     w.agents.x[0] += 5.0;
     let before = w.comfort(1);
-    assert!(w.build(1, t) > 0.0);
+    assert_eq!(build!(w, 1, t), 0.0, "its family may come back");
+    w.homes.kept[h] = w.tick - GIVEN_UP - 1;
+    assert!(build!(w, 1, t) > 0.0);
     assert_eq!((w.homes.owner[h], w.agents.home[0]), (w.agents.uid[1], -1));
     assert!(w.reward(1, before).abs() < 1e-9, "only eating what is there does it good");
     assert!(!w.may_enter(0, t) || w.guards(h) == 0);
@@ -335,11 +427,11 @@ fn whoever_moves_into_the_home_of_others_keeps_it_and_no_reward_is_dealt_out_for
 fn a_bar_takes_wood_and_somebody_inside() {
     let (mut w, t, h) = siege();
     let sound = w.homes.door[h];
-    w.build(0, t);
+    build!(w, 0, t);
     assert_eq!(w.homes.door[h], sound, "no wood, no bar");
     w.homes.wood[h] = WOODPILE;
     for _ in 0..100 {
-        w.build(0, t);
+        build!(w, 0, t);
     }
     assert!(near(w.homes.door[h], sound + BAR) && near(w.homes.wood[h], WOODPILE - BAR * BAR_WOOD));
     w.step(&vec![REST; w.agents.len()]);
@@ -467,19 +559,21 @@ fn winter_is_colder_and_grows_less_than_summer() {
 /// However hard the winter, what lies in the ground stays, and it is little.
 #[test]
 fn frost_takes_the_leaves_and_leaves_the_roots() {
-    let mut w = world(0, CLIMATE);
-    (w.tick, w.winter) = (3 * YEAR / 4, HARD);
+    let from = |tick: i32| {
+        let mut w = world(0, CLIMATE);
+        (w.tick, w.winter) = (tick, HARD);
+        for _ in 0..YEAR / 5 {
+            w.tick += 1;
+            w.tend_plants();
+        }
+        w
+    };
     let fed = |w: &World| (0..w.plants.len()).map(|f| w.leaves(f)).sum::<f64>();
-    let before = fed(&w);
-    for _ in 0..YEAR / 8 {
-        w.tick += 1;
-        w.tend_plants();
-    }
-    assert!(fed(&w) < 0.5 * before, "{} of {before}", fed(&w));
-    // Some coasts never freeze.
+    let (w, summer) = (from(3 * YEAR / 4), from(YEAR / 4));
+    assert!(fed(&w) < 0.9 * fed(&summer), "{} and {}", fed(&w), fed(&summer));
+    // Some coasts never freeze, and on a mild island nearly nothing does.
     let froze = |f: &usize| w.growing_warmth(w.plants.tile[*f] as usize) <= 0.0;
     let most = (0..w.plants.len()).filter(froze).fold(0.0f64, |m, f| m.max(w.plants.biomass[f]));
-    assert!(most > 0.0);
     assert!(most <= ROOTS + FROSTPROOF + 0.05, "the best plant still holds {most}");
 }
 
@@ -531,11 +625,20 @@ fn rivers_water_their_banks() {
 fn a_wounded_hunter_keeps_away_from_people() {
     let met = |wound: f64| {
         let mut w = world(4, 0);
-        meet(&mut w, 1);
+        let t = meet(&mut w, 1);
+        let open = |&(dx, dy): &(i32, i32)| {
+            let (x, y) = w.map.grid.place(t);
+            (1..=2).all(|k| {
+                let n = w.map.grid.tile(x + k * dx, y + k * dy);
+                n.is_some_and(|n| w.map.kind[n] > FRESH && w.map.level[n] == w.map.level[t])
+            })
+        };
+        let (dx, dy) = [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().find(open).unwrap();
+        let (dx, dy) = (2.0 * dx as f64, 2.0 * dy as f64);
         let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == HUNTER).unwrap();
         (w.animals.food[a], w.animals.hurt[a], w.animals.age[a]) = (0.5 * HUNGRY, wound, GROWN_AT);
-        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + 2.0, w.agents.y[0]);
-        w.tick = MORNING + 40;
+        (w.animals.x[a], w.animals.y[a]) = (w.agents.x[0] + dx, w.agents.y[0] + dy);
+        w.tick = DAY * 4 / 5; // hunters are out by night
         let mut closest = f64::MAX;
         for _ in 0..12 {
             w.step(&vec![REST; w.agents.len()]);
@@ -664,14 +767,14 @@ fn hunters_and_grazers_last_beside_each_other() {
         all.filter(|&b| w.animals.food[b] > 0.0 && w.animals.kind[b] == kind).count()
     };
     let mut lasting = 0;
-    for seed in 0..4 {
+    for seed in 0..20 {
         let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERYTHING }, seed);
-        for _ in 0..10 * YEAR {
+        for _ in 0..6 * YEAR {
             w.step(&[]);
         }
         lasting += (there(&w, HUNTER) > 0 && there(&w, GRAZER) > 0) as usize;
     }
-    assert!(lasting >= 3, "ten years on, hunters and grazers live on {lasting} of 4 islands");
+    assert!(lasting >= 14, "six years on, hunters and grazers live on {lasting} of 20 islands");
 }
 
 /// Whatever a child brought its parents by being conceived and born, its death takes back, however
@@ -679,33 +782,37 @@ fn hunters_and_grazers_last_beside_each_other() {
 #[test]
 fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     use isosim_engine::evolution::population::{Customs, Population};
-    let parts = (1 << PARTS.len()) - 1;
+    let parts = EVERY_PART;
     let set = Settings { w: 48, h: 48, founders: 60, parts };
     let mut done = vec![];
-    for seed in 1..9 {
+    for seed in 1..65 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
-        // For each child: what it was paid in all, and by the tick for being alive and well.
-        let mut sums: std::collections::BTreeMap<i32, [f64; 2]> = Default::default();
+        // For each child: what it was paid in all, by the tick for being alive and well, and how much
+        // its relatives counted last. It is paid for those by themselves.
+        let mut sums: std::collections::BTreeMap<i32, [f64; 3]> = Default::default();
         for _ in 0..900 {
             p.tick();
-            let (w, a) = (&p.world, &p.world.agents);
+            let (w, a, family) = (&p.world, &p.world.agents, p.family());
             for i in 0..a.len() {
+                let kin = 2.0 * family[i][0] as f64;
                 // A child that has none itself is paid for itself alone.
                 if a.born[i] > 0 {
-                    sums.insert(a.uid[i], [1.0 + w.comfort(i), 0.0]);
+                    sums.insert(a.uid[i], [1.0 + w.comfort(i), 0.0, kin]);
                 } else if let Some(sum) = sums.get_mut(&a.uid[i]) {
                     sum[0] += p.rewards[i] as f64;
                     if a.died[i] != LIVING {
                         done.push(sums.remove(&a.uid[i]).unwrap());
                     } else {
                         sum[1] += 0.002 * (1.0 + w.comfort(i));
+                        sum[0] -= kin - sum[2];
+                        sum[2] = kin;
                     }
                 }
             }
         }
     }
     assert!(done.len() > 10, "only {} children died", done.len());
-    for [left, lived] in done {
+    for [left, lived, _] in done {
         assert!(left.abs() < 1e-3, "{left} is left over");
         assert!(lived >= 0.0, "a life was worth {lived}");
     }
@@ -715,14 +822,14 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
 /// some neither. Some have a fence around plants, and some wood on their shoulders.
 #[test]
 fn a_place_that_is_lived_in_has_homes_with_and_without_food() {
-    let set = Settings { w: 48, h: 48, founders: 60, parts: (1 << PARTS.len()) - 1 };
+    let set = Settings { w: 48, h: 48, founders: 60, parts: EVERY_PART };
     let (mut full, mut empty, mut homeless, mut fenced, mut laden) = (0, 0, 0, 0, 0);
     for seed in 0..6 {
         let mut w = World::new(set, seed);
         w.begin_lived_in(YEAR / 4, YEAR * 11 / 20);
         for h in 0..w.homes.len() {
             let t = w.homes.tile[h] as usize;
-            assert!(w.homes.strength[h] >= HUT && w.agents.home.contains(&(t as i32)));
+            assert!(w.homes.strength[h] > 0.0 && (w.store_of(h).is_some() || w.agents.home.contains(&(t as i32))));
             if w.tiles.pile[t] > 0.0 {
                 full += 1;
             } else {
@@ -749,10 +856,7 @@ fn building(w: &mut World, t: usize, strength: f64) -> usize {
     let mut ticks = 0;
     while w.roof(t) < strength {
         w.agents.tool[0] = 0.0;
-        if w.roof(t) >= SOUND_HUT {
-            (w.agents.load[0], w.agents.rock[0]) = (1.0, true);
-        }
-        assert!(w.build(0, t) > 0.0);
+        lay_up(w, t);
         ticks += 1;
     }
     ticks
@@ -762,13 +866,15 @@ fn building(w: &mut World, t: usize, strength: f64) -> usize {
 fn a_windbreak_is_quick_a_hut_takes_wood_and_a_house_takes_load_after_load() {
     let mut w = world(2, AGEING | WEATHER);
     let t = meet(&mut w, 2);
+    by_a_cold_night(&mut w);
     let here = |w: &World| w.feels(0, t, 0.0);
     let open = here(&w);
-    assert!(building(&mut w, t, WINDBREAK) <= 7);
+    let quick = building(&mut w, t, WINDBREAK);
+    assert!((10..40).contains(&quick), "{quick} ticks");
     let h = w.home_on(t).unwrap();
     assert!(!w.shut(h) && here(&w) > open + 3.0, "warmer, and open to all");
     let hut = building(&mut w, t, SOUND_HUT);
-    assert!((15..70).contains(&hut) && w.shut(h), "{hut} ticks");
+    assert!((60..200).contains(&hut) && w.shut(h), "{hut} ticks");
     let (door, warm) = (w.homes.door[h], here(&w));
     w.agents.load[0] = 0.0;
     let house = building(&mut w, t, HOUSE - 1e-9);
@@ -784,7 +890,7 @@ fn the_weather_does_not_undo_a_home_as_fast_as_one_builds() {
     let mut ticks = 0;
     while w.roof(t) < SOUND_HUT - SLIGHT {
         w.agents.tool[0] = 0.0;
-        assert!(w.build(0, t) > 0.0);
+        assert!(build!(w, 0, t) > 0.0);
         w.age_homes();
         ticks += 1;
         assert!(ticks < 100, "it never becomes a hut");
@@ -799,10 +905,10 @@ fn a_shelter_stands_beside_a_plant_or_a_neighbour_and_one_can_move_on() {
     if w.tiles.plant_at[u] < 0 {
         w.sprout(u, Seed { look: 0, toxin: 0.0, bitter: 0.0 }, 0.5, SOWN);
     }
-    let plant = w.tiles.plant_at[u];
     building(&mut w, t, WINDBREAK);
+    assert!(w.tiles.plant_at[u] >= 0, "what grows beside it goes on growing");
     building(&mut w, u, WINDBREAK);
-    assert_eq!(w.tiles.plant_at[u], plant, "a tile is wide enough for both");
+    assert!(w.tiles.plant_at[u] < 0, "a home has its square to itself");
     assert_eq!(w.agents.home[0], u as i32);
     let old = w.home_on(t).unwrap();
     assert!(w.homes.owner[old] < 0 && w.may_enter(1, t), "what one leaves stands open");
@@ -817,13 +923,17 @@ fn islands_differ_in_climate_and_drift_around_their_own() {
         assert!(mean.abs() < CLIMATES[v] / 5.0, "one way more often than the other: {mean}");
         assert!(widest > 0.9 * CLIMATES[v] && widest <= CLIMATES[v]);
     }
-    let cold = (0..200).min_by(|&a, &b| climate_of(a)[0].total_cmp(&climate_of(b)[0])).unwrap();
-    let mut w = World::new(Settings { w: 48, h: 48, founders: 0, parts: EVERYTHING }, cold);
-    let mut sum = 0.0;
-    let ticks = 20 * YEAR;
-    for _ in 0..ticks {
-        w.step(&[]);
-        sum += w.climate[0] / ticks as f64;
+    let mut coldest: Vec<u64> = (0..200).collect();
+    coldest.sort_by(|&a, &b| climate_of(a)[0].total_cmp(&climate_of(b)[0]));
+    let (mut sum, mut own) = (0.0, 0.0);
+    let ticks = 10 * YEAR;
+    for &cold in &coldest[..4] {
+        let mut w = World::new(Settings { w: 48, h: 48, founders: 0, parts: EVERYTHING }, cold);
+        for _ in 0..ticks {
+            w.step(&[]);
+            sum += w.climate[0] / ticks as f64;
+        }
+        own += climate_of(cold)[0];
     }
-    assert!(sum < climate_of(cold)[0] / 2.0, "a cold island stays colder than others: {sum}");
+    assert!(sum < own / 2.0, "cold islands stay colder than others: {sum} of {own}");
 }

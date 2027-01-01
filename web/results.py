@@ -180,7 +180,7 @@ def beats(j):
         title = f"{who} about as many people alive as hand-written rules"
     islands = len({(r["size"], r["seed"]) for r in j.of("rules")})
     many = f"Each dot is one of {len(trained)} separate trainings. " if not one else "One training so far, so the luck of a training is not in the ranges. "
-    note = f"{many}{islands} islands that no brain was trained on, four years each. Thin lines: 95% ranges."
+    note = f"{many}{islands} islands that no brain was trained on, a year of six days each. Thin lines: 95% ranges."
     return {"kind": "dots", "title": title, "note": note, "xName": "People alive for every 100 who landed", "rows": rows}
 
 

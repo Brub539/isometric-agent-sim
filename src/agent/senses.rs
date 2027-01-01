@@ -36,12 +36,20 @@ pub fn direction(dx: f64, dy: f64) -> usize {
     }
 }
 
-/// A tile near by, what there is on it, and which jobs could be done there.
+/// A tile near by, what there is on it, and which goals could be about it.
 #[derive(Clone)]
 pub struct Near {
     pub tile: u32,
     pub place: [f32; PLACE],
-    pub can: [bool; JOBS],
+    pub can: [bool; ON_GROUND.len()],
+}
+
+/// A piece of work that others offer: the row of the job, its goal, and the place in the same words as any.
+#[derive(Clone)]
+pub struct Offer {
+    pub job: u32,
+    pub goal: u8,
+    pub place: [f32; PLACE],
 }
 
 /// The numbers a mind receives, and the row of the nearest forager in each place.
@@ -58,8 +66,12 @@ pub struct Senses {
     /// The tiles near by that something could be done to, described like places. Empty for whoever
     /// carries nothing and stands beside no wall.
     pub near: Vec<Near>,
+    /// Work that somebody offers.
+    pub work: Vec<Offer>,
     /// The row of the animal that one could run after, or -1.
     pub prey: i32,
+    /// The goal that one is at.
+    pub at: u8,
 }
 
 impl Default for Senses {
@@ -72,7 +84,9 @@ impl Default for Senses {
             faces: -1,
             goals: [-1; PLACES],
             near: vec![],
+            work: vec![],
             prey: -1,
+            at: IDLE,
         }
     }
 }
@@ -92,14 +106,14 @@ impl World {
 
     /// Squared distance to a point if i can see the tile it is on.
     #[inline(always)]
-    pub(super) fn sees(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
+    pub(crate) fn sees(&self, i: usize, x: f64, y: f64, reach: f64) -> Option<f64> {
         let (px, py) = (self.agents.x[i], self.agents.y[i]);
         let d2 = (x - px) * (x - px) + (y - py) * (y - py);
         if d2 > reach * reach {
             return None;
         }
         let (dx, dy) = (x as i32 - px as i32, y as i32 - py as i32);
-        self.views.clear(self.tile(i), dx, dy).then_some(d2)
+        self.views.clear(self.ground(i), dx, dy).then_some(d2)
     }
 
     /// Is there anything between two tiles that hides one from the other? It says nothing of how far.
@@ -131,7 +145,7 @@ impl World {
         self.reach_out(i, out);
         self.feel_animals(i, &mut out.me);
         self.feel_pail(i, out);
-        self.look_near(i, here, out);
+        self.look_for_ground(i, here, out);
     }
 
     /// Whom the hands of i would feed, and whom or what they would strike.
@@ -181,13 +195,19 @@ impl World {
         if let Some((_, food)) = self.within_reach(i, here) {
             spot[P_PLANT + food.look as usize] = shown(food.amount as f32);
         }
+        if self.knows_pit(i, here) {
+            spot[P_STORE] = self.tiles.pit[here].min(1.0) as f32;
+        }
         spot[P_WATER] = self.drinks_from(i, here).is_some() as u8 as f32;
         spot[P_FIRE] = (self.tiles.fire[here] > 0) as u8 as f32;
         spot[P_UNDERFOOT] = 1.0;
         spot[P_WOOD] = self.map.wood_at(here) as u8 as f32;
         spot[P_HOME] = self.things[here].home;
+        self.see_mine(here, 1.0, spot);
         self.describe_ground(here, 1.0, spot);
         self.see_walls(here, here, 1.0, spot);
+        self.see_ground(i, here, here, 1.0, spot);
+        self.see_grain(here, 1.0, spot);
         if let Some(h) = self.home_on(here) {
             spot[P_GUARDS] = self.guarded(h);
             spot[P_RAIDED] = self.raided(h) as u8 as f32;
@@ -202,7 +222,7 @@ impl World {
     }
 
     /// What i knows of forager j at a glance.
-    pub(super) fn describe(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
+    pub(crate) fn describe(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
         let a = &self.agents;
         let marks = [
             (P_FORAGER, true),
@@ -218,8 +238,20 @@ impl World {
         for (k, _) in marks.into_iter().filter(|m| m.1) {
             raise(place, k, near);
         }
+        if self.parent_of(i, j) {
+            raise(place, P_CRIES, near * self.cries(j));
+        }
         self.see_arms(i, j, near, place);
         self.recognise(i, j, near, place);
+    }
+
+    /// How loud j cries: a child does so when it is less than half full, the hungrier the louder.
+    pub(crate) fn cries(&self, j: usize) -> f32 {
+        let a = &self.agents;
+        if !self.set.has(GROUPS) || a.age[j] >= ADULT || a.energy[j] <= 0.0 {
+            return 0.0;
+        }
+        (1.0 - 2.0 * (a.energy[j] + a.broth[j]) / a.cap[j]).max(0.0) as f32
     }
 
     fn see_who_is_here(&self, i: usize, out: &mut Senses) {
@@ -271,6 +303,13 @@ impl World {
         o[S_LIGHT] = lit as f32;
         o[S_SEASON] = self.warm_days() as f32;
         o[S_TURNS] = self.turning() as f32;
+        o[S_SUN] = self.sun_side() as f32;
+        if self.set.has(NIGHT) {
+            let hour = (self.tick % DAY) as f64 / DAY as f64;
+            o[S_HOUR] = hour as f32;
+            o[S_UNTIL_DARK] = (DAYLIGHT - hour).max(0.0) as f32;
+            o[S_UNTIL_LIGHT] = if hour < DAYLIGHT { 0.0 } else { (1.0 - hour) as f32 };
+        }
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
         o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
@@ -284,6 +323,11 @@ impl World {
         o[S_SOAKED] = a.soaked[i] as f32;
         o[S_ONE] = 1.0;
         o[S_TIMBER] = if a.rock[i] { 0.0 } else { a.load[i] as f32 };
-        o[S_ROCK] = if a.rock[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_ROCK] = if a.rock[i] && !a.ore[i] && !a.earth[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_ORE] = if a.rock[i] && a.ore[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_EARTH] = if a.rock[i] && a.earth[i] { a.load[i] as f32 } else { 0.0 };
+        o[S_CUT] = if a.load[i] > 0.0 { a.cut[i] as f32 } else { 0.0 };
+        o[S_IRON] = a.iron[i] as f32;
+        o[S_POINTS] = (a.points[i] / QUIVER) as f32;
     }
 }

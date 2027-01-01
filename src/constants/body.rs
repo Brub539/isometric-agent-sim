@@ -1,12 +1,14 @@
 //! Bodies: energy, water, warmth, genes and illness.
 
 /// Ticks of body time [scaled].
-pub const LIFE_YEAR: i32 = 60;
+pub const LIFE_YEAR: i32 = 120;
 /// Nobody gets older than 130 years. Almost nobody gets near: see the odds of dying below.
 pub const MAX_AGE: i32 = 130 * LIFE_YEAR;
 /// 14 years.
 pub const ADULT: i32 = 14 * LIFE_YEAR;
 
+/// How much more a body can store than one day takes [chosen; real: weeks].
+pub const FAT: f64 = 3.2;
 /// Units a tick: Kleiber, 3.4 W x 60 kg^0.75 = 73 W [real].
 pub const BASAL_COST: f64 = 0.158;
 /// Units a tile: 2.5 J per kg and metre on the level [real: Minetti 2002].
@@ -23,29 +25,35 @@ pub const CURRENT: f64 = 0.04;
 /// start, growing 8.6% a year, which doubles it every 8.1 years.
 pub const GOMPERTZ_START: f64 = 1.47e-4 / LIFE_YEAR as f64;
 /// The exponential of 0.086 / LIFE_YEAR.
-pub const GOMPERTZ_GROWTH: f64 = 1.0014343610465155;
+pub const GOMPERTZ_GROWTH: f64 = 1.000716923533581;
 /// The odds of dying stop rising near 105 years, at one in two each year [real: Barbi et al. 2018].
 pub const OLDEST_ODDS: f64 = 0.7 / LIFE_YEAR as f64;
 /// Tiredness gained walking, and lost resting if nobody needs sleep, per tick [chosen].
-pub const TIRING: f64 = 1.0 / 400.0;
+pub const TIRING: f64 = 1.0 / 1600.0;
 pub const RESTING: f64 = 1.0 / 150.0;
 /// Tiredness gained awake and lost in good sleep, per tick: with half a day's walking that makes
 /// about six hours of sleep a day [real: 5.7 to 7.1 among foragers, Yetish et al. 2015].
-pub const WEARYING: f64 = 1.0 / 800.0;
-pub const SLEEPS_OFF: f64 = 1.0 / 130.0;
+pub const WEARYING: f64 = 1.0 / 1500.0;
+pub const SLEEPS_OFF: f64 = 1.0 / 260.0;
 /// Of a fatal wound, per tick [chosen], and how many times that asleep and awake.
 pub const HEALING: f64 = 1.0 / 500.0;
 pub const HEALS_ASLEEP: f64 = 2.0;
 pub const HEALS_AWAKE: f64 = 0.5;
 /// Nobody can fall asleep who is less tired than this.
-pub const DROWSY: f64 = 0.35;
+pub const DROWSY: f64 = 0.5;
+/// The same in the dark, which makes one sleepy [real: foragers sleep by night; the size is chosen].
+pub const DROWSY_IN_THE_DARK: f64 = 0.0;
 /// Ticks of a cycle of sleep [real: about 90 minutes]. Whoever sleeps through one lives there.
-pub const SLEEP_CYCLE: i32 = 25;
+pub const SLEEP_CYCLE: i32 = 40;
 /// What is left of good sleep in pouring rain, and where one shivers as hard as one can.
 pub const WET_SLEEP: f64 = 0.4;
 pub const COLD_SLEEP: f64 = 0.5;
-/// What a sleeping body burns next to one that is awake and still [real: about 0.8].
-pub const ASLEEP_COST: f64 = 0.8;
+/// What a sleeping body burns next to one that is awake and still, by day [real: about 0.8] and by
+/// night [chosen]. A year has only six nights here, so each stands for more than a hundred real ones. At 0.8 a night's sleep would cost up to
+/// half of all reserves. Now it costs a few hundredths, and a real one about one. Shivering comes on
+/// top in full, so a cold bed is still dear.
+pub const NAP_COST: f64 = 0.8;
+pub const ASLEEP_COST: f64 = 0.1;
 /// Poison cleared a tick, and the harm and the energy that one unit of it costs a tick.
 pub const POISON_OUT: f64 = 0.01;
 pub const POISON_HARM: f64 = 0.004;
@@ -61,14 +69,18 @@ pub const BARE_CRITICAL: f64 = 27.0;
 pub const COAT_GAIN: f64 = 8.0;
 /// C above the critical temperature before sweating starts.
 pub const COMFORT: f64 = 8.0;
-/// Most extra heat, in multiples of the basal rate.
-pub const SHIVER: f64 = 1.2;
+/// Most extra heat, in multiples of the basal rate [real: shivering reaches about five times the rate
+/// at rest].
+pub const SHIVER: f64 = 4.0;
 /// C that the core loses in a tick for each multiple of the basal rate it falls short.
 pub const CHILLING: f64 = 0.10;
 /// C that it wins back in a tick.
 pub const WARMING: f64 = 0.01;
 /// C, how much colder it feels in water, or with a wet skin.
 pub const WET_CHILL: f64 = 6.0;
+/// C, how much colder it feels to whoever sleeps on the bare ground [real: a body loses up to a half
+/// more heat lying on cold earth than on bedding; the size is chosen].
+pub const BARE_GROUND: f64 = 5.0;
 /// C, how much colder the wind of a storm feels where nothing breaks it.
 pub const WIND_CHILL: f64 = 4.0;
 /// Ticks of storm until one is wet through, and to dry again, in the air and by a fire.
@@ -91,6 +103,12 @@ pub const SWEAT: f64 = 0.02;
 pub const DRINK: f64 = 8.0;
 /// Of a fatal wound, per tick with no water left.
 pub const PARCHED: f64 = 0.01;
+
+/// C that a body at work warms itself [real: the size is chosen].
+pub const WORK_WARMS: f64 = 6.0;
+/// How much of its pace and skill a body loses for each C too hot: about half in the sun of a hot noon
+/// [real: Foster et al. 2021].
+pub const HEAT_SLOWS: f64 = 0.06;
 
 /// Genes of the body, each from 0 to 1. Every one has a price, so none has a best value everywhere.
 /// HACNS1 makes limbs that climb cheaply but burn more.

@@ -2,6 +2,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::sunlight::brightness;
 
 impl World {
     /// Mass and room for fat, by age and genes.
@@ -13,7 +14,9 @@ impl World {
         let x = (age as f64 / (80 * LIFE_YEAR) as f64).min(1.0);
         let q = 1.0 - x;
         self.agents.mass[i] = mass;
-        self.agents.cap[i] = mass * (45.0 + 55.0 * (x * q * q * q * q / 0.08192));
+        // A small body burns more for its size [real: Kleiber 1932], and carries more fat for it.
+        let fat = FAT * (0.25 + 0.75 * grown).powf(-0.25);
+        self.agents.cap[i] = mass * fat * (45.0 + 55.0 * (x * q * q * q * q / 0.08192));
     }
 
     /// Kleiber: the resting rate goes with mass to the power 3/4.
@@ -31,16 +34,30 @@ impl World {
     pub fn feels(&self, i: usize, t: usize, lit: f64) -> f64 {
         let fire = self.fire_near(self.agents.x[i], self.agents.y[i]);
         let wet = if self.swims(t) { 1.0 } else { self.agents.soaked[i] };
-        self.air(t, lit)
-            + gives(&HOME_WARMTH, self.roof(t))
+        // Whoever lies on the bare ground loses heat to it. Under a roof there is bedding.
+        let lies = self.agents.asleep[i] > 0 && !self.agents.carried[i];
+        let ground = if lies { BARE_GROUND * (1.0 - self.roof(t)).max(0.0) } else { 0.0 };
+        let air = self.air(t, lit) - ground;
+        // Walls and bedding keep warmth in when it is cold, and the sun out when it is hot.
+        let walls = gives(&HOME_WARMTH, self.roof(t)).min((20.0 - air).max(0.0));
+        let still = matches!(self.agents.last_action[i], REST | SLEEP);
+        let works = if self.agents.asleep[i] <= 0 && !still { WORK_WARMS } else { 0.0 };
+        self.sunshine(t) + works + air + walls
             + if self.roof(t) > 0.0 { 0.0 } else { self.lee(t) }
             + if fire { FIRE_WARMTH + gives(&HEARTH, self.roof(t)) } else { 0.0 }
             - WET_CHILL * wet
             - WIND_CHILL * self.pours_on(t) * (1.0 - self.lee(t) / (LEE + 3.0 * LEE_ASIDE))
     }
 
+    /// How much of its usual work i gets done in this heat [real: about half in the sun of a hot noon,
+    /// Foster et al. 2021].
+    pub fn vigour(&self, i: usize) -> f64 {
+        let over = self.feels(i, self.tile(i), self.light()) - self.critical(i) - COMFORT;
+        1.0 / (1.0 + HEAT_SLOWS * over.max(0.0))
+    }
+
     pub fn swims(&self, t: usize) -> bool {
-        self.map.kind[t] == SEA || self.tiles.wet[t]
+        (self.map.kind[t] == SEA || self.tiles.wet[t]) && !self.map.floored(t)
     }
 
     /// How much of a storm reaches tile t, from 0 to 1. Trees break half of it, a hut all.
@@ -82,7 +99,8 @@ impl World {
 
     /// Whoever is tired enough falls asleep.
     pub fn can_sleep(&self, i: usize, t: usize) -> bool {
-        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= DROWSY
+        let drowsy = if self.light() < 0.05 { DROWSY_IN_THE_DARK } else { DROWSY };
+        self.set.has(SLEEPING) && !self.swims(t) && self.agents.tired[i] >= drowsy
     }
 
     /// Being awake tires, and only sleep makes up for it: well where it is warm and dry, badly where
@@ -112,7 +130,8 @@ impl World {
             || a.water[i] <= 0.0
             || a.energy[i] < 0.1 * a.cap[i]
             || raided;
-        let rested = a.tired[i] <= 0.0;
+        // In the dark people sleep on when they are rested.
+        let rested = a.tired[i] <= 0.0 && self.light() >= 0.05;
         // A whole cycle has gone by, and the next one begins.
         let whole = a.asleep[i] == 1;
         let left = if whole { SLEEP_CYCLE } else { a.asleep[i] - 1 };
@@ -143,6 +162,11 @@ impl World {
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
             self.agents.water[i] -= SWEAT * (air - low - COMFORT);
+            // Heat tires whoever is awake in it.
+            if self.agents.asleep[i] <= 0 {
+                let more = WEARYING * (air - low - COMFORT) / 10.0;
+                self.agents.tired[i] = (self.agents.tired[i] + more).min(1.0);
+            }
         }
         if core < BODY_TEMPERATURE {
             core += WARMING;
@@ -180,7 +204,9 @@ impl World {
         self.get_wet(i, t);
         let extra = self.keep_warm(i, t, lit);
         self.sleep(i, t, extra);
-        let still = if self.agents.asleep[i] > 0 { ASLEEP_COST } else { 1.0 };
+        let night = 1.0 - brightness(self.tick);
+        let asleep = NAP_COST + (ASLEEP_COST - NAP_COST) * night;
+        let still = if self.agents.asleep[i] > 0 { asleep } else { 1.0 };
         let mut cost = rate * (still + extra);
         if self.agents.pregnant[i] > 0 {
             cost += MOTHER_COST / PREGNANCY as f64;

@@ -16,11 +16,6 @@ impl World {
         close || self.agents.line[i] == self.agents.line[j] && self.knows(i, j) >= KNOWN
     }
 
-    /// Would i shoot at j when it shoots at strangers?
-    pub fn strange(&self, i: usize, j: usize) -> bool {
-        !self.ours(i, j) && !(self.set.has(GROUPS) && self.knows(i, j) >= KNOWN)
-    }
-
     /// Signs of people i knows, itself among them, and of strangers in the block of tile t.
     pub fn signs_for(&self, i: usize, t: usize) -> (f32, f32) {
         let (mut no_ours, mut no_theirs) = (1.0, 1.0);
@@ -56,6 +51,27 @@ impl World {
     pub(super) fn recognise(&self, i: usize, j: usize, near: f32, place: &mut [f32; PLACE]) {
         if self.set.has(GROUPS) {
             raise(place, P_KNOWN, near * self.knows(i, j));
+            if self.tick - self.agents.hit_at[j] < OUTCRY {
+                raise(place, P_WRONGED, near);
+            }
+            raise(place, P_WRONGS, near * self.wrongs(i, j));
         }
+    }
+
+    /// Did j just strike somebody, or help itself to what grows on the land of i? From 0 to 1, the more the better i
+    /// knows whom it hit, or the plainer it is whose land that is.
+    pub(super) fn wrongs(&self, i: usize, j: usize) -> f32 {
+        let took = usize::try_from(self.agents.took[j]).ok();
+        let loss = match took.filter(|_| self.tick - self.agents.took_at[j] < OUTCRY) {
+            Some(t) => self.loss_of(i, j, t),
+            None => 0.0,
+        };
+        let hit = usize::try_from(self.agents.hits[j]).ok().filter(|&k| k != i);
+        let blow = match hit.filter(|_| self.tick - self.agents.hits_at[j] < OUTCRY) {
+            Some(k) if self.akin(i, k) => 1.0,
+            Some(k) => 0.2 + 0.8 * self.knows(i, k),
+            None => 0.0,
+        };
+        loss.max(blow)
     }
 }

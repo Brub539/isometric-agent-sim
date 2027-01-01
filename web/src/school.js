@@ -2,6 +2,7 @@
 // are. What the teachers do among themselves is in teacher.js; this side hires them, hears of every round, and
 // goes on with fewer when one is lost.
 
+import { onThePage } from "./alone.js";
 import { teacher } from "./teacher.js";
 
 const ROUND = { enough: 12_000, looks: 4, part: 2_000, rate: 0.002, drift: 0.1, slice: 25 }; // decisions, times that each is looked at, how many one step of learning looks at, how large that step is, how different choices may become before learning from a round stops, ticks that an island lives on at a time
@@ -26,17 +27,6 @@ const breathe = `(() => {
   });
 })()`;
 
-/** The same thing without a worker, for pages that may not have any. It holds the page up a little. */
-function onThePage() {
-  const port = { postMessage: (data) => worker.onmessage({ data }) };
-  teacher(port, () => new Promise((go) => setTimeout(go, 8)));
-  const worker = {
-    postMessage: (data) => setTimeout(() => port.onmessage?.({ data })),
-    terminate: () => (port.postMessage = port.onmessage = () => {}),
-  };
-  return worker;
-}
-
 const finite = (numbers) => numbers.every(Number.isFinite);
 
 /** Some engines, each in a worker. `hear(k, message)` hears all they say, `lost()` that one of them is gone. */
@@ -49,7 +39,7 @@ class Crew {
       this.all = Array.from({ length: count }, () => new Worker(this.url));
     } catch {
       this.alone = true;
-      this.all = [onThePage()];
+      this.all = [onThePage((port) => teacher(port, () => new Promise((go) => setTimeout(go, 8))))];
     }
     this.all.forEach((worker, k) => {
       worker.onmessage = ({ data }) => {

@@ -49,7 +49,7 @@ const HUNTS: usize = 16;
 /// Ticks without a blow after which whoever tried to break in has given up.
 const GIVEN_UP: i32 = 40;
 
-/// Days that an exam lasts: four years of seasons.
+/// Days that an exam lasts: two years of seasons.
 pub const LONG: u64 = 12;
 /// Tiles across an island, and people who land there.
 const SIZE: usize = 64;

@@ -3,12 +3,11 @@
 // fence, a palisade, a stone wall, a gate or a tower. What a blow has taken from it is missing.
 
 import { Model, Rows } from "./gl.js";
-import { RISE } from "./land.js";
 import { Solid, own, programs } from "./solids.js";
 
 const WORK = 16; // numbers for each part
 const REACH = 0.5; // tiles that an arm reaches from the middle of its tile
-export const LIFT = RISE / 2; // tiles that each load raises a wall, as in the engine
+export const LIFT = 0.27; // tiles that each load raises a wall
 const MOST = 6; // loads on a tile
 const COURSE = LIFT / 2; // height of a row of stones
 const LEAF = 0.78; // height of a door, where the wall is high enough
@@ -233,15 +232,17 @@ export class Works {
   gather(view, dt) {
     this.kinds.forEach(({ rows }) => rows.clear());
     for (const piece of view.layout.look(view, dt)) if (view.camera.sees(piece.x, piece.y)) this.add(view, piece);
-    this.kinds.forEach(({ model, rows }) => model.load(rows));
+    this.kinds.forEach(({ model, rows }) => model.load(rows, view.camera));
   }
 
   /** One raised tile, see layout.js. */
-  add({ land }, piece) {
+  add({ land, now }, piece) {
     const { x, y, stone, wood, arms, straight, gate, tower, colour, jolt, open, door } = piece;
     const high = land.at(x, y);
     const put = (kind, way, rise, long, dress = [1, 1, 1], first = stone) =>
       kind.rows.add(x, high, y, 1, ...dress, way, first, wood, rise, long, jolt, open, door, 0);
+    // In a straight line of wall one door across it is enough. Around a home or by itself it goes all around.
+    if (gate && straight && now.home[piece.t] < 0) return put(this.gates, arms[0][0], 0, 1);
     if (gate) return this.surround(land, piece);
     if (tower) {
       if (stone > 0.1) put(this.shafts, 0, 0, 1);
@@ -255,11 +256,10 @@ export class Works {
     }
     for (const [way, long] of arms) {
       const far = REACH * long;
-      const rise = land.at(x + far * Math.cos(way), y - far * Math.sin(way)) - high;
-      if (low) put(this.fences, way, rise, long);
+      if (low) put(this.fences, way, 0, long);
       else {
-        if (stone > 0.1) put(this.stones, way, rise, long);
-        if (wood > 0.1) put(this.logs, way, rise, long);
+        if (stone > 0.1) put(this.stones, way, 0, long);
+        if (wood > 0.1) put(this.logs, way, 0, long);
       }
     }
   }
@@ -284,11 +284,10 @@ export class Works {
         }
         corners.add(corner);
         if (opens) continue;
-        const rise = land.at(cx, cy) - land.at(u, v);
-        if (low) put(this.fences, u, v, towards, rise, 2 * EDGE);
+        if (low) put(this.fences, u, v, towards, 0, 2 * EDGE);
         else {
-          if (stone > 0.1) put(this.stones, u, v, towards, rise, 2 * EDGE);
-          if (wood > 0.1) put(this.logs, u, v, towards, rise, 2 * EDGE);
+          if (stone > 0.1) put(this.stones, u, v, towards, 0, 2 * EDGE);
+          if (wood > 0.1) put(this.logs, u, v, towards, 0, 2 * EDGE);
         }
       }
     }
@@ -299,7 +298,7 @@ export class Works {
     for (const { programs: pair, model } of this.kinds) {
       if (!model.copies) continue;
       (scene.shading ? pair.shade : pair.lit).use({ ...scene, clearing, snowy: 1 });
-      model.draw();
+      model.draw(scene);
     }
   }
 }

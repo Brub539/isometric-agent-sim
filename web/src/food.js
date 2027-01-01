@@ -3,7 +3,7 @@
 
 import { Model, Rows } from "./gl.js";
 import { COPY, STANDING, Solid, around, own, programs } from "./solids.js";
-import { rgb } from "./theme.js";
+import { mix, rgb } from "./theme.js";
 
 /** What each of the eight looks of plant bears. */
 export const FRUIT = [
@@ -12,8 +12,8 @@ export const FRUIT = [
 const MEAT = "#b8434a";
 /** The colour of food by its look, from 0 to 1. The last is meat. */
 export const FOOD = [...FRUIT, MEAT].map((hex) => rgb(hex).map((c) => c / 255));
+const GRAIN = [0.89, 0.7, 0.26]; // the colour of a heap of dry grain
 const SIZE = 0.17; // of a heap that holds one unit of biomass, in tiles
-const CORNER = 0.74; // tiles from the middle of a home to its corner
 
 function heap() {
   const solid = new Solid();
@@ -32,28 +32,25 @@ export class Food {
 
   gather({ now, land, moves, camera, standing }) {
     this.rows.clear();
-    if (camera.distant) return this.model.load(this.rows);
+    if (camera.distant) return this.model.load(this.rows, camera);
     now.places.pile.forEach((t) => {
       if (now.pile_look[t] < 0) return;
       const indoors = now.home[t] >= 0;
       const size = SIZE * Math.cbrt(now.pile[t]);
-      const way = land.outlook(t) + (3 * Math.PI) / 4; // to a corner at the back of the home
-      const home = standing.of(t);
-      const out = indoors ? (CORNER - size) * home.size : 0;
-      const [x, y] = [home.x + out * Math.sin(way), home.y + out * Math.cos(way)];
-      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...FOOD[now.pile_look[t]], t);
+      const [x, y] = indoors ? standing.store(t) : land.centre(t);
+      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, size, ...mix(FOOD[now.pile_look[t]], GRAIN, now.dry?.[t] ?? 0), t);
     });
     for (const { from, to, part, look } of moves.handovers()) {
       const [x, y] = [from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part];
       const high = land.at(x, y) + 0.3 + 0.35 * Math.sin(part * Math.PI);
       this.rows.add(x, high, y, 0.09, ...FOOD[look], 0);
     }
-    this.model.load(this.rows);
+    this.model.load(this.rows, camera);
   }
 
   draw(scene) {
     const program = scene.shading ? this.programs.shade : this.programs.lit;
     program.use({ ...scene, sway: 0, nearby: 1e4, clearing: [0, 0, 1, 0] });
-    this.model.draw();
+    this.model.draw(scene);
   }
 }

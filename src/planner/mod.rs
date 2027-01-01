@@ -1,6 +1,7 @@
 //! Foragers played by hand-written rules. They show what a skill or a fact is worth to someone who
 //! knows how to use it: the same rules are run with that skill and without it.
 
+pub mod hands;
 mod household;
 mod paths;
 mod skills;
@@ -41,6 +42,7 @@ const NEWBORN: Notes = Notes { tastes: [0.3; LOOKS], water: None, poison: 0.0, d
 
 pub struct Planner {
     notes: Vec<Notes>,
+    yields: Vec<hands::Yield>,
     rng: Rng,
     /// Skills of some families, and of all others.
     skills: [u32; 2],
@@ -52,7 +54,7 @@ pub struct Planner {
 
 impl Planner {
     pub fn new(seed: u64, skills: [u32; 2], share: f64) -> Self {
-        Planner { notes: vec![], rng: Rng::from_seed(seed ^ 0x5EED), skills, share, mine: 0 }
+        Planner { notes: vec![], yields: vec![], rng: Rng::from_seed(seed ^ 0x5EED), skills, share, mine: 0 }
     }
 
     /// Is this family of the first kind? Spreads them evenly over the numbers.

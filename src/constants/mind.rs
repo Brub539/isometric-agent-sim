@@ -1,7 +1,5 @@
 //! What a mind may do, what it is told, and the switches.
 
-use super::walls::NEAR_TILES;
-
 /// Rest, eight compass steps, then what mouth and hands can do right here.
 pub const REST: u8 = 0;
 /// Eats what lies or grows underfoot.
@@ -40,41 +38,22 @@ pub const HEW: u8 = 23;
 pub const POUR: u8 = 24;
 /// Eats out of the hand.
 pub const EAT_HELD: u8 = 25;
-pub const N_ACTIONS: usize = 26;
-/// What can be done to a tile near by that one chooses: to put down what one carries. It comes after
-/// all acts that need no such choice.
+/// Digs a load of earth out of the tile it stands on.
+pub const DIG: u8 = 26;
+/// Puts down the load that one carries, as a heap that anybody can take from.
+pub const PUT_DOWN: u8 = 27;
+pub const N_ACTIONS: usize = 28;
+/// What is done to a tile near by: to put down what one carries, or to set it into the ground as a pillar.
+/// These come after all acts that need no such choice.
 pub const LAY: u8 = N_ACTIONS as u8;
-pub const JOBS: usize = 1;
+pub const PROP: u8 = LAY + 1;
+/// Sets cuttings of green wood into the ground, where they take root.
+pub const SET_TREE: u8 = PROP + 1;
 
-/// What a choice stands for: something plain, or a job on one of the tiles near by.
-pub enum Choose {
-    Plain(usize),
-    /// The act, and which of the tiles.
-    Job(u8, usize),
-}
-
-/// The one place that knows in which order the choices come.
-#[inline(always)]
-pub fn chosen(c: usize) -> Choose {
-    match c.checked_sub(PLAIN) {
-        None => Choose::Plain(c),
-        Some(k) => Choose::Job(LAY + (k / NEAR_TILES) as u8, k % NEAR_TILES),
-    }
-}
-
-/// The choice of doing job j on the k-th tile near by.
-#[inline(always)]
-pub fn job_choice(j: usize, k: usize) -> usize {
-    PLAIN + j * NEAR_TILES + k
-}
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;
-/// Places that a mind can set out for, and all it can choose from: to rest, to go to one of them, or
-/// to do one of the acts after the eight steps.
-pub const WAYS: usize = 12;
-/// The choices that stand on their own. After them come the jobs, one for each tile near by.
-pub const PLAIN: usize = N_ACTIONS - 8 + WAYS;
-pub const CHOICES: usize = PLAIN + JOBS * NEAR_TILES;
+/// Places that a mind is told of beside the one underfoot, and that its goals can be about.
+pub const WAYS: usize = 17;
 
 /// Half of a tile's diagonal: every direction is equally fast.
 pub const D: f64 = std::f64::consts::FRAC_1_SQRT_2;
@@ -94,6 +73,8 @@ pub const ILLNESS: u8 = 6;
 pub const POISONED: u8 = 7;
 pub const FOUGHT: u8 = 8;
 pub const BURNT: u8 = 9;
+// 10 and 11 are taken: drowning and disease come with other parts of the world.
+pub const FELL: u8 = 12;
 
 /// Tiles by day, 800 m; half of that in the dark.
 pub const SIGHT: i32 = 8;
@@ -101,8 +82,9 @@ pub const SIGHT: i32 = 8;
 /// What a mind is told: the tile underfoot and the places it could go to, each described the same
 /// way, so that a lesson about one holds for all. What is there counts for less the more the way
 /// there costs.
-pub const PLACES: usize = 1 + WAYS;
-pub const PLACE: usize = 69;
+/// The last is what one is at already.
+pub const PLACES: usize = 2 + WAYS;
+pub const PLACE: usize = 110;
 /// Eight looks of plant, and meat.
 pub const P_PLANT: usize = 0;
 /// From the notebook: is what grows here liked?
@@ -175,6 +157,52 @@ pub const P_KNOWN: usize = 65;
 pub const P_OURS: usize = 66;
 pub const P_THEIRS: usize = 67;
 pub const P_THEIRS_WAS: usize = 68;
+/// Somebody there was struck just now; and somebody there just struck another, the more so the better
+/// I know whoever was hit.
+pub const P_WRONGED: usize = 70;
+pub const P_WRONGS: usize = 71;
+/// How loud a hungry child of mine cries there.
+pub const P_CRIES: usize = 72;
+
+/// Whether iron can be broken out of the rock there, how bare the ground is trodden, and how many barrels
+/// stand there.
+pub const P_ORE: usize = 73;
+pub const P_WORN: usize = 74;
+pub const P_BARRELS: usize = 75;
+
+/// Whether this is what one is at, how far that has come, and how many others are at something there.
+pub const P_AT_IT: usize = 82;
+pub const P_DONE: usize = 83;
+pub const P_OTHERS: usize = 84;
+/// Whoever is there wants a child; and what sort of thing that one is at: see SORTS.
+pub const P_WOOS: usize = 85;
+pub const P_IS_AT: usize = 86;
+/// Heaps of wood, stone and ore that lie there.
+pub const P_HEAP_WOOD: usize = 92;
+pub const P_HEAP_STONE: usize = 93;
+pub const P_HEAP_ORE: usize = 94;
+/// How much wood that home still takes until its next step stands.
+pub const P_LACKS: usize = 95;
+/// Whose it is: the family's, the village's, or that of others. How much food is due to one there, and how
+/// much is free for all of the village.
+pub const P_FAMILYS: usize = 96;
+pub const P_VILLAGES: usize = 97;
+pub const P_OTHERS_OWN: usize = 98;
+pub const P_DUE: usize = 99;
+pub const P_SPARE: usize = 100;
+/// Of work that is offered there: the pay, how long such a piece usually takes, and whether it is paid by the time.
+pub const P_PAY: usize = 101;
+pub const P_TAKES: usize = 102;
+pub const P_BY_TIME: usize = 103;
+/// How much of the land there is that of one's own family and those it lives with, and how much that of others; and how plain a
+/// post there is that says so, of its own or of others.
+pub const P_OWN_LAND: usize = 104;
+pub const P_THEIR_LAND: usize = 105;
+pub const P_OWN_POST: usize = 106;
+pub const P_THEIR_POST: usize = 107;
+/// How much grain stands there or lies there, and how ripe that is: 1 for ripe or cut.
+pub const P_GRAIN: usize = 108;
+pub const P_RIPE: usize = 109;
 
 /// The grazer there: how used to people it is, whether it is young, whether it has milk, and how many
 /// stand with it. And the grass and the dung on that ground.
@@ -184,6 +212,8 @@ pub const P_IN_MILK: usize = 57;
 pub const P_HERD: usize = 58;
 pub const P_GRASS: usize = 59;
 pub const P_DUNG: usize = 60;
+/// How badly wounded the grazer there is, 1 for about to fall.
+pub const P_BLEEDS: usize = 69;
 /// How much wood stands there, how hard the ground burns, how well it has been worked, and how rich
 /// its soil looks.
 pub const P_TREES: usize = 61;
@@ -191,8 +221,18 @@ pub const P_BLAZE: usize = 62;
 pub const P_TILLED: usize = 63;
 pub const P_SOIL: usize = 64;
 
+/// How much higher than here the ground is there, how much of it is firm enough to build on, the pillars in
+/// it, how much water runs by, how wet the soil is, and how many of the sides are one's own home or
+/// something that one's family raised.
+pub const P_HEIGHT: usize = 76;
+pub const P_FIRM: usize = 77;
+pub const P_PROPS: usize = 78;
+pub const P_RUNS: usize = 79;
+pub const P_DAMP: usize = 80;
+pub const P_JOINS: usize = 81;
+
 /// And what it feels of itself.
-pub const SELF: usize = 70;
+pub const SELF: usize = 97;
 pub const S_ENERGY: usize = 0;
 pub const S_GUT: usize = 1;
 pub const S_WATER: usize = 2;
@@ -283,6 +323,36 @@ pub const S_FRIENDS: usize = 67;
 pub const S_STRANGERS: usize = 68;
 /// Whether the days grow warmer or colder.
 pub const S_TURNS: usize = 69;
+/// How badly wounded the grazer is that a blow would land on, 1 for about to fall.
+pub const S_PREY_BLEEDS: usize = 70;
+/// How loud its own hungry children cry within earshot.
+pub const S_CRIES: usize = 71;
+/// Whether the sun climbs, 1 at dawn, or sinks, -1 at dusk.
+pub const S_SUN: usize = 72;
+
+/// How much of a load of ore it carries, how far that is smelted or its stone cut, whether the edge of
+/// its tool is iron, and how many points for arrows it has.
+pub const S_ORE: usize = 73;
+pub const S_CUT: usize = 74;
+pub const S_IRON: usize = 75;
+pub const S_POINTS: usize = 76;
+/// How much of a load of earth.
+pub const S_EARTH: usize = 77;
+
+/// Why it thinks again, one for each reason, how long it has been at what it is at, and what it is like:
+/// bold, patient, careful.
+pub const S_WHY: usize = 78;
+pub const S_SINCE: usize = 85;
+pub const S_BOLD: usize = 86;
+pub const S_PATIENT: usize = 87;
+pub const S_CAREFUL: usize = 88;
+/// How practised it is in each trade.
+pub const S_TRADES: usize = 89;
+/// The hour, from 0 at dawn to 1 at the next, and how much of a day is left until it is dark, or by night until
+/// it is light.
+pub const S_HOUR: usize = 94;
+pub const S_UNTIL_DARK: usize = 95;
+pub const S_UNTIL_LIGHT: usize = 96;
 
 /// The switches. Each part of the world can be tested by its absence.
 pub const AGEING: u32 = 1 << 0;
@@ -327,7 +397,19 @@ pub const HERDS: u32 = 1 << 24;
 pub const STOCKS: u32 = 1 << 25;
 /// People know those they live beside, and see the signs that others leave on the ground.
 pub const GROUPS: u32 = 1 << 26;
-pub const PARTS: [&str; 27] = [
+/// Food can be buried, and only who knows the place finds it again.
+pub const PITS: u32 = 1 << 27;
+/// People dig, build up ground, set pillars and turn rivers.
+pub const EARTHWORKS: u32 = 1 << 28;
+/// People differ: what they have practised, and how careful, bold and patient they are.
+pub const NATURE: u32 = 1 << 29;
+/// People who live around an empty hut make it their store, bring what is to be kept and offer work for pay.
+pub const VILLAGES: u32 = 1 << 30;
+/// Land is worth something to the family that holds it, and posts say whose it is.
+pub const LAND: u32 = 1 << 31;
+/// All of them.
+pub const EVERY_PART: u32 = u32::MAX >> (32 - PARTS.len());
+pub const PARTS: [&str; 32] = [
     "ageing",
     "night",
     "temperature",
@@ -355,4 +437,9 @@ pub const PARTS: [&str; 27] = [
     "herds",
     "stocks",
     "groups",
+    "pits",
+    "earthworks",
+    "nature",
+    "villages",
+    "land",
 ];

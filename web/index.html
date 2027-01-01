@@ -3,23 +3,50 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Isosim</title>
-    <meta name="claude:search" content="A 3D island seen from above where people live, farm, hunt, rob, have children and learn by trial and error through reinforcement learning. Tap someone to see their neural network running, compare brains from untrained to trained with a slider, and train one in the browser. A simulation of artificial life.">
+    <title>Isosim: a living day</title>
+    <meta name="claude:search" content="A 3D island seen from above, an artificial life simulation. Families fetch wood, break stone, build huts, farm, hunt, rob and raise children, and learn by reinforcement learning. Tap a home to see which family owns it, who lives there, what it holds and who stole from it. A village keeps a common store of food, a planner whom people trust offers work, and workers are paid with food. Every building, field, plant, tree, fire and shore has a limit of how many people can use it at once, each worker has a spot of its own, and a Limits button changes the numbers. Buildings stand on a grid, and a Grid button shows which squares are free. You can found a village and offer work yourself. Villages hold land that grows and fades, put up posts with their colours at the edges and take down those of others. Tap the ground to see whose it is. Tap food, weapons or a wall to see whose they are. Tap a person to follow their day and see their neural network running. There is a clock with day and night, and brains can be trained in the browser.">
     <link rel="stylesheet" href="style.css" />
   </head>
   <body data-view="island">
     <nav id="views">
       <button value="island">Island</button>
+      <button value="sizes">Sizes</button>
       <button value="results">Results</button>
     </nav>
     <main id="stage">
       <canvas id="world" aria-label="The island. Tap someone to see their brain."></canvas>
-      <p id="clock"></p>
+      <div id="clock">
+        <p id="hour" hidden><b></b> <span></span></p>
+        <i id="sky" hidden><i></i></i>
+        <p id="told"></p>
+      </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
+      <section id="house" hidden aria-label="Whose home this is">
+        <h1></h1>
+        <dl></dl>
+        <button id="theirs">Show all that is theirs</button>
+        <button id="dedicate" hidden>Make it the village's store</button>
+        <div id="village" hidden>
+          <h2>Offer work</h2>
+          <div id="offers" role="group" aria-label="Offer work"></div>
+          <h2>What the planner offers on its own</h2>
+          <div id="wages" role="group" aria-label="Pay"></div>
+        </div>
+        <p id="reply" role="status"></p>
+      </section>
       <div id="controls">
+        <div id="shaping" hidden></div>
+        <div id="placing" hidden></div>
+        <div id="limits" hidden></div>
         <button id="play" aria-label="Pause"></button>
         <div id="speeds" role="group" aria-label="Speed"></div>
+        <button id="grid">Grid</button>
+        <button id="limit">Limits</button>
+        <button id="shape">Shape</button>
+        <button id="meet">Village</button>
+        <button id="fields" hidden>Fields</button>
+        <button id="farm" aria-pressed="false" hidden>Everyone farms</button>
         <button id="new">New island</button>
         <label id="training"><input type="range" min="0" step="1" /><output></output></label>
         <button id="train">Train</button>
@@ -30,9 +57,14 @@
         <h1 id="who"></h1>
         <button id="close" aria-label="Close">✕</button>
       </header>
+      <p id="kin"></p>
+      <p id="aim"></p>
+      <select id="ask" aria-label="Ask them to do something"></select>
+      <ol id="diary" aria-label="What they have done since you tapped them"></ol>
       <canvas id="network" aria-label="Its network, running"></canvas>
       <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
     </aside>
+    <section id="sizes" aria-label="Sizes of buildings"><p class="wait" role="status">Laying out the village</p></section>
     <section id="results"></section>
     <section id="school">
       <header>

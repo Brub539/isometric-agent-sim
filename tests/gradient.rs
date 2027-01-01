@@ -13,12 +13,14 @@ const TICKS: usize = 8;
 
 fn some_senses(dice: &mut Rng) -> Senses {
     let mut s = Senses::default();
+    let at = dice.below(GOALS) as u8;
     let mut any = || if dice.unit() < 0.5 { 0.0 } else { dice.normal() as f32 };
     s.places.iter_mut().flatten().for_each(|v| *v = any());
     s.me.iter_mut().for_each(|v| *v = any());
     s.goals = [0; PLACES];
+    s.at = at;
     for tile in 0..7 {
-        s.near.push(Near { tile, place: std::array::from_fn(|_| any()), can: [true; JOBS] });
+        s.near.push(Near { tile, place: std::array::from_fn(|_| any()), can: [true; ON_GROUND.len()] });
     }
     s
 }
@@ -70,18 +72,16 @@ fn gradient_through_time_matches_nudges() {
         let d = if t == TICKS - 1 { weights } else { [0.0; CHOICES] };
         after = backward(&g, (&Packed::new(&all[t]), memory, thought), &d, &after, &mut grad);
     }
-    let run = |w: &[f32]| loss(&w.to_vec().into_boxed_slice().try_into().unwrap(), &all, &weights);
+    let run = |w: &[f32]| loss(&of(w), &all, &weights);
     let tables = [
-        ("sense", SENSE, ACT),
-        ("act", ACT, STEP),
-        ("step", STEP, STORE),
+        ("sense", SENSE, STORE),
         ("store", STORE, KEEP),
-        ("keep", KEEP, PUT),
-        ("put", PUT, GENES),
+        ("keep", KEEP, WANT),
+        ("want", WANT, GENES),
     ];
     for (name, from, to) in tables {
         let some: Vec<usize> = (0..60).map(|_| from + dice.below(to - from)).collect();
-        let off = mismatch(&mut g[..], &grad, &some, run);
+        let off = mismatch(&mut std::sync::Arc::make_mut(&mut g)[..], &grad, &some, run);
         assert!(off < 0.02, "{name}: off by {off}");
     }
 }
@@ -93,7 +93,7 @@ fn critic_gradient_matches_nudges() {
     let x = critic::view(&some_senses(&mut dice), &[0.3; MEMORY], &[0.4; TRUTH]);
     w.iter_mut().for_each(|w| *w += 0.05);
     let mut grad = vec![0.0; critic::SIZE];
-    critic::learn(&w, &[&x], &[[2.0, 1.0]], (1.0, true), &mut grad);
+    critic::learn(&w, (&[&x], &critic::turn(&[&x])), &[[2.0, 1.0]], (1.0, true), &mut grad);
     let some: Vec<usize> = (0..400).map(|_| dice.below(critic::SIZE)).collect();
     let loss = |w: &[f32]| {
         let [near, far] = critic::value(w, &x).map(|v| v as f64);

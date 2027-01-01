@@ -118,12 +118,15 @@ impl World {
             let c = self.blank_forager();
             let here = (self.agents.x[a], self.agents.y[a]);
             self.embody(c, here, 0, self.agents.unborn[a]);
+            self.give_nature(c, Some((a, usize::try_from(self.agents.sire_row[a]).unwrap_or(a))));
             self.agents.mother[c] = self.agents.uid[a];
             self.agents.mother_row[c] = a as i32;
             self.agents.father_row[c] = self.agents.sire_row[a];
             self.agents.home[c] = self.agents.home[a];
             self.agents.father[c] = self.agents.sire[a];
             self.agents.line[c] = self.agents.line[a];
+            self.agents.house[c] = self.agents.house[a];
+            self.agents.village[c] = self.agents.village[a];
             self.agents.generation[c] = 1 + self.agents.generation[a];
             self.agents.born[c] = a as i32 + 1;
             self.introduce(c);
@@ -152,6 +155,7 @@ impl World {
         self.next_uid += 1;
         self.agents.frailty[c] = (0..age).fold(GOMPERTZ_START, |odds, _| odds * GOMPERTZ_GROWTH);
         self.resize(c);
+        self.give_nature(c, None);
         self.agents.energy[c] = 0.8 * self.agents.cap[c];
         self.agents.water[c] = WATER_FULL;
         self.agents.core[c] = BODY_TEMPERATURE;

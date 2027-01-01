@@ -5,10 +5,12 @@ use crate::simulation::World;
 use crate::world::passage::Who;
 
 impl World {
-    /// What is underfoot: a river that has run dry is sand, and ice walks like snow.
+    /// What is underfoot: a river that has run dry is sand, ice walks like snow, and a floor like rock.
     #[inline]
     pub fn ground_at(&self, t: usize) -> u8 {
-        if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
+        if self.map.floored(t) {
+            ROCK
+        } else if self.map.kind[t] == FRESH && !self.tiles.wet[t] {
             if self.tiles.ice[t] {
                 SNOW
             } else {
@@ -21,9 +23,9 @@ impl World {
 
     fn try_move(&mut self, i: usize, nx: f64, ny: f64) -> bool {
         let there = self.map.grid.tile(nx.floor() as i32, ny.floor() as i32);
-        let free = there.is_some_and(|there| self.passes(self.tile(i), there, Who::Person(i)));
+        let free = there.is_some_and(|there| self.passes(self.ground(i), there, Who::Person(i)));
         if free {
-            self.through_door(i, self.tile(i), there.unwrap());
+            self.through_door(i, self.ground(i), there.unwrap());
             (self.agents.x[i], self.agents.y[i]) = (nx, ny);
         }
         free
@@ -36,20 +38,17 @@ impl World {
             - self.burden(i, LOAD_SLOWS)
             - dung
             - PAIL_SLOWS * self.agents.pail[i];
+        let path = 1.0 + PATHS_HELP * self.tiles.worn[self.ground(i)];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i)
+        BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i)
     }
 
     /// What the slope ahead does to the cost of a step.
     fn slope(&self, i: usize, t: usize, a: usize) -> f64 {
         let (x, y) = self.map.grid.place(t);
         let Some(ahead) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { return 1.0 };
-        match self.map.level[ahead] as i32 - self.map.level[t] as i32 {
-            1 => 1.0 + (UPHILL - 1.0) * self.climbing(i),
-            -1 => DOWNHILL,
-            _ => 1.0,
-        }
+        crate::world::paths::slope(self.map.lies(ahead) - self.map.lies(t), 1.0 + (UPHILL - 1.0) * self.climbing(i))
     }
 
     /// Walks one step in direction a, or slides along what is in the way. Returns the energy it
@@ -74,6 +73,9 @@ impl World {
             }
         }
         self.agents.moved[i] = far;
+        if self.ground(i) != t {
+            self.tread(i, self.ground(i));
+        }
         self.agents.worked[i] = true;
         self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
         let load = self.agents.mass[i]
@@ -86,7 +88,7 @@ impl World {
     /// A river takes swimmers along.
     pub fn float(&mut self, i: usize, t: usize) {
         let (fx, fy) = (self.map.flowx[t], self.map.flowy[t]);
-        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] {
+        if (fx != 0.0 || fy != 0.0) && self.tiles.wet[t] && !self.map.floored(t) {
             self.try_move(i, self.agents.x[i] + fx * CURRENT, self.agents.y[i] + fy * CURRENT);
         }
     }
