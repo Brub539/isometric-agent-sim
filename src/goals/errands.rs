@@ -17,7 +17,11 @@ const BUMPS: u8 = 6;
 
 /// Which limit holds where this is won.
 fn for_ware(ware: Ware) -> usize {
-    [AT_TREES, AT_ROCK, AT_ORE, AT_ROCK][ware as usize]
+    match ware {
+        Ware::Wood => AT_TREES,
+        Ware::Ore => AT_ORE,
+        _ => AT_ROCK,
+    }
 }
 
 impl World {
