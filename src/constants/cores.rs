@@ -2,7 +2,7 @@
 //! of what they cost and what they do: to change a number, change its line, or change it on a running island with
 //! `World::set_fact`. All of them are starting values [chosen].
 
-use super::sizes::Size;
+use super::sizes::{Size, A_HOUSE, A_HUT};
 
 pub struct Fact {
     /// Which building it is about, by its number in SIZES.
@@ -54,8 +54,11 @@ pub const FACTS: [Fact; N_FACTS] = [
     fact(A_WATCHTOWER, "Days until a log drum has cracked", 12.0, [0.5, 100.0]),
     fact(A_GRANARY, "Days that a core building stands without repairs", 36.0, [1.0, 400.0]),
     fact(A_GRANARY, "How well fed a village is, from 0 to 1, before it offers work on them", 0.75, [0.0, 1.0]),
+    fact(A_HUT, "How many times longer the weather takes to wear it down while people live in it", 8.0, [1.0, 50.0]),
+    fact(A_HOUSE, "How many times longer the weather takes to wear it down while people live in it", 8.0, [1.0, 50.0]),
+    fact(A_HUT, "Share of sparks that still set a hut or house on fire while people live in it", 0.33, [0.0, 1.0]),
 ];
-pub const N_FACTS: usize = 29;
+pub const N_FACTS: usize = 32;
 pub const GRANARY_WOOD: usize = 0;
 pub const GRANARY_STONE: usize = 1;
 pub const GRANARY_ROOM: usize = 2;
@@ -85,6 +88,9 @@ pub const DRUM_REACH: usize = 25;
 pub const DRUM_LASTS: usize = 26;
 pub const CORES_LAST: usize = 27;
 pub const CORES_FROM: usize = 28;
+pub const HUT_STANDS: usize = 29;
+pub const HOUSE_STANDS: usize = 30;
+pub const HOMES_CATCH: usize = 31;
 
 /// Loads of wood and of stone that a core building takes, as lines of FACTS.
 pub const TAKES: [[Option<usize>; 2]; 4] = [

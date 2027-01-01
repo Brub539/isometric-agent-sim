@@ -23,9 +23,9 @@ pub const SLIGHT: f64 = 0.05;
 pub const HUT_WOOD: f64 = 3.0;
 /// And those in the brushwood of a windbreak.
 pub const BRUSHWOOD: f64 = 0.5;
-/// Ticks in which the weather takes a whole step from a windbreak, a hut and a house. So the door of
-/// a hut shuts for a year without storms, which is what lies between SOUND_HUT and HUT, and a house
-/// wants three or four loads a year.
+/// Ticks in which the weather takes a whole step from a windbreak, a hut and a house that nobody looks after. So the
+/// door of an empty hut shuts for most of a year without storms, which is what lies between SOUND_HUT and HUT. While
+/// people live there it takes HUT_STANDS or HOUSE_STANDS times as long, two lines of FACTS.
 pub const LASTS: [f64; 3] = [1200.0, 14_400.0, 30_000.0];
 /// How many times that wear a storm brings, and water beside it in a wet season.
 pub const STORM_WEAR: f64 = 8.0;

@@ -16,12 +16,12 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 10 | 11 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 73 | 77 | 74 | 73 |
-| **Trained brains**, mean of three | **172** | **168** | **158** | **162** |
-| Each of the three | 178, 166, 172 | 176, 161, 167 | 165, 150, 159 | 169, 158, 159 |
+| Whatever is possible, by lot | 11 | 11 | 10 | 11 |
+| People who follow [rules written by hand](src/planner) | 74 | 77 | 75 | 76 |
+| **Trained brains**, mean of three | **171** | **164** | **158** | **162** |
+| Each of the three | 180, 161, 173 | 172, 157, 163 | 164, 153, 158 | 168, 157, 161 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (165 against 74). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (74 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
+Counting all sizes the same, that is more than twice as many as with the rules (164 against 75). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (75 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt, while the trained people keep nearly as many as then (169).
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -41,7 +41,9 @@ A family's ox pulls the plow, grain ripens once a year and is brought home on sl
 
 So a village with them has a third fewer people after ten days, runs more by itself, and has no fewer people after four years. Some of the four-year numbers were counted one step before that version.
 
-All of them are from before villages had limits. A village now takes on only so many fields, homes, pens and buildings at each size ([the table](src/constants/stages.rs)), so that farming doesn't crowd out everything else. On 48 islands over ten days people spend 14% of their waking time on fields and grain instead of 17%, and a little more on homes. Crafts and mines have not grown by it. It may cost some lives: 303 people against 321 after ten days (give or take 13), and 199 against 236 after four years on 18 islands (29). `GROWN=0` or **World** on the page switches the limits off.
+All of them are from before villages had limits and homes lasted. A village now takes on only so many fields, homes, pens and buildings at each size ([the table](src/constants/stages.rs)), so that farming doesn't crowd out everything else. On 48 islands over ten days people spend 14% of their waking time on fields and grain instead of 17%, and a little more on homes. Crafts and mines have not grown by it. It may cost some lives: 303 people against 321 after ten days (give or take 13), and 199 against 236 after four years on 18 islands (29). `GROWN=0` or **World** on the page switches the limits off.
+
+A finished home that people live in stands up to the weather eight times as long as an empty one, and catches fire from a third of the sparks (`LASTING=0` turns both off). Breaking in is as hard as ever. After four years on 36 islands 75% of people have a finished home instead of 40%, and they spend 4.1% of their waking time on homes instead of 5.0%. About as many live (152 against 125, give or take 18), and the time saved has not made more specialists.
 
 ### What they have learned
 
@@ -49,10 +51,10 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 36% | 66% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.6% | 39% | 4% | 3 of 3 |
+| Hungry | eat, or go for food | 35% | 66% | 10% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.5% | 39% | 4% | 3 of 3 |
 | Tired | lie down to sleep | 10% | 18% | 6% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 7% | 16% | 5% | 3 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 7% | 17% | 5% | 3 of 3 |
 | One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
@@ -67,6 +69,7 @@ Much that people can do brings them nothing so far, and they hardly choose it. M
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by choice.** Caves, ore and coal are there, and told to people can work them.
+- **Broken doors stay broken.** Homes stand longer now, but hardly anybody mends what thieves broke: after four years 44% of finished homes have a broken door.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
 - **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 39 of 48 islands, and on 36 without this rule. Without people they last everywhere.
 

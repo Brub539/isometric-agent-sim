@@ -69,7 +69,7 @@ impl World {
                 -1 => 1.0 / FANNED,
                 _ => 1.0,
             };
-            let odds = odds * wind * self.fuel(n) * self.dryness(n);
+            let odds = odds * wind * self.fuel(n) * self.dryness(n) * self.sparks_take(n);
             if self.tiles.blaze[n] <= 0.0 && odds > 0.0 && self.rng.unit() < odds {
                 self.set_ablaze(n);
             }

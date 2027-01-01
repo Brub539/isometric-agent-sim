@@ -71,7 +71,8 @@ pub struct World {
     pub wonders: u32,
     /// Who eats whom among the animals, and how fast. CIRCLE=0 is a world with wolves and cattle only.
     pub circle: Circle,
-    /// Do people leave wild animals alone unless they are hungry? See world/wary.rs. SPARES=0 turns it off.
+    /// Do people leave wild animals alone unless they are hungry? See world/wary.rs. SPARES=0 turns it off, and without the
+    /// circle it does nothing.
     pub spares: bool,
     pub teams: Teams,
     /// What people are about who move a herd together, see world/drives.rs, and whether they do that at all: DRIVES=0 turns it
@@ -165,6 +166,8 @@ pub struct World {
     pub has_limits: bool,
     /// What the core buildings of villages cost and do, in the order of FACTS, and whether there are any.
     pub facts: [f64; N_FACTS],
+    /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
+    pub lasting: bool,
     pub has_cores: bool,
     pub villages: Villages,
     pub jobs: Jobs,
@@ -416,6 +419,7 @@ impl World {
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
             places: crate::world::stages::Places::new(!told("GROWN", "0")),
             facts: usual_facts(),
+            lasting: !told("LASTING", "0"),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),
             villages: Villages::new(0),
             jobs: Jobs::new(0),

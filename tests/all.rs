@@ -20,6 +20,7 @@ mod herds;
 mod icefish;
 mod jobs;
 mod kin;
+mod lasting;
 mod limits;
 mod owners;
 mod customs;
