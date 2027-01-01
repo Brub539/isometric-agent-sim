@@ -6,6 +6,8 @@ import { fullName, lasts } from "./owners.js";
 export const [GRANARY, PIT, SMITHY, TOWER] = [7, 9, 10, 11]; // by their numbers in the table of sizes
 export const CORES = [GRANARY, PIT, SMITHY, TOWER];
 const NAMES = { [GRANARY]: "Granary", [PIT]: "Charcoal pit", [SMITHY]: "Smithy", [TOWER]: "Watchtower" };
+/** The homes that the table is about too. */
+const HOMES = { 1: "Hut", 2: "House" };
 const WHOLE = 3; // strength of one that lacks nothing
 const RACK = 8; // blades that a smithy keeps, as in the engine
 const COAL_ROOM = 8;
@@ -20,7 +22,7 @@ export function factsOf(numbers, names) {
   const words = new TextDecoder().decode(Uint8Array.from(names)).split("\n");
   const all = words.map((name, k) => {
     const [of, value, usual, least, most] = numbers.slice(k * 5, k * 5 + 5);
-    return { name, of: NAMES[of], value, usual, least, most };
+    return { name, of: NAMES[of] ?? HOMES[of], value, usual, least, most };
   });
   for (const [name, k] of Object.entries(LINES)) FACTS[name] = all[k].value;
   return all;

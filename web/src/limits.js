@@ -64,7 +64,7 @@ export class Limiting {
     this.later = el("ul", { class: "later" });
     const plans = el("details", {}, el("summary", {}, "Planned buildings"), this.later);
     this.costs = el("ul");
-    const costs = el("details", {}, el("summary", {}, "What village buildings cost and do"), this.costs);
+    const costs = el("details", {}, el("summary", {}, "What buildings cost and how long they last"), this.costs);
     this.box.replaceChildren(el("div", { role: "group", "aria-label": "Limits" }, this.off, this.usual), this.word, el("div", { class: "rows" }, this.list, costs, plans));
   }
 

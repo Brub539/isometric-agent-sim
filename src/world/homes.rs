@@ -257,6 +257,27 @@ impl World {
         h
     }
 
+    /// How many times as long home h stands up to age, storms and wet ground: whoever lives in a finished one looks
+    /// after it in passing. One that is given up falls as ever, so that its place is free again. This is about
+    /// the pace alone: a wall or a door that has worn so far withstands as little as ever, and so does a new one.
+    pub fn kept_up(&self, h: usize) -> f64 {
+        if !self.lasting || !self.is_lived_in(h) {
+            1.0
+        } else {
+            self.facts[if self.homes.strength[h] > SOUND_HUT { HOUSE_STANDS } else { HUT_STANDS }]
+        }
+    }
+
+    /// Is home h a finished one that somebody lives in, or the store of a village?
+    fn is_lived_in(&self, h: usize) -> bool {
+        self.homes.what[h] == 0 && self.homes.strength[h] >= HUT && !self.given_up(h)
+    }
+
+    /// The share of sparks that set tile t alight: whoever lives there stamps out the others.
+    pub(super) fn sparks_take(&self, t: usize) -> f64 {
+        if self.lasting && self.home_on(t).is_some_and(|h| self.is_lived_in(h)) { self.facts[HOMES_CATCH] } else { 1.0 }
+    }
+
     /// Weather wears homes down, and an owner who died is followed by the next of the household.
     pub fn age_homes(&mut self) {
         let storm = if self.weather[0] > 0 { STORM_WEAR } else { 1.0 };
@@ -284,6 +305,7 @@ impl World {
             let step = (self.homes.strength[h].ceil() as usize).clamp(1, 3) - 1;
             let lasts =
                 if self.homes.strength[h] > SOUND_HUT { LASTS[2] } else { LASTS[step.min(1)] };
+            let lasts = lasts * self.kept_up(h);
             let worn = storm.max(if low { flood } else { 1.0 }) / lasts;
             let sinks =
                 if self.homes.strength[h] > self.borne(h) + SLIGHT { SINKS } else { 1.0 };
