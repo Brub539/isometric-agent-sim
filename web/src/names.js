@@ -122,9 +122,16 @@ export const MASTER = 0.7;
 export const PLANNERS = ["Head planner", "Food planner", "Storekeeper", "Building planner", "Craft planner", "Watch leader", "Health planner", "Explorer"];
 /** The stages of a village, in the order of the engine's table (constants/rise.rs). */
 export const GROWN_TO = ["Camp", "Hamlet", "Village", "Large village", "Town", "City"];
-export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses", "Cooking pots", "Healer", "Herbs at home", "Dunged fields", "Watered fields", "Ditches"];
+export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses", "Cooking pots", "Healer", "Herbs at home", "Dunged fields", "Watered fields", "Ditches", "Storeroom", "Workshop", "Tracks", "Guards", "Hall in stone", "Stewards' room", "Cellar", "Vault", "Sleeping loft", "Protected fields"];
+/** The level of each of them, what a step of each level costs in points, and how far a village has grown, with the most steps that it can have then. */
+export const LEVELS = [1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 2, 3, 2, 2, 2, 2, 2, 1, 2, 3, 1, 4];
+export const PRICES = [25, 50, 80, 120];
+export const STEPS_AT_MOST = [1, 2, 4, 5, 6, 7];
+/** Rooms beside its hall and steps that work which a village has to have for each size, as well as enough people. */
+export const ROOMS_FOR = [0, 0, 0, 1, 2, 2];
+export const FILLED_FOR = [0, 0, 1, 2, 3, 3];
 /** Which planner each thing is asked by that somebody can be called for: the openings, and then the builders and the carriers. */
-export const ASKED_BY = [2, 4, 7, 5, 1, 3, 6, 6, 6, 1, 1, 1, 3, 2];
+export const ASKED_BY = [2, 4, 7, 5, 1, 3, 6, 6, 6, 1, 1, 1, 2, 4, 7, 5, 3, 0, 2, 5, 3, 1, 3, 2];
 export const TROUBLES = ["people go hungry", "the store is empty", "food spoils", "the fields take all their time", "their tools are blunt", "they were robbed", "hunters come close", "fires broke out", "their roofs are bad", "people fall ill"];
 export const KNOWS_FOR = [0, 35, 50, 65, 80, 100, 120, 140, 160];
 /** The goods, by the numbers of the engine. */

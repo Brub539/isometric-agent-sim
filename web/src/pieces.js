@@ -11,7 +11,7 @@ import { BUILT, gabled, rails, sack, walls } from "./buildings.js";
 import { hut, logs as beams, masonry, roof } from "./homes.js";
 import { TALL } from "./house.js";
 import { barrel, rocks } from "./mines.js";
-import { HALL, STOREROOM, WATCH, WORKSHOP } from "./parts.js";
+import { HALL, LOFT, OFFICE, STOREROOM, WATCH, WORKSHOP } from "./parts.js";
 import { ears } from "./plants.js";
 import { CORNER, Solid, around, own } from "./solids.js";
 import { plow } from "./teams.js";
@@ -180,8 +180,16 @@ const signal = () => {
 // The specialists. A person looks towards +z, with hands in front; each is known by what they hold and wear.
 
 const HAND = [0.33, 0.33, 0.14];
+/** While this is set, the same words draw only what somebody wears, and `taken` gets what the hands hold: see `outfit`. */
+let taken = null;
 /** Somebody with what is in the right hand (drawn around that hand), and the rest. */
 function person(held, more = () => {}) {
+  if (taken) {
+    held?.(taken.right);
+    const worn = new Solid();
+    more(worn);
+    return worn;
+  }
   const solid = new Solid().capsule(0.35, 0.71, [0.29, 0.29, 0.27], GROUP, { sides: 12, rows: 4 });
   for (const s of [-1, 1]) {
     solid.ball([s * 0.13, 0.05, 0.04], [0.09, 0.06, 0.13], own("#c9c4cf"), { sides: 6, rows: 3 });
@@ -204,9 +212,9 @@ const scroll = (s) => s.rod([-0.14, 0.06, 0.06], [0.14, 0.06, 0.06], [0.05, 0.05
 const hat = (colour, wide = 0.4, high = 0.26) => (s) => s.rod([0, 0.88, 0], [0, 0.9, 0], [wide, wide * 0.96], colour, { sides: 12 }).ball([0, 0.89, 0], [0.24, high, 0.23], colour, { sides: 10, rows: 5, to: 0.5 });
 const cap = (colour) => (s) => s.ball([0, 0.76, 0], [0.305, 0.27, 0.285], colour, { sides: 12, rows: 5, to: 0.45 });
 const all = (...of) => (s) => of.forEach((one) => one(s));
-const beside = (other, [x, y, z], size = 1, turn = 0) => (s) => put(s, other(), [x, y, z], size, turn);
+const beside = (other, [x, y, z], size = 1, turn = 0) => (s) => taken || put(s, other(), [x, y, z], size, turn);
 const pack = (colour) => (s) => s.ball([0, 0.5, -0.32], [0.24, 0.27, 0.19], colour, { sides: 8, rows: 6 });
-const leftHand = (draw) => (s) => { const one = new Solid(); draw(one); put(s, one, [-HAND[0], HAND[1], HAND[2]]); };
+const leftHand = (draw) => (s) => { if (taken) return void draw(taken.left); const one = new Solid(); draw(one); put(s, one, [-HAND[0], HAND[1], HAND[2]]); };
 const cloak = (colour) => (s) => s.rod([0, 0.1, -0.05], [0, 0.72, -0.03], [0.36, 0.26], colour, { sides: 12, caps: false });
 const apron = (colour) => (s) => s.box([-0.17, 0.14, 0.2], [0.17, 0.5, 0.292], colour);
 const block = () => new Solid().box([-0.17, 0, -0.14], [0.17, 0.24, 0.14], ROCKS[2]);
@@ -284,14 +292,88 @@ const PIECES = [
 const bowed = () => bow(new Solid());
 
 export const BUILDINGS = 30; // the first so many of the table
+const UPGRADES = 61; // and from here on what is no row of it
+/** Is row k about somebody and not about something that is built? */
+export const isPerson = (k) => k >= BUILDINGS && k < UPGRADES;
+
+/** What a village can choose and what is no row of the engine's table, in the order of MORE in advances.js. */
+const MORE = [
+  () => {
+    const solid = new Solid();
+    for (const [x, z, size] of [[-0.38, 0.1, 1], [0.34, 0.26, 0.8], [0.12, -0.36, 0.66]]) {
+      solid.ball([x, 0.3 * size, z], [0.34 * size, 0.3 * size, 0.34 * size], "#b0643f", { sides: 12, rows: 7 });
+      solid.rod([x, 0.52 * size, z], [x, 0.66 * size, z], [0.2 * size, 0.25 * size], "#9a5334", { sides: 12 });
+    }
+    return solid;
+  },
+  () => {
+    const solid = new Solid().rod([-0.7, 0, 0], [-0.7, 0.9, 0], [0.04, 0.04], DARK, { sides: 6 }).rod([0.7, 0, 0], [0.7, 0.9, 0], [0.04, 0.04], DARK, { sides: 6 }).rod([-0.74, 0.88, 0], [0.74, 0.88, 0], [0.03, 0.03], WOOD, { sides: 6 });
+    for (const x of [-0.45, -0.15, 0.15, 0.45]) solid.rod([x, 0.86, 0], [x, 0.4, 0], [0.04, 0.17], "#6f9a52", { sides: 8 });
+    return solid;
+  },
+  () => {
+    const solid = put(new Solid(), field(), [0, 0, 0], 0.9);
+    solid.ball([0.55, 0.02, 0.6], [0.34, 0.34, 0.3], "#4d3826", { sides: 9, rows: 5, to: 0.5 });
+    return solid.ball([0.28, 0.02, 0.78], [0.2, 0.2, 0.18], "#5a4430", { sides: 8, rows: 4, to: 0.5 });
+  },
+  () => put(put(new Solid(), field(), [0, 0, 0], 0.9), pailWater(pail(new Solid())), [0.5, 0.56, 0.66], 2.1),
+  () => {
+    const solid = put(new Solid(), field(), [-0.2, 0, 0], [0.7, 0.9, 0.9]);
+    solid.box([0.44, 0, -0.85], [0.86, 0.05, 0.85], "#8a6a48").box([0.52, 0.05, -0.85], [0.78, 0.065, 0.85], "#5b93ad");
+    for (const z of [-0.6, -0.1, 0.4]) solid.ball([0.9, 0.02, z], [0.1, 0.12, 0.2], "#7a5c3e", { sides: 7, rows: 4, to: 0.5 });
+    return solid;
+  },
+  () => {
+    const solid = new Solid().box([-0.9, 0, -0.5], [0.9, 0.04, 0.5], EARTH);
+    for (const x of [-0.45, 0.45]) put(solid, track(), [x, 0.04, 0], 0.95, Math.PI / 2);
+    return put(put(solid, cart(), [0.3, 0.06, 0], 0.85, Math.PI / 2), painted(lumps(), "#b0603a"), [0.3, 0.36, 0], 0.62);
+  },
+  () => {
+    const guard = person((s) => spear(s), leftHand((s) => put(s, shield(new Solid()), [0, 0.05, 0.08], 0.95)));
+    const solid = new Solid();
+    for (const [x, z] of [[-0.5, 0.3], [0.5, 0.3], [0, -0.35]]) put(solid, guard, [x, 0, z], 0.8);
+    return solid;
+  },
+  () => room(HALL, true),
+  () => room(OFFICE),
+  vault,
+  () => room(LOFT),
+  () => {
+    const solid = put(new Solid(), field(), [0, 0, 0], 0.9);
+    solid.box([-0.9, 0, -0.9], [0.9, 0.3, -0.78], ROCKS[1]).box([-0.9, 0, -0.78], [-0.78, 0.22, 0.8], ROCKS[1]).box([0.78, 0, -0.78], [0.9, 0.22, 0.8], ROCKS[1]);
+    for (const x of [-0.82, 0.82]) solid.rod([x, 0, -0.8], [x, 1.3, -0.8], [0.04, 0.04], WOOD, { sides: 6 }).rod([x, 0, 0.1], [x, 0.8, 0.1], [0.04, 0.04], WOOD, { sides: 6 });
+    // Mats of straw, one over the other, that leave the front of the beds open.
+    for (const k of [0, 1, 2, 3, 4]) solid.box([-0.88, 1.24 - 0.11 * k, -0.9 + 0.22 * k], [0.88, 1.3 - 0.11 * k, -0.64 + 0.22 * k], STRAW);
+    return solid;
+  },
+];
+/** A chest with bands of iron, half in the ground. */
+function vault() {
+  const solid = new Solid().box([-0.72, 0, -0.5], [0.72, 0.1, 0.5], ROCKS[1]);
+  solid.box([-0.55, 0.1, -0.34], [0.55, 0.52, 0.34], DARK).box([-0.59, 0.52, -0.38], [0.59, 0.72, 0.38], WOOD);
+  for (const x of [-0.36, 0.36]) solid.box([x - 0.05, 0.1, -0.4], [x + 0.05, 0.75, 0.4], IRON);
+  return solid.box([-0.09, 0.4, 0.34], [0.09, 0.6, 0.42], "#e0b050");
+}
 
 /** Piece k of the table, with how tall it is. */
 export function piece(k) {
-  const solid = PIECES[k]();
+  const solid = (k < UPGRADES ? PIECES[k] : MORE[k - UPGRADES])();
   let [tall, wide] = [0, 0];
   for (let at = 0; at < solid.points.length; at += CORNER) {
     tall = Math.max(tall, solid.points[at + 1]);
     wide = Math.max(wide, Math.abs(solid.points[at]), Math.abs(solid.points[at + 2]));
   }
   return { solid, tall, wide };
+}
+
+/**
+ * What row k of the table, a trade, wears and holds on the island: as on the map, so that one knows them by it in both.
+ * Nothing of it has the colour of a village, and nothing of it tells a clan.
+ */
+export function outfit(k) {
+  taken = { left: new Solid(), right: new Solid() };
+  const worn = PIECES[k]();
+  const { left, right } = taken;
+  taken = null;
+  return { worn, left, right };
 }

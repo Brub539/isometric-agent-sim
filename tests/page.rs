@@ -6,7 +6,7 @@ use std::fs::{read_dir, read_to_string};
 
 use isosim_engine::brain::genome::{HIDDEN, MEMORY};
 use isosim_engine::evolution::moments::MOMENTS;
-use isosim_engine::constants::{calling, GROWTH_STAGES, KNOWS_FOR, N_CALLINGS, OPENINGS, PLANNERS, TROUBLES};
+use isosim_engine::constants::{calling, ASKS_ROOMS, ASKS_STEPS, GROWTH_STAGES, N_CALLINGS, KNOWS_FOR, OPENINGS, PLANNERS, PRICES, STEPS_AT_MOST, TROUBLES};
 use isosim_engine::settings::{GOALS, PLACE, PLACES, SELF};
 
 /// How many things stand between the bracket at the start of `text` and the one that closes it.
@@ -90,6 +90,15 @@ fn the_page_names_planners_and_what_they_choose_as_the_engine_has_them() {
     assert!(names.contains(&format!("OPENINGS = {}", list(OPENINGS.iter().map(|w| w.name).collect()))));
     let asked: Vec<usize> = (0..N_CALLINGS).map(|k| calling(k).asks).collect();
     assert!(names.contains(&format!("ASKED_BY = {asked:?}")));
+    let levels: Vec<usize> = OPENINGS.iter().map(|w| w.level).collect();
+    assert!(names.contains(&format!("LEVELS = {levels:?}")));
+    assert!(names.contains(&format!("PRICES = {PRICES:?}").replace(".0", "")));
+    assert!(names.contains(&format!("STEPS_AT_MOST = {STEPS_AT_MOST:?}")));
+    // The hall itself is no room beside it.
+    let rooms = GROWTH_STAGES.map(|s| (s.asks[ASKS_ROOMS] as usize).saturating_sub(1));
+    assert!(names.contains(&format!("ROOMS_FOR = {rooms:?}")));
+    let steps = GROWTH_STAGES.map(|s| s.asks[ASKS_STEPS] as usize);
+    assert!(names.contains(&format!("FILLED_FOR = {steps:?}")));
     assert!(names.contains(&format!("KNOWS_FOR = {KNOWS_FOR:?}").replace(".0", "")));
     assert_eq!(names.split("TROUBLES = [").nth(1).unwrap().split(']').next().unwrap().split("\", \"").count(), TROUBLES);
 }

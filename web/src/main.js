@@ -11,7 +11,7 @@ import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { aboutAnimal, aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
 import { aboutPack } from "./people.js";
-import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, aboutStore, canGive, chosenBy, forVillage, storeAt, stores } from "./village.js";
+import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, aboutStore, canGive, chosenBy, forVillage, savesBy, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { Cutting } from "./cutting.js";
 import { Learning } from "./learning.js";
@@ -21,7 +21,9 @@ import { Driving, herdAt } from "./drives.js";
 import { Placing } from "./placing.js";
 import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
-import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, doing, goal, ripeness } from "./names.js";
+import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, TRADES, YEAR, doing, goal, ripeness } from "./names.js";
+import { Hours } from "./hours.js";
+import { Opening } from "./opening.js";
 import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { nameOf, results } from "./results.js";
@@ -33,6 +35,10 @@ import { TRAINED, UNTRAINED } from "./groups.js";
 import { because, weighed } from "./why.js";
 import { gestures } from "./gestures.js";
 import { Skills } from "./skills.js";
+import { tradeSign } from "./signs.js";
+import { printOf, unbundled } from "./squeeze.js";
+import { SWITCHES } from "./switches.js";
+import { Views } from "./views.js";
 import { outdoors } from "./settlements.js";
 import { Training } from "./training.js";
 import { WANTS, WorldView } from "./world.js";
@@ -52,23 +58,29 @@ const READING = 4000; // milliseconds for which it says whose land was tapped
 const [CAVE_SPAN, CAVE_TILT, CAVE_LOWER] = [22, 1, 5]; // tiles across the screen around an entrance, and how steep one looks into it
 const CLOSE = 2.5; // tiles between plants of one field
 const FIELDS = 6; // how many one can go to
+const RAISED = 0.2; // of the height: how far the island goes up when a view opens over its lower part
 const MAP = 140; // pixels along the side of the small map
 const SMALL = 820; // pixels of width below which a panel and the island can't both be seen, as in style.css
 const AROUND = 9; // tiles across the screen around where something happened
 const STANDS = 2000; // milliseconds between two looks at how the groups stand
 /** The sheets over the bar, one at a time: what each is called, and what part of the page it is. */
-const SHEETS = { story: ["What happened", "story"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
+const SHEETS = { day: ["", "day-view"], family: ["", "family-view"], more: ["More", "all"], story: ["What happened", "story"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
+
+/** What stands behind More: the sheet or the view, and a few words on it. */
+const ALL = [["skills", "Skills", "What each village can do"], ["learning", "Learning", "Trained against untrained"], ["story", "Story", "What happened so far"], ["build", "Build", "Put up homes, shape land"], ["world", "World", "Rules, or a new island"]];
 
 const MAPPED = "skills"; // the development map, which is no sheet: it lies over the whole island
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null, sheet: null };
 const story = new Story();
+let opening, views;
 let engine, view, scene, training, pulse, shaping, driving, placing, settings, sizes, annals, learning, cutting, skills;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
 async function load(name) {
   const packed = globalThis.PACKED?.[name];
+  if (!packed && name.endsWith("grown.bin") && (globalThis.PACKED || !SWITCHES.opening)) return null; // it can do without
   if (!packed) return new Uint8Array(await (await fetch(name)).arrayBuffer());
   const raw = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
   if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
@@ -85,6 +97,8 @@ function land() {
   story.begin();
   learning?.hear(null);
   Object.assign(page, { thoughts: [], map: null, fitted: false, leaving: false, why: null, stood: 0, told: undefined });
+  page.hours = new Hours();
+  page.hours.hear(view.now);
   cutting?.begin();
   skills?.begin();
   visit(-1);
@@ -107,7 +121,11 @@ function open(name) {
   if (name && view.selected >= 0) follow(-1);
   if (name && view.home >= 0) visit(-1);
   if (name && cutting?.on) cutting.open(false);
+  // What the sheet covers of the island goes up with it.
+  const raised = (name) => (name === "day" || name === "family") && innerWidth <= SMALL;
+  if (raised(name) !== raised(page.sheet)) raise(raised(name) ? RAISED : -RAISED);
   page.sheet = name;
+  views.open(name);
   tip(null);
   const grows = name === MAPPED; // over the island, in place of it
   $("sheet").hidden = !name || grows;
@@ -115,11 +133,13 @@ function open(name) {
   if (!grows) $("piece").hidden = true;
   document.body.classList.toggle("reading", !!name); // the line of news makes room for the sheet
   document.body.classList.toggle("growing", grows);
-  for (const b of $("bar").children) if (b.value) b.setAttribute("aria-pressed", String(b.value === name));
+  const tab = !name ? "" : ["day", "family"].includes(name) ? name : "more";
+  for (const b of $("bar").children) b.setAttribute("aria-pressed", String(b.value === tab));
   for (const [key, [title, part]] of Object.entries(SHEETS)) {
     $(part).hidden = key !== name;
     if (key === name) $("sheet").firstElementChild.firstElementChild.textContent = title;
   }
+  if (views.on) tellViews();
   build(name === "build" ? (page.kind ?? "Buildings") : null);
   if (name === "story") stand();
   if (grows) {
@@ -132,6 +152,18 @@ function open(name) {
   }
   $("speeds").hidden = true;
   $("speed").setAttribute("aria-expanded", "false");
+}
+
+/** Moves the island up on the screen by so much of its height, or down. */
+function raise(by) {
+  const { camera } = view;
+  const [x, y] = [camera.wide / 2, camera.high / 2];
+  const [a, b] = [camera.under(x, y), camera.under(x, y + by * camera.high)];
+  camera.fly({ x: camera.goal.x + b[0] - a[0], y: camera.goal.y + b[1] - a[1] });
+}
+
+function tellViews() {
+  $("sheet").firstElementChild.firstElementChild.textContent = views.tell();
 }
 
 /** What one builds with a tap: a building, the ground, or a village. */
@@ -189,7 +221,7 @@ function legend() {
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
 async function enter(told, back) {
   visiting(true);
-  $("hour").hidden = $("sky").hidden = true;
+  for (const id of ["hour", "sky"]) $(id).setAttribute("hidden", "");
   $("told").textContent = "Going there";
   page.leaving = true;
   const there = await engine.beginStory(told, (part) => ($("told").textContent = `Going there\n${Math.round(100 * part)}%`));
@@ -382,6 +414,7 @@ function show(name) {
 function look() {
   if (page.beside) beside();
   view.look();
+  page.hours.hear(view.now);
   view.mark(engine.events());
   story.hear(engine.seen.answers);
   placing?.look(false, view.now.tick);
@@ -430,6 +463,7 @@ function frame(ms) {
   if (page.sheet === MAPPED) $("map").hidden = true;
   else if (!pace.late || (frames = (frames + 1) % 2)) drawMap();
   if (view.selected >= 0 && $("inside").open) drawBrain(ms);
+  views.draw();
   if (ms - page.stood > STANDS) stand();
   news(ms);
   if (ms - told > 300) tell((told = ms));
@@ -520,9 +554,10 @@ function tell() {
   const named = SEASONS[Math.floor(((now.tick % YEAR) / YEAR + 0.125) * 4) % 4];
   const season = now.dry_year?.[0] ? `Dry ${named.toLowerCase()}` : named;
   const many = alive();
-  $("told").textContent = `${season}, year ${Math.floor(now.tick / YEAR) + 1}${fields(now)}\n${many ? `${many} alive` : "Everyone has died"}${ailing(now)}${slower()}`;
-  $("hour").hidden = $("sky").hidden = false;
-  $("wind").hidden = !now.wind;
+  const [stands, rest] = [many ? `${many} alive` : "Everyone has died", `${season}, year ${Math.floor(now.tick / YEAR) + 1}${fields(now)}${ailing(now)}`];
+  $("told").textContent = `Day ${dayOf(now.tick)}\n${stands}${page.clock ? `\n${rest}` : ""}${slower()}`;
+  for (const id of ["hour", "sky"]) $(id).removeAttribute("hidden");
+  $("wind").hidden = !now.wind || !page.clock;
   if (now.wind) {
     const { text, points, hard } = windNow(view.fleet.wind, view.camera.now.turn);
     $("wind").setAttribute("title", text);
@@ -535,13 +570,22 @@ function tell() {
   if (view.stack?.exists) settings?.allow("mines");
   $("hour").firstChild.textContent = clock(now.tick);
   $("hour").setAttribute("title", untilTurn(now.tick));
-  $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
+  $("hand").setAttribute("transform", `rotate(${(360 * (now.tick % DAY)) / DAY - 90} 22 22)`); // the day begins at six, and noon is up
+  opening?.tell(many, now.age.reduce((n, age, i) => n + (age < ADULT && now.energy[i] > 0), 0));
+  if (views.on) tellViews();
   tellHome();
   cutting.count();
   legend();
   if (page.sheet === "learning") learning.sides();
   if (selected < 0) return;
-  $("who").textContent = `${fullName(now, selected)}, ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  const says = `${fullName(now, selected)}, ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
+  const trade = now.age[selected] >= ADULT ? now.trade?.[selected] : undefined;
+  if (page.who !== `${says} ${trade}`) {
+    page.who = `${says} ${trade}`;
+    const sign = el("i", { class: "sign" });
+    if (trade >= 0) sign.innerHTML = tradeSign(TRADES[trade], 22);
+    $("who").replaceChildren(trade >= 0 && sign, says);
+  }
   const share = view.groups.trained?.[selected] ?? -1;
   const taught = share < 0 ? [] : [share > 0.99 ? "trained" : share < 0.01 ? "untrained" : "mixed parents"];
   // What they are first, then how they stand with others: each a few words on its own.
@@ -724,6 +768,19 @@ function wire() {
       return went;
     },
   });
+  views = new Views({ day: $("day-view"), family: $("family-view"), marks: $("marks") }, {
+    now: () => view.now,
+    view: () => view,
+    hours: () => page.hours,
+    fly: (x, y, span) => {
+      view.follow = false;
+      // A little below the middle of the screen's world lies what the sheet does not cover.
+      const far = Math.min(view.camera.goal.far, view.camera.span(span));
+      const { turn, tilt } = view.camera.goal;
+      const lower = innerWidth <= SMALL ? (2 * RAISED * view.camera.pixel * view.camera.high * far) / (2 * Math.sin(tilt)) : 0;
+      view.camera.fly({ x: x + lower * Math.sin(turn), y: y + lower * Math.cos(turn), far });
+    },
+  });
   settings = new Settings($("settings"), act);
   annals = new StoryView($("story"), story, {
     go,
@@ -737,16 +794,18 @@ function wire() {
     village: (group) => story.standings.find((one) => one.group === group)?.village ?? -1,
     colour: (group) => view.groups.colour(group),
     now: () => view.now,
-    // What the engine says of a village's plans. Without locks anything can be begun at any time.
-    plans: () => ({ locks: (settings.chose("planners") ?? 1) === 1 }),
-    why: (group) => chosenBy(view.now, view.now.villages.number.indexOf(story.standings.find((one) => one.group === group)?.village ?? -1)),
+    // Does what a village's planners choose wait until they chose it? Else anything can be begun at any time.
+    locks: () => (settings.chose("planners") ?? 1) === 1,
+    // Who chose what a village is at, and why, or what it saves for.
+    why: (group, saves) => (saves ? savesBy : chosenBy)(view.now, view.now.villages.number.indexOf(story.standings.find((one) => one.group === group)?.village ?? -1)),
     follow: (i) => follow(i),
     close: () => open(null),
   });
   learning = new Learning($("learning"), training, page.learned, { land: () => (open(null), begin(page.seed)), train: () => (open(null), training.go(training.phase)) });
   if (page.findings) learning.box.append(page.findings);
   $("kinds").replaceChildren(...["Buildings", "Ground", "Village"].map((kind) => el("button", { onclick: () => build(kind) }, kind)));
-  for (const b of $("bar").children) if (b.value) b.onclick = () => open(page.sheet === b.value ? null : b.value);
+  for (const b of $("bar").children) b.onclick = () => open(!b.value || page.sheet === b.value ? null : b.value);
+  $("all").replaceChildren(...ALL.map(([value, name, about]) => el("button", { value, onclick: () => open(value) }, name, el("small", {}, about))));
   $("news").onclick = () => open(page.sheet === "story" ? null : "story");
   $("shut").onclick = () => open(null);
   $("speed").onclick = () => {
@@ -756,6 +815,12 @@ function wire() {
   };
   $("inside").addEventListener("toggle", () => $("inside").open && view.selected >= 0 && ponder(view.selected));
   addEventListener("keydown", ({ key }) => key === "Escape" && (page.sheet === MAPPED ? skills.out() : page.sheet ? open(null) : view.selected >= 0 ? follow(-1) : visit(-1)));
+  $("clock").onclick = () => {
+    page.clock = !page.clock;
+    $("clock").setAttribute("aria-expanded", String(page.clock));
+    tell();
+  };
+  $("clock").onkeydown = ({ key }) => key === "Enter" && $("clock").onclick();
   $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
   $("new").onclick = () => {
     open(null);
@@ -828,9 +893,42 @@ function brainsOf(file, genes) {
   return { steps, brains };
 }
 
+/**
+ * Opens on an island that was kept, and before it, for one picture, on what became of the same one where nobody had
+ * learned anything: see keep.mjs. False where there is none for this engine.
+ */
+async function openKept(file, engineIs) {
+  if (!SWITCHES.opening || !file?.length) return false;
+  const { about, lists } = unbundled(file);
+  if (about.engine !== engineIs) return false;
+  const of = (kind) => Object.fromEntries(Object.entries(lists).flatMap(([name, list]) => (name.startsWith(kind) ? [[name.slice(kind.length), list]] : [])));
+  opening = new Opening($("opening"), {
+    goes: (where, { x, y }) => {
+      view.camera.fly({ x, y });
+      if (where) return open(where);
+      clearTimeout(page.tellingLand);
+      tip(["Tap a person or a home"], innerWidth / 2 - 98, innerHeight - 150);
+      page.tellingLand = setTimeout(() => tip(null), READING);
+    },
+  });
+  page.leaving = true;
+  engine.seen = { tick: about.tick, lists: of("list:"), answers: of("call:") };
+  view.begin();
+  scene.begin(view.land);
+  opening.take(view, scene);
+  if (!(await engine.beginKept({ words: about.words, ...lists }))) return false;
+  page.seed = about.seed;
+  land();
+  page.hours = new Hours(lists.hours);
+  opening.begin(view, scene, about, dayOf(about.tick));
+  page.fitted = true;
+  if (await engine.more(story.call)) story.hear({ [story.call.join(" ")]: engine.ask(...story.call) });
+  return true;
+}
+
 async function main() {
-  const [wasm, brains, found, learned, reached] = await Promise.all(
-    ["engine.wasm", "data/school.bin", "data/results.json", "data/learned.json", "data/advances.json"].map(load),
+  const [wasm, brains, found, learned, reached, kept] = await Promise.all(
+    ["engine.wasm", "data/school.bin", "data/results.json", "data/learned.json", "data/advances.json", "data/grown.bin"].map(load),
   );
   engine = await Beside.open(wasm, WANTS, () => begin(page.seed));
   [view, pulse] = [new WorldView(engine), new Pulse(engine)];
@@ -858,7 +956,11 @@ async function main() {
     enter,
     show: (open) => show(open ? "train" : "island"),
   });
-  await begin(page.seed);
+  if (!(await openKept(kept, printOf(wasm)))) {
+    $("opening").remove();
+    document.body.classList.remove("opening");
+    await begin(page.seed);
+  }
   wire();
   open(null);
   show("island");

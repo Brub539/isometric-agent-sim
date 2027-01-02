@@ -32,7 +32,7 @@ pub fn usual(goal: u8) -> (f64, f64) {
 pub(super) const BROUGHT: [Good; 6] = [Good::Wood, Good::Food, Good::Salt, Good::Barrel, Good::Ore, Good::Coal];
 
 /// The trade that a piece of work takes, if it takes any, where mining and guarding are trades. See `World::trade_in`.
-fn trade_of(goal: u8) -> Option<usize> {
+pub fn trade_of(goal: u8) -> Option<usize> {
     match goal {
         SETTLE | COOPER | WALL | SPEAR_MAKING | BOW_MAKING | MARK_LAND | RAISE | MAKE_DRUM => Some(WOODWORK),
         MASON | TOOL => Some(STONEWORK),
@@ -514,7 +514,8 @@ impl World {
             armed += (a.iron[j] >= 1.0) as i32;
         }
         let doors = || self.below.doors.iter().filter(|d| near(d.tile));
-        for goal in [SHORE_UP, LAY_TRACK] {
+        let tracks = !self.pays_for_steps() || self.has_way(v, TRACKS_WAY);
+        for goal in [SHORE_UP, LAY_TRACK].into_iter().filter(|&goal| goal == SHORE_UP || tracks) {
             let lacks = |d: &&Door| d.open && self.wants_hands(goal, d.tile as usize) > 0 && if goal == SHORE_UP { d.bare > 1 } else { d.trail > 2 };
             if let Some(t) = doors().filter(lacks).map(|d| d.tile).min() {
                 return Some((goal, t as usize, -1));

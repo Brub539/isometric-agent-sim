@@ -40,6 +40,11 @@ pub(crate) fn nearness(cost: f64) -> f32 {
     (HALFWAY / (HALFWAY + cost)) as f32
 }
 
+/// And back: the way, in tiles of easy ground, to what looks so near.
+pub fn way_from(near: f32) -> f32 {
+    HALFWAY as f32 * (1.0 / near.max(1e-3) - 1.0).max(0.0)
+}
+
 /// A place to eat: how good it looks from here, the tile, and what the notebook says if it is out
 /// of sight.
 type Meal = (f64, usize, Option<Recollection>);
@@ -54,6 +59,17 @@ impl World {
             },
             |(cost, _)| cost,
         )
+    }
+
+    /// The way to the nearest wood and back, for whoever has none on the shoulder.
+    pub fn way_for_wood(&self, i: usize) -> f64 {
+        let here = self.tile(i);
+        if self.minds_way == 0.0 || self.has_wood(i, 0.25) || self.map.wood_at(here) {
+            return 0.0;
+        }
+        let there = usize::try_from(self.map.wood[here]).ok();
+        let tiles = there.map_or(FAR_ENOUGH as f64, |t| self.gap_to(i, t).min(FAR_ENOUGH as f64));
+        2.0 * tiles
     }
 
     /// Offers a tile as place q, described by what can be seen of it, or by nothing if it is only

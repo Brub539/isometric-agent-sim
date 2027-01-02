@@ -49,7 +49,7 @@ pub fn relive(
         }
         let Scene { told, choice, .. } = &*m.scene;
         let mut liked = thought.logits;
-        lean(&mut liked, &choice.bent, told.at);
+        lean(&mut liked, &choice.bent, told);
         let p = odds(&liked, &choice.can);
         drift += (choice.chance / p[choice.act as usize].max(1e-9)).ln();
         let d_logits = loss(choice, &p, (m.advantage - mean) / spread, r, share * m.weight);

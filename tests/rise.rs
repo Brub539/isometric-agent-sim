@@ -4,97 +4,65 @@ use super::center::planned as with_center;
 use isosim_engine::constants::*;
 use isosim_engine::simulation::World;
 
-/// The same village, with the stages.
+/// A village with planners and points that has nothing yet.
 fn planned() -> (World, usize, usize) {
     let (mut w, t, v) = with_center();
-    w.has_stages = true;
+    (w.has_stages, w.has_planners, w.locks, w.points) = (true, true, true, true);
+    (w.villages.stage[v], w.villages.places[v], w.villages.ways[v], w.villages.plan[v]) = (0, 0, 0, -1);
     (w, t, v)
 }
 
 /// Looks at it once, as if village v had so many grown people.
 fn look(w: &mut World, v: usize, grown: i32) -> i32 {
     w.villages.grown[v] = grown;
-    w.tick = (w.tick / RISES_EVERY + 1) * RISES_EVERY;
-    w.move_on_or_fall_back();
+    w.grows_up(v);
     w.villages.stage[v]
 }
 
-/// Opens way k, and it runs.
-fn opens(w: &mut World, v: usize, k: usize) {
-    w.villages.ways[v] |= 1 << k;
-}
-
 #[test]
-fn it_takes_people_rooms_and_half_of_its_places() {
+fn it_takes_people_rooms_and_steps() {
     let (mut w, _, v) = planned();
-    (w.has_planners, w.locks) = (true, true);
     assert_eq!(look(&mut w, v, 7), 0);
     assert_eq!(look(&mut w, v, 30), 1, "eight grown people are enough for the first");
     assert_eq!(look(&mut w, v, 30), 1, "people alone are not enough for the next");
     w.give_center(v);
+    look(&mut w, v, 30);
     let lacks = w.lacks_for_next(v).unwrap();
     assert!(lacks.grown == 0 && lacks.rooms == 0 && lacks.ways > 0, "{lacks:?}");
-    opens(&mut w, v, A_GRANARY_WAY);
+    w.villages.ways[v] |= 1 << A_GRANARY_WAY;
     assert_eq!(w.lacks_for_next(v).unwrap().ways, 0, "one of its two places is filled");
     assert_eq!(look(&mut w, v, 11), 1, "twelve grown people are asked for");
     assert_eq!(look(&mut w, v, 12), 2);
 }
 
-/// All of it would be more than half, and the share can be changed on a running island.
 #[test]
-fn the_share_can_be_changed() {
+fn what_a_stage_asks_can_be_changed() {
     let (mut w, _, v) = planned();
-    (w.has_planners, w.locks, w.villages.stage[v]) = (true, true, 1);
+    w.villages.stage[v] = 1;
     w.give_center(v);
-    let half = w.lacks_for_next(v).unwrap().ways;
-    assert!(w.set_ask(2, ASKS_SHARE, 100.0) && w.lacks_for_next(v).unwrap().ways > half);
-    assert!(w.set_ask(2, ASKS_SHARE, 0.0) && w.lacks_for_next(v).unwrap().ways == 0);
-    assert!(!w.set_ask(0, ASKS_SHARE, 0.0), "a camp asks for nothing");
+    assert!(w.set_ask(2, ASKS_STEPS, 3.0) && w.lacks_for_next(v).unwrap().ways == 3);
+    assert!(w.set_ask(2, ASKS_STEPS, 0.0) && w.lacks_for_next(v).unwrap().ways == 0);
+    assert!(!w.set_ask(0, ASKS_STEPS, 0.0), "a camp asks for nothing");
 }
 
-/// A few deaths or a fire take no stage from a village, and a village that has shrunk loses one at a time.
+/// Neither deaths nor a fire take a stage or a place from a village.
 #[test]
-fn a_stage_is_kept_until_most_are_gone_for_long() {
+fn a_stage_is_never_lost() {
     let (mut w, _, v) = planned();
-    w.villages.stage[v] = 3;
-    let few = (STAGE_KEPT_WITH * GROWTH_STAGES[3].asks[ASKS_GROWN]).floor() as i32;
-    for _ in 0..3 * STAGE_KEPT_FOR / RISES_EVERY {
-        assert_eq!(look(&mut w, v, few + 1), 3, "its hall is gone, and half of its people");
-    }
-    assert_eq!(look(&mut w, v, few), 3);
-    w.tick += STAGE_KEPT_FOR / 2;
-    assert_eq!(look(&mut w, v, few + 1), 3, "they are back in time");
-    look(&mut w, v, few);
-    w.tick += STAGE_KEPT_FOR;
-    assert_eq!(look(&mut w, v, few), 2);
-    assert_eq!(look(&mut w, v, few), 2, "one at a time");
-    w.has_planners = true;
-    opens(&mut w, v, MINE_WAY);
-    assert!(w.has_way(v, MINE_WAY), "what was opened stays open");
+    (w.villages.stage[v], w.villages.places[v]) = (3, 5);
+    assert_eq!((look(&mut w, v, 1), w.places_of(v).0), (3, 5), "its hall is gone, and nearly all of its people");
 }
 
-/// A village has fewer places than there are upgrades, and no stage asks for more than it has or for more rooms than that.
+/// No stage asks for more steps than a village has places for, nor for more rooms than that.
 #[test]
 fn no_stage_asks_for_more_than_a_village_can_have() {
-    for s in 1..N_STAGES {
-        let open: usize = GROWTH_STAGES[..s].iter().map(|r| r.ways.len() + r.rooms.len()).sum();
-        let (now, next) = (&GROWTH_STAGES[s - 1], &GROWTH_STAGES[s]);
-        assert!(next.places > now.places && next.asks[ASKS_SHARE] <= 100.0);
-        assert!(next.asks[ASKS_ROOMS] as i32 - 1 <= now.places && next.asks[ASKS_ROOMS] as usize <= open + 1);
-        assert!(s < 3 || (now.places as usize) < open, "villages can differ");
+    for (s, next) in GROWTH_STAGES.iter().enumerate().skip(1) {
+        let rooms = (next.asks[ASKS_ROOMS] as usize).saturating_sub(1);
+        let places = STEPS_AT_MOST[s - 1];
+        assert!(rooms <= places && 2.0 * next.asks[ASKS_STEPS] <= places as f64 + 1.0, "{}", next.name);
         assert!(next.asks[ASKS_STONE] <= next.asks[ASKS_ROOMS]);
+        assert!(next.asks[ASKS_GROWN] > GROWTH_STAGES[s - 1].asks[ASKS_GROWN]);
     }
-}
-
-/// What nobody there knows of counts for nothing.
-#[test]
-fn no_village_waits_for_what_it_cannot_have() {
-    let (mut w, _, v) = planned();
-    (w.has_planners, w.locks, w.villages.stage[v]) = (true, true, 3);
-    w.agents.knows_of.iter_mut().for_each(|k| *k = [-1; PLACES_KNOWN]);
-    let all = w.has_of_open(v).0;
-    w.villages.ways[v] |= 1 << MINE_WAY | 1 << IRON_WAY;
-    assert_eq!(w.has_of_open(v), (all + 2, 2));
 }
 
 #[test]
@@ -103,11 +71,7 @@ fn what_a_stage_has_not_opened_yet_is_not_begun() {
     w.give_center(v);
     assert!(!w.begin_chosen(v, WORKSHOP) && !w.opens_way(v, MINE_WAY));
     w.villages.stage[v] = 1;
-    assert!(!w.begin_chosen(v, WORKSHOP) && w.begin_chosen(v, STOREROOM));
+    assert!(!w.opens_room(v, WORKSHOP) && w.begin_chosen(v, STOREROOM));
     w.has_stages = false;
     assert!(w.opens_way(v, MINE_WAY) && w.opens_room(v, WORKSHOP));
-    let all = |f: &dyn Fn(&Rise) -> usize| GROWTH_STAGES.iter().map(f).sum::<usize>();
-    let free = OPENINGS.iter().filter(|way| way.free).count();
-    assert_eq!(all(&|r| r.ways.len()) + free, N_OPENINGS, "each way that isn't free is opened by one stage");
-    assert_eq!(all(&|r| r.rooms.len()) + 1, PARTS_OF_CENTER.len(), "and each room but the hall");
 }

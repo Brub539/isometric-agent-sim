@@ -58,14 +58,20 @@ impl World {
         let soil =
             if self.set.has(SOIL) { self.tiles.moist[t].min(self.tiles.rich[t]) } else { 0.6 };
         let loose = 1.0 + LOOSE * self.tiles.tilled[t];
-        light * self.growing_warmth(t) * PLENTY * soil * soil * loose * (1.0 - self.tiles.foul[t])
+        light * self.warmth_for_plants(t) * PLENTY * soil * soil * loose * (1.0 - self.tiles.foul[t])
+    }
+
+    /// The same under a cover, which a bed of dung warms.
+    fn warmth_for_plants(&self, t: usize) -> f64 {
+        let more = if self.tiles.shelter[t] < 1.0 { 0.0 } else { COVER_WARMS * self.winter_kept_off(t) };
+        (self.growing_warmth(t) + more).min(1.0)
     }
 
     pub fn tend_plants(&mut self) {
         let lit = self.light();
         let every = self.every(PLANT_EVERY) as usize;
         let ticks = every as f64;
-        let rests = WINTER_REST * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
+        let all_rest = WINTER_REST * ((-self.season() - 0.2) / 0.5).clamp(0.0, 1.0);
         let last = self.plants.len();
         for f in (self.tick as usize % every..last).step_by(every) {
             let b = self.plants.biomass[f];
@@ -73,6 +79,7 @@ impl World {
                 continue;
             }
             let t = self.plants.tile[f] as usize;
+            let rests = all_rest * (1.0 - self.winter_kept_off(t));
             // What bears grain lives until that is ripe.
             if self.rng.unit() < ticks / PLANT_LIFE && self.plants.grain[f] < WITHERED {
                 self.uproot(f);
@@ -82,7 +89,7 @@ impl World {
             self.grow(f, grows);
             self.swell(f, grows);
             self.shed(f, ticks);
-            let frost = (1.0 - 4.0 * self.growing_warmth(t)).max(0.0);
+            let frost = (1.0 - 4.0 * self.warmth_for_plants(t)).max(0.0);
             let leaves = (self.plants.biomass[f] - ROOTS - FROSTPROOF).max(0.0);
             let bites = (FROST_BITES * self.winter * ticks * frost).min(1.0);
             self.plants.biomass[f] -= bites * leaves;
@@ -106,7 +113,7 @@ impl World {
         let b = self.plants.biomass[f];
         let price = POISON_PRICE * self.plants.toxin[f] + BITTER_PRICE * self.plants.bitter[f];
         // What a crop gains goes into its ears, where fields have a harvest.
-        let ears = if self.harvests { self.crop(f) * (1.0 - self.summer) } else { 0.0 };
+        let ears = if self.harvests && !self.bears_greens(t) { self.crop(f) * (1.0 - self.summer) } else { 0.0 };
         let most = 1.0 + BRED * self.plants.care[f] * (1.0 - ears);
         let more = PLANT_RATE * ticks * (1.0 - price) * b * (1.0 - b / most);
         // On the best ground at noon one step can overshoot, and then swing out of all bounds.
@@ -130,7 +137,7 @@ impl World {
     /// The same for what plant f gains in leaves now. With a harvest these are a crop only as far as fields feed people in summer:
     /// the rest of what care saves goes into the ears.
     pub fn nutrients_in_leaves(&self, f: usize) -> f64 {
-        let green = if self.harvests { self.summer } else { 1.0 };
+        let green = if self.harvests && !self.bears_greens(self.plants.tile[f] as usize) { self.summer } else { 1.0 };
         HARVEST_NUTRIENT + green * (self.nutrients_in(f) - HARVEST_NUTRIENT)
     }
 

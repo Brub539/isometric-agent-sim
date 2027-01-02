@@ -82,6 +82,35 @@ export class Door {
     return this.lend(story, (at) => this.lend(brains, (b) => open(at, b)));
   }
 
+  /** Goes on with an island that was kept: the whole memory of this same engine as it was then. See squeeze.js. */
+  beginKept({ words, skip, many, far, fresh }) {
+    const { memory } = this.calls;
+    memory.grow(Math.max(0, Math.ceil((4 * words - memory.buffer.byteLength) / 65536)));
+    const w = new Uint32Array(memory.buffer);
+    const reads = (row) => {
+      let at = 0;
+      return () => {
+        let [n, by, b] = [0, 1, 128];
+        for (; b > 127; by *= 128) n += ((b = row[at++]) & 127) * by;
+        return n;
+      };
+    };
+    const [skips, takes, backs] = [skip, many, far].map(reads);
+    for (let i = 0, from = 0, back = 0; i < words; ) {
+      const n = skips();
+      w.set(fresh.subarray(from, from + n), i);
+      [i, from] = [i + n, from + n];
+      const end = i + takes();
+      back = backs() || back;
+      // What overlaps itself goes word by word: it is a few words again and again.
+      if (i + back >= end) w.copyWithin(i, i - back, end - back);
+      else for (let k = i; k < end; k++) w[k] = w[k - back];
+      i = end;
+    }
+    w.fill(0, words);
+    this.names = {};
+  }
+
   /** Runs the world; returns how many are alive. */
   tick(times = 1) {
     return this.calls.tick(times);

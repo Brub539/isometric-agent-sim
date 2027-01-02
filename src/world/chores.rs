@@ -146,7 +146,7 @@ impl World {
             if self.villages.number[v] < 0 {
                 continue;
             }
-            for t in self.ditch_work(v) {
+            for t in self.ditch_work(v).into_iter().chain(self.cover_work(v)) {
                 self.left_work.push(Left { goal: RAISE, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
             }
             for (t, hands) in self.first_hall(v).into_iter().chain(self.granary_work(v)) {
@@ -286,6 +286,14 @@ impl World {
         Some((TEND, n))
     }
 
+    /// What there is to do now in the field of i, if it has one and is fit for it.
+    pub(super) fn own_field(&self, i: usize) -> Option<(u8, usize)> {
+        let a = &self.agents;
+        let at = usize::try_from(if a.chore[i] == CHORE_TEND { a.chore_at[i] } else { a.field_at[i] }).ok()?;
+        let tried = |goal: u8, t: usize| a.failed[i] == goal && self.tick < a.failed_until[i] && a.failed_at[i] == t as i32;
+        if !self.has_chores || !self.fit_for_work(i) { None } else { self.field_step(i, at).filter(|&(goal, t)| !tried(goal, t)) }
+    }
+
     /// Whether i is fit to go on with work of its own accord.
     pub(crate) fn fit_for_work(&self, i: usize) -> bool {
         self.is_fit(i, if self.reaps(i) { FIT_TO_REAP } else { FIT_TO_WORK })
@@ -301,7 +309,7 @@ impl World {
         // The few days in which the grain is ripe are long ones for everybody who has a field.
         let reaps = self.reaps(i);
         let fed = (a.energy[i] + a.broth[i]) / a.cap[i] >= least;
-        fed && a.age[i] >= HIRED_FROM && !a.ordered[i] && a.sick[i] <= 0 && a.hurt[i] < 0.35 && self.weary(i) < 0.7 && (reaps || a.today[i] < A_DAYS_WORK) && self.light() >= 0.3
+        fed && a.age[i] >= HIRED_FROM && !a.ordered[i] && a.sick[i] <= 0 && a.hurt[i] < 0.35 && self.weary(i) < 0.7 && (reaps || a.today[i] < self.a_days_work(i)) && self.light() >= 0.3
     }
 
     /// Has i a field, in the days in which grain is ripe?
@@ -321,7 +329,7 @@ impl World {
         // The village first, for whoever has done something or sits about.
         let free = matches!(why, DONE | STUCK) || matches!(why, RESTLESS | NEW_HOUR) && self.is_idle(i);
         let courts = self.agents.ready[i] && self.agents.mate[i] >= 0 && self.tick - self.agents.chose[i] > self.asks;
-        if free && !courts && !self.reaps(i) && self.serves(i) {
+        if free && !courts && !self.reaps(i) && !self.is_off(i) && self.serves(i) {
             return true;
         }
         if !self.has_chores || !self.fit_for_work(i) {
@@ -454,13 +462,13 @@ impl World {
         let a = &self.agents;
         let fed = (a.energy[i] + a.broth[i]) / a.cap[i];
         let calm = a.water[i] > 0.2 * WATER_FULL && a.hurt[i] < 0.35 && a.core[i] >= 35.0 && !a.ordered[i];
-        if !self.keeps_grain || !self.harvests || fed >= self.needs || !calm || a.age[i] < crate::goals::offers::WORKS_FROM || a.goal[i] == MEAL && a.goal_did[i] > 0 {
+        if !self.keeps_grain || !self.harvests || fed >= self.needs || !calm || a.age[i] < if self.care.table { CARRIED } else { crate::goals::offers::WORKS_FROM } || a.goal[i] == MEAL && a.goal_did[i] > 0 {
             return false;
         }
         let tried = |t: usize| a.failed[i] == MEAL && self.tick < a.failed_until[i] && a.failed_at[i] == t as i32;
         let home = usize::try_from(a.home[i]).ok().filter(|&t| self.home_on(t).is_some() && self.tiles.pile[t] > 0.3);
         let store = self.village_of(i).filter(|&v| self.storehouse(v).is_some() && self.allowance(i, v) > 0.3).map(|v| self.villages.tile[v] as usize);
-        let t = [home, store].into_iter().flatten().filter(|&t| !tried(t) && self.gap_to(i, t) <= KNOWS_TABLE).min_by(|&s, &t| self.gap_to(i, s).total_cmp(&self.gap_to(i, t)));
+        let t = [home, store].into_iter().flatten().filter(|&t| !tried(t) && self.gap_to(i, t) <= if a.age[i] < crate::goals::offers::WORKS_FROM { TODDLES } else { KNOWS_TABLE }).min_by(|&s, &t| self.gap_to(i, s).total_cmp(&self.gap_to(i, t)));
         let Some(t) = t else { return false };
         if a.held[i] > 0.1 && self.may_eat_held(i) {
             return false;

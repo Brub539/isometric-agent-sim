@@ -74,8 +74,9 @@ export class Talk {
     this.kinds = [...this.said, ...this.felt];
   }
 
-  gather({ now, moves, camera, groups, engine, selected }) {
+  gather({ now, moves, camera, groups, engine, selected, lens }) {
     for (const { rows } of this.kinds) rows.clear();
+    now = lens ? { px: [] } : now; // a view says one thing at a time
     const thinks = selected >= 0 ? engine.ask("regarded", selected) : null;
     const near = now.talked_at && camera.now.far < NEAR;
     const over = ({ rows }, i, size, colour) => {

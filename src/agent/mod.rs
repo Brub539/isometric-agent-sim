@@ -259,6 +259,19 @@ table! {
         pack_dry: f64 = 0.0,
         /// The tick in which it began the last goal for which it has packed, as well as it could.
         packed_for: i32 = -1,
+        /// Who has taken it in, a uid or -1; how many children it looks after, and how many of them are hungry; ways it has made today for the
+        /// larder; whether what it is at is for a child; and until when it lets that be.
+        guardian: i32 = -1,
+        brood: i32 = 0,
+        hungry_brood: i32 = 0,
+        ways_home: i32 = 0,
+        for_child: bool = false,
+        lets_be: i32 = 0,
+        /// For whoever watches: the home of others from which it last took food, and who last gave it some, a uid, or -1, and when.
+        stole_from: i32 = -1,
+        stole_at: i32 = -1,
+        fed_by: i32 = -1,
+        fed_at: i32 = -1,
         borrowed: bool = false,
         pail_to: i32 = -1,
         fills_at: i32 = -1,
@@ -354,6 +367,14 @@ table! {
         ordered: bool = false,
         /// Was i sent below by its village?
         sent: bool = false,
+        /// Its hours, see goals/hours.rs: the tick of the day in which they begin, how many there are, 0 for none, and after how many it has
+        /// its break.
+        works_from: i32 = 0,
+        works_long: i32 = 0,
+        rests_at: i32 = 0,
+        /// It keeps watch over its village this night, and what part of the day it is for it, for whoever looks: see `NOW` there.
+        on_watch: bool = false,
+        part: u8 = 0,
         /// It does this for others as its trade, see goals/services.rs; the water on its yoke; and what is in its basket was cooked.
         serves: bool = false,
         /// The house whose animals it looks after just now, if that is not its own, and the home of that; and the same for what it was called away from.
@@ -411,7 +432,7 @@ table! {
         /// village that it lived in, a bit for each.
         lived: [f32; TROUBLES] = [0.0; TROUBLES],
         knows_of: [i32; PLACES_KNOWN] = [-1; PLACES_KNOWN],
-        ways: u32 = 0,
+        ways: i64 = 0,
         /// Ticks that it has worked for others today.
         today: i32 = 0,
         /// Weapons that it brings to where they belong: how sound the spear, the bow and the shield are, and arrows.

@@ -13,6 +13,8 @@ pub const BY_CARE: i32 = 3;
 pub const BY_PAST: i32 = 4;
 pub const BY_TRADE: i32 = 5;
 pub const BY_ADVICE: i32 = 6;
+/// A trouble so great that it could not wait for what the village was saving for.
+pub const BY_PRESSING: i32 = 7;
 /// Added to the first three where it was having little of it that made the difference.
 pub const LESS: i32 = 10;
 
@@ -23,6 +25,8 @@ pub const ANYBODY: Person = [false; 5];
 
 /// What is seen of each trouble in most villages [counted]: so much weighs as a half.
 const USUAL: [f64; TROUBLES] = [0.12, 0.9, 0.23, 0.57, 0.5, 0.36, 0.35, 0.15, 0.53, 0.22];
+/// The same counted again where villages pay for what they open, over four years, with the animals and the center of today.
+const USUAL_NOW: [f64; TROUBLES] = [0.11, 0.89, 0.26, 0.55, 0.49, 0.42, 0.39, 0.06, 0.37, 0.27];
 
 impl World {
     /// How i sees the troubles of village v, each from 0 to 1: by those of its people whom it knows.
@@ -62,7 +66,8 @@ impl World {
     /// The same next to what most villages have: a half is as usual, and it comes up to 1 the more there is of it.
     pub fn troubles_weighed(&self, i: usize, v: usize) -> [f64; TROUBLES] {
         let seen = self.troubles_seen(i, v);
-        std::array::from_fn(|c| seen[c] / (seen[c] + USUAL[c]))
+        let usual = if self.pays_for_steps() { USUAL_NOW } else { USUAL };
+        std::array::from_fn(|c| seen[c] / (seen[c] + usual[c]))
     }
 
     /// Does i know of what this way needs, near enough to the store of village v? From 0 for no to 1 for close by.
@@ -107,6 +112,12 @@ impl World {
                 most = (part, c);
             }
         }
+        // Where there can be no more of something and people are in need of it, what raises that limit is worth more.
+        let (more, c) = self.raises_a_limit(v, k, seen);
+        sum += more;
+        if more > most.0 {
+            most = (more, c);
+        }
         let traits = [a.bold[i], a.patient[i], a.careful[i]];
         let leans: f64 =
             (0..3).filter(|&n| who[n]).map(|n| way.leans[n] * 2.0 * (traits[n] - 0.5)).sum();
@@ -118,12 +129,46 @@ impl World {
         )
     }
 
+    /// How much it helps that step k lets village v have more of something that it has as much of as it may, and against which trouble.
+    fn raises_a_limit(&self, v: usize, k: usize, seen: &[f64; TROUBLES]) -> (f64, usize) {
+        let mut best = (0.0, LIMIT_HURTS[0].1);
+        if !(self.places.on && self.places.earned) {
+            return best;
+        }
+        for &(kind, trouble) in &LIMIT_HURTS {
+            let (limit, part) = (&self.places.limits[kind], OPENINGS[k].part);
+            let mut adds = limit.adds[k] as f64 + part.map_or(0.0, |p| limit.adds[room(p)] as f64);
+            if kind == OF_HOMES && self.has_centers {
+                adds = part.map_or(0.0, |p| self.facts[PARTS_OF_CENTER[p as usize].homes]);
+            }
+            let (has, may) =
+                (self.villages.has[v][kind] as f64, self.villages.may_have[v][kind] as f64);
+            let beds = if kind == OF_FIELDS { BEDS_OF_A_FIELD as f64 } else { 1.0 };
+            // A village that has none yet, or was not counted yet, is at no limit.
+            let full = has > 0.0 && has >= AT_THE_LIMIT * may * beds;
+            // Nobody has to starve first to see that too many live off each field.
+            let felt = if kind == OF_FIELDS {
+                let each = self.villages.people[v] as f64 * BEDS_OF_A_FIELD as f64 / has.max(1.0);
+                seen[trouble].max((each / A_FIELD_FEEDS - 1.0).clamp(0.0, 1.0))
+            } else {
+                seen[trouble]
+            };
+            let worth = RAISES_A_LIMIT * felt * (adds / may.max(1.0)).min(1.0);
+            if full && worth > best.0 {
+                best = (worth, trouble);
+            }
+        }
+        best
+    }
+
     /// Loads that the buildings of way k still take, for each grown person of village v: whoever carries them gets no food meanwhile.
     fn loads_a_head(&self, v: usize, k: usize) -> f64 {
         let lacks = |&c: &usize| {
             self.core_of(v, c).map_or(self.loads_of(c), |h| self.lacks_loads(h)).iter().sum::<f64>()
         };
-        OPENINGS[k].cores.iter().map(lacks).sum::<f64>() / self.villages.grown[v].max(1) as f64
+        let part = OPENINGS[k].part.map_or(0.0, |part| self.part_takes(part).iter().sum());
+        (part + OPENINGS[k].cores.iter().map(lacks).sum::<f64>())
+            / self.villages.grown[v].max(1) as f64
     }
 
     /// Which share of the people whom i knows in village v are hungry.
@@ -149,6 +194,7 @@ impl World {
     /// The ways that village v may open at its stage and has not, and that it has not tried in vain.
     pub fn ways_left(&self, v: usize) -> Vec<usize> {
         (0..N_OPENINGS)
+            .filter(|&k| self.points || k < FIRST_OPENINGS)
             .filter(|&k| self.is_there(k))
             .filter(|&k| (self.villages.ways[v] | self.villages.in_vain[v]) >> k & 1 == 0)
             .filter(|&k| k != HERBS_WAY || self.has_way(v, HEALER_WAY))
@@ -165,16 +211,15 @@ impl World {
             .map(|c| c.0)
     }
 
-    /// What its head planner i would open next with the advice of the others, and why: the way, what it is worth, and the
-    /// three numbers of `villages.why`.
-    pub fn weighs(&self, i: usize, v: usize) -> Option<(usize, f64, [i32; 3])> {
-        let left = self.ways_left(v);
-        let best = |all: &[(usize, f64, usize)]| {
-            all.iter().copied().max_by(|p, q| p.1.total_cmp(&q.1).then(q.0.cmp(&p.0)))
-        };
-        let who = if self.by_person { WHOLE_PERSON } else { ANYBODY };
-        let own = self.judges(i, v, &left, who);
-        let mut all = own.clone();
+    /// The judgement of the head planner i after it has heard the others, each on its side.
+    pub(super) fn advised(
+        &self,
+        i: usize,
+        v: usize,
+        own: &[(usize, f64, usize)],
+        who: Person,
+    ) -> Vec<(usize, f64, usize)> {
+        let mut all = own.to_vec();
         for (k, worth, c) in all.iter_mut() {
             let Some(j) =
                 self.row_of(self.villages.seats[v][OPENINGS[*k].asks]).filter(|&j| j != i)
@@ -188,6 +233,19 @@ impl World {
             }
             *worth = (1.0 - heeds) * *worth + heeds * theirs;
         }
+        all
+    }
+
+    /// What its head planner i would open next with the advice of the others, and why: the way, what it is worth, and the
+    /// three numbers of `villages.why`.
+    pub fn weighs(&self, i: usize, v: usize) -> Option<(usize, f64, [i32; 3])> {
+        let left = self.ways_left(v);
+        let best = |all: &[(usize, f64, usize)]| {
+            all.iter().copied().max_by(|p, q| p.1.total_cmp(&q.1).then(q.0.cmp(&p.0)))
+        };
+        let who = if self.by_person { WHOLE_PERSON } else { ANYBODY };
+        let own = self.judges(i, v, &left, who);
+        let all = self.advised(i, v, &own, who);
         let (k, worth, trouble) = best(&all).filter(|b| b.1 > 0.0)?;
         // What made the difference: that without which another way would have been best.
         let mut made = BY_NEED;

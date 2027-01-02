@@ -60,7 +60,7 @@ uniform vec3 eye, sunWay, sunLight, skyLight, haze;
 uniform vec4 ring;
 uniform vec2 size;
 uniform mat4 sunView;
-uniform float time, shadePixel, far, dark;
+uniform float time, shadePixel, far, dark, quiet;
 uniform sampler2D ground, state;
 uniform sampler2DShadow shade;
 
@@ -104,11 +104,15 @@ vec3 firelight(vec3 at, vec3 normal) {
 
 /** A colour as it looks in this light, with the haze of the distance. \`open\`: how much sky it sees. */
 vec3 shine(vec3 colour, vec3 at, vec3 normal, float open) {
+  float lively = step(5.0, open); // what a view colours: all else steps back while one is on
+  open -= 10.0 * lively;
   float sun = max(0.0, dot(normal, sunWay));
   if (sun > 0.0) sun *= sunlit(at, normal);
   vec3 sky = skyLight * (0.72 + 0.28 * normal.y) * open;
   vec3 light = sunLight * sun + sky + firelight(at, normal);
+  light = mix(light, vec3(0.66 + 0.42 * sun * (1.0 - dark) + 0.24 * normal.y) * mix(vec3(1), vec3(0.8, 0.86, 1.0), dark), quiet * 0.9);
   vec3 seen = sqrt(colour * colour * light);
+  seen = mix(seen, mix(vec3(dot(seen, vec3(0.3, 0.59, 0.11))), vec3(0.95, 0.92, 0.85), 0.46), quiet * 0.9 * (1.0 - lively));
   return mix(seen, haze, smoothstep(far * 1.6, far * 3.4, distance(at, eye)));
 }
 `;

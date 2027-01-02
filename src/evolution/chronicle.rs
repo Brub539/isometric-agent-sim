@@ -104,9 +104,8 @@ pub enum What {
     PlanWorks,
     /// A planner lost its seat, since little got done on its side: who, and which side.
     LostSeat,
-    /// The village moved on to its next stage, or fell back by one: which it is now.
+    /// The village moved on to its next stage: which it is now.
     MovedOn,
-    FellBack,
 }
 use What::*;
 
@@ -357,7 +356,7 @@ impl Chronicle {
         if kind == Kind::Poured && w.home_on(t).is_some() && w.tiles.blaze[w.heart(t)] > 0.0 {
             self.fought.insert(w.heart(t), who);
         }
-        if matches!(kind, Kind::Chose | Kind::PlanDone | Kind::Seated | Kind::Replaced | Kind::MovedOn | Kind::FellBack) {
+        if matches!(kind, Kind::Chose | Kind::PlanDone | Kind::Seated | Kind::Replaced | Kind::MovedOn) {
             return self.planned(w, kind, who, whom, t);
         }
         let strength = w.home_on(t).map_or(0.0, |h| w.homes.strength[h]);
@@ -413,7 +412,6 @@ impl Chronicle {
             Kind::PlanDone => self.tell(w, PlanWorks, g, t, [who, whom, -1]),
             Kind::Replaced => self.tell(w, LostSeat, g, t, [who, whom, -1]),
             Kind::MovedOn => self.tell(w, What::MovedOn, g, t, [whom, -1, -1]),
-            Kind::FellBack => self.tell(w, What::FellBack, g, t, [whom, -1, -1]),
             _ if whom == HEAD_SIDE as i32 => self.tell(w, PlansNow, g, t, [who, -1, -1]),
             _ => {}
         }

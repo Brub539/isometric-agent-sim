@@ -65,6 +65,9 @@ impl World {
     /// One works on one's own home, begins another anywhere on dry ground, or moves into a better one
     /// when no grown-up of the household is in.
     pub fn can_build(&self, i: usize, t: usize) -> bool {
+        if let Some(k) = self.to_be_covered(t).filter(|_| self.agents.goal[i] == RAISE) {
+            return self.brings_to_cover(i, k) > 0.0;
+        }
         if let Some(can) = self.can_raise(i, t) {
             return can;
         }
@@ -101,6 +104,9 @@ impl World {
     pub fn build(&mut self, i: usize, t: usize) -> f64 {
         if !self.can_build(i, t) {
             return 0.0;
+        }
+        if let Some(k) = self.to_be_covered(t).filter(|_| self.agents.goal[i] == RAISE) {
+            return self.raise_cover(i, k);
         }
         if self.can_raise(i, t).is_some() {
             return self.raise_core(i, t);

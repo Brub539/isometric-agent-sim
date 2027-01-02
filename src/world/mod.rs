@@ -21,14 +21,17 @@ pub mod center;
 pub mod cores;
 pub mod council;
 pub mod currents;
+pub mod covers;
 pub mod ditches;
 pub mod doors;
 pub mod fish;
+pub mod families;
 pub mod floods;
 mod growth;
 pub mod harvest;
 pub mod judge;
 pub mod lore;
+pub mod points;
 pub mod sides;
 pub mod haze;
 pub mod hay;
@@ -152,6 +155,8 @@ table! {
         stumps: i32 = 0,
         /// How loose people have worked the ground, from 0 to 1.
         tilled: f64 = 0.0,
+        /// How far the cover against winter over it is built, from 0 to 1: see covers.rs.
+        shelter: f64 = 0.0,
         /// How bare feet have trodden the ground, from 0 to 1.
         worn: f64 = 0.0,
         /// How lately a plow has turned it, from 0 to 1: the weeds lie under.
@@ -365,9 +370,9 @@ table! {
         feeds: f64 = 0.0,
         /// The ways of constants/planners.rs that are open to it, a bit for each; how many it chose itself; which one it is at now,
         /// or -1, and since when.
-        ways: u32 = 0,
+        ways: i64 = 0,
         /// Those that came to nothing, and how often the work of the present one had been done when it began.
-        in_vain: u32 = 0,
+        in_vain: i64 = 0,
         plan_had: f32 = 0.0,
         /// Dung that its people have brought to beds, and buckets of water.
         dunged: f32 = 0.0,
@@ -378,6 +383,16 @@ table! {
         chose: i32 = 0,
         plan: i32 = -1,
         plan_since: i32 = 0,
+        /// Of its knowledge that much is used up. Which step it saves for, or -1, and why, like `why`.
+        spent: f64 = 0.0,
+        saves_for: i32 = -1,
+        saves_why: [i32; 3] = [-1; 3],
+        /// Its clan, as the first center that it chose made it (see `makes` in OPENINGS), or -1 as long as it is a camp.
+        clan: i32 = -1,
+        /// The most steps that it can have by now. It never falls.
+        places: i32 = 0,
+        /// Its stage, a row of constants/rise.rs.
+        stage: i32 = 0,
         /// What its people know how to do, and how often each kind of work was done there.
         lore: f64 = 0.0,
         learnt: [f32; GOALS] = [0.0; GOALS],
@@ -391,9 +406,6 @@ table! {
         side_done: [f32; N_PLANNERS] = [0.0; N_PLANNERS],
         /// What the last choice came from: the trouble, and then what made the difference, see world/judge.rs.
         why: [i32; 3] = [-1; 3],
-        /// Its stage, a row of constants/rise.rs, and since when it has had far too few people for that, or -1.
-        stage: i32 = 0,
-        few_since: i32 = -1,
         /// How many of each kind of STAGE_KINDS it has, fields in beds, and how many it may have by what it has unlocked.
         has: [i32; STAGE_KINDS] = [0; STAGE_KINDS],
         may_have: [i32; STAGE_KINDS] = [0; STAGE_KINDS],
@@ -646,9 +658,8 @@ pub enum Kind {
     Potted,
     /// A planner lost its seat, since too little was done on its side: who, and which side.
     Replaced,
-    /// A village moved on to its next stage, or fell back by one: `who` runs it, and `whom` is its stage now.
+    /// A village moved on to its next stage: `who` runs it, and `whom` is its stage now.
     MovedOn,
-    FellBack,
 }
 
 table! {

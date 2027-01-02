@@ -39,7 +39,7 @@ impl World {
         self.slopes_give_way();
         let (wetness, ticks) = (self.wetness(), self.every(SOIL_EVERY) as f64);
         for t in 0..self.map.kind.len() {
-            let aim = self.seeps_in(t, wetness).min(1.0);
+            let aim = self.seeps_in(t, wetness).min(1.0).max(if self.tiles.shelter[t] >= 1.0 { COVER_HOLDS } else { 0.0 });
             self.tiles.moist[t] += ticks * SOAKS * (aim - self.tiles.moist[t]);
             if self.map.kind[t] > FRESH {
                 self.tiles.rich[t] += ticks * RENEWAL * (1.0 - self.tiles.rich[t]);

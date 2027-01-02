@@ -60,8 +60,12 @@ impl World {
         *times += 1.0;
     }
 
-    /// The level of village v, from 1.
+    /// The level of village v, from 1: of the highest step that it has, or by what it knows where nothing is paid for.
     pub fn level_of(&self, v: usize) -> usize {
+        if self.pays_for_steps() {
+            let has = (0..N_OPENINGS).filter(|&k| self.villages.ways[v] >> k & 1 == 1);
+            return has.map(|k| OPENINGS[k].level).max().unwrap_or(1);
+        }
         let levels = if self.is_there(DUNG_WAY) { &KNOWS_FOR[..] } else { &KNEW_FOR[..] };
         levels.iter().filter(|&&from| self.villages.lore[v] >= from).count()
     }
@@ -198,7 +202,7 @@ impl World {
     }
 
     /// Those who found village v bring the ways along that enough of them know.
-    pub(super) fn brings_ways(&mut self, v: usize) {
+    pub fn brings_ways(&mut self, v: usize) {
         if !self.has_planners {
             return;
         }
@@ -207,8 +211,17 @@ impl World {
         let grown: Vec<usize> = (0..a.len())
             .filter(|&i| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32)
             .collect();
+        let know = |k: usize| grown.iter().filter(|&&i| a.ways[i] >> k & 1 == 1).count();
+        if self.pays_for_steps() {
+            // There is room for one of them, so that a new village makes something of its own.
+            let first = (0..N_OPENINGS).filter(|&k| OPENINGS[k].level == 1 && !OPENINGS[k].free && OPENINGS[k].part.is_none() && 4 * know(k) >= grown.len().max(1));
+            if let Some(k) = first.max_by_key(|&k| (know(k), N_OPENINGS - k)) {
+                self.villages.ways[v] |= 1 << k;
+            }
+            return;
+        }
         for k in 0..N_OPENINGS {
-            let know = grown.iter().filter(|&&i| a.ways[i] >> k & 1 == 1).count();
+            let know = know(k);
             if 4 * know >= grown.len().max(1) {
                 self.villages.ways[v] |= 1 << k;
             }
@@ -221,6 +234,8 @@ impl World {
     pub fn joins_ways(&mut self, into: usize, from: usize) {
         let w = &mut self.villages;
         let (more, less) = (w.lore[into].max(w.lore[from]), w.lore[into].min(w.lore[from]));
+        // What the one that knew more has used up is used up.
+        w.spent[into] = if w.lore[from] > w.lore[into] { w.spent[from] } else { w.spent[into] };
         w.lore[into] = more + LEARNS_FROM_OTHERS * less;
         for goal in 0..w.learnt[into].len() {
             w.learnt[into][goal] = w.learnt[into][goal].max(w.learnt[from][goal]);

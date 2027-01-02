@@ -307,7 +307,7 @@ impl World {
             && a.sick[i] <= 0
             && self.weary(i) < 0.7;
         let asks = a.ready[i] && a.mate[i] >= 0 && self.tick - a.chose[i] > self.asks;
-        if busy || !free || !well || asks || a.today[i] >= A_DAY_OF_SERVICE || self.light() < 0.3 {
+        if busy || !free || !well || asks || !self.is_time_for_work(i, a.today[i] >= A_DAY_OF_SERVICE) || self.light() < 0.3 {
             return false;
         }
         if a.serves[i] && !matches!(why, DONE | STUCK) {

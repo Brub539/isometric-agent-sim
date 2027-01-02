@@ -7,6 +7,7 @@ import { belongings } from "./owners.js";
 import { atWork, storeAt, stores } from "./village.js";
 import { stature } from "./moves.js";
 import { Solid, own, programs } from "./solids.js";
+import { SWITCHES } from "./switches.js";
 import { rgb } from "./theme.js";
 
 const WIDE = 8;
@@ -56,12 +57,13 @@ export class Pins {
     this.stores = new Rows(WIDE);
   }
 
-  gather({ now, land, moves, camera, family, home, ailing }) {
+  gather({ now, land, moves, camera, groups, family, home, ailing }) {
     this.rows.clear();
     this.stores.clear();
     for (const t of stores(now)) {
       const [x, y] = land.centre(t);
-      if (camera.sees(x, y)) this.stores.add(x, land.at(x, y) + 1.2, y, 0.62, ...rgb(CLOTH).map((c) => c / 255), 0);
+      const cloth = SWITCHES.signs ? groups.colourOfVillage(now, t) : CLOTH;
+      if (camera.sees(x, y)) this.stores.add(x, land.at(x, y) + 1.2, y, 0.62, ...rgb(cloth).map((c) => c / 255), 0);
     }
     this.flags.load(this.stores, camera);
     const store = storeAt(now, home);

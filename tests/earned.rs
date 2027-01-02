@@ -71,3 +71,18 @@ fn a_camp_has_the_start() {
         assert_eq!(w.limit_of(None, kind), EARNED_LIMITS[kind].start as usize);
     }
 }
+
+/// Planners feel a limit only when it is reached: then the step that raises it is worth more to them.
+#[test]
+fn who_is_at_a_limit_wants_what_raises_it() {
+    use isosim_engine::world::judge::ANYBODY;
+    let (mut w, _, v) = village();
+    let head = w.row_of(w.villages.planner[v]).unwrap();
+    let worth = |w: &World, k: usize| w.judges(head, v, &[k], ANYBODY)[0].1;
+    w.agents.energy.iter_mut().for_each(|e| *e *= 0.4);
+    w.villages.may_have[v][OF_FIELDS] = 8;
+    let free = [DUNG_WAY, TOWER_WAY].map(|k| worth(&w, k));
+    w.villages.has[v][OF_FIELDS] = 48;
+    let full = [DUNG_WAY, TOWER_WAY].map(|k| worth(&w, k));
+    assert!(full[0] > free[0] && full[1] == free[1], "{free:?} {full:?}");
+}

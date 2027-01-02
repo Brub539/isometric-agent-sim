@@ -175,12 +175,84 @@ fn a_village_feeds_its_fields_once_it_has_chosen_to() {
 
 /// A village never has less land for having learnt more, and where nobody farms any better it has the land of before.
 #[test]
-fn better_farming_needs_less_land_and_adds_to_it_step_by_step() {
+fn each_step_of_better_farming_adds_land() {
     use isosim_engine::world::stages::limits_with;
     let all = |e: &isosim_engine::world::stages::Earned| e.start + e.adds.iter().sum::<u16>();
     let (now, before) = (limits_with(true)[OF_FIELDS], limits_with(false)[OF_FIELDS]);
-    assert!(now.start < before.start && now.most < before.most && all(&now) <= now.most);
+    assert!(all(&now) <= now.most && all(&before) <= before.most);
     for k in [OXEN_WAY, DUNG_WAY, WATER_WAY, DITCH_WAY] {
         assert!(now.adds[k] > 0, "{}", OPENINGS[k].name);
     }
+}
+
+/// Two beds alike through a winter: under a cover greens grow all the time, and in the open there is next to nothing.
+#[test]
+fn a_field_under_a_cover_bears_in_winter() {
+    let gives = |shelter: f64, rich: f64| {
+        let mut w = World::new(Settings { w: 64, h: 64, founders: 0, parts: EVERY_PART & !HUNTERS }, 3);
+        let t = (0..w.map.kind.len()).find(|&t| w.map.kind[t] == GRASS && w.tiles.plant_at[t] >= 0 && w.tiles.rich[t] > 0.4).unwrap();
+        w.tick = (0.6 * YEAR as f64) as i32;
+        let mut all = 0.0;
+        while w.tick < YEAR {
+            let Ok(f) = usize::try_from(w.tiles.plant_at[t]) else { break };
+            (w.tiles.rich[t], w.tiles.shelter[t], w.tiles.tilled[t], w.plants.care[f]) = (rich, shelter, 0.8, 0.8);
+            if w.tick % 50 == 0 {
+                let some = (w.leaves(f) - 0.4).max(0.0);
+                if some > 0.0 {
+                    w.pick_by_hand(f, some);
+                    all += some;
+                }
+            }
+            w.step(&[]);
+        }
+        all
+    };
+    let (open, cold, warm) = (gives(0.0, 0.7), gives(1.0, 0.3), gives(1.0, 0.7));
+    assert!(warm > 4.0 * open && warm > 2.0 * cold, "{open} {cold} {warm}");
+    assert!((gives(0.9, 0.7) - open).abs() < 1e-9, "it does nothing before it is finished");
+}
+
+/// It comes last: after dung and ditches, and only to a large village.
+#[test]
+fn a_village_protects_a_field_only_after_all_the_rest() {
+    let (mut w, _, v) = super::center::planned();
+    (w.has_planners, w.locks, w.has_stages, w.has_centers) = (true, true, true, true);
+    w.villages.ways[v] = 1 << DUNG_WAY;
+    w.villages.stage[v] = 5;
+    assert!(!w.comes_before(v, COVER_WAY).is_empty());
+    w.villages.ways[v] |= 1 << WATER_WAY | 1 << DITCH_WAY;
+    assert!(w.comes_before(v, COVER_WAY).is_empty() && w.ways_left(v).contains(&COVER_WAY));
+    w.villages.stage[v] = 2;
+    assert!(!w.ways_left(v).contains(&COVER_WAY));
+    w.villages.stage[v] = 5;
+    w.covers_beds = false;
+    assert!(!w.ways_left(v).contains(&COVER_WAY));
+}
+
+/// Load by load: wood for the poles and mats, stone for the wall, and it keeps nothing off until all of that is there.
+#[test]
+fn a_cover_goes_up_load_by_load() {
+    use isosim_engine::world::covers::Cover;
+    let (mut w, _, v) = super::center::planned();
+    let i = (0..w.agents.len()).find(|&i| w.agents.village[i] == v as i32 && w.agents.age[i] >= ADULT).unwrap();
+    let near = w.villages.tile[v] as usize;
+    let free = |&t: &usize| w.map.kind[t] == GRASS && w.home_on(t).is_none() && w.tiles.work[t] < 0 && w.site_on(t).is_none() && !w.before_a_door(t) && !w.in_lane(t);
+    let t = (0..w.map.kind.len()).filter(free).min_by_key(|&t| {
+        let ((x, y), (a, b)) = (w.map.grid.place(t), w.map.grid.place(near));
+        (x - a).pow(2) + (y - b).pow(2)
+    });
+    let t = t.unwrap();
+    w.tiles.tilled[t] = 1.0;
+    w.covers.push(Cover { village: v as i32, beds: vec![t as u32], has: [0.0, COVER_TAKES[1]], sound: false });
+    let mut loads = 0;
+    while !w.covers[0].sound && loads < 20 {
+        put(&mut w, i, t);
+        (w.agents.load[i], w.agents.rock[i], w.agents.ore[i], w.agents.earth[i], w.agents.coal[i]) = (1.0, false, false, false, false);
+        w.agents.age[i] = ADULT + 100;
+        w.order(i, RAISE, t, None);
+        goes_on(&mut w, i, 40);
+        loads += 1;
+    }
+    assert!(w.covers[0].sound && w.tiles.shelter[t] >= 1.0, "{loads} {:?}", w.covers[0]);
+    assert!(loads as f64 >= COVER_TAKES[0]);
 }

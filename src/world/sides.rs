@@ -23,10 +23,12 @@ impl World {
     pub fn weighs_sides(&self, head: usize, v: usize) -> Vec<(f64, usize)> {
         let seen = self.troubles_weighed(head, v);
         let plan = usize::try_from(self.villages.plan[v]).ok().map(|k| OPENINGS[k].asks);
+        // What it has chosen to put up is work for builders, whoever asked for it.
+        let raises = self.pays_for_steps() && usize::try_from(self.villages.plan[v]).is_ok_and(|k| self.is_built(k));
         let press = |side: usize| {
             let worst = PLANNERS[side].sees.iter().map(|&c| seen[c]).fold(0.0, f64::max);
             // What the village has set out for counts as much as a great trouble.
-            if plan == Some(side) {
+            if plan == Some(side) || side == BUILDING_SIDE && raises {
                 worst.max(0.5) + 0.3
             } else {
                 worst
@@ -53,7 +55,7 @@ impl World {
         let mut alone = 0;
         // With a hall there is room for more on offer, and the side in most trouble has it.
         let mut more = self.board_of_hall(v, at_work);
-        for (_, side) in self.weighs_sides(head, v) {
+        for (press, side) in self.weighs_sides(head, v) {
             let own = self.row_of(self.villages.seats[v][side]);
             if own.is_none() {
                 alone += 1;
@@ -85,6 +87,8 @@ impl World {
                     break;
                 }
                 let Some(k) = self.offer_of(side, i, v, &board, pay) else { break };
+                // Who takes what goes by how much the village needs it, see calls.rs.
+                self.jobs.press[k] = press.min(1.0) as f32;
                 if turns || self.jobs.goal[k] == CARRY && self.jobs.good[k] == Good::Food as u8 {
                     self.in_turns(k);
                 }
@@ -162,6 +166,11 @@ impl World {
                 {
                     return self.offer_work(i, SETTLE, at, None, worth(SETTLE), false, 1);
                 }
+                // A room that waits for its barrels is theirs to finish, too.
+                let waits = self.hall_of(v).filter(|&c| self.pays_for_steps() && self.lacks_barrels(c) > 0.0);
+                if let Some(t) = waits.map(|c| self.homes.tile[c] as usize).filter(|&t| !on(self, COOPER, t)) {
+                    return self.offer_work(i, COOPER, t, None, worth(COOPER), false, 1);
+                }
                 if let Some(k) = self.see_to_cores_of(Some(side), i, v, board, pay) {
                     return Some(k);
                 }
@@ -172,6 +181,9 @@ impl World {
                     self.homeless(v, board).zip(super::council::plot(self, v, board))
                 {
                     return self.offer_work(i, SETTLE, t, Some(j), worth(SETTLE), false, 1);
+                }
+                if let Some(k) = self.offers_house(v, i, board, pay) {
+                    return Some(k);
                 }
                 if hut
                     && (SOUND_HUT - 0.2..HOUSE - SLIGHT).contains(&self.homes.strength[h])
@@ -259,6 +271,7 @@ impl World {
                 let most = match k {
                     // One forge and one tower are work for one each, and a granary is filled by the carriers.
                     A_GRANARY_WAY => 0,
+                    TOWER_WAY if self.pays_for_steps() && self.villages.ways[v] >> GUARDS_WAY & 1 == 1 => GUARDS,
                     // To raise pit and smithy takes more hands.
                     IRON_WAY if self.ironwork && !self.way_works(v, k) => HANDS_AT_ONE as i32,
                     IRON_WAY | TOWER_WAY => 1,

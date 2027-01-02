@@ -17,6 +17,7 @@ const ALONE = { longest: 12, most: 1 }; // on the page's own thread, which has t
  * open: { wasm, wants }                 see WANTS in world.js
  * begin: { how, brain }                 a new island, and a look at all of it
  * beginStory: told                      an island out of the training: its tick, and `until` which it was lived
+ * beginKept: kept                       one that was kept as it was: see beginKept in engine.js, and a look at all of it
  * live: { ticks, longest, about, bare } so many ticks at most, and a look, or bare: only which tick it is
  * shape: { what, t, about }              somebody shapes the ground from outside: what came of it, and a look
  * build: { call, about }                 the same by any other call that answers whether it was done
@@ -51,6 +52,10 @@ function keeper(port, Door) {
     },
     begin({ how, brain }) {
       door.begin(how, brain);
+      return look((alive = true));
+    },
+    beginKept(kept) {
+      door.beginKept(kept);
       return look((alive = true));
     },
     beginStory(story) {
@@ -144,9 +149,18 @@ export class Beside extends Engine {
   }
 
   /** Whether this was the last island that was asked for. The page may then look at it. */
-  async begin(how, brain) {
+  begin(how, brain) {
+    return this.start({ begin: { how, brain } });
+  }
+
+  /** The same for an island that lives already. */
+  beginKept(kept) {
+    return this.start({ beginKept: kept });
+  }
+
+  async start(message) {
     const island = this.leave();
-    const look = await this.say({ begin: { how, brain } });
+    const look = await this.say(message);
     if (island !== this.island) return false;
     this.seen = look;
     return true;

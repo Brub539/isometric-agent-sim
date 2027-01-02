@@ -52,8 +52,11 @@ impl Steady {
 impl World {
     /// Would i rather do what its own trade asks for than what it has just set its mind on?
     pub(crate) fn rather_works(&self, i: usize) -> bool {
-        if !self.keeping.own || !self.is_kept(i) || self.agents.job[i] >= 0 {
+        if !self.keeping.own || !self.is_kept(i) || self.agents.job[i] >= 0 || self.is_off(i) {
             return false;
+        }
+        if self.can_wait_for_break(i) {
+            return true;
         }
         let goal = self.agents.goal[i];
         let Some(other) = self
@@ -267,7 +270,7 @@ impl World {
             || !free
             || !well
             || asks
-            || a.today[i] >= A_DAY_OF_SERVICE
+            || !self.is_time_for_work(i, a.today[i] >= A_DAY_OF_SERVICE)
             || self.light() < 0.3
         {
             return false;

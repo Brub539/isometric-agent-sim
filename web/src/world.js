@@ -55,7 +55,7 @@ const PERHAPS = Object.entries({
   ...table("agents", "milked pick cart lode face"),
   below: "agents.below",
   inward: "agents.steps_in",
-  ...table("tiles", "blaze doused trees old fallen tilled rich dung worn hay"),
+  ...table("tiles", "blaze doused trees old fallen tilled rich dung worn hay shelter"),
   bundle: "agents.hay",
   leads: "agents.leads", toils: "animals.errand", taught: "animals.taught",
   aim: "agents.goal", stage: "agents.goal_step", ordered: "agents.ordered",
@@ -85,7 +85,7 @@ const PERHAPS = Object.entries({
   herbs_kept: "homes.herbs",
   pile_whose: "tiles.pile_whose",
   beams: "homes.timber",
-  ...table("agents", "sick bears"),
+  ...table("agents", "sick bears cap broth clan"),
   asick: "animals.sick",
   ...table("tiles", "foul reek rest"),
   blocks: "homes.rock",
@@ -95,14 +95,14 @@ const PERHAPS = Object.entries({
   aowner: "animals.owner", acalm: "animals.calm", aled: "animals.led", ahid: "animals.hid",
 });
 /** What changes so slowly that a look now and then is enough. */
-const SLOW = new Set("moist wet ice firm trees old fallen tilled rich dung worn hay foul rest ash quarters".split(" "));
+const SLOW = new Set("moist wet ice firm trees old fallen tilled rich dung worn hay shelter foul rest ash quarters".split(" "));
 const SELDOM = 8; // ticks between two such looks
 const SETTLES = 0.2; // seconds between two times that changed ground is taken over, however fast the clock runs
 const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
 const ARMS = "tile spear bow shield arrows whose horn".split(" "); // those on the ground
 const BUCKETS = "tile sound water whose".split(" "); // those that stand about
 const WORKS = "tile wood stone gate door struck house rails village".split(" ");
-const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why side_ended side_done stage lacks has may_have".split(" ");
+const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why side_ended side_done spent saves_for saves_why stage places lacks has may_have".split(" ");
 const JOBS = "number village goal tile person by_day pay offers parts taken done failed turns good upkeep".split(" ");
 const BOATS = "number x y bow_x bow_y parts begun sound water tied whose crew rowers speed wood stone ore food look barrels cured whole lots lines_were landed landed_at".split(" ");
 const SHOALS = "x y kind fresh fish full".split(" ");
@@ -219,6 +219,7 @@ export class WorldView {
     this.now = now;
     this.groups.look(now, this.chores);
     this.layout.read(now, this.moves.time, this.gap, this.chores);
+    this.lens?.read(this);
     this.past.look(this.before, now, this.moves.time, this.groups);
     this.dark = now.tick % DAY > DAWN_TO_DUSK * DAY;
     if (this.home >= 0 && !this.shelter(this.home)) this.home = -1;
@@ -230,6 +231,12 @@ export class WorldView {
     const homes = plots.map(({ corner, wide, deep }) => `${corner} ${wide} ${deep}`).join();
     if (homes === this.built) return;
     this.built = homes;
+  }
+
+  /** Looks at the island by one question, or by none: see lens.js. */
+  through(lens) {
+    this.lens = lens;
+    lens?.read(this);
   }
 
   /** Takes over the ground that people have changed, where that was not done a moment ago. */

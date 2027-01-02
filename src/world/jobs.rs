@@ -284,9 +284,12 @@ impl World {
     /// Could i take job k now? In a village word gets around; others have to be near enough to see the work or the
     /// store.
     pub fn can_be_hired(&self, i: usize, k: usize) -> bool {
-        // Whoever the village has called is kept fed by it, and begins sooner.
-        let from = if self.has_planners && self.is_called_to(i, k) { CALLED_WORKS_FROM } else { FIT_TO_WORK };
-        (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= from && self.has_heard(i, k) && self.may_be_hired(i, k)
+        (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= self.fit_for(i, k) && self.has_heard(i, k) && self.may_be_hired(i, k)
+    }
+
+    /// How full i has to be to begin with job k: whom the village calls for it starts sooner, since it is kept fed.
+    fn fit_for(&self, i: usize, k: usize) -> f64 {
+        if self.has_planners && self.sides && self.is_called_to(i, k) { CALLED_WORKS_FROM } else { FIT_TO_WORK }
     }
 
     /// The same whether i has eaten enough for it or not, and whether or not it has heard of it.
@@ -656,16 +659,17 @@ impl World {
 
     /// Whoever sets out for work drinks and eats first if it is low on either, so that it need not turn back half way.
     pub(crate) fn makes_ready(&mut self, i: usize) -> bool {
+        let ready = self.sets_out_with(i);
         let (a, t) = (&self.agents, self.tile(i));
         let has = |goal: u8, n: usize| a.failed[i] != goal || self.tick >= a.failed_until[i] || a.failed_at[i] != n as i32;
-        if a.water[i] < READY * WATER_FULL {
+        if a.water[i] < ready * WATER_FULL {
             if let Some(n) = self.nearest_around(t, FETCHES_FROM, |n| self.tiles.wet[n]).filter(|&n| has(WATER, n)) {
                 self.begin_goal(i, WATER, n, None);
                 return true;
             }
         }
         let a = &self.agents;
-        let empty = a.gut[i] < 0.4 * GUT * a.mass[i] && (a.energy[i] + a.broth[i]) / a.cap[i] < READY;
+        let empty = a.gut[i] < 0.4 * GUT * a.mass[i] && (a.energy[i] + a.broth[i]) / a.cap[i] < ready;
         let has = |goal: u8, n: usize| a.failed[i] != goal || self.tick >= a.failed_until[i] || a.failed_at[i] != n as i32;
         if let Some(n) = self.food_near(i, FETCHES_FROM as f64).filter(|&n| empty && has(MEAL, n)) {
             self.begin_goal(i, MEAL, n, None);
@@ -687,7 +691,7 @@ impl World {
         // But for whom the village feeds: see goals/services.rs.
         let (enough, day) = if self.is_kept(i) { (enough.min(FED_BY_ALL), day.max(A_FULL_DAY)) } else { (enough, day) };
         let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= enough;
-        trade.filter(|_| fed && self.agents.today[i] < day && self.weary(i) < 0.7)
+        trade.filter(|_| fed && self.is_time_for_work(i, self.agents.today[i] >= day) && self.weary(i) < 0.7)
     }
 
     fn nearest_work(&self, i: usize, trade: usize) -> Option<usize> {

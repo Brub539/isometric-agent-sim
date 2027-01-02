@@ -260,14 +260,17 @@ impl World {
         let full = (a.energy[i] + a.broth[i]) / a.cap[i];
         let owed = if a.owed_by[i] == v as i32 && !(self.is_saving() && full >= CAN_WAIT) { a.owed[i] } else { 0.0 };
         let there = self.stored(v);
+        let young = self.care.table && a.age[i] < ADULT;
         let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
         // Whoever it sends into danger eats before the need is great.
         let serves = self.miners && matches!(self.trade(i), Some(MINING | GUARDING)) || self.healers && self.trade(i) == Some(HEALCRAFT);
-        let below = if serves { FED_TO_SERVE } else if self.is_kept(i) { STORE_FEEDS_BELOW } else { NEEDY };
+        let below = if serves { FED_TO_SERVE } else if self.is_kept(i) { STORE_FEEDS_BELOW } else if young { CHILD_RATION } else { NEEDY };
         let ration = if full < below || full < READY && self.is_at_village_work(i) { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
         // Whom the village has called for something it keeps fed.
         let board = if full < KEPT_FED && self.has_board(i) { (KEEP_A_DAY - a.drew[i]).min(there - 0.5 * self.kept_back(v)).max(0.0) } else { 0.0 };
-        (owed + ration.max(board)).min(there)
+        // Who came for its hungry children takes along what they need.
+        let children = if a.goal[i] == COLLECT { self.due_to_children(i, v) } else { 0.0 };
+        (owed + ration.max(board) + children).min(there)
     }
 
     /// What a cook may take out of the store of village v for the others: nothing while it is filled for the winter, and never what

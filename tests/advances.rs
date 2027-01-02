@@ -31,19 +31,28 @@ fn the_page_has_a_place_for_each_advance() {
         let step = step.split('}').next().unwrap();
         let on = numbers(step);
         assert!(on.windows(2).all(|two| ADVANCES[two[0]].trade <= ADVANCES[two[1]].trade));
-        let mut needs = ADVANCES[on[0]].needs.to_vec();
+        // What it needs by the table, and what has to be chosen before it.
+        let needs_of = |k: usize| {
+            let mut all = ADVANCES.get(k).map_or(vec![TO_HALL], |a| a.needs.to_vec());
+            if let Some(way) = (0..N_OPENINGS).find(|&w| opened_by(w).contains(&k)) {
+                all.extend(OPENINGS[way].after.iter().flat_map(|&w| opened_by(w)));
+            }
+            all
+        };
+        let mut needs = needs_of(on[0]);
         for k in 0..N_ADVANCES {
-            needs.extend(needs.get(k).map_or(&[][..], |&n| ADVANCES[n].needs).to_vec());
+            needs.extend(needs.get(k).map_or(vec![], |&n| needs_of(n)));
         }
         if let Some(after) = step.split("after: [").nth(1) {
             for k in numbers(after) {
-                assert!(needs.contains(&k), "{} does not need {}", ADVANCES[on[0]].name, ADVANCES[k].name);
+                assert!(needs.contains(&k), "{} does not need {k}", on[0]);
             }
         }
         places.extend(on);
     }
     places.sort();
-    assert_eq!(places, (0..N_ADVANCES).collect::<Vec<_>>());
+    let own = OPENINGS.iter().filter(|way| way.opens.is_empty()).count();
+    assert_eq!(places, (0..N_ADVANCES + own).collect::<Vec<_>>());
     let models = std::fs::read_to_string("web/src/pieces.js").unwrap();
     let models = models.split("const PIECES = [").nth(1).unwrap().split("\n];").next().unwrap();
     assert_eq!(models.lines().filter(|line| line.starts_with("  ")).count(), N_ADVANCES);
@@ -59,6 +68,26 @@ fn the_page_has_a_place_for_each_advance() {
     );
 }
 
+/// The page's numbers of what choice k opens: rows of the table, or one of its own behind them.
+fn opened_by(k: usize) -> Vec<usize> {
+    let own = |k: usize| OPENINGS[k].opens.is_empty();
+    if own(k) { vec![N_ADVANCES + (0..k).filter(|&j| own(j)).count()] } else { OPENINGS[k].opens.to_vec() }
+}
+
+#[test]
+fn the_page_has_a_place_for_each_choice() {
+    let page = std::fs::read_to_string("web/src/branches.js").unwrap();
+    for (k, way) in OPENINGS.iter().enumerate() {
+        let line = format!("  [{:?}, {:?}, {}],\n", opened_by(k), way.after, way.from);
+        assert!(page.contains(&line), "{}: {line}", way.name);
+    }
+    let words = std::fs::read_to_string("web/src/advances.js").unwrap();
+    let more = words.split("const MORE = [").nth(1).unwrap().split("\n]").next().unwrap();
+    let named: Vec<_> = more.lines().filter_map(|l| l.trim().strip_prefix("[\"")).map(|l| l.split('"').next().unwrap()).collect();
+    let own: Vec<_> = OPENINGS.iter().filter(|way| way.opens.is_empty()).map(|way| way.name).collect();
+    assert_eq!(named, own);
+}
+
 #[test]
 fn the_page_counts_with_the_numbers_of_the_world() {
     let page = std::fs::read_to_string("web/src/progress.js").unwrap();
@@ -70,8 +99,6 @@ fn the_page_counts_with_the_numbers_of_the_world() {
     let cores: Vec<String> =
         CORES.iter().enumerate().filter(|one| one.0 != THE_CENTER).map(|(k, what)| format!("{}: {what}", TO_GRANARY + k)).collect();
     holds(format!("const CORE = {{ {} }};", cores.join(", ")));
-    let opens: Vec<String> = OPENINGS.iter().map(|way| format!("{:?}", way.opens)).collect();
-    holds(format!("const OPENS = [{}];", opens.join(", ")));
 }
 
 #[test]

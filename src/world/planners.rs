@@ -99,7 +99,12 @@ impl World {
             HEALTH_SIDE => self.sides || self.pots || self.healers,
             _ => self.sides || PLANNERS[side].on,
         };
-        let free = (1..N_PLANNERS).filter(|&side| has(side) && self.villages.seats[v][side] < 0);
+        let free = (1..N_PLANNERS)
+            .filter(|&side| {
+                has(side)
+                    && self.is_for_clan(v, PLANNERS[side].clans)
+                    && self.villages.seats[v][side] < 0
+            });
         let Some(side) = free.max_by(|&p, &q| press(p).total_cmp(&press(q)).then(q.cmp(&p))) else {
             return;
         };
@@ -171,6 +176,17 @@ impl World {
     /// Does what way k opens stand or run in village v by now?
     pub fn way_works(&self, v: usize, k: usize) -> bool {
         let way = &OPENINGS[k];
+        if let Some(part) = way.part {
+            return self.has_part(v, part);
+        }
+        if k == STONE_HALL_WAY {
+            return self.has_stone_hall(v);
+        }
+        if k == GUARDS_WAY {
+            let a = &self.agents;
+            let looks_out = |i: &usize| a.energy[*i] > 0.0 && a.village[*i] == v as i32 && a.called_for[*i] == TOWER_WAY as i8;
+            return (0..a.len()).filter(looks_out).count() > 1;
+        }
         if !way.cores.is_empty() {
             return way
                 .cores
@@ -192,6 +208,7 @@ impl World {
             POTS_WAY => (0..self.homes.len()).filter(|&h| self.homes.pot[h] > 0.0 && self.lives_in(h, v)).count() as f32,
             HEALER_WAY => (0..self.agents.len()).filter(|&i| self.agents.energy[i] > 0.0 && self.agents.village[i] == v as i32 && self.trade(i) == Some(HEALCRAFT)).count() as f32,
             HERBS_WAY => (0..self.homes.len()).filter(|&h| self.homes.herbs[h] > 0.0 && self.lives_in(h, v)).count() as f32,
+            COVER_WAY => self.covers.iter().filter(|c| c.sound && c.village == v as i32).count() as f32,
             _ => OPENINGS[k].goals.iter().map(|&g| self.villages.learnt[v][g as usize]).sum(),
         }
     }
@@ -200,7 +217,7 @@ impl World {
     fn look_after_plan(&mut self, v: usize) {
         let Ok(k) = usize::try_from(self.villages.plan[v]) else { return };
         let works = self.way_works(v, k);
-        if !works && self.tick - self.villages.plan_since[v] < PLAN_LASTS {
+        if !works && self.tick - self.villages.plan_since[v] < self.plan_lasts(v, k) {
             return;
         }
         (self.villages.plan[v], self.villages.plan_ended[v]) = (-1, self.tick);
@@ -241,7 +258,7 @@ impl World {
     /// The head planner opens the next way, if the village is far enough for one more.
     fn choose(&mut self, v: usize) {
         let w = &self.villages;
-        let waits = w.plan[v] >= 0 || w.chose[v] >= self.level_of(v) as i32;
+        let waits = w.plan[v] >= 0 || !self.pays_for_steps() && w.chose[v] >= self.level_of(v) as i32;
         let Some(i) = self.row_of(w.planner[v]).filter(|&i| !waits && self.agents.asleep[i] <= 0)
         else {
             return;
@@ -252,9 +269,10 @@ impl World {
         }
         // The last one has to pay first: whoever builds gathers no food.
         let hungry = self.hungry_seen(i, v);
+        let few = if self.pays_for_steps() { FEW_HUNGRY } else { 0.0 };
         if w.chose[v] > 0
             && self.tick - w.plan_ended[v] < PAYS_IN
-            && hungry > w.hungry_then[v] as f64 + AS_WELL_FED
+            && hungry > (w.hungry_then[v] as f64 + AS_WELL_FED).max(few)
         {
             return;
         }
@@ -262,10 +280,24 @@ impl World {
             .first_way
             .filter(|_| w.chose[v] == 0)
             .map(|k| (k, 1.0, [-1, 0, self.agents.uid[i]]));
-        let Some((k, _, why)) = told.or_else(|| self.weighs(i, v)).filter(|c| c.1 >= WORTH_A_PLAN)
+        let mut mind = None;
+        if self.pays_for_steps() && told.is_none() {
+            mind = self.makes_up_its_mind(i, v);
+            // What is out of reach for now it saves for, and says so.
+            let saves = mind.filter(|(m, _)| m.buys != Some(m.wants));
+            self.villages.saves_for[v] = saves.map_or(-1, |(m, _)| m.wants as i32);
+            self.villages.saves_why[v] = saves.map_or([-1; 3], |(_, why)| why);
+            let Some(_) = mind.and_then(|(m, _)| m.buys) else { return };
+        }
+        let bought = mind.and_then(|(m, why)| m.buys.map(|k| (k, m.worth, why)));
+        let weighed = || if self.pays_for_steps() { None } else { self.weighs(i, v) };
+        let Some((k, _, why)) = told.or(bought).or_else(weighed).filter(|c| c.1 >= WORTH_A_PLAN)
         else {
             return;
         };
+        if self.pays_for_steps() {
+            self.pays_for(v, k, mind.and_then(|(m, _)| m.gives_up));
+        }
         let had = self.done_on_way(v, k);
         let w = &mut self.villages;
         w.ways[v] |= 1 << k;
@@ -532,7 +564,7 @@ impl World {
         if !fit
             || a.ordered[i]
             || a.job[i] >= 0
-            || a.today[i] >= CALLED_WORKS
+            || !self.is_time_for_work(i, a.today[i] >= CALLED_WORKS)
             || self.light() < 0.3
             || self.reaps(i)
         {
@@ -658,7 +690,11 @@ impl World {
                 let t = self.ditch_work(v).into_iter().find(|&t| on(RAISE, t) == 0)?;
                 Some((RAISE, t, -1, None))
             }
-            DITCH_WAY => self.bed_in_need(v, board).map(|t| (TEND, t, -1, None)),
+            COVER_WAY if self.cover_work(v).iter().any(|&t| on(RAISE, t) == 0) => {
+                let t = self.cover_work(v).into_iter().find(|&t| on(RAISE, t) == 0)?;
+                Some((RAISE, t, -1, None))
+            }
+            DITCH_WAY | COVER_WAY => self.bed_in_need(v, board).map(|t| (TEND, t, -1, None)),
             STONE_WAY => self.hut_for_a_mason(v, board).map(|t| (MASON, t, -1, None)),
             A_GRANARY_WAY => self
                 .to_be_brought(v, board, &super::council::BROUGHT)

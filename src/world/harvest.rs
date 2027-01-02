@@ -114,6 +114,7 @@ impl World {
         self.plants.grain[f] = (self.plants.grain[f] - grain).max(0.0);
         self.plants.biomass[f] -= amount - grain;
         self.leave_straw(self.plants.tile[f] as usize, grain);
+        self.note_greens(f, amount - grain);
         self.ledger[0] += amount - grain;
         self.ledger[2] += grain;
     }
@@ -121,7 +122,15 @@ impl World {
     /// Takes leaves and lets the grain stand.
     pub(crate) fn pick_leaves(&mut self, f: usize, amount: f64) {
         self.plants.biomass[f] -= amount;
+        self.note_greens(f, amount);
         self.ledger[0] += amount;
+    }
+
+    /// What is picked under a cover in winter.
+    fn note_greens(&mut self, f: usize, amount: f64) {
+        if self.bears_greens(self.plants.tile[f] as usize) {
+            self.ledger[18] += amount;
+        }
     }
 
     /// Takes grain and leaves the leaves.
