@@ -44,6 +44,8 @@ export const SETTINGS = [
     call: "walks_at",
   },
   { under: "Walking", name: "Mind the way", says: "Of two things to do, people sooner choose the one that is near.", switch: true, call: "minds_way" },
+  { under: "While you watch", name: "Big moments", says: "Offers to go where something happens for the first time.", switch: true, shows: "moments" },
+  { under: "While you watch", name: "Guess before winter", says: "Asks which village will keep most of its people.", switch: true, shows: "guess" },
   { under: "Woods", name: "Woods grow back", says: "Stumps sprout, young trees are left standing, and fires burn less wood.", switch: true, call: "woods_last" },
   { under: "Villages", name: "Jobs for daily chores", says: "Some cook, herd or carry water for all.", switch: true, call: "services" },
   {

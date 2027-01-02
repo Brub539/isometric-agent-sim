@@ -49,7 +49,7 @@ layout(location = 6) in vec4 state;
 layout(location = 8) in vec4 plan; // how much wider, higher and deeper it is than its model
 float grown(float index, float have) { return clamp(have - index, 0.0, 1.0); }
 void stand(vec3 p, vec3 n) {
-  float size = visible(spot.w, 9.0);
+  float size = visible(spot.w, 6.0);
   p *= plan.xyz;
   p.x += p.y * state.w;
   settle(p, normalize(n / plan.xyz), size);

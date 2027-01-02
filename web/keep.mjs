@@ -7,8 +7,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Beside } from "./src/beside.js";
 import { Door } from "./src/engine.js";
-import { Hours } from "./src/hours.js";
 import { DAY } from "./src/names.js";
+import { Hours } from "./src/hours.js";
+import { Lives } from "./src/lives.js";
 import { bundled, printOf, squeeze } from "./src/squeeze.js";
 import { WANTS } from "./src/world.js";
 
@@ -29,13 +30,20 @@ const brain = numbers.slice(1 + numbers[0] + (numbers[0] - 1) * genes, 1 + numbe
 const alive = () => door.find("agents.energy").filter((e) => e > 0).length;
 door.begin({ ...ISLAND, untrained: 0 }, brain);
 const landed = alive();
-const hours = new Hours();
+const [hours, lives] = [new Hours(), new Lives()];
+const EVENT = 4; // numbers
+const look = () => {
+  const now = { tick: door.find("tick")[0], aim: door.find("agents.goal") };
+  for (const name of ["energy", "age", "asleep", "trade", "uid", "mother", "father", "mate", "village", "died"]) now[name] = door.find(`agents.${name}`);
+  const told = door.ask("events") ?? [];
+  lives.hear(now, Array.from({ length: told.length / EVENT }, (_, k) => told.slice(EVENT * k, EVENT * (k + 1))));
+  return now;
+};
+look();
 for (let tick = 0; tick < until; tick += LOOKS) {
   door.tick(Math.min(LOOKS, until - tick));
-  if (tick < until - DAY) continue;
-  const now = { tick: door.find("tick")[0], aim: door.find("agents.goal") };
-  for (const name of ["energy", "age", "asleep", "trade"]) now[name] = door.find(`agents.${name}`);
-  hours.hear(now);
+  const now = look();
+  if (tick >= until - DAY) hours.hear(now);
 }
 const after = alive();
 
@@ -64,6 +72,6 @@ const left = lists["agents.energy"].filter((e) => e > 0).length;
 const named = (kind, all) => Object.fromEntries(Object.entries(all).flatMap(([name, list]) => (list ? [[`${kind}:${name}`, list]] : [])));
 
 const about = { engine: printOf(wasm), seed: +seed, tick, landed, after, left, words };
-writeFileSync(out, bundled(about, { ...rows, hours: hours.counts, ...named("list", lists), ...named("call", answers) }));
+writeFileSync(out, bundled(about, { ...rows, hours: hours.counts, lives: lives.numbers, ...named("list", lists), ...named("call", answers) }));
 console.log(JSON.stringify(about));
 process.exit(0);

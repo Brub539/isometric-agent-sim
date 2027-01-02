@@ -1,15 +1,17 @@
 // What animals pull: a plow in front of whoever walks behind it, or a sledge with the harvest.
 
 import { Model, Rows } from "./gl.js";
-import { goal } from "./names.js";
+import { LONG } from "./measures.js";
+import { CATTLE, goal } from "./names.js";
 import { COPY, STANDING, Solid, programs } from "./solids.js";
 
 const NEARBY = 60; // tiles from the eye within which they are drawn
 const IN_THE_GROUND = 2; // ticks since a plow last cut, up to which it is in the ground
 const DELIVERS = 2; // what an animal is about, as in the engine
+const SMALL = LONG[CATTLE] / 0.84; // of the measures below, which fit an animal that is 0.84 tiles long
 const FULL = 30; // biomass on a full sledge, as in the engine
-const YOKE = 0.98; // tiles from the handle of a plow to the middle of the animal, whose shoulders are under the yoke
-const BEHIND = 0.78; // tiles that a sledge is behind the animal
+const YOKE = 1.17 * LONG[CATTLE]; // tiles from the handle of a plow to the middle of the animal, whose shoulders are under the yoke
+const BEHIND = 0.93 * LONG[CATTLE]; // tiles that a sledge is behind the animal
 const [WOOD, PALE, DARK, IRON, STRAW] = ["#a97c4f", "#c49a68", "#6f5038", "#4b4a4c", "#e0c06a"];
 
 /** An ard: a share, a beam to the yoke and a stilt to hold it by. The yoke lies across the animal's shoulders, and whoever holds it walks behind. */
@@ -71,7 +73,7 @@ export class Teams {
   /** What the animals of team p are about, led by i or by nobody. Two of them go before one plow or one sledge. */
   show(view, p, all, i) {
     const { now, land, beasts } = view;
-    const put = (rows, x, y, heading, size = 1) => rows.add(x, land.at(x, y), y, size, 1, 1, 1, heading);
+    const put = (rows, x, y, heading, size = 1) => rows.add(x, land.at(x, y), y, SMALL * size, 1, 1, 1, heading);
     const at = (a) => [0, 1].map((k) => [beasts[a].x, beasts[a].y][k] + (beasts[a].apart?.[k] ?? 0));
     const aim = i === undefined ? -1 : now.aim[i];
     const [u, v] = i === undefined ? [0, 0] : view.where(i);

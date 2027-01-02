@@ -2,11 +2,12 @@
 // looks; here the shape is fitted into them, so that nothing reaches over their edge.
 
 import { HOUSE_SPAN, HUT_SPAN } from "./house.js";
+import { SWITCHES } from "./switches.js";
 
 const MOVES = 2; // how fast a home finds its new size, times a second
 const SPARE = 0.97; // of its squares: what a building fills
 const HIGH = [0.78, 1.3]; // how much lower and higher a home may get by its size
-const CORNERS = 0.6; // of the way from the middle of a home to its corners: where its store lies
+const CORNERS = 0.9; // of the way from the middle of a home to its corners: where its flag stands, clear of the eaves
 
 /** The squares of a building: the one with the least x and y, and how many along x and y. */
 export const squares = ({ corner, wide, deep }, width) =>
@@ -38,12 +39,11 @@ export class Standing {
       const known = this.all.get(t);
       if (known && ["corner", "wide", "deep", "way"].every((name) => known[name] === plot[name])) return;
       const [x, y] = [(plot.corner % width) + plot.wide / 2, ((plot.corner / width) | 0) + plot.deep / 2];
-      // The hut inside of a house that is going up keeps its own squares.
+      // The hut inside of a house that is going up stays as large as it was, in the middle of its walls.
       const [across, deep] = seen(plot).map((n, k) => Math.min(n, sizes?.hut[k] ?? 1));
       const hut = stretch([across, deep], HUT_SPAN);
-      const single = across * deep < plot.wide * plot.deep;
-      const [hx, hy] = single && across * deep === 1 ? this.land.centre(t) : [x, y];
       const house = stretch(seen(plot), HOUSE_SPAN);
+      const [hx, hy] = SWITCHES.insides ? [known?.hx ?? x, known?.hy ?? y] : across * deep === 1 ? this.land.centre(t) : [x, y];
       this.all.set(t, { ...plot, x, y, hx, hy, hut, goal: house, house: known?.house ?? house, squares: squares(plot, width) });
     });
     for (const t of this.all.keys()) if (!homes.has(t)) this.all.delete(t);
@@ -53,7 +53,10 @@ export class Standing {
 
   step(dt) {
     const ease = 1 - Math.exp(-dt * MOVES);
-    for (const home of this.all.values()) home.house = home.house.map((v, k) => v + (home.goal[k] - v) * ease);
+    for (const home of this.all.values()) {
+      home.house = home.house.map((v, k) => v + (home.goal[k] - v) * ease);
+      if (SWITCHES.insides) [home.hx, home.hy] = [home.hx + (home.x - home.hx) * ease, home.hy + (home.y - home.hy) * ease];
+    }
   }
 
   /** The home on tile t, or null. */
@@ -61,13 +64,10 @@ export class Standing {
     return this.all.get(t) ?? null;
   }
 
-  /** Where the store of a home lies: in a corner at the back. */
-  store(t) {
+  /** Where the flag of a store stands: at the corner behind it, as one looks at the island at first. */
+  corner(t) {
     const home = this.all.get(t);
     if (!home) return this.land.centre(t);
-    const way = (home.way * Math.PI) / 2 + Math.PI;
-    const [across, deep] = seen(home).map((n) => (CORNERS * n) / 2);
-    const [s, c] = [Math.sin(way), Math.cos(way)];
-    return [home.x + deep * s + across * c, home.y + deep * c - across * s];
+    return [home.x - (CORNERS * home.wide) / 2, home.y - (CORNERS * home.deep) / 2];
   }
 }

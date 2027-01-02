@@ -22,17 +22,18 @@ export class Dung {
     this.rows = new Rows(COPY);
   }
 
-  gather({ now, land, camera, chores }, dt, still) {
+  gather({ now, land, room, camera, chores }, dt, still) {
     if (still) return;
     this.rows.clear();
     if (now.dung !== this.dung && (!this.dung || chores.turn("dung", LIES))) {
       this.dung = now.dung;
       this.heaps = [];
       for (let t = 0; t < now.dung.length; t++) if (now.dung[t] >= HEAP) this.heaps.push(t);
+      this.spots = this.heaps.map((t) => room.clear(...land.centre(t).map((c, k) => c + 0.6 * (chance(t, 90 + k) - 0.5)), 0.2));
     }
     if (!camera.distant)
-      this.heaps?.forEach((t) => {
-        const [x, y] = land.centre(t).map((c, k) => c + 0.6 * (chance(t, 90 + k) - 0.5));
+      this.heaps?.forEach((t, n) => {
+        const [x, y] = this.spots[n];
         if (camera.sees(x, y)) this.rows.add(x, land.at(x, y), y, 0.5 + 0.5 * Math.min(1, now.dung[t] / FULL), 1, 1, 1, chance(t, 92) * 6);
       });
     this.model.load(this.rows, camera);

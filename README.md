@@ -8,7 +8,7 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 ![People, huts and fields on an island](docs/village.jpg)
 
-**See it:** download [docs/index.html](docs/index.html) and open it. It is one file of about 9 MB that needs nothing else. It opens on a village that stands already, beside the same island where nobody ever learned. **Day** shows who is at work, on a break, with the family or asleep, and **Family** whose children are hungry and what each home has to eat. The rest is under **More**. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing. **Skills** shows a village's buildings and trades as islands with bridges between them: what it has, what it can begin, and what has to come first. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file of about 9 MB that needs nothing else. It opens on a village that stands already, beside the same island where nobody ever learned. **Day** shows who is at work, on a break, with the family or asleep, and **Family** whose children are hungry and what each home has to eat. The rest is under **More**. Tap someone to read their life so far, go along with them for the day, or see what weighed most in what they just chose. Zoom in on any building, or tap it, and it opens: one sees who is in there and what they do. When something happens for the first time, a card offers to go there, and on the day before winter the page asks which village will come through best. **Seen** keeps the trades and big moments you have come across. The line under the island tells how each group is doing. **Skills** shows a village's buildings and trades as islands with bridges between them: what it has, what it can begin, and what has to come first. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
 
 ## What came of it
 
@@ -276,7 +276,7 @@ Everything lives through the same ticks, in the order that `World::step` lays do
 | [web](web) | the page |
 | [results](results) | what the commands printed, as it was |
 
-`cargo test` checks the rules of the world and the gradient in a few minutes. `python web/build.py` builds the page.
+`cargo test` checks the rules of the world and the gradient in a few minutes. `python web/build.py` builds the page. `node web/check/looks.mjs` then lives an island for some days and counts what would spoil the picture on a phone: bodies that reach into each other, people hidden in a crowd, too many bubbles, too many triangles.
 
 ## Sources
 

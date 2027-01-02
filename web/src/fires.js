@@ -14,7 +14,7 @@ const FULL = 200; // and as much as a fire holds
 const DYING = 20; // ticks before the end from which flames sink into the coals
 const SIZES = [0.42, 0.84]; // height of the flames in tiles, over next to no wood and over all it holds
 const INDOORS = 0.42; // the most that fits under a roof
-const LEAST = 8; // pixels
+const LEAST = 5; // pixels
 const GLOW = 3; // reach of the glow around a fire, in heights of its flames
 const [TONGUES, SPARKS, COALS, SMOKE] = [9, 20, 40, 60]; // parts: tongues first, sparks from 20, coals 40, smoke from 60
 const LOOSE = 6; // tongues from this one on break off and rise
@@ -221,12 +221,15 @@ export class Fires {
     now.places.fire.forEach((t) => {
       const left = now.fire[t];
       if (left <= 0) return;
-      const [x, y] = land.centre(t);
+      let [x, y] = land.centre(t);
       if (!camera.sees(x, y)) return;
       const roof = now.home[t] >= 0 && now.strength[now.home[t]] >= HUT;
       const high = SIZES[0] + (SIZES[1] - SIZES[0]) * heat(left);
-      const size = roof ? Math.min(INDOORS, high) : high;
-      this.rows.add(x, land.at(x, y) + (now.beds.has(t) ? RIDGE : 0), y, size, heat(left), 2 * Math.ceil(left / LOAD), lives(left), chance(t, 8));
+      const hearth = roof ? view.insides.hearth(t) : null;
+      const size = roof ? Math.min(hearth?.size ?? INDOORS, high) : high;
+      if (hearth) [x, y] = hearth.at;
+      const on = hearth?.high ?? (now.beds.has(t) ? RIDGE : 0);
+      this.rows.add(x, land.at(x, y) + on, y, size, heat(left), 2 * Math.ceil(left / LOAD), lives(left), chance(t, 8));
     });
     this.burning = this.rows.length;
     if (camera.spans < SIMPLER)

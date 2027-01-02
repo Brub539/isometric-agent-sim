@@ -3,13 +3,16 @@
 
 import { BEARS, BLOWS, CLIMBS, CLINGS, DIPS, DRAWS, DRUMS, IDLE, MILKS, POSES, POURS, REELS, SITS, SLEEPS, STALKS, TAKES, between } from "./acts.js";
 import { makeRoom } from "./apart.js";
-import { sounds } from "./cores.js";
+import { core, sounds } from "./cores.js";
+import { HALF, HUT, WALLED, WATTLE, built } from "./house.js";
 import { ADULT, CATTLE, EVENTS, FRESH, PASS_BUCKET, SET_BUCKET, act } from "./names.js";
 import { chance, clamp } from "./theme.js";
 import { LEANS, PIECE, SIDES } from "./ladders.js";
+import { GROWN } from "./measures.js";
 import { RISE } from "./land.js";
 import { seatIn } from "./parts.js";
 import { aimed } from "./weapons.js";
+import { SEATED, napping, outdoors, seated, talking } from "./insides.js";
 
 const UNSEEN = 5; // frames, in one of which somebody out of sight does all that a body does
 const PACE = 1.6; // acts done in a second
@@ -24,14 +27,14 @@ const REEL = 0.6; // seconds that a blow is felt
 const STEPS = { slow: 1.6, more: 0.36, most: 3.9 };
 const STANDS = { slow: 0.6, less: 0.09, least: 0.28 };
 const LONGEST = 0.32; // body sizes that a foot goes forward and back, at most
-const RUNS = { from: 2.2, to: 4.5 }; // where a walk becomes a run
+const RUNS = { from: 2.9, to: 6 }; // where a walk becomes a run
 const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
 const BREATHS = 0.28; // of somebody asleep, in a second
 const SHIVER = 0.05; // radians, of somebody soaked
-const ROOM = 0.4; // tiles that each of a crowd takes up
-const ASIDE = 0.7; // tiles from where someone is to where they are drawn, at most
-const SEAT = 0.4; // tiles from the hearth to those who sit around it
-const BACK = 0.3; // tiles from the middle of a parent to the child on its back
+const WAIST = 0.31; // of its height: how wide a body is with its elbows, from the middle
+const ASIDE = 1.1; // tiles from where someone is to where they are drawn, at most
+const [FITS, AGAINST] = [0.78, 0.04]; // tiles from wall to wall for each tile that somebody is tall who finds room inside, and how near a wall they come
+const [BACK, ASTRIDE, HIP] = [0.34, 0.4, 0.2]; // of a parent's height: how far behind it and how high the child on its back is, and where the parent bends
 const THROWN = 0.55; // seconds that somebody flies who is beaten out of a home
 const LEAP = 0.4; // tiles, and how high
 const [GIVES, HITS, HUNTS, BREAKS] = ["Give", "Hit", "Hunt", "Break in"].map((name) => act(name));
@@ -43,6 +46,7 @@ const FALLS = 0.3; // seconds that a fall over one level takes; over four twice 
 const LIES_THERE = 1.3; // seconds that somebody stays down after a fall that hurt
 const NOCK = 3; // ticks between two arrows, as in the engine
 const FIGHTS = [HITS, HUNTS, BREAKS]; // acts with a weapon up
+export const STOOPS = 0.45; // how far somebody bends in a hut, next to outdoors: its wall is near
 const ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 
 export class Moves {
@@ -195,24 +199,37 @@ export class Moves {
       if (seen || (this.frame + i) % UNSEEN === 0) this.go(view, i, body, seen ? dt : dt * UNSEEN);
       else [body.x, body.y] = view.where(i);
     }
-    // From afar nobody sees who stands on whom.
-    if (!view.camera.distant) this.crowd(view, dt);
+  }
+
+  /** Those on a back go where it goes. Call after everybody has found their place. */
+  rides({ now }) {
     for (let i = 0; i < now.px.length; i++) if (now.carried[i]) this.ride(now, this.bodies[i], i);
   }
 
-  /** Those who stand on one spot are drawn beside each other. */
-  crowd(view, dt) {
-    const { now, camera, land } = view;
-    const standing = [];
+  /** Nobody is drawn in anybody else, nor in a beast, a trunk or a wall: see apart.js. `beasts`: those that can be seen. */
+  crowd(view, dt, beasts) {
+    const { now, camera, land, room, solid } = view;
+    const all = [...beasts];
     for (let i = 0; i < now.px.length; i++) {
       const body = this.bodies[i];
-      if (body && !(now.boat?.[i] >= 0) && !now.carried[i] && !(now.below?.[i] >= 0) && !view.shelter(land.tile(body.x, body.y)) && camera.sees(body.x, body.y)) standing.push(body);
+      if (!body || now.energy[i] <= 0 || now.boat?.[i] >= 0 || now.carried[i] || now.below?.[i] >= 0 || body.hangs > 0.02 || !camera.sees(body.x, body.y)) continue;
+      if (view.shelter(land.tile(body.x, body.y))) continue;
+      const wide = stature(now.age[i], now.size[i]);
+      const perched = view.layout.by.has(land.tile(body.x, body.y)) && view.layout.deck(land.tile(body.x, body.y)) > 0; // on top of a wall
+      Object.assign(body, { r: (i === view.selected ? 1.5 : 1) * WAIST * wide, most: perched ? 0.1 : ASIDE, perched, goes: body.walks > 0.4, high: land.at(body.x, body.y) });
+      // Whoever lies on the ground takes as much of it as it is long.
+      const flat = body.lies > 0.5;
+      if (!body.long || flat !== body.flat) Object.assign(body, { flat, long: flat ? [-0.28, 0, 0.28].map((k) => k * wide) : [0], discs: undefined });
+      all.push(body);
     }
     const wet = (t) => land.kind[t] <= FRESH;
-    // Not in the walls of a home, nor in the water for who stands beside it.
-    const bars = (body, x, y) => view.shelter(land.tile(x, y)) || wet(land.tile(x, y)) !== wet(land.tile(body.x, body.y));
-    makeRoom(standing, dt, { room: ROOM, most: ASIDE, bars });
-    for (const body of standing) body.aside = body.apart;
+    // Nor in the water for who stands beside it, nor on another terrace.
+    const bars = (body, x, y) => {
+      const [t, own] = [land.tile(x, y), land.tile(body.x, body.y)];
+      return t !== own && (wet(t) !== wet(own) || land.level[t] !== land.level[own] || (view.shelter(t) && !body.bound));
+    };
+    makeRoom(all, dt, { land, room, solid, bars });
+    for (const body of all) body.aside = body.apart;
   }
 
   go(view, i, body, dt) {
@@ -245,7 +262,7 @@ export class Moves {
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
     if (way !== null) body.heading += turned(body.heading, way) * ease(9, dt);
     const down = this.time - body.fell - (body.takes ?? 0) < LIES_THERE && body.harms;
-    const sleeps = now.asleep[i] > 0 || down;
+    const sleeps = (now.asleep[i] > 0 && !body.waits) || down;
     body.lies += ((sleeps ? 1 : 0) - body.lies) * ease(3, dt);
     const draws = now.drawn?.[i] > 0;
     const wards = this.time - body.wards < WARDS;
@@ -254,14 +271,14 @@ export class Moves {
     if (way === null && !sleeps && (draws || now.shield?.[i] > 0)) body.heading += turned(body.heading, faced(now.facing[i])) * ease(9, dt);
     const stalks = view.stalks(i);
     body.calls = sleeps ? 0 : sounds(now, i);
-    body.up = (body.up ?? 0) + (view.perch(this.land.tile(body.x, body.y)) + (body.floor ?? 0) - (body.up ?? 0)) * ease(5, dt);
+    body.up = (body.up ?? 0) + (view.perch(this.land.tile(body.x, body.y)) + (body.floor ?? 0) + (body.rests ?? 0) - (body.up ?? 0)) * ease(5, dt);
     body.aims += ((armed || stalks ? 1 : 0) - body.aims) * ease(8, dt);
     const climbs = now.climbed?.[i] > 0;
     const goal = climbs ? CLIMBS(this.time * PACE) : draws ? DRAWS(1 - now.nocks[i] / NOCK) : this.wanted(body, busy, stalks);
     const wet = now.soaked[i];
     body.pose = between(body.pose, sleeps ? SLEEPS(this.time * BREATHS + body.uid * 0.37, wet) : now.bears?.[i] >= 0 && !climbs ? BEARS : goal, ease(14, dt));
     body.shivers = wet > 0.3 ? SHIVER * wet * Math.sin(this.time * 38 + body.uid) : 0;
-    if (!this.floats(view, i, body, dt)) this.sit(now, i, body, dt);
+    if (!this.floats(view, i, body, dt)) this.sit(view, i, body, dt);
   }
 
   /** How somebody steps who goes `fast`, in body sizes a second: how often, how far, and whether it runs. */
@@ -295,12 +312,15 @@ export class Moves {
     if (this.time - body.pours < POUR) return POURS((this.time - body.pours) / POUR);
     if (body.calls) return (body.calls === 2 ? BLOWS : DRUMS)((this.time * PACE) % 1);
     if (this.time - body.did < HELD) return body.does((this.time * PACE) % 1);
-    if (!busy) return stalks ? STALKS : IDLE;
-    return body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
+    if (body.naps && body.sits) return napping(this.time, body.uid);
+    if (!busy) return stalks ? STALKS : body.says ? talking(this.time, body) : body.sits ? SEATED : IDLE;
+    const does = body.act < 0 ? TAKES : (POSES[body.act]?.((this.time * PACE + body.uid * 0.37) % 1) ?? IDLE);
+    return body.sits ? seated(does) : does;
   }
 
   /** Inside a home everyone finds a place of their own around the hearth, clear of the door. */
-  sit(now, i, body, dt) {
+  sit(view, i, body, dt) {
+    const { now } = view;
     const here = this.land.tile(body.x, body.y);
     if (now.below?.[i] >= 0) return void (body.aside = [0, 0]);
     const home = now.home[here] >= 0 ? now.house[now.home[here]] : here;
@@ -308,14 +328,22 @@ export class Moves {
     const inside = this.guests.get(home);
     let to = [0, 0];
     body.floor = 0;
+    if (inside && view.insides.sit(now, i, body, inside, home, dt)) return;
+    if (outdoors(body, dt, view.insides)) return;
+    const half = inside ? this.within(now, home) : 9; // tiles from its middle to its walls
+    body.tight = half < 9;
+    body.small = (body.small ?? 1) + (Math.min(1, half / FITS / GROWN) - (body.small ?? 1)) * ease(5, dt);
     if (inside) {
       const share = (inside.indexOf(i) + 0.5) / inside.length;
       const turn = this.land.outlook(home) + Math.PI * (0.35 + 1.3 * share);
       const room = now.centers?.get(home);
       // In a center everybody is in the room where they have something to do.
       const seat = room ? seatIn(room, this.land, now, i, inside) : null;
+      // Asleep they lie with their feet to the hearth, and their heads inside of the wall.
+      const tall = stature(now.age[i], now.size[i]) * body.small;
+      const off = Math.max(0, half - AGAINST - tall * (0.36 + 0.14 * body.lies));
       body.floor = seat?.high ?? 0;
-      to = seat ? [seat.x - body.x, seat.y - body.y] : [cx + SEAT * Math.sin(turn) - body.x, cy + SEAT * Math.cos(turn) - body.y];
+      to = seat ? [seat.x - body.x, seat.y - body.y] : [cx + off * Math.sin(turn) - body.x, cy + off * Math.cos(turn) - body.y];
       if (body.walks < 0.2) body.heading += turned(body.heading, seat ? seat.looks : turn + Math.PI) * ease(2, dt);
     }
     const k = ease(5, dt);
@@ -323,13 +351,30 @@ export class Moves {
     if (inside) body.apart = body.aside; // to go on from there on the way out
   }
 
-  /** A child on its parent's back. */
+  /** How far it is from the middle of the home on tile t to its walls. */
+  within(now, t) {
+    const stands = this.land.stands.get(t);
+    const h = now.home[t];
+    if (!stands || core(now, h) || now.strength[h] < HUT) return 9;
+    return built(now, h).loads > WALLED / 2 ? Math.min(stands.goal[0], stands.goal[2]) * (HALF - 0.1) : Math.min(stands.hut[0], stands.hut[2]) * (WATTLE.reach - 0.03);
+  }
+
+  /** A child on its parent's back, and beside it while it lies. */
   ride(now, body, i) {
     const parent = this.bodies[now.mother_row[i]];
     if (!body || !parent || Math.hypot(parent.x - body.x, parent.y - body.y) > 1) return;
-    const { heading, aside } = parent;
-    [body.x, body.y] = [parent.x - BACK * Math.sin(heading), parent.y - BACK * Math.cos(heading)];
-    Object.assign(body, { heading, aside, deck: parent.deck === undefined ? undefined : parent.deck + 0.24, pose: CLINGS, rides: true, lies: parent.lies });
+    const { heading, aside, lies } = parent;
+    const [s, c] = [Math.sin(heading), Math.cos(heading)];
+    const tall = stature(now.age[now.mother_row[i]], now.size[now.mother_row[i]]) * (parent.small ?? 1);
+    // It bends with the parent, and lies beside it.
+    const lean = parent.pose.lean * (parent.tight ? STOOPS : 1);
+    const behind = tall * (BACK * Math.cos(lean) - (ASTRIDE - HIP) * Math.sin(lean)) * (1 - lies);
+    const beside = 0.24 * (tall + stature(now.age[i], now.size[i])) * lies;
+    [body.x, body.y] = [parent.x - behind * s + beside * c, parent.y - behind * c - beside * s];
+    const rides = tall * (HIP + (ASTRIDE - HIP) * Math.cos(lean) + BACK * Math.sin(lean)) * (1 - lies);
+    const clings = { ...CLINGS, lean: CLINGS.lean + lean };
+    if (parent.in) body.up = parent.up; // on a bed, or on an upper floor
+    Object.assign(body, { heading, aside, deck: parent.deck === undefined ? undefined : parent.deck + rides, rides, small: parent.small, pose: between(clings, SLEEPS(0, 0), lies), lies });
   }
 
   /** Where forager i is drawn. */
@@ -388,4 +433,4 @@ const faced = (way) => Math.PI / 2 - ((way - 1) * Math.PI) / 4;
 const turned = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 /** Children are small, and genes make a difference. */
-export const stature = (age, size) => 0.62 * (0.42 + 0.58 * clamp(age / ADULT)) * (0.78 + 0.35 * size);
+export const stature = (age, size) => GROWN * (0.42 + 0.58 * clamp(age / ADULT)) * (0.78 + 0.35 * size);

@@ -85,7 +85,7 @@ ${LIT}
 ${GRID}
 ${PATH}
 const vec3 STONE = vec3(0.66, 0.63, 0.585), WHITE = vec3(0.95, 0.965, 0.98), EARTH = vec3(0.68, 0.52, 0.37);
-const float EDGE = 0.07, SHADES = 0.42; // tiles from the edge of a top that is worn round, and in the corner below a side
+const float EDGE = 0.1, SHADES = 0.42; // tiles from the edge of a top that is worn round, and in the corner below a side
 /** What lies around the tile: bits 0 to 7 say where it is lower, and 8 to 15 where it is higher. */
 float is(int bit) { return float((int(lies.y) >> bit) & 1); }
 uniform vec4 pit; // where one looks into a cellar
@@ -103,7 +103,11 @@ void main() {
   vec3 seen, up = vec3(0, 1, 0);
   float open = 1.0, trodden = 0.0;
   if (side == 0) {
-    seen = cover.rgb * (0.97 + 0.06 * grain) * block;
+    // Laid on with a brush: patches that are a little lighter or warmer, and short strokes near by.
+    float patches = smoothstep(0.42, 0.58, noise(at.xz * 0.9 + 3.0)), strokes = noise(vec2(at.x * 17.0 + at.z * 6.0, at.z * 9.0 - at.x * 3.0));
+    float green = smoothstep(0.02, 0.16, cover.g - max(cover.r, cover.b) * 0.93);
+    seen = cover.rgb * (0.95 + 0.06 * grain) * block * mix(vec3(0.985, 1.0, 0.97), vec3(1.035, 1.02, 0.99), patches);
+    seen *= 1.0 + (0.05 + 0.1 * green) * (strokes - 0.5) * (1.0 - smoothstep(0.02, 0.07, fwidth(at.x) + fwidth(at.z)));
     trodden = path(here, u) * (1.0 - 0.7 * cover.a);
     seen = mix(seen, TROD * (0.9 + 0.2 * grain), 0.85 * trodden);
     seen = mix(seen, WHITE, cover.a);
@@ -111,7 +115,7 @@ void main() {
     vec4 off = vec4(1.0 - u.x, 1.0 - u.y, u.x, u.y);
     vec4 worn = vec4(is(0), is(1), is(2), is(3)) * (1.0 - smoothstep(0.0, EDGE, off));
     up = normalize(vec3(worn.x - worn.z, 1.0, worn.y - worn.w));
-    seen *= 1.0 + 0.1 * max(max(worn.x, worn.y), max(worn.z, worn.w));
+    seen *= 1.0 + 0.13 * max(max(worn.x, worn.y), max(worn.z, worn.w));
     // Below a side less of the sky is seen.
     vec4 below = vec4(is(8), is(9), is(10), is(11)) * (1.0 - smoothstep(0.0, SHADES, off));
     vec4 corner = vec4(is(12), is(13), is(14), is(15)) * (1.0 - smoothstep(vec4(0), vec4(SHADES), sqrt(off.xzzx * off.xzzx + off.yyww * off.yyww)));
@@ -119,7 +123,7 @@ void main() {
     open = 1.0 - 0.38 * max(max(max(shut.x, shut.y), max(shut.z, shut.w)), max(max(nook.x, nook.y), max(nook.z, nook.w)));
     // The seam between two blocks of one height.
     vec4 seam = 1.0 - smoothstep(0.0, thin, off);
-    seen *= 1.0 - 0.055 * near * max(max(seam.x, seam.y), max(seam.z, seam.w));
+    seen *= 1.0 - 0.03 * near * max(max(seam.x, seam.y), max(seam.z, seam.w));
   } else {
     float k = side == 1 ? 1.0 : side == 3 ? -1.0 : 0.0, m = side == 2 ? 1.0 : side == 4 ? -1.0 : 0.0;
     up = vec3(k, 0, m);
@@ -132,8 +136,13 @@ void main() {
     seen = mix(soil, stone, rocky) * (0.84 + 0.2 * layer) * block;
     float blocks = abs(fract(at.y / ${RISE.toFixed(2)} + 0.5) - 0.5) * ${RISE.toFixed(2)};
     seen *= 1.0 - 0.16 * near * (1.0 - smoothstep(0.012, 0.03, blocks)) * step(0.05, reach.x - at.y);
-    float turf = 0.055 + 0.05 * noise(vec2(along * 6.0, 1.0));
-    float hangs = 1.0 - smoothstep(turf, turf + 0.02, reach.x - at.y);
+    // Stones sit in the earth, each lit from above.
+    vec2 q = vec2(along * 3.1, at.y * 4.6), cell = floor(q), in_ = fract(q) - 0.5 + 0.3 * (vec2(hash(cell + 9.0), hash(cell + 21.0)) - 0.5);
+    float pebble = step(0.72, hash(cell + 5.0)) * (1.0 - smoothstep(0.2, 0.27, length(in_ * vec2(1.0, 1.25))));
+    seen = mix(seen, STONE * (0.95 + 0.5 * in_.y), 0.8 * pebble * near * (1.0 - rocky));
+    float turf = 0.05 + 0.07 * noise(vec2(along * 5.0, 1.0)) + 0.025 * noise(vec2(along * 17.0, 4.0));
+    float hangs = 1.0 - smoothstep(turf, turf + 0.015, reach.x - at.y);
+    seen *= 1.0 - 0.3 * near * (1.0 - smoothstep(turf, turf + 0.07, reach.x - at.y));
     seen = mix(seen, mix(cover.rgb * 0.92, WHITE, cover.a), hangs);
     open = 1.0 + 0.5 * smoothstep(0.0, 0.45, at.y - reach.y) + 0.5 * (1.0 - near);
   }
@@ -143,10 +152,11 @@ void main() {
   float line = 1.0 - smoothstep(0.03, 0.06, abs(held.a - ${HELD}));
   vec3 theirs = held.rgb / max(held.a, 0.01);
   float share = rival.a / max(held.a + rival.a, 0.01);
-  float stripe = step(fract((at.x + at.z) * 0.7), share) * smoothstep(0.04, 0.1, rival.a);
+  float stripe = step(fract((at.x + at.z) * 0.7), share) * smoothstep(0.04, 0.1, rival.a) * smoothstep(0.35, 0.6, claiming); // seen from afar
   theirs = mix(theirs, rival.rgb / max(rival.a, 0.01), stripe);
-  float much = 0.55 * smoothstep(0.04, 0.8, held.a) + 0.25 * smoothstep(0.04, 0.1, rival.a);
-  seen = mix(seen, theirs, claiming * max(much, 0.6 * line) * (side == 0 ? 1.0 - 0.65 * trodden : 0.6));
+  // Only a wash of it: the roofs have the same colour and should stand out, and fields should show.
+  float much = 0.32 * smoothstep(0.04, 0.8, held.a) + 0.25 * smoothstep(0.04, 0.1, rival.a);
+  seen = mix(seen, theirs, max(claiming * much, (0.25 + 0.35 * claiming) * line) * (side == 0 ? 1.0 - 0.65 * trodden : 0.6));
   if (ailing > 0.0) {
     // Fouled ground in violet with stripes, the smell of the dead in yellow; all else steps back.
     vec2 ill = texture(plague, here / size).rg;

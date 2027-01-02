@@ -42,6 +42,8 @@ const OPEN_WATER = [0.27, 0.58, 0.68];
 const FARTHEST = 3; // tiles off the coast up to which the ground is drawn
 export const ROOFS = 3; // blocks below the cut down to which hollows are laid open, so that one sees a cave wind on downwards
 const HINTS = 7; // and down to which one still shows as a shadow
+const DUST = [0.66, 0.58, 0.47]; // what lies over ore at the surface
+const dusty = (rock, much) => TONES[rock].map((c, k) => c + (DUST[k] - c) * much);
 const NEARBY = 90;
 
 /** The blocks of an island, and where it is cut. */
@@ -332,7 +334,7 @@ export class Mouths {
         const rock = under.stains[t];
         if (!rock || land.kind[t] <= FRESH || now.home[t] >= 0) continue; // floors lie over it
         const [x, y] = land.centre(t).map((c, k) => c + 0.4 * (chance(t, 92 + k) - 0.5));
-        if (camera.sees(x, y)) stain.rows.add(x, land.at(x, y), y, 0.8 + 0.5 * chance(t, 94), ...TONES[rock], chance(t, 95) * 6);
+        if (camera.sees(x, y)) stain.rows.add(x, land.at(x, y), y, 0.6 + 0.4 * chance(t, 94), ...dusty(rock, 0.45), chance(t, 95) * 6);
       }
     for (const { model, rows } of Object.values(this.kinds)) model.load(rows, camera);
   }
@@ -392,8 +394,8 @@ export class Diggings {
       const tone = (rock) => TONES[rock];
       for (const [t, rock, loads] of under.piles()) {
         if (now.home[t] >= 0) continue; // it lies indoors
-        const [x, y] = land.centre(t).map((c, k) => c + 0.55 * (chance(t * 16 + rock, 60 + k) - 0.5));
-        if (camera.sees(x, y)) lumps.rows.add(x, land.at(x, y), y, 0.55 + 0.25 * Math.sqrt(loads), ...tone(rock), chance(t, rock) * 6);
+        const [x, y] = view.room.clear(...land.centre(t).map((c, k) => c + 0.55 * (chance(t * 16 + rock, 60 + k) - 0.5)), 0.15);
+        if (camera.sees(x, y)) lumps.rows.add(x, land.at(x, y), y, Math.min(0.8, 0.4 + 0.15 * Math.sqrt(loads)), ...dusty(rock, 0.25), chance(t, rock) * 6);
       }
       if (under.on)
         for (const c of under.hollows) {

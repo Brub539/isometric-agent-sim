@@ -11,7 +11,7 @@ export const LIFT = 0.27; // tiles that each load raises a wall
 const MOST = 6; // loads on a tile
 const COURSE = LIFT / 2; // height of a row of stones
 const LEAF = 0.78; // height of a door, where the wall is high enough
-const [WOOD, PALE, DARK, ROPE, TIP] = ["#a97c4f", "#c49a68", "#80593a", "#d9c08f", "#e2c493"];
+const [WOOD, PALE, DARK, ROPE, TIP] = ["#a97c4f", "#c49a68", "#80593a", "#c9b083", "#cdab7a"];
 const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
 const EDGE = 0.46; // tiles from the middle of a tile to what goes around it
 const TOP = 100; // the part on top of everything else
@@ -56,8 +56,8 @@ export function logs() {
 }
 
 export function post() {
-  const solid = new Solid().part(0).rod([0, 0, 0], [0, 1, 0], [0.088, 0.08], DARK, { sides: 7, caps: false });
-  return solid.rod([0, 1, 0], [0, 1.19, 0], [0.08, 0], TIP, { sides: 7, caps: false });
+  const solid = new Solid().part(0).rod([0, 0, 0], [0, 1, 0], [0.064, 0.058], DARK, { sides: 7, caps: false });
+  return solid.rod([0, 1, 0], [0, 1.14, 0], [0.058, 0], TIP, { sides: 7, caps: false });
 }
 
 /** A single load of wood: posts and two rails. */

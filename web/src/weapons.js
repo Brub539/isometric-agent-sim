@@ -2,6 +2,7 @@
 // laid down or lies where its owner fell. Also the shapes of them all, which people.js holds up.
 
 import { Model, Rows } from "./gl.js";
+import { GROWN } from "./measures.js";
 import { DAY, EVENTS } from "./names.js";
 import { Solid, own, programs } from "./solids.js";
 import { chance, rgb } from "./theme.js";
@@ -17,8 +18,7 @@ const STANDS = DAY / 6; // ticks that a miss stands in the ground
 const MOST = 30; // of those
 const NOTICED = 14; // tiles across the screen from which on it shows what lies about
 const SCRAP = 0.35; // soundness below which nobody would take it up
-const LONG = 0.52; // of an arrow, in tiles
-const TALL = 0.6; // of a grown person, whose weapons lie about
+const LONG = 0.42; // of an arrow, in tiles
 const [ACROSS, FLAT, STUCK] = [Math.PI / 2, 1.45, 2.3]; // angles from upright
 
 export function spear(solid) {
@@ -150,14 +150,14 @@ export class Weapons {
   }
 
   /** Of all that lies on a tile only the best piece shows, and no scraps: the ground stays calm. */
-  lay({ now: { arms }, land, camera, layout }, t, k) {
+  lay({ now: { arms }, land, room, camera, layout }, t, k) {
     const sound = [arms.spear[k], arms.bow[k], arms.shield[k]];
     const kind = sound.indexOf(Math.max(...sound));
     const [cx, cy] = land.centre(t);
     if (sound[kind] < SCRAP || !camera.sees(cx, cy)) return;
-    const [x, y] = [cx, cy].map((c, side) => c + 0.6 * (chance(t, 40 + side) - 0.5));
+    const [x, y] = room.clear(...[cx, cy].map((c, side) => c + 0.6 * (chance(t, 40 + side) - 0.5)), 0.12);
     const lean = kind === 2 ? -FLAT : FLAT;
-    const place = [x, land.at(x, y) + layout.deck(t) + 0.04, y, TALL * (0.6 + 0.4 * sound[kind])];
+    const place = [x, land.at(x, y) + layout.deck(t) + 0.04, y, GROWN * (0.6 + 0.4 * sound[kind])];
     this.kinds[kind].rows.add(...place, 0.85, 0.82, 0.76, chance(t, 50) * 6.28, lean, 0, 0, 0);
   }
 

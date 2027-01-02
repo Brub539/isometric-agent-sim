@@ -59,6 +59,14 @@ export function squeeze(w) {
   return { words: w.length, skip: Uint8Array.from(skip.bytes), many: Uint8Array.from(many.bytes), far: Uint8Array.from(far.bytes), fresh: Uint32Array.from(fresh) };
 }
 
+/** The same for a memory that stands there whole: everything in it is fresh. */
+export function whole(memory) {
+  const words = memory.byteLength / 4;
+  const skip = new Row();
+  skip.add(words);
+  return { words, skip: Uint8Array.from(skip.bytes), many: new Uint8Array(1), far: new Uint8Array(1), fresh: new Uint32Array(memory) };
+}
+
 /** Lists one after the other in one file, with a few words about them before. */
 export function bundled(about, lists) {
   const parts = Object.entries(lists).map(([name, list]) => [name, list.constructor.name, list]);

@@ -6,34 +6,43 @@ import { boar, cow, hunter } from "./animals.js";
 import { family, person as nameOf } from "./calling.js";
 import { Model, Rows } from "./gl.js";
 import { RISE } from "./land.js";
+import { LONG } from "./measures.js";
 import { ADULT, ANIMALS, DEATHS } from "./names.js";
 import { stature } from "./moves.js";
-import { CORNER, Solid, own, programs } from "./solids.js";
+import { CORNER } from "./lighter.js";
+import { Solid, own, programs } from "./solids.js";
 import { chance, clamp, mix, rgb } from "./theme.js";
 
 const WIDE = 16;
 export const A_PERSON = 4; // a body that is no animal's, as in the engine
-const NOBODY = 255;
+export const NOBODY = 255;
 /** How many a room below holds, as in the engine. */
 const LIE_BELOW = 6;
-const LONG = [0.62, 0.86, 0.6, 0.72]; // by kind of animal, in tiles, as while they live
 /** How far a body has rotted where a stage begins, as in the engine. */
 const [SWELLS, SINKS, BARE] = [0.12, 0.35, 1];
 const ASHEN = [150, 146, 146];
-const [GREEN, BROWN] = [[0.5, 0.66, 0.3], [0.36, 0.29, 0.17]];
-const HAZE = [0.62, 0.74, 0.26];
+const [GREEN, BROWN] = [[0.44, 0.44, 0.37], [0.36, 0.31, 0.23]];
+const DULL = [0.74, 0.66, 0.5]; // what bones turn to
+const HAZE = [0.66, 0.7, 0.48];
 const SMELLS = 0.08; // from which on a body has flies about it
 const RISES = 3.2; // seconds that a breath of haze takes
+const BONES = 20; // pixels to a tile from which on bones are drawn
+const [SHOWN, HAZED] = [12, 18]; // and the dead, who are no more than a speck before that, and the haze over them
 const HIGH = 0.86; // of whoever carries a body: how high it lies
 
+const DUSTY = 0.45; // how much of the colour of the ground they have
 /** How a body changes: wider, flatter, and how much of the last colour. */
 const SHAPE = `
+uniform sampler2D ground;
+uniform vec2 size; // of the land, in tiles
 layout(location = 6) in vec4 state; // how swollen, how high it still is, how much of its new colour, of a rope: 1
 layout(location = 7) in vec4 turns; // that colour
 void main() {
   vec3 p = point * vec3(state.x, state.y * state.x, mix(1.0, state.x, 0.3));
   settle(p, facing, visible(spot.w, 7.0));
   tone = mix(tone, turns.rgb * (0.75 + 0.5 * tone.g), state.z);
+  // Dust settles on them: they are not what one should see first in a village.
+  tone = mix(tone, texture(ground, spot.xz / size).rgb * 0.8, ${DUSTY});
 }`;
 
 /** Flies go around, each in its own way. */
@@ -69,21 +78,21 @@ const back = ([x, y, z]) => [x, z, -y];
 const side = ([x, y, z]) => [-y, x, z];
 
 function man() {
-  const solid = new Solid().capsule(0.35, 0.71, [0.29, 0.29, 0.27], own("#ffffff"), { sides: 10, rows: 4 });
+  const [cloth, skin, hair, shoe] = [own("#ffffff"), "#b9b4ae", "#6f6862", "#4a4540"];
+  const solid = new Solid().turned([[0.235, 0.14], [0.262, 0.17], [0.22, 0.33], [0.13, 0.535], [0.06, 0.56]], cloth, { sides: 8, deep: 0.8 });
+  solid.ball([0, 0.745, 0.01], [0.235, 0.235, 0.22], skin, { sides: 9, rows: 6 }).ball([0, 0.765, -0.022], [0.252, 0.246, 0.236], hair, { sides: 9, rows: 4, to: 0.52 });
   for (const s of [-1, 1]) {
-    solid.rod([s * 0.13, 0.16, 0], [s * 0.2, -0.12, 0], [0.075, 0.06], own("#c9c4cf"), { sides: 6 });
-    solid.ball([s * 0.21, -0.13, 0.07], [0.08, 0.07, 0.13], own("#a9a3b0"), { sides: 6, rows: 3 });
-    solid.rod([s * 0.24, 0.55, 0.02], [s * 0.52, 0.4, 0.05], [0.055, 0.045], own("#c9c4cf"), { sides: 6 });
-    solid.ball([s * 0.54, 0.39, 0.05], [0.075, 0.075, 0.075], own("#ffffff"), { sides: 6, rows: 4 });
-    // Eyes that don't shut any more: a cross each.
-    for (const turn of [-1, 1]) solid.rod([s * 0.11 - 0.055, 0.78 - turn * 0.055, 0.262], [s * 0.11 + 0.055, 0.78 + turn * 0.055, 0.262], [0.018, 0.018], "#2a2230", { sides: 4 });
+    solid.rod([s * 0.1, 0.18, 0], [s * 0.15, -0.04, 0.02], [0.065, 0.055], "#6a6058", { sides: 5, caps: false }).ball([s * 0.16, -0.06, 0.05], [0.065, 0.055, 0.1], shoe, { sides: 6, rows: 3 });
+    solid.rod([s * 0.17, 0.47, 0], [s * 0.33, 0.27, 0.02], [0.065, 0.05], cloth, { sides: 5, caps: false }).ball([s * 0.35, 0.24, 0.03], [0.065, 0.065, 0.065], skin, { sides: 6, rows: 4 });
+    solid.rod([s * 0.085 - 0.04, 0.71, 0.222], [s * 0.085 + 0.04, 0.705, 0.222], [0.012, 0.012], "#2a2230", { sides: 4 }); // its eyes are shut
   }
-  return laid(solid, back, [0, 0.24, 0.5]);
+  return laid(solid, back, [0, 0.2, 0.5]);
 }
 
 const BONE = "#efe8d6";
 const PIT = "#4a4038";
-const stick = (solid, a, b, r) => solid.rod(a, b, [r, r], BONE, { sides: 4, caps: false });
+const HORN = "#cdbf9e"; // on a grave: old and dull, for a village has many
+const stick = (solid, a, b, r, tone = BONE) => solid.rod(a, b, [r, r], tone, { sides: 4, caps: false });
 
 /** Bones lie flat: a skull, a back with ribs, and limbs. */
 function skeleton(beastly) {
@@ -127,9 +136,9 @@ export function mound(safe) {
   }
   solid.rod([0, 0, -0.56], [0, 0.42, -0.58], [0.045, 0.035], "#8a6a45", { sides: 5 });
   for (const s of [-1, 1]) {
-    stick(solid, [0, 0.38, -0.58], [s * 0.2, 0.58, -0.6], 0.025);
-    stick(solid, [s * 0.2, 0.58, -0.6], [s * 0.17, 0.78, -0.56], 0.02);
-    stick(solid, [s * 0.13, 0.51, -0.59], [s * 0.05, 0.66, -0.54], 0.016);
+    stick(solid, [0, 0.38, -0.58], [s * 0.2, 0.58, -0.6], 0.025, HORN);
+    stick(solid, [s * 0.2, 0.58, -0.6], [s * 0.17, 0.78, -0.56], 0.02, HORN);
+    stick(solid, [s * 0.13, 0.51, -0.59], [s * 0.05, 0.66, -0.54], 0.016, HORN);
   }
   for (const [x, z, h] of [[-0.12, 0.2, 0.16], [0.1, 0.05, 0.2], [0, 0.33, 0.14], [-0.08, -0.15, 0.18], [0.15, -0.25, 0.15], [0.02, -0.02, 0.17]])
     for (const a of [-0.05, 0, 0.05]) solid.rod([x, 0.1, z], [x + a, 0.14 + h, z + a / 2], [0.022, 0], "#79a94f", { sides: 3, caps: false });
@@ -148,9 +157,9 @@ function cairn() {
 function pole() {
   const solid = new Solid().rod([0, 0, 0], [0, 0.62, 0], [0.05, 0.038], "#8a6a45", { sides: 6 });
   for (const s of [-1, 1]) {
-    stick(solid, [0, 0.56, 0], [s * 0.2, 0.76, 0], 0.028);
-    stick(solid, [s * 0.2, 0.76, 0], [s * 0.17, 0.97, 0.03], 0.022);
-    stick(solid, [s * 0.12, 0.68, 0], [s * 0.05, 0.84, 0.04], 0.018);
+    stick(solid, [0, 0.56, 0], [s * 0.2, 0.76, 0], 0.028, HORN);
+    stick(solid, [s * 0.2, 0.76, 0], [s * 0.17, 0.97, 0.03], 0.022, HORN);
+    stick(solid, [s * 0.12, 0.68, 0], [s * 0.05, 0.84, 0.04], 0.018, HORN);
   }
   return solid;
 }
@@ -169,7 +178,7 @@ function looks(rot) {
   const swells = clamp((rot - SWELLS) / (SINKS - SWELLS));
   const sinks = clamp((rot - SINKS) / (BARE - SINKS));
   const colour = GREEN.map((c, k) => c + (BROWN[k] - c) * clamp(sinks * 1.6));
-  return { state: [1 + 0.32 * swells * (1 - sinks) - 0.06 * sinks, 1 - 0.55 * sinks, 0.5 * swells + 0.38 * sinks, 0], colour };
+  return { state: [1 + 0.16 * swells * (1 - sinks) - 0.06 * sinks, 1 - 0.55 * sinks, 0.5 * swells + 0.38 * sinks, 0], colour };
 }
 
 export class Bodies {
@@ -192,6 +201,8 @@ export class Bodies {
     const { now, land, camera, moves } = view;
     for (const { rows } of [...this.solid, this.flies, this.haze]) rows.clear();
     const { bodies } = now;
+    const close = 1 / (camera.pixel * camera.now.far);
+    const near = close > BONES;
     this.rooms(view);
     for (let b = 0; b < (bodies?.what.length ?? 0); b++) {
       const what = bodies.what[b];
@@ -199,33 +210,35 @@ export class Bodies {
       const by = bodies.by[b];
       const beneath = by >= 0 ? view.beneath(by) : null;
       if (beneath && !beneath.seen) continue;
-      const [x, y] = beneath ? [beneath.x, beneath.y] : by >= 0 && moves.bodies[by] ? moves.place(by) : [bodies.x[b], bodies.y[b]];
-      if (!camera.sees(x, y)) continue;
+      const [x, y] = beneath ? [beneath.x, beneath.y] : by >= 0 && moves.bodies[by] ? moves.place(by) : view.room.clear(bodies.x[b], bodies.y[b], 0.2);
+      if (!camera.sees(x, y) || (close < SHOWN && by < 0 && !bodies.buried[b])) continue;
       const rot = bodies.rot[b];
       const wrapped = bodies.within[b] !== NOBODY;
       const kind = wrapped ? bodies.within[b] : what;
-      const size = kind === A_PERSON ? stature(ADULT, 0.5) * Math.cbrt(bodies.size[b]) : LONG[kind] * (wrapped ? 1.15 : 0.5 + 0.5 * Math.min(1, bodies.size[b]));
+      const size = kind === A_PERSON ? stature(ADULT, 0.5) * Math.min(1.15, Math.cbrt(bodies.size[b])) : LONG[kind] * (wrapped ? 1.15 : 0.5 + 0.5 * Math.min(1, bodies.size[b]));
       const heading = by >= 0 ? moves.bodies[by].heading + Math.PI / 2 : chance(bodies.uid[b], 5) * 6.28;
       const up = by >= 0 ? HIGH * stature(now.age[by], now.size[by]) : 0;
       const ground = beneath ? beneath.high : land.at(x, y);
       if (bodies.buried[b]) {
         // Where the ground was set aside they lie in rows, each in the middle of its square.
         const [u, v, turn] = now.rest?.[bodies.tile[b]] ? [...land.centre(bodies.tile[b]), 0.12 * (chance(bodies.uid[b], 5) - 0.5)] : [x, y, heading];
-        this.graves[wrapped ? 1 : 0].rows.add(u, ground, v, 0.55 + 0.35 * Math.cbrt(bodies.size[b]), 1, 1, 1, turn, ...Array(8).fill(0));
+        this.graves[wrapped ? 1 : 0].rows.add(u, ground, v, 0.5 + 0.3 * Math.min(1, Math.cbrt(bodies.size[b])), 1, 1, 1, turn, ...Array(8).fill(0));
         continue;
       }
       const digs = by < 0 ? bodies.grave[b] : 0;
       const pale = what === A_PERSON ? mix(rgb(view.groups.colour(this.group(view, bodies.house[b]))), ASHEN, 0.45).map((c) => c / 255) : [1, 1, 1];
       if (rot >= BARE) {
-        const sunk = 0.12 * clamp((rot - 1.6) * 2.5);
-        this.bones[what === A_PERSON ? 1 : 0].rows.add(x, ground + up - sunk, y, size * 1.15, 1, 1, 1, heading, 1, 1, 0, 0, 0, 0, 0, 0);
+        if (!near) continue;
+        // Old bones sink into the ground, and sooner where many walk.
+        const sunk = (0.04 + 0.12 * clamp((rot - 1.6) * 2.5) + 0.16 * (by >= 0 ? 0 : view.press.at(x, y))) * size;
+        this.bones[what === A_PERSON ? 1 : 0].rows.add(x, ground + up - sunk, y, size, 1, 1, 1, heading, 1, 1, 0.45, 0, ...DULL, 0);
       } else {
         const { state, colour } = looks(rot);
         (wrapped ? this.bound : this.whole)[kind].rows.add(x, ground + up - 0.2 * digs, y, size, ...pale, heading, ...state, ...colour, 0);
       }
       if (digs > 0) this.graves[0].rows.add(x + 0.45, ground, y, 0.2 + 0.25 * digs, 1, 1, 1, heading, ...Array(8).fill(0));
       const strong = smell(rot) * (wrapped ? 0.35 : 1) * (kind === A_PERSON ? 1 : 0.6);
-      if (strong < SMELLS) continue;
+      if (strong < SMELLS || close < HAZED) continue;
       if (!camera.distant) this.flies.rows.add(x, ground + up, y, 1, 1, 1, 1, b, ...Array(8).fill(0));
       for (const k of [0, 0.5]) {
         const age = (moves.time / RISES + chance(bodies.uid[b], 6) + k) % 1;

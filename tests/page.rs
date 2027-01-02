@@ -141,5 +141,21 @@ fn the_page_says_it_in_a_few_words() {
         let told = line.split("=>").skip(1).collect::<String>();
         told.split('`').skip(1).step_by(2).for_each(|text| keep("news", 8, text));
     }
+    let story = read("story");
+    for line in read("moments").split("export const GREAT = {").nth(1).unwrap().split("\n};").next().unwrap().lines().filter(|l| l.contains("title:")) {
+        let name = line.trim().split(':').next().unwrap();
+        assert!(story.contains(&format!("\n  {name}: {{ big:")), "the story knows no {name}");
+        let (title, says) = line.split_once("says:").unwrap();
+        for (text, kind, most) in [(title, "a big moment", 6), (says, "what a big moment says", 12)] {
+            text.split(['`', '"']).skip(1).step_by(2).for_each(|text| keep(kind, most, text));
+        }
+    }
+    let moments = read("moments");
+    for line in read("seen").split("const FIRSTS = {").nth(1).unwrap().split("\n};").next().unwrap().lines().filter(|l| l.contains('[')) {
+        let (name, [called, piece]) = (line.trim().split(':').next().unwrap(), &quoted(line)[..]) else { panic!("{line}") };
+        assert!(moments.contains(&format!("\n  {name}: {{ title:")), "no big moment is called {name}");
+        assert!(read("advances").contains(&format!("[\"{piece}\",")), "nothing in the table is called {piece}");
+        keep("a card", 3, called);
+    }
     assert!(long.is_empty(), "too long to read:\n{}", long.join("\n"));
 }

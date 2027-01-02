@@ -40,12 +40,15 @@ function door() {
   return solid;
 }
 
-/** Logs in a heap under the front eaves, beside the door. Part: in which order they are laid. */
+/** Logs in a heap under the front eaves, beside the door, with their ends to whoever comes. Part: in which order they are laid. */
 function woodpile() {
   const solid = new Solid();
+  const rows = [0, 4, 7, 9]; // four logs below, and one less in each row above
   for (let k = 0; k < LOGS; k++) {
-    const [y, z, x] = [0.04 + 0.08 * (k >> 1), HALF + 0.05 + 0.075 * (k % 2), -0.27 - 0.02 * ((k * 7) % 3)];
-    solid.part(k).rod([x - 0.29, y, z], [x, y, z], [0.043, 0.043], k % 3 ? "#a47c52" : "#b88f62", { sides: 6 });
+    const row = rows.findLastIndex((first) => k >= first);
+    const [x, y] = [-0.38 - 0.084 * (k - rows[row] + row / 2), 0.042 + 0.072 * row];
+    const z = HALF + 0.17 + 0.012 * ((k * 7) % 3);
+    solid.part(k).rod([x, y, z - 0.24], [x, y, z], [0.042, 0.042], k % 3 ? "#a47c52" : "#b88f62", { sides: 7 });
   }
   return solid;
 }

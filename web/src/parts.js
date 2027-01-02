@@ -82,7 +82,7 @@ const GUARDS = goal("Stand guard");
 const WITH_GOODS = new Set(["Put things by", "Carry goods", "Fetch its due"].map(goal));
 
 /** The room in which forager i has something to do. */
-function roomFor(center, now, i) {
+export function roomFor(center, now, i) {
   const has = (kind) => center.parts.find((p) => p.kind === kind && p.done >= 1);
   if (now.asleep[i] > 0) return has(LOFT);
   if (center.runs.includes(now.uid[i])) return has(OFFICE);

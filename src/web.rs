@@ -4,6 +4,7 @@
 
 use std::cell::RefCell;
 
+use crate::rng::Rng;
 use crate::brain::genome::{of, Mutation, GENES};
 use crate::brain::network::odds;
 use crate::brain::reasons::Usual;
@@ -1326,6 +1327,13 @@ pub extern "C" fn genes_each() -> usize {
 #[no_mangle]
 pub extern "C" fn tidy() {
     on(|p| p.island.iter_mut().for_each(|island| island.tidy()));
+}
+
+/// Has chance go another way from here on, so that a page that opens on the same kept island every time doesn't tell the same
+/// days again. Nothing that is there by now changes.
+#[no_mangle]
+pub extern "C" fn stir(by: f64) {
+    on(|p| p.island.iter_mut().for_each(|island| island.world.rng = Rng::from_seed(by as u64)));
 }
 
 /// Numbers in all that a school has learned.

@@ -11,6 +11,9 @@ import { Chores } from "./chores.js";
 import { DAWN_TO_DUSK, DAY, EVENTS, YEAR } from "./names.js";
 import { BELONGS, Groups } from "./groups.js";
 import { HUT } from "./house.js";
+import { Insides } from "./insides.js";
+import { SWITCHES } from "./switches.js";
+import { clamp } from "./theme.js";
 import { Land } from "./land.js";
 import { Layout } from "./layout.js";
 import { Moves, stature } from "./moves.js";
@@ -18,6 +21,8 @@ import { Past } from "./past.js";
 import { Fields } from "./plots.js";
 import { called, calling } from "./sounds.js";
 import { settled } from "./plumes.js";
+import { Press } from "./press.js";
+import { Room } from "./room.js";
 import { Standing, squares } from "./standing.js";
 import { Arrows } from "./weapons.js";
 import { Burns } from "./wildfire.js";
@@ -25,7 +30,9 @@ import { ROOFS, Under } from "./below.js";
 import { RISE } from "./land.js";
 
 const SWING = 17; // C between the mean and midsummer, as in the engine
-const SEES_IN = 6; // tiles across the screen from which on the home in the middle opens
+const SEES_IN = SWITCHES.insides ? 9 : 6; // tiles across the screen from which on the building in the middle opens
+const CLEARS = [12, 7.5]; // tiles across the screen between which trees before an open building make way
+const STAYS = 0.45; // tiles by which another building has to be nearer to the middle before that one opens instead
 const SEES_BELOW = [12, 9, 5.2, 3.4]; // tiles across the view at which the second floor of a center goes, the first, the one over its cellar, and that over its vault
 const OVER_IT = 1.5; // and how near to the middle of the view that has to be
 const INSIDE = 0.975; // tiles from the middle of a cellar to the outside of its walls
@@ -154,20 +161,23 @@ export class WorldView {
     this.shaped = this.engine.get("turns")[0];
     this.camera = new Camera(this.land);
     this.stack = this.camera.stack = new Under(this.land);
+    this.insides = new Insides(this.land);
     this.groups = new Groups(this.engine);
     this.moves = new Moves(this.land);
     this.fleet = new Fleet(this.land);
-    Object.assign(this, { now: null, home: -1, family: -1, marked: -1, open: new Map(), storeys: [0, 0, 0, 0], pit: null, layout: new Layout(this.land) });
+    Object.assign(this, { now: null, home: -1, family: -1, marked: -1, ringed: -1, open: new Map(), storeys: [0, 0, 0, 0], pit: null, layout: new Layout(this.land) });
     this.past = new Past(this.land, this.layout);
     this.arrows = new Arrows(this.land);
     this.charged = new Map(); // animals that struck of late: whom, and when
     this.fields = new Fields();
     this.standing = new Standing(this.land);
+    this.room = new Room(this.land);
+    this.press = new Press(this.land);
     this.burns = new Burns();
     this.chores = new Chores();
     this.turned = null;
     this.dust = []; // where something came down: { x, y, reach, much, since }
-    Object.assign(this, { alarms: [], cores: [], built: null, storm: 0, clear: 0, blend: 1 });
+    Object.assign(this, { inner: [], alarms: [], cores: [], built: null, storm: 0, clear: 0, blend: 1 });
     this.look();
     this.select(-1);
   }
@@ -204,12 +214,14 @@ export class WorldView {
     this.fields.read(now);
     this.burns.read(now);
     this.standing.read(now, this.sizes);
+    this.press.read(now);
     now.wares = new Map();
     const wares = this.engine.ask("wares") ?? [];
     for (let k = 0; k < wares.length; k += 5) now.wares.set(wares[k], { wood: wares[k + 1], coal: wares[k + 2], blades: wares[k + 3], points: wares[k + 4] });
     now.plans = plansOf(this.engine.ask("plans"));
     now.lines = tracksOf(this.engine.ask("tracks"));
     this.cores = cores(now);
+    this.room.read(now, this.standing, [...this.sites, ...this.cores]);
     now.centers = centersOf(this.engine.ask("centers"));
     this.towers = new Set(this.cores.filter(({ what, done }) => what === TOWER && done >= 1).flatMap((site) => squares(site, this.land.width)));
     now.goal = this.engine.goals();
@@ -336,19 +348,64 @@ export class WorldView {
     const { x, y } = this.camera.now;
     const looks = !this.still;
     const watched = this.selected >= 0 ? this.under(this.land.tile(...this.where(this.selected))) : -1;
+    const looked = SWITCHES.insides ? this.looksInto(looks, watched) : null;
     for (const t of this.now.house) {
       const [cx, cy] = this.land.place(t);
       const what = core(this.now, this.now.home[t]);
       const [from, by] = what === CENTER ? SEES_ALL_ROOMS : [SEES_IN, NEAR_MIDDLE];
       const near = looks && this.camera.spans < from && Math.hypot(cx - x, cy - y) < by;
-      const goal = (!what || what === CENTER) && (t === this.home || t === watched || near) ? 1 : 0;
+      const goal = SWITCHES.insides ? (t === looked ? 1 : 0) : (!what || what === CENTER) && (t === this.home || t === watched || near) ? 1 : 0;
       const open = this.openness(t);
       this.open.set(t, open + (goal - open) * ease);
     }
+    // Other buildings than homes go by their place in the list.
+    this.inner = !SWITCHES.insides ? [] : [...this.sites, ...this.cores].map((site, k) => {
+      if (site.t !== undefined) return this.openness(site.t);
+      const open = this.inner[k] ?? 0;
+      return open + ((looked === site ? 1 : 0) - open) * ease;
+    });
     this.descend(ease);
-    if (!this.follow) return;
-    const [u, v] = this.where(this.selected);
+    this.insides.within = this.guests();
+    this.insides.step(this);
+    this.now.lamps = this.insides.lamps();
+    if (!this.follow || this.watched < 0) return;
+    const [u, v] = this.where(this.watched);
     this.camera.fly({ x: u, y: v });
+  }
+
+  /**
+   * The one building that is open: the one that was tapped, or else the one in the middle of the picture, when it is near. Of
+   * several the one that was open stays so until another is clearly nearer. A tile, or a site that is no home yet.
+   */
+  looksInto(looks, watched) {
+    const { now, land, camera } = this;
+    const { x, y } = camera.now;
+    const all = [];
+    const add = (one, u, v, [from, by]) => {
+      const off = Math.hypot(u - x, v - y) - (one === this.looked ? STAYS : 0);
+      if (looks && camera.spans < from && off < by) all.push({ one, off });
+    };
+    if (this.home >= 0) return (this.looked = this.home);
+    if (watched >= 0 && this.shelter(watched)) return (this.looked = watched);
+    now.house.forEach((t, h) => {
+      if (now.strength[h] > 0) add(t, ...land.place(t), core(now, h) === CENTER ? SEES_ALL_ROOMS : [SEES_IN, NEAR_MIDDLE]);
+    });
+    for (const site of this.sites) add(site, (site.corner % land.width) + site.wide / 2, ((site.corner / land.width) | 0) + site.deep / 2, [SEES_IN, NEAR_MIDDLE]);
+    this.looked = all.length ? all.reduce((a, b) => (b.off < a.off ? b : a)).one : null;
+    return this.looked;
+  }
+
+  /** What is open, so that trees before it make way: where that is, how wide, and how much. */
+  focus() {
+    let [most, at] = [0, null];
+    for (const room of this.insides.rooms.values()) if (room.open > most) [most, at] = [room.open, room];
+    this.sites.forEach(({ corner, wide, deep }, k) => {
+      const [x, y] = [(corner % this.land.width) + wide / 2, ((corner / this.land.width) | 0) + deep / 2];
+      if (this.inner[k] > most) [most, at] = [this.inner[k], { x, y, half: [wide / 2, deep / 2] }];
+    });
+    // On the way down to it that comes little by little.
+    const much = this.home >= 0 ? most : most * clamp((CLEARS[0] - this.camera.spans) / (CLEARS[0] - CLEARS[1]));
+    return at ? [...(at.middle ?? [at.x, at.y]), at.round ? at.round + 0.12 : Math.hypot(...(at.wide ?? at.half)), much] : [0, 0, 1, 0];
   }
 
   /** How far the upper floors of the center that is being looked into are gone, and the floor over its cellar. */
@@ -481,7 +538,7 @@ export class WorldView {
       const [x, y] = this.moves.place(i);
       const t = land.tile(x, y);
       const what = core(now, now.home[t]);
-      const hidden = now.strength[now.home[t]] >= HUT && (!what || what === GRANARY || what === CENTER);
+      const hidden = now.strength[now.home[t]] >= HUT && (SWITCHES.insides ? what !== TOWER : !what || what === GRANARY || what === CENTER);
       if (hidden && this.openness(t) < 0.5) continue;
       const [a, b] = this.camera.screen(x, (beneath?.high ?? land.at(x, y) + this.perch(t)) + stature(now.age[i], now.size[i]) / 2, y);
       const far = Math.hypot(a - sx, b - sy);
@@ -503,12 +560,17 @@ export class WorldView {
     return best !== undefined && far(best) < 0 ? best : -1;
   }
 
+  /** Whoever is followed, or only pointed at, or -1. */
+  get watched() {
+    return this.selected >= 0 ? this.selected : this.ringed;
+  }
+
   /** The ring around whoever is followed, or around the tile that was shaped last: where, how wide, and half as thick as its line. */
   ring() {
     const pixel = this.camera.pixel * this.camera.now.far;
-    if (this.selected < 0 && this.marked >= 0) return [...this.land.centre(this.marked), 0.66, Math.max(0.03, 1.2 * pixel)];
-    if (this.selected < 0) return [0, 0, -99, 1e-3];
-    const [x, y] = this.moves.place(this.selected);
+    if (this.selected < 0 && this.ringed < 0 && this.marked >= 0) return [...this.land.centre(this.marked), 0.66, Math.max(0.03, 1.2 * pixel)];
+    if (this.watched < 0) return [0, 0, -99, 1e-3];
+    const [x, y] = this.moves.place(this.watched);
     return [x, y, Math.max(0.3, 9 * pixel), Math.max(0.02, 1.2 * pixel)];
   }
 
@@ -517,7 +579,9 @@ export class WorldView {
     const open = (c) => this.openness(c.tile);
     const center = [...(this.now.centers?.values() ?? [])].reduce((a, c) => (open(c) > (a ? open(a) : 0.02) ? c : a), null);
     if (center && this.selected < 0) return [...placed(center, this.land, 0, 0), open(center), WIDE_VIEW];
-    if (this.selected >= 0) this.point = this.moves.place(this.selected);
+    const [x, y, wide, much] = this.focus();
+    if (much > 0.02 && this.selected < 0) return [x, y, much, Math.max(1, 1.15 * wide)]; // trees before an open building
+    if (this.watched >= 0) this.point = this.moves.place(this.watched);
     else if (this.home >= 0) this.point = this.land.place(this.home);
     return [...(this.point ?? [0, 0]), this.clear];
   }

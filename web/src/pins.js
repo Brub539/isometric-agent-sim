@@ -32,10 +32,11 @@ void main() {
   settle(p, facing, visible(spot.w, 26.0));
 }`;
 const CLOTH = "#ffb02e";
+const FLIES = 1.1; // tiles over the ground, at which its cloth is above a roof
 
 function flag() {
   const solid = new Solid();
-  solid.rod([0, -0.6, 0], [0, 1.5, 0], [0.045, 0.035], own("#8a5a33", 0), { sides: 5 });
+  solid.rod([0, -FLIES / 0.62, 0], [0, 1.5, 0], [0.045, 0.035], own("#8a5a33", 0), { sides: 5 });
   for (let k = 0; k < 4; k++) solid.box([0.04 + 0.22 * k, 0.8, -0.02], [0.04 + 0.22 * (k + 1), 1.42, 0.02], own());
   return solid;
 }
@@ -57,13 +58,13 @@ export class Pins {
     this.stores = new Rows(WIDE);
   }
 
-  gather({ now, land, moves, camera, groups, family, home, ailing }) {
+  gather({ now, land, standing, moves, camera, groups, family, home, ailing }) {
     this.rows.clear();
     this.stores.clear();
     for (const t of stores(now)) {
-      const [x, y] = land.centre(t);
+      const [x, y] = standing.corner(t);
       const cloth = SWITCHES.signs ? groups.colourOfVillage(now, t) : CLOTH;
-      if (camera.sees(x, y)) this.stores.add(x, land.at(x, y) + 1.2, y, 0.62, ...rgb(cloth).map((c) => c / 255), 0);
+      if (camera.sees(x, y)) this.stores.add(x, land.at(x, y) + FLIES, y, 0.62, ...rgb(cloth).map((c) => c / 255), 0);
     }
     this.flags.load(this.stores, camera);
     const store = storeAt(now, home);
