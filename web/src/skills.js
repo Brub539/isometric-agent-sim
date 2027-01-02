@@ -116,10 +116,12 @@ export class Skills {
   count() {
     const { rows, counted, group, act } = this;
     if (!rows) return null;
-    if (group !== "all") {
+    // Somebody may ask for a group before its numbers have come: until then it is the average.
+    const found = group !== "all" && this.groups.get(group);
+    if (found) {
       // Points, prices, places and what is saved for stand here as soon as the engine has them: act.plans(group) then tells
       // { points, price(k) => [points, price, "points"], saving: k, slots: [used, most], closed: new Set(rows) }.
-      const { marks, grown } = this.groups.get(group);
+      const { marks, grown } = found;
       return progress({ rows, marks, grown, now: act.now(), group, village: act.village(group), counted: counted.rows, more: act.plans?.(group) });
     }
     const all = rows.map((row, k) => {

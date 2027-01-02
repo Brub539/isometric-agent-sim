@@ -99,7 +99,7 @@ A village that opens a mine where there is iron gets a charcoal pit and a smithy
 | Begun village work that gets finished | 61% | 78% | 69% | 76% |
 | Grown people who starve, in 100 of their days | 4.1 | 4.1 | 2.7 | 5.0 |
 
-Fewer people were alive each time. By itself that is within chance (give or take 25 and 37), but every piece since the children's rule has cost some. `IRONWORK=0` and `SIDES=0` turn the two off.
+Fewer people were alive each time. By itself that is within chance (give or take 25 and 37), but every piece since the children's rule has cost some. On 24 other islands 193 people live in the third year and 151 in the fourth, against 295 and 242 before there were planners, and **two of the 24 died out** within the four years, where none had before. `IRONWORK=0` and `SIDES=0` turn the two off.
 
 ### What they have learned
 
@@ -121,7 +121,7 @@ Where only one of the three learned something, the numbers are that one's. In da
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Villages shrink after two years.** On 24 islands with everything in, 310 people live after four days and 149 after four years. People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 86 children grow up for every 100 adults who die. In a count over twelve years, one mend before this version, the number stayed near 140 on average from the fifth year on. But single islands swing widely, and two of twelve died out in the seventh year.
+- **Villages shrink after two years.** On 24 islands with everything in, 308 people live after four days and 119 after four years. People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 86 children grow up for every 100 adults who die. In a count over twelve years, one mend before this version, the number stayed near 140 on average from the fifth year on. But single islands swing widely, and two of twelve died out in the seventh year.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
 - **Few people are specialists.** In the fourth year 5 of 100 grown people are masons, 11 carry and 2 are smiths. Seven villages in ten have a smithy, but no more people have an iron tool for it. Skills on the page shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
