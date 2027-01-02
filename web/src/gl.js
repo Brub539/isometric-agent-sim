@@ -1,5 +1,7 @@
 // The little that the island needs of WebGL 2: programs, solids drawn many at a time, pictures of numbers.
 
+import { lighter } from "./lighter.js";
+
 const HEAD = `#version 300 es
 precision highp float;
 precision highp sampler2DShadow;
@@ -124,24 +126,45 @@ export class Rows {
 const POINT = [3, 3, 4, 1]; // numbers for the place, normal, paint and part of each corner
 const FIRST = POINT.length; // where the numbers of each copy begin
 
+export const drawn = { triangles: 0 }; // so far, by all solids and surfaces. Whoever wants to know how many a picture takes sets it to 0 before
+
 export const REACHES = 2.5; // tiles from the spot of a copy to its farthest corner, at most
+
+// Pixels to a tile below which a solid is drawn with fewer corners, and the share of them that is left then. Shadows are
+// drawn from the next one: nobody counts the corners of a shadow.
+const LEVELS = [{ below: 32, share: 0.55, thin: 0 }, { below: 12, share: 0.3, thin: 0.03 }, { below: 6, share: 0.12, thin: 0.06 }];
+const FEW = 40; // triangles: with no more than that it stays as it is
 
 /** One solid, drawn as many times as there are rows, in a single call. */
 export class Model {
-  /** `solid`: a Solid of solids.js. `wide`: numbers in a row, read as lists of four. */
-  constructor(gl, solid, wide) {
-    this.gl = gl;
-    this.count = solid.points.length / POINT.reduce((a, b) => a + b);
-    this.shapes = gl.createVertexArray();
-    this.rows = gl.createBuffer();
-    this.copies = 0;
-    gl.bindVertexArray(this.shapes);
+  /** `solid`: a Solid of solids.js. `wide`: numbers in a row, read as lists of four. `like`: another model of the same
+   * things, simpler or finer, that has their rows already. */
+  constructor(gl, solid, wide, like = null) {
+    Object.assign(this, { gl, like, wide, copies: 0, rows: like ? like.rows : gl.createBuffer() });
+    this.levels = [this.shape(solid)];
+    if (this.levels[0].count > 3 * FEW && solid.nets?.length) for (const { share, thin } of LEVELS) this.levels.push(() => this.shape(lighter(solid, share, thin)));
+  }
+
+  /** Corners as the graphics chip keeps them. */
+  shape({ points }) {
+    const { gl, wide } = this;
+    const shapes = gl.createVertexArray();
+    gl.bindVertexArray(shapes);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(solid.points), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
     attributes(gl, 0, POINT, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.rows);
     attributes(gl, FIRST, Array(Math.ceil(wide / 4)).fill(4), 1);
     gl.bindVertexArray(null);
+    return { shapes, count: points.length / POINT.reduce((a, b) => a + b) };
+  }
+
+  /** The corners for so many pixels to a tile. Those for far off are made once somebody looks from there. */
+  level(near, shading) {
+    let k = near === undefined ? 0 : LEVELS.reduce((all, { below }) => all + (near < below ? 1 : 0), shading ? 1 : 0);
+    k = Math.min(k, this.levels.length - 1);
+    if (typeof this.levels[k] === "function") this.levels[k] = this.levels[k]();
+    return this.levels[k];
   }
 
   /**
@@ -159,11 +182,14 @@ export class Model {
   }
 
   /** `shading`: for the shadows, so with those beside the picture. */
-  draw({ shading } = {}) {
-    const copies = shading ? this.copies : this.shown;
+  draw({ shading, near } = {}) {
+    const { copies: all, shown } = this.like ?? this;
+    const copies = shading ? all : shown;
     if (!copies) return;
-    this.gl.bindVertexArray(this.shapes);
-    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, this.count, copies);
+    const { shapes, count } = this.level(near, shading);
+    this.gl.bindVertexArray(shapes);
+    drawn.triangles += (count / 3) * copies;
+    this.gl.drawArraysInstanced(this.gl.TRIANGLES, 0, count, copies);
   }
 }
 
@@ -219,24 +245,47 @@ export class Surface {
   /** Draws the triangles from corner `first` of the list on. */
   draw(first = 0, count = this.count) {
     this.gl.bindVertexArray(this.shape);
+    drawn.triangles += count / 3;
     this.gl.drawElements(this.gl.TRIANGLES, count, this.gl.UNSIGNED_INT, first * 4);
   }
 
   /** Draws those pieces that `sees` says are in sight; pieces side by side go in one call. */
   drawPieces(all, sees) {
-    let run = null;
-    for (const { x, y, first, count } of [...all, { count: 0 }]) {
-      const seen = count && sees(x, y, PIECE * 0.75);
-      if (seen && run) run.count += count;
-      else if (seen) run = { first, count };
-      if (seen || !run) continue;
-      this.draw(run.first, run.count);
-      run = null;
-    }
+    for (const { first, count } of runs(all, ({ x, y }) => sees(x, y, PIECE * 0.75), SKIPS)) this.draw(first, count);
   }
 }
 
+const SKIPS = 3000; // corners that are sooner drawn unseen than left out by one more call
+
+/** Those pieces of a list that are seen, in as few stretches of it as it takes: what lies side by side goes in one call, and
+ * so does what nobody sees between two of them, if that is no more than `spare`. */
+export function runs(pieces, seen, spare = 0) {
+  const all = [];
+  for (const piece of pieces) {
+    if (!piece.count || !seen(piece)) continue;
+    const last = all[all.length - 1];
+    if (last && piece.first - last.first - last.count <= spare) last.count = piece.first + piece.count - last.first;
+    else all.push({ first: piece.first, count: piece.count });
+  }
+  return all;
+}
+
 export const PIECE = 10; // tiles along the side of the pieces of a surface that are left out when out of sight
+
+/** Where square x, y comes on a line that winds through all of them (Hilbert's), so that those in one picture mostly follow
+ * one another, and a few calls draw them. */
+function winding(x, y) {
+  let far = 0;
+  for (let half = 32; half > 0; half >>= 1) {
+    const [a, b] = [x & half ? 1 : 0, y & half ? 1 : 0];
+    far += half * half * ((3 * a) ^ b);
+    if (!b) {
+      if (a) [x, y] = [63 - x, 63 - y];
+      [x, y] = [y, x];
+    }
+  }
+  return far;
+}
 
 /** A surface made of flat pieces that are laid square by square, PIECE tiles across. Where the land changes only
  * the squares around that are laid anew. */
@@ -251,7 +300,9 @@ export class Patches {
     this.surface?.drop();
     this.surface = new Surface(this.gl, this.sizes, [], []);
     this.parts = new Map();
-    for (let y = 0; y < land.height; y += PIECE) for (let x = 0; x < land.width; x += PIECE) this.square(land, x, y);
+    const squares = [];
+    for (let y = 0; y < land.height; y += PIECE) for (let x = 0; x < land.width; x += PIECE) squares.push([x, y, winding(x / PIECE, y / PIECE)]);
+    for (const [x, y] of squares.sort((a, b) => a[2] - b[2])) this.square(land, x, y);
     this.last = { corners: [], x: 0, y: 0 };
     beyond?.(this.last);
     this.join();

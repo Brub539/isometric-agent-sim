@@ -3,11 +3,12 @@
 import { SEA_LEVEL } from "./land.js";
 import { LIT } from "./light.js";
 import { SEA } from "./names.js";
-import { PIECE, Program } from "./gl.js";
+import { PIECE, Program, runs } from "./gl.js";
 
 const FASTEST = 0.045; // tiles a tick, as in the engine
 const FELT = 0.2; // of that: slower water shows none
 const EVERY = 3; // tiles of sea to a streak
+const SKIPS = 300; // streaks that are sooner drawn unseen than left out by one more call
 const WIDE = 4; // numbers of a streak: its place, and the way and speed of the water
 
 const VERTEX = `
@@ -87,7 +88,7 @@ export class Currents {
   /** Call after the sea. `sees` says whether a round piece of land is in sight. */
   draw(scene, sees) {
     const { gl } = this;
-    const seen = this.pieces.filter(({ x, y }) => sees(x, y, PIECE));
+    const seen = runs(this.pieces, ({ x, y }) => sees(x, y, PIECE), SKIPS);
     if (!seen.length) return;
     this.program.use(scene);
     gl.enable(gl.BLEND);

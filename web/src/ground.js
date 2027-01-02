@@ -6,7 +6,7 @@ import { heat, lives } from "./fires.js";
 import { Picture } from "./gl.js";
 import { snow } from "./land.js";
 import { bared } from "./lanes.js";
-import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW } from "./names.js";
+import { FOREST, FRESH, GRASS, MARSH, ROCK, SAND, SEA, SNOW, ripeness } from "./names.js";
 import { DESERT, VOLCANO } from "./sights.js";
 import { clamp, rgb } from "./theme.js";
 import { fierce } from "./wildfire.js";
@@ -15,17 +15,19 @@ export const COLOURS = {
   [SEA]: "#e3d6ae", // its floor
   [FRESH]: "#c9bd97",
   [SAND]: "#eadbb2",
-  [GRASS]: "#a6c784",
-  [FOREST]: "#86b077",
+  [GRASS]: "#a3c97b",
+  [FOREST]: "#82b36f",
   [MARSH]: "#9dbd8c",
   [ROCK]: "#bfbcb4",
   [SNOW]: "#f3f6f7",
 };
-const DRY = rgb("#d6cb93");
+const DRY = rgb("#dccb8a");
 const LUSH = rgb("#6fa564");
 const TRODDEN = rgb("#c9ad82"); // earth around a home
 const WORN = [0.85, 0.5]; // how trodden it is, by how many tiles away the home is
-const TILLED = rgb("#8a6a4a"); // and of a plot
+const TILLED = rgb("#6f5038"); // and of a plot
+const CROPS = [rgb("#6f9440"), rgb("#dcb24e")]; // on it, as they grow and when the grain is ripe
+const IN_EAR = 0.5; // grain on a stalk from which on it turns golden with the season
 const EARTH = rgb("#8f6b49"); // where it was dug or heaped up
 const SET_ASIDE = rgb("#b9b38f"); // set aside for the dead
 const FOULED = rgb("#6d5a66"); // over a plain grave and around it
@@ -83,9 +85,13 @@ export class Ground {
     const { width: w, height: h, kind } = land;
     const [red, green, blue, growth] = rest;
     growth.fill(0);
+    const gold = new Uint8Array(kind.length); // 1 where there is ripe grain
+    const turned = ripeness(now.tick) > 0.85;
     now.plant.forEach((t, k) => {
       growth[t] = clamp(now.biomass[k] - 0.12);
+      if (turned && now.grain?.[k] > IN_EAR) gold[t] = 1;
     });
+    const bare = growth.slice();
     yield;
     const worn = this.worn(now);
     for (let t = 0; t < kind.length; t++) {
@@ -116,7 +122,11 @@ export class Ground {
       if (land.dug) for (let t = 0; t < own.length; t++) if (land.dug[t] && kind[t] > FRESH) base[t * 4 + k] += (EARTH[k] - base[t * 4 + k]) * 0.7;
       if (now.rest) for (let t = 0; t < own.length; t++) if (now.rest[t]) base[t * 4 + k] += (SET_ASIDE[k] - base[t * 4 + k]) * 0.75;
       if (now.foul) for (let t = 0; t < own.length; t++) if (now.foul[t] > 0.03 && kind[t] > FRESH) base[t * 4 + k] += (FOULED[k] - base[t * 4 + k]) * 0.8 * Math.min(1, now.foul[t] * 1.3);
-      for (const [t, left] of now.beds) base[t * 4 + k] += (TILLED[k] - base[t * 4 + k]) * 0.75 * left;
+      // From afar a field is a patch of dark earth, green with what grows on it and golden when that is ripe.
+      for (const [t, left] of now.beds) {
+        const earth = TILLED[k] + (CROPS[gold[t]][k] - TILLED[k]) * Math.min(gold[t] ? 0.9 : 0.6, 1.3 * bare[t]);
+        base[t * 4 + k] += (earth - base[t * 4 + k]) * 0.85 * left;
+      }
     }
     yield;
     for (let t = 0; t < kind.length; t++) base[t * 4 + 3] = kind[t] > FRESH ? 242 * snow(land.warmth[t], mean) * (1 - (land.steam?.[t] ?? 0)) : 0;
@@ -187,6 +197,7 @@ export class Ground {
     for (const t of now.places.fire) lit(t, heat(now.fire[t]), 0.45 + 0.55 * lives(now.fire[t]));
     for (const t of now.molten ?? []) lit(t, 0.35, 0.55);
     for (const t of now.places.blaze) lit(t, 0.4 * fierce(now.blaze[t]), 0.35 + 0.5 * fierce(now.blaze[t]));
+    for (const [t, bright] of now.lamps ?? []) marks[t * 4] = Math.max(marks[t * 4], 255 * bright);
     this.state.load(marks);
   }
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from results import played
 
 WEB = Path(__file__).resolve().parent
+PIECE = 120_000  # letters of a file that is packed, in one piece
 WASM = WEB.parent / "target/wasm32-unknown-unknown/release/isosim_engine.wasm"
 LINE = re.compile(r'^import (?:\* as (\w+)|\{([^}]*)\}) from "\./(\w+)\.js";$', re.M)
 
@@ -63,9 +64,29 @@ def main(target):
         print("Careful: the results are of another brain than the one that the page plays, and the page will say so.")
     page = (WEB / "index.html").read_text()
     page = page.replace('<link rel="stylesheet" href="style.css" />', f"<style>\n{(WEB / 'style.css').read_text()}</style>")
-    packed = "globalThis.PACKED = " + json.dumps({name: pack(data) for name, data in files.items()}) + ";"
     script = bundle().replace("</script", "<\\/script")
-    page = page.replace('<script type="module" src="src/main.js"></script>', f"<script>{packed}</script>\n<script type=\"module\">\n{script}\n</script>")
+    if re.search(r"^  start: false", (WEB / "src/switches.js").read_text(), re.M):
+        # Without the start screen the island still rises while the page comes in, but nothing is called by the game's name.
+        page = re.sub(r'\n\s*<div id="called">.*?</div>', "", page, flags=re.S)
+        page = page.replace('<section id="start" aria-label="Recurrent">', '<section id="start">')
+    page = page.replace('<script src="rise.js"></script>', f"<script>\n{(WEB / 'rise.js').read_text()}</script>")
+    # In the order in which one needs it: first what it takes to play, in pieces, so that the island rises as they come in.
+    # It is no module, since those wait for the end of the page. The village that one only watches comes last.
+    last = "data/grown.bin"
+    texts = {name: pack(data) for name, data in files.items()}
+    whole = sum(len(text) for name, text in texts.items() if name != last) + len(script)
+    came, out = 0, []
+    for name, text in sorted(texts.items(), key=lambda one: one[0] == last):
+        if name == last:
+            out.append(f"<script>\n(() => {{\n\"use strict\";\n{script}\n}})();\n</script>")
+        for at in range(0, len(text), PIECE):
+            piece = text[at : at + PIECE]
+            came += len(piece) if name != last else 0
+            out.append(f'<script>part("{name}", "{piece}", {min(0.99, came / whole):.3f});</script>')
+    if last not in texts:
+        out.append(f"<script>\n(() => {{\n\"use strict\";\n{script}\n}})();\n</script>")
+    out.append('<script>globalThis.allHere = true; dispatchEvent(new Event("all-here"));</script>')
+    page = page.replace('<script type="module" src="src/main.js"></script>', "\n".join(out))
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(page)
     print(f"{target}: {len(page) / 1e6:.1f} MB")

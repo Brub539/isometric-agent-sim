@@ -2,7 +2,7 @@
 // the eye does.
 
 import { Animals } from "./animals.js";
-import { Bodies } from "./bodies.js";
+import { Bodies, NOBODY } from "./bodies.js";
 import { Currents } from "./currents.js";
 import { Covers } from "./covers.js";
 import { Dung } from "./dung.js";
@@ -19,12 +19,13 @@ import { Fires } from "./fires.js";
 import { Fishes } from "./shoals.js";
 import { Holes } from "./holes.js";
 import { Floods } from "./floods.js";
-import { Food } from "./food.js";
-import { Picture, Shade } from "./gl.js";
+import { Food, STOOD } from "./food.js";
+import { Picture, Shade, drawn } from "./gl.js";
 import { BLOCK } from "./groups.js";
 import { pathways } from "./lanes.js";
 import { Ground } from "./ground.js";
 import { Homes } from "./homes.js";
+import { Furniture } from "./insides.js";
 import { Lava } from "./lava.js";
 import { Ladders } from "./ladders.js";
 import { snow } from "./land.js";
@@ -44,6 +45,7 @@ import { Teams } from "./teams.js";
 import { Tracks } from "./tracks.js";
 import { Terrain } from "./terrain.js";
 import { Trees } from "./trees.js";
+import { Turf } from "./turf.js";
 import { Reeds } from "./reeds.js";
 import { Tides } from "./tides.js";
 import { Traces } from "./traces.js";
@@ -56,15 +58,22 @@ import { clamp } from "./theme.js";
 
 const SHADE = 2048; // pixels along the side of the picture that the sun takes
 const HAZE = [0.36, 0.6, 0.68]; // over the sea, far off
+const SPECKS = 6; // pixels to a tile below which only what is large casts a shadow
+const CASTS = new Set([Homes, Works, Trees, Buildings, Centers]);
 const AHEAD = 0.62; // of the distance to the eye: how far around its middle shadows are drawn
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
-const NEAR_BY = 0.5; // and how much of it shows from close by
+const NEAR_BY = 0.3; // and how much of it shows from close by
 const CALM = 0.3; // seconds at least between two times that changed ground and turned waters are laid anew
-const SLOW = new Set([Reeds, Plants, Plots, Covers, Dung, Mines, Pillars, Posts]); // what changes little from one look to the next
+const SLOW = new Set([Reeds, Turf, Plots, Covers, Dung, Mines, Pillars, Posts]); // what changes little from one look to the next
+const HINTS = new Set([Drives, Pins]); // what points at things: not for whoever has only just come
 const WAITS = 0.25; // seconds that such things may wait while the eye rests
 const LAMP = 200; // the tick whose light the cut island is seen in: a morning
 const DEPTHS = [0.055, 0.09, 0.11]; // around it
-const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame
+const DEAD = 8; // ticks between two looks at where the dead lie
+const [WALL, SIDE] = [0.07, 0.46]; // tiles: half as thick as a fence, and from the middle of a tile to what goes around it
+const SMALL = 0.8; // of full resolution: below it shadows are drawn anew every other frame, and everything with fewer corners
+const [FULL, SPARSE] = [650e3, 400e3]; // triangles in a picture above which everything gets fewer corners, and below which it has all of them again
+const SPARE = 0.6; // everything is as rough then as if it were so much smaller on the screen
 
 export class Scene {
   constructor(gl) {
@@ -82,7 +91,7 @@ export class Scene {
     this.plumes = new Plumes(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Covers, Dung, Hay, Mines, Mouths, Diggings, Tracks, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Furniture, Works, Plots, Food, Fish, Trees, Turf, Reeds, People, Animals, Teams, Plants, Weapons, Covers, Dung, Hay, Mines, Mouths, Diggings, Tracks, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.sounds = new Sounds(gl);
     this.dead = new Bodies(gl);
@@ -143,6 +152,8 @@ export class Scene {
 
   draw(view, dt) {
     const { gl } = this;
+    view.spares = this.share < SMALL || this.full ? SPARE : 1;
+    drawn.triangles = 0;
     if (this.built !== view.built || this.moved !== view.land.moved) {
       Object.assign(this, { built: view.built, moved: view.land.moved });
       this.ground.stale();
@@ -164,12 +175,23 @@ export class Scene {
     if (view.ailing && this.ailed !== view.now) this.ail(view.now);
     if (view.now.quarters && this.paved !== view.now.quarters) {
       this.paved = view.now.quarters;
-      this.paths.load(pathways(view.now.quarters, view.land));
+      view.lanes = pathways(view.now.quarters, view.land);
+      this.paths.load(view.lanes);
     }
     const { still, rests } = this.still(view);
     this.waits += dt;
     const waits = rests && this.waits < WAITS;
     if (!waits) this.waits = 0;
+    if (!still) {
+      const beasts = this.solids.find((kind) => kind instanceof Animals).step(view, dt);
+      // From afar nobody sees who stands on whom.
+      if (!view.camera.distant) {
+        view.solid = this.standing(view);
+        view.moves.crowd(view, dt, beasts);
+      }
+      view.moves.rides(view);
+      view.treads = treads(view);
+    }
     for (const kind of this.solids) kind.gather(view, dt, still || (waits && SLOW.has(kind.constructor)), rests);
     const under = view.stack;
     if (under.on) this.cut.look(under);
@@ -177,7 +199,9 @@ export class Scene {
     const everything = () => {
       if (under.on) this.cut.draw(scene);
       else this.terrain.draw(scene, inSight(scene.view, view.land));
-      this.solids.forEach((kind) => kind.draw(scene));
+      const all = !scene.shading || scene.near >= SPECKS;
+      const quiet = (kind) => (view.plain && HINTS.has(kind.constructor)) || (view.hush && kind instanceof Talk);
+      for (const kind of this.solids) if ((all || CASTS.has(kind.constructor)) && !quiet(kind)) kind.draw(scene);
     };
     if (this.frame++ % (this.share < SMALL ? 2 : 1) === 0) {
       this.lastSun = sunView(scene.sunWay, scene.middle, view.camera.now.far * AHEAD, SHADE);
@@ -205,7 +229,41 @@ export class Scene {
     this.plumes.draw(scene, sees);
     this.fog.draw(scene, sees);
     this.rain.draw(scene);
-    this.solids.find((kind) => kind instanceof Drives).veil(scene);
+    if (!view.plain) this.solids.find((kind) => kind instanceof Drives).veil(scene);
+    this.full = drawn.triangles > (this.full ? SPARSE : FULL);
+  }
+
+  /** By tile the trunks, rocks, walls, stacks of hay, sacks and baskets, pits, dung, graves and dead bodies that stand there or reach into it, three numbers for each: where, and how wide. */
+  standing({ land, layout, now, stack }) {
+    const looked = Math.floor(now.tick / DEAD);
+    const [trees, mines, hay, food, dung] = [Trees, Mines, Hay, Food, Dung].map((Kind) => this.solids.find((kind) => kind instanceof Kind));
+    if (this.trunks === trees.squares && this.heaps === hay.stacks && this.raised === layout.all && this.goods === food.stands && this.pits === stack.mouths && this.looked === looked && this.stood === land) return this.stands;
+    Object.assign(this, { trunks: trees.squares, heaps: hay.stacks, raised: layout.all, goods: food.stands, pits: stack.mouths, looked, stood: land, stands: new Map() });
+    const add = (x, y, r) => {
+      const seen = new Set();
+      for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const t = land.tile(x + i * (r + 0.2), y + j * (r + 0.2));
+        if (seen.has(t)) continue;
+        seen.add(t);
+        if (this.stands.has(t)) this.stands.get(t).push(x, y, r);
+        else this.stands.set(t, [x, y, r]);
+      }
+    };
+    trees.trunks(add);
+    mines.rocks(land, add);
+    for (const { at, size } of hay.stacks ?? []) add(...at, 0.42 * size);
+    for (const [x, , y] of food.stands ?? []) add(x, y, STOOD);
+    for (const [x, y, r] of food.heaps ?? []) add(x, y, r);
+    for (const { t, way } of this.pits ?? []) if (way < 0) add(...land.centre(t), 0.36);
+    for (const [x, y] of dung.spots ?? []) add(x, y, 0.2);
+    now.bodies?.what.forEach((what, b) => what === NOBODY || now.bodies.by[b] >= 0 || now.bodies.below?.[b] >= 0 || (now.bodies.rot[b] >= 1 && !now.bodies.buried[b]) || add(now.bodies.x[b], now.bodies.y[b], 0.24));
+    for (const { x, y, arms, ring } of layout.all) {
+      // A wall is a row of posts here, half a step from each other. Through a door anybody may go.
+      const row = (u, v, way, long) => { for (let k = 0.125; k <= long; k += 0.25) add(u + k * Math.cos(way), v - k * Math.sin(way), WALL); };
+      if (ring) for (const { side: [dx, dy], door } of ring) door || row(x + SIDE * (dx + dy), y + SIDE * (dy - dx), Math.atan2(-dx, -dy), 2 * SIDE);
+      else for (const [way, long] of arms) row(x, y, way, long / 2);
+    }
+    return this.stands;
   }
 
   /** Which ground is fouled, and where it smells of the dead. */
@@ -239,6 +297,7 @@ export class Scene {
       far,
       distant: camera.distant,
       pixel: camera.pixel,
+      near: view.spares / (camera.pixel * far), // pixels to a tile, by which everything chooses how many corners it has
       middle: [x, camera.level, y],
       span: Math.min(far * 0.4, 30),
       time: view.moves.time % 1000,
@@ -265,6 +324,33 @@ export class Scene {
       shade: this.shade,
     };
   }
+}
+
+/** By tile those who stand or go there or close by, three numbers for each: where, and how wide. Plants make way for them. */
+function treads({ moves, now, camera, land, beasts = [] }) {
+  const all = new Map();
+  if (camera.distant) return all;
+  const add = (x, y, r) => {
+    const reach = r + 0.15;
+    for (let v = Math.floor(y - reach); v <= y + reach; v++)
+      for (let u = Math.floor(x - reach); u <= x + reach; u++) {
+        const t = v * land.width + u;
+        const list = all.get(t);
+        if (list) list.push(x, y, r);
+        else all.set(t, [x, y, r]);
+      }
+  };
+  for (let i = 0; i < now.px.length; i++) {
+    const body = moves.bodies[i];
+    if (!body || now.energy[i] <= 0 || body.rides || !camera.sees(body.x, body.y)) continue;
+    const [x, y] = moves.place(i);
+    if (now.beds.has(land.tile(x, y)) || now.beds.has(land.tile(x + 0.3, y)) || now.beds.has(land.tile(x - 0.3, y)) || now.beds.has(land.tile(x, y + 0.3)) || now.beds.has(land.tile(x, y - 0.3))) add(x, y, 0.17 * (body.lies > 0.5 ? 1.6 : 1));
+  }
+  for (const body of beasts) {
+    if (!body?.drawn) continue;
+    for (const [x, y] of body.drawn) add(x, y, body.wide);
+  }
+  return all;
 }
 
 /** Whether a round piece of land can be seen in a view. Errs on the side of yes. */

@@ -261,6 +261,8 @@ export const room = (kind, stone = false) => part(kind, kind === HALL ? [["d"], 
 
 // Where the village core stands in each room, from its middle.
 const CORE_AT = { [HALL]: [1.48, 0.62], [OFFICE]: [0.62, 0.62], [STOREROOM]: [-0.05, -0.2], [WORKSHOP]: [-0.66, 0.3], [CELLAR]: [0.1, 0.1], [VAULT]: [0.1, 0.1], [LOFT]: [0, 0.4], [WATCH]: [0, 0] };
+/** Where it stands in a room of this kind, from its middle. */
+export const coreAt = (kind) => CORE_AT[kind];
 /** The village core: a carved stone with a light in it, on a plinth, with a band in the colour of the village. */
 function core() {
   const solid = new Solid();

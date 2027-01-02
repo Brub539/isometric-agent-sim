@@ -14,6 +14,7 @@ const WIDE = 8;
 const LASTS = 12; // ticks for which a word is seen; the engine looks every 8
 const TURN = 24; // ticks after which the other one speaks
 const NEAR = 46; // tiles of distance from which on nobody could read a bubble
+const [AT_ONCE, ROOM] = [2, 5]; // bubbles that show, and tiles between two of them at least
 const PALE = "#b9b2c9"; // about places, and nobody
 
 const THINKS = ["#ff4f6d", "#4a4062", "#ff9a2e"]; // well, ill, with fear
@@ -74,7 +75,7 @@ export class Talk {
     this.kinds = [...this.said, ...this.felt];
   }
 
-  gather({ now, moves, camera, groups, engine, selected, lens }) {
+  gather({ moves, camera, groups, engine, selected, lens, now, insides }) {
     for (const { rows } of this.kinds) rows.clear();
     now = lens ? { px: [] } : now; // a view says one thing at a time
     const thinks = selected >= 0 ? engine.ask("regarded", selected) : null;
@@ -88,12 +89,29 @@ export class Talk {
     for (let i = 0; i < now.px.length; i++) {
       const [how, much] = thinks ? feels(thinks[2 * i] ?? 0, thinks[2 * i + 1] ?? 0) : [-1, 0];
       if (how >= 0) over(this.felt[how], i, 0.4 + 0.5 * Math.min(1, much), tied(now, selected, i) ? TIED : THINKS[how]);
-      else if (!thinks && near && speaks(now, i)) {
-        const of = now.told_of[i] < 0 ? -1 : now.uid.indexOf(now.told_of[i]);
-        over(this.said[of < 0 ? 0 : now.told[i]], i, 0.34, of < 0 ? PALE : groups.of(now, of, -1));
-      }
+    }
+    for (const i of !thinks && near ? this.heard({ now, moves, camera, open: [...insides.rooms.values()].some((room) => room.open > 0.5) }) : []) {
+      const of = now.told_of[i] < 0 ? -1 : now.uid.indexOf(now.told_of[i]);
+      over(this.said[now.told[i]], i, 0.24, of < 0 ? PALE : groups.of(now, of, -1));
     }
     for (const { model, rows } of this.kinds) model.load(rows, camera);
+  }
+
+  /** Those whose bubbles show: a few, each with room around it. First who spoke in the last picture too, then
+   * whoever is nearest to the middle. */
+  heard({ now, moves, camera, open }) {
+    const all = [];
+    for (let i = 0; i < now.px.length; i++) {
+      if (!speaks(now, i) || (!open && (now.told_of[i] < 0 || now.told[i] < 2))) continue; // only what may come to something: ill words, fear and work; but all of it in a room that one looks into
+      const [x, y] = moves.place(i);
+      if (!camera.sees(x, y) || (open && !moves.bodies[i].in)) continue; // while a building is open only those in it are heard
+      const first = this.shown?.has(now.uid[i]) ? 0 : 200;
+      all.push({ i, x, y, rank: first + Math.hypot(x - camera.now.x, y - camera.now.y) });
+    }
+    const chosen = [];
+    for (const one of all.sort((a, b) => a.rank - b.rank)) if (chosen.length < AT_ONCE && chosen.every(({ x, y }) => Math.hypot(x - one.x, y - one.y) > ROOM)) chosen.push(one);
+    this.shown = new Set(chosen.map(({ i }) => now.uid[i]));
+    return chosen.map(({ i }) => i);
   }
 
   draw(scene) {

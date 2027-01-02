@@ -144,6 +144,8 @@ const sea = () => new Solid().box([-60, SEA_AT - 1, -60], [60, SEA_AT, 60], SEA)
 /** The place on the ground that is `u` to the right and `v` up in the picture. */
 export const ground = (u, v) => [(u - v / SIN) * HALF, (-u - v / SIN) * HALF];
 
+const TEAL = [0.1, 0.3, 0.36];
+
 export class Islets {
   constructor(gl) {
     Object.assign(this, { gl, models: new Map(), time: 0 });
@@ -179,10 +181,12 @@ export class Islets {
     return !isPerson(k) ? Math.min((width * 0.36) / wide, (width * 0.72) / tall) : width * 0.4;
   }
 
-  begin() {
+  /** `bare`: without the sea, on a colour of its own. */
+  begin(bare) {
     this.makes = 1;
+    this.behind = bare || TEAL;
     for (const { rows } of this.models.values()) rows.clear();
-    this.put("sea", [0, 0, 0], 1, [1, 1, 1], 0, WHOLE, 0, 1);
+    if (!bare) this.put("sea", [0, 0, 0], 1, [1, 1, 1], 0, WHOLE, 0, 1);
   }
 
   put(name, [x, height, y], size, colour, turn, fill, shines = 0, what = 0) {
@@ -211,7 +215,7 @@ export class Islets {
       for (const [name, { model }] of this.models) if (!FLAT.has(name)) model.draw();
     });
     gl.viewport(0, 0, ...pixels);
-    gl.clearColor(0.1, 0.3, 0.36, 1);
+    gl.clearColor(...this.behind, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.lit.use({ ...scene, view: this.view });
     for (const { model } of this.models.values()) model.draw();

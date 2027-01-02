@@ -3,12 +3,12 @@
 
 import { Model, Rows } from "./gl.js";
 import { Solid, programs } from "./solids.js";
+import { GROWN } from "./measures.js";
 import { chance } from "./theme.js";
 
 const WIDE = 12; // in fours, as models read them
-const SIZE = 0.62; // the measure of a grown person, who carries them just as large
 const HIGH = 0.245; // of the bucket below its handle
-const BESIDE = [0.34, -0.34, 0.52, -0.52, 0.16, -0.16]; // tiles from the middle of the door, for one after the other
+const BESIDE = [0.38, 0.52, -0.38, -0.52, 0.66, -0.66]; // tiles from the middle of the door, for one after the other
 const WATER = 1;
 
 /** A bucket that hangs from its handle at 0. */
@@ -42,7 +42,8 @@ export class Buckets {
     this.rows = new Rows(WIDE);
   }
 
-  gather({ now, land, camera, layout }, dt, still) {
+  gather(view, dt, still) {
+    const { now, land, camera, layout } = view;
     if (still && this.seen === now) return;
     this.seen = now;
     this.rows.clear();
@@ -53,8 +54,8 @@ export class Buckets {
       const t = tile[k];
       const n = there.get(t) ?? 0;
       there.set(t, n + 1);
-      const [x, y] = spot(land, now, t, n);
-      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y) + layout.deck(land.tile(x, y)), y, SIZE, 1, 1, 1, chance(t, 50 + n) * 6, water[k], 0, 0, 0);
+      const [x, y] = spot(view, t, n);
+      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y) + layout.deck(land.tile(x, y)), y, GROWN, 1, 1, 1, chance(t, 50 + n) * 6, water[k], 0, 0, 0);
     }
     this.model.load(this.rows, camera);
   }
@@ -67,9 +68,9 @@ export class Buckets {
 }
 
 /** Where the n-th bucket on tile t stands. */
-export function spot(land, now, t, n) {
+export function spot({ land, now, room }, t, n) {
   if (now.home[t] < 0) {
-    const [x, y] = land.centre(t);
+    const [x, y] = room.clear(...land.centre(t), 0.25);
     const turn = 2.4 * n + chance(t, 41) * 6.28;
     const far = 0.12 + 0.09 * Math.min(n, 3);
     return [x + far * Math.sin(turn), y + far * Math.cos(turn)];
@@ -77,7 +78,7 @@ export function spot(land, now, t, n) {
   const [x, y] = land.place(t);
   const way = land.outlook(t);
   const { wide = 1, deep = 1 } = land.stands.get(t) ?? {};
-  const out = 0.5 * Math.max(wide, deep) + 0.06;
+  const out = 0.5 * Math.max(wide, deep) + 0.1;
   const side = BESIDE[n % BESIDE.length] * (Math.max(wide, deep) > 1 ? 1.3 : 1);
   return [x + out * Math.sin(way) + side * Math.cos(way), y + out * Math.cos(way) - side * Math.sin(way)];
 }

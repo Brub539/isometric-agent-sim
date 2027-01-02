@@ -17,10 +17,11 @@ const ALONE = { longest: 12, most: 1 }; // on the page's own thread, which has t
  * open: { wasm, wants }                 see WANTS in world.js
  * begin: { how, brain }                 a new island, and a look at all of it
  * beginStory: told                      an island out of the training: its tick, and `until` which it was lived
- * beginKept: kept                       one that was kept as it was: see beginKept in engine.js, and a look at all of it
+ * beginKept: kept                       one that was kept as it was: see beginKept in engine.js, and a look at all of it. `by`: has chance go its own way from there
  * live: { ticks, longest, about, bare } so many ticks at most, and a look, or bare: only which tick it is
  * shape: { what, t, about }              somebody shapes the ground from outside: what came of it, and a look
  * build: { call, about }                 the same by any other call that answers whether it was done
+ * keep: true                            the whole memory of the engine as it is, and at which tick
  * ask: about                            more calls: [name, ...arguments]
  */
 function keeper(port, Door) {
@@ -56,6 +57,7 @@ function keeper(port, Door) {
     },
     beginKept(kept) {
       door.beginKept(kept);
+      if (kept.by) door.calls.stir(kept.by);
       return look((alive = true));
     },
     beginStory(story) {
@@ -73,6 +75,7 @@ function keeper(port, Door) {
     shape: ({ what, t, about }) => ({ ...door.shape(what, t), ...look(true, about) }),
     build: ({ call: [name, ...rest], about }) => ({ done: door.calls[name](...rest) > 0, ...look(true, about) }),
     ask: (about) => ({ answers: asked(about) }),
+    keep: () => ({ tick: door.find("tick")[0], memory: new Blob([door.calls.memory.buffer]) }),
   };
   let last = Promise.resolve();
   port.onmessage = ({ data }) => {
@@ -211,6 +214,13 @@ export class Beside extends Engine {
   /** The same for another call of the engine that changes something: [name, ...arguments]. */
   build(call, about) {
     return this.change({ build: { call, about } });
+  }
+
+  /** The island as it is, to go on with it another time: see run.js. */
+  async keep() {
+    const { island } = this;
+    const kept = await this.say({ keep: true });
+    return island === this.island && kept.memory ? kept : null;
   }
 
   async change(message) {

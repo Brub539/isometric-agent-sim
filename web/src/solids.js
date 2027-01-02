@@ -2,14 +2,26 @@
 // one solid in a single call, each with its own place, size, heading and colour.
 
 import { Program } from "./gl.js";
+import { CORNER } from "./lighter.js";
 import { LIT } from "./light.js";
 import { rgb } from "./theme.js";
 
-/** Painted in the colour of each copy, `share` of it, over a tone of its own. */
-export const own = (tone = "#ffffff", share = 1) => [...rgb(tone).map((c) => c / 255), share];
-const paint = (colour) => (typeof colour === "string" ? own(colour, 0) : colour);
+/** What something is made of, which shows from near by: straw in layers, the grain of wood, stone, leaves, fur, and what
+ * shines by itself in the dark. */
+export const [OF_PAINT, OF_STRAW, OF_WOOD, OF_STONE, OF_LEAVES, OF_FUR, OF_LIGHT] = Array(7).keys();
+/** Painted in the colour of each copy, `share` of it, over a tone of its own. What it is made of goes along with that. */
+export const own = (tone = "#ffffff", share = 1, stuff = OF_PAINT) => [...rgb(tone).map((c) => c / 255), share + 2 * stuff];
+/** In a colour of its own, and made of something. */
+export const made = (tone, stuff) => own(tone, 0, stuff);
+/** Colours that stand for a stuff wherever something is built of it. */
+const STUFFS = new Map([
+  ...["#a97c4f", "#c49a68", "#6f5038", "#9a7350", "#b58a5a", "#80593a", "#9b7047", "#b58a59", "#7b583a", "#c39a69", "#b88d5c", "#a47c52", "#b88f62", "#8a6748", "#b08a5c", "#a67f53", "#8a6742"].map((tone) => [tone, OF_WOOD]),
+  ...["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95", "#a9a6a0", "#bab6ae", "#98958f"].map((tone) => [tone, OF_STONE]),
+  ...["#e6d3a3", "#d3bd87", "#dcc68f", "#cbb37a", "#c0a86e", "#c9b07a", "#b99f68", "#8f8579", "#80766b"].map((tone) => [tone, OF_STRAW]),
+]);
+const CUT = own("#d6b07c", 0); // the end of a log
+const paint = (colour) => (typeof colour === "string" ? own(colour, 0, STUFFS.get(colour) ?? OF_PAINT) : colour);
 
-export const CORNER = 11; // numbers for each: place, normal, paint and part
 const minus = (a, b) => a.map((c, k) => c - b[k]);
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (v) => v.map((c) => c / (Math.hypot(...v) || 1));
@@ -32,6 +44,7 @@ export class Solid {
   constructor() {
     this.points = [];
     this.which = 0;
+    this.nets = []; // where its round faces lie among the points, so that they can be taken with fewer corners: see lighter()
   }
 
   /** What follows belongs to part `k`, which the shader may move by itself. */
@@ -53,6 +66,7 @@ export class Solid {
 
   /** A flat face with three or four corners, counterclockwise from outside. */
   face(corners, colour) {
+    if (corners.length > 5) this.nets.push({ at: this.points.length, fan: corners.length });
     const normal = unit(cross(minus(corners[1], corners[0]), minus(corners[2], corners[0])));
     for (let k = 2; k < corners.length; k++)
       for (const p of [corners[0], corners[k - 1], corners[k]]) this.corner(p, normal, paint(colour));
@@ -61,6 +75,7 @@ export class Solid {
 
   /** A grid of round faces. `at(i, j)` gives the place and normal of a corner. */
   weave(columns, rows, at, colour) {
+    this.nets.push({ at: this.points.length, columns, rows });
     for (let j = 0; j < rows; j++)
       for (let i = 0; i < columns; i++) {
         const [a, b, c, d] = [at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)];
@@ -75,6 +90,21 @@ export class Solid {
       const n = onBall(i / sides, from + ((to - from) * j) / rows);
       const place = [x + rx * n[0], y + ry * n[1], z + rz * n[2]];
       return [place, unit([n[0] / rx, n[1] / ry, n[2] / rz])];
+    };
+    return this.weave(sides, rows, at, colour);
+  }
+
+  /** A ball that is not quite round, as if made by hand: `seed` says where its bumps are. */
+  clump([x, y, z], [rx, ry, rz], colour, seed, { sides = 7, rows = 5, rough = 0.12, to = 1 } = {}) {
+    const bump = ([a, b, c]) => 1 + rough * (Math.sin(3.1 * a + seed) * Math.cos(2.7 * c - seed * 1.7) + 0.6 * Math.sin(4.3 * b + 2.1 * seed + 2 * a));
+    const spot = (i, j) => {
+      const n = onBall((i % sides) / sides + (j % 2 ? 0.5 / sides : 0), (to * j) / rows);
+      const k = bump(n);
+      return [x + rx * n[0] * k, y + ry * n[1] * k, z + rz * n[2] * k];
+    };
+    const at = (i, j) => {
+      const place = spot(i, j);
+      return [place, unit([(place[0] - x) / rx ** 2, (place[1] - y) / ry ** 2, (place[2] - z) / rz ** 2])];
     };
     return this.weave(sides, rows, at, colour);
   }
@@ -107,9 +137,48 @@ export class Solid {
     if (!caps) return this;
     for (const [end, j] of [[b, 0], [a, 1]]) {
       const rim = Array.from({ length: sides }, (_, i) => at(i, j)[0]);
-      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim.toReversed() : rim, colour);
+      const wood = typeof colour === "string" && STUFFS.get(colour) === OF_WOOD && Math.max(ra, rb) > 0.035;
+      if (Math.hypot(...minus(rim[0], end)) > 1e-6) this.face(j ? rim.toReversed() : rim, wood ? CUT : colour);
     }
     return this;
+  }
+
+  /** Turned on a lathe: `rings` from below, each [radius, height] and, where it changes, the colour from there on.
+   * `deep`: how much thinner it is from front to back, `off` where its middle stands. */
+  turned(rings, colour, { sides = 8, deep = 1, off = [0, 0] } = {}) {
+    const n = rings.length;
+    const slope = (j) => {
+      const [[r0, y0], [r1, y1]] = [rings[Math.max(0, j - 1)], rings[Math.min(n - 1, j + 1)]];
+      return [y1 - y0, r0 - r1];
+    };
+    const at = (i, j) => {
+      const angle = (i / sides) * 2 * Math.PI;
+      const [out, up] = slope(j);
+      const [s, c] = [Math.sin(angle), Math.cos(angle)];
+      return [[off[0] + rings[j][0] * s, rings[j][1], off[1] + rings[j][0] * c * deep], unit([out * s * deep, up, out * c])];
+    };
+    this.nets.push({ at: this.points.length, columns: sides, rows: n - 1, upward: true });
+    for (let j = 0, now = colour; j < n - 1; j++) {
+      now = rings[j][2] ?? now;
+      for (let i = 0; i < sides; i++) {
+        const [a, b, c, d] = [at(i, j + 1), at(i + 1, j + 1), at(i, j), at(i + 1, j)];
+        for (const [place, normal] of [a, c, b, b, c, d]) this.corner(place, normal, paint(now));
+      }
+    }
+    return this;
+  }
+
+  /** A box between two corners whose edges are cut off, `by` so much: light catches on them. */
+  block([x0, y0, z0], [x1, y1, z1], colour, by = 0.02) {
+    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+    const ring = (y, less) => {
+      const [hx, hz] = [(x1 - x0) / 2 - less, (z1 - z0) / 2 - less];
+      const k = Math.min(by, hx * 0.5, hz * 0.5);
+      return [[hx - k, hz], [hx, hz - k], [hx, k - hz], [hx - k, -hz], [k - hx, -hz], [-hx, k - hz], [-hx, hz - k], [k - hx, hz]].map(([x, z]) => [cx + x, y, cz + z]);
+    };
+    const all = [ring(y0, 0), ring(y1 - by, 0), ring(y1, by)];
+    for (let j = 0; j < 2; j++) for (let k = 0; k < 8; k++) this.face([all[j][k], all[j][(k + 1) % 8], all[j + 1][(k + 1) % 8], all[j + 1][k]], colour);
+    return this.face(all[2], colour);
   }
 
   /** A box between two corners. */
@@ -134,6 +203,9 @@ uniform vec3 eye;
 uniform float time, pixel;
 out vec3 at, normal, tone;
 out float open, fade;
+out vec2 grain; // across and up the face that a corner belongs to
+flat out float stuff;
+float share() { return mod(paint.a, 2.0); } // of the colour of the copy
 
 vec2 spin(vec2 p, float angle) {
   float s = sin(angle), c = cos(angle);
@@ -151,8 +223,10 @@ void settle(vec3 p, vec3 n, float size) {
   n.xz = spin(n.xz, dress.w);
   at = spot.xyz + p * size;
   normal = n;
-  tone = paint.rgb * mix(vec3(1), dress.rgb, paint.a);
-  open = 0.72 + 0.28 * clamp(p.y * 1.6, 0.0, 1.0);
+  tone = paint.rgb * mix(vec3(1), dress.rgb, share());
+  stuff = floor(paint.a * 0.5);
+  grain = vec2(dot(point.xz, normalize(vec2(facing.z, -facing.x) + 1e-4)), point.y);
+  open = 0.66 + 0.34 * clamp(p.y * 1.5, 0.0, 1.0);
   fade = 0.0;
   gl_Position = view * vec4(at, 1);
 }
@@ -161,11 +235,35 @@ void settle(vec3 p, vec3 n, float size) {
 const FRAGMENT = `
 in vec3 at, normal, tone;
 in float open, fade;
+in vec2 grain;
+flat in float stuff;
 uniform float snowy;
 #ifndef SHADE
 out vec4 colour;
 #endif
 ${LIT}
+/** How a stuff looks from near by: how much lighter or darker it is there. From farther off it is even. */
+vec3 worked(vec3 seen, vec3 up) {
+  int kind = int(stuff + 0.5);
+  if (kind == 0) return seen;
+  float per = max(fwidth(grain.x), fwidth(grain.y)) + 1e-5; // of it on a pixel
+  if (kind == ${OF_STRAW}) {
+    float strands = noise(vec2(grain.x * 46.0, grain.y * 5.0)) - 0.5;
+    float row = fract(grain.y * 6.5 + 0.35 * noise(vec2(grain.x * 9.0, floor(grain.y * 6.5))));
+    float fine = 1.0 - smoothstep(0.006, 0.02, per), rough = 1.0 - smoothstep(0.03, 0.09, per);
+    return seen * (1.0 + 0.34 * strands * fine - (0.3 * smoothstep(0.35, 0.0, row) - 0.1 * row) * rough);
+  }
+  if (kind == ${OF_WOOD}) return seen * (1.0 + (1.0 - smoothstep(0.008, 0.025, per)) * (0.3 * (noise(vec2(grain.x * 4.0, grain.y * 60.0)) - 0.5) + 0.14 * (noise(at.xz * 5.0) - 0.5)));
+  if (kind == ${OF_STONE}) return seen * (1.0 + (1.0 - smoothstep(0.01, 0.04, per)) * (0.2 * noise(grain * 22.0) + 0.16 * noise(grain * 7.0) - 0.18));
+  if (kind == ${OF_LEAVES}) {
+    // Light comes through at the top, and leaves show as dabs of a brush.
+    float dabs = noise(vec2(at.x * 8.0 + at.y * 6.0, at.z * 8.0 - at.y * 7.0)) * 0.55 + noise(vec2(at.x - at.z + at.y * 0.3, at.y + 0.5 * at.x) * 15.0) * 0.45;
+    float fine = 1.0 - smoothstep(0.015, 0.05, per);
+    return seen * (0.96 + 0.1 * up.y) * (1.0 + 0.4 * (dabs - 0.5) * fine) + vec3(0.03, 0.02, 0.0) * max(0.0, up.y);
+  }
+  if (kind == ${OF_FUR}) return seen * (1.0 + 0.24 * (1.0 - smoothstep(0.008, 0.03, per)) * (noise(vec2(grain.x * 14.0, grain.y * 40.0)) - 0.5));
+  return seen;
+}
 void main() {
 #ifdef FADES
   if (hash(gl_FragCoord.xy) < fade) discard;
@@ -176,8 +274,10 @@ void main() {
     up = -up; // the inside of something hollow
     seen *= 0.6;
   }
+  seen = worked(seen, up);
   float snow = snowy * texture(ground, at.xz / size).a * smoothstep(0.35, 0.75, up.y);
   colour = vec4(shine(mix(seen, vec3(0.95, 0.965, 0.98), snow), at, up, open), 1);
+  if (stuff > ${OF_LIGHT - 0.5}) colour.rgb = mix(colour.rgb, tone * 1.1, dark);
 #ifdef PLAIN
   colour = vec4(tone, 1);
 #endif
@@ -221,5 +321,7 @@ void main() {
   // They lean with the wind, and gusts run through them.
   vec2 lean = spin(wind, -dress.w);
   p.xz += sway * p.y * p.y * (0.03 * sin(time * 1.4 + spot.xz * 0.7) + 0.035 * lean * (1.0 + 0.8 * sin(time * 2.1 - (spot.x + spot.z) * 0.5)));
+  // Leaves are never quite still.
+  if (paint.a > ${2 * OF_LEAVES - 0.5} && paint.a < ${2 * OF_LEAVES + 1.5}) p += sway * 0.016 * (1.0 + length(wind)) * sin(time * 2.6 + spot.xzx * 3.0 + point.zxy * 9.0);
   settle(p, facing, size);
 }`;

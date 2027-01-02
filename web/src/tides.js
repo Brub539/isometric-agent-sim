@@ -2,7 +2,7 @@
 
 import { SEA_LEVEL } from "./land.js";
 import { LIT } from "./light.js";
-import { PIECE, Program } from "./gl.js";
+import { PIECE, Program, runs } from "./gl.js";
 
 export const BARED = 0.05; // tiles that they lie above the sea then
 const WIDE = 4; // numbers of a corner: its place, and how much of it one sees
@@ -74,7 +74,7 @@ export class Tides {
   /** Call after the sea. `sees` says whether a round piece of land is in sight. */
   draw(scene, sees) {
     const { gl } = this;
-    const seen = this.pieces.filter(({ x, y }) => sees(x, y, PIECE));
+    const seen = runs(this.pieces, ({ x, y }) => sees(x, y, PIECE), 1200);
     if (!seen.length) return;
     this.program.use(scene);
     gl.enable(gl.BLEND);

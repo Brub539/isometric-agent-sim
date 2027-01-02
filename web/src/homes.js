@@ -6,7 +6,9 @@
 import { core } from "./cores.js";
 import { Doors } from "./doors.js";
 import { DOOR, HALF, LAYER, LOADS, STATE, TALL, WALLED, WATTLE, built, kind } from "./house.js";
-import { Solid, around, own } from "./solids.js";
+import { widened } from "./insides.js";
+import { OF_STRAW, Solid, around, own } from "./solids.js";
+import { SWITCHES } from "./switches.js";
 import { rgb } from "./theme.js";
 
 const PALE = "#d9d2c3"; // a roof that a view has nothing to say about
@@ -15,9 +17,9 @@ const BARS = 5; // strips on each side of it
 const LOG = "#9a7350";
 const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
 const ROOFS = 0.55; // how much of the snow stays on them: one should see whose they are
-const THATCH = [own("#ece2cf", 0.72), own("#e2d7c1", 0.72)]; // with the colour of the group
+const THATCH = [own("#f2e9d8", 0.72, OF_STRAW), own("#e6dbc6", 0.72, OF_STRAW)]; // with the colour of the group
 const HIDE = [own("#d9c4a4", 0.72), own("#c8b190", 0.72)]; // and on a windbreak: darker than any ground
-const STRAW = [own("#f0e0ba", 0.7), own("#dfcb9c", 0.7)]; // and on a hut
+const STRAW = [own("#f6e8c6", 0.7, OF_STRAW), own("#e8d6aa", 0.7, OF_STRAW)]; // and on a hut
 const BRUSH = ["#8d7a4a", "#77703f", "#9c8653"];
 const SCREEN_HIGH = 0.72;
 const SECTORS = 10; // of a hut
@@ -68,26 +70,41 @@ export function masonry() {
 /** A round hut. Part: 0 to 9 for the bundles of thatch in the order in which they go, CONE for its top, 30 and more for the walls. */
 export function hut() {
   const solid = new Solid();
-  const [foot, eaves, middle] = [around(SECTORS, WATTLE.reach, -Math.PI / SECTORS), around(SECTORS * 2, EAVES[0], -Math.PI / SECTORS), around(SECTORS, 0.36, -Math.PI / SECTORS)];
+  const foot = around(SECTORS, WATTLE.reach, -Math.PI / SECTORS);
   const at = ([x, z], y) => [x, y, z];
+  // The thatch falls in a curve, like a bell. Its hem is cut by hand, and a second layer lies over the first.
+  const hem = (i) => 1 + 0.035 * Math.sin(i * 2.4) + (i % 2 ? 0.02 : -0.03);
+  const bell = (i, [r, y], ragged = 0) => {
+    const angle = -Math.PI / SECTORS + (i * Math.PI) / SECTORS;
+    const out = r * (ragged ? hem(i) : 1);
+    return [out * Math.sin(angle), y - (ragged ? 0.045 * (i % 2) + 0.02 * Math.sin(i * 1.7) : 0), out * Math.cos(angle)];
+  };
+  const layer = (from, to, rings, colour) => {
+    for (let i = from; i < to; i++)
+      for (let j = 0; j < rings.length - 1; j++) {
+        const [low, high] = [rings[j], rings[j + 1]];
+        const slope = [high[1] - low[1], low[0] - high[0]];
+        const corner = (k, ring, ragged) => {
+          const angle = -Math.PI / SECTORS + (k * Math.PI) / SECTORS;
+          const long = Math.hypot(...slope);
+          solid.corner(bell(k, ring, ragged), [(Math.sin(angle) * slope[0]) / long, slope[1] / long, (Math.cos(angle) * slope[0]) / long], colour);
+        };
+        const ragged = j === 0 ? 1 : 0;
+        for (const [k, ring, r] of [[i, low, ragged], [i + 1, low, ragged], [i + 1, high, 0]]) corner(k, ring, r);
+        if (high[0] > 0.02) for (const [k, ring, r] of [[i, low, ragged], [i + 1, high, 0], [i, high, 0]]) corner(k, ring, r);
+      }
+  };
   for (let k = 0; k < SECTORS; k++) {
     const [a, b] = [foot[k], foot[(k + 1) % SECTORS]];
     if (k) {
       solid.part(30 + k).face([at(a, 0), at(b, 0), at(b, WATTLE.tall), at(a, WATTLE.tall)], k % 2 ? "#b08a5c" : "#a67f53");
-      for (const y of [0.12, 0.27]) solid.rod(at(a, y), at(b, y), [0.028, 0.028], "#8a6742", { sides: 4, caps: false });
+      for (const y of [0.1, 0.24]) solid.rod(at(a, y), at(b, y), [0.026, 0.026], "#8a6742", { sides: 5, caps: false });
     }
-    solid.part(k ? 30 + k : 31).rod(at(a, 0), at(a, WATTLE.tall), [0.035, 0.035], LOG, { sides: 5, caps: false });
-    // Two skirts of thatch, the lower one cut unevenly.
-    const [e0, e1, e2] = [0, 1, 2].map((n) => eaves[(2 * k + n) % (2 * SECTORS)]);
-    const [m0, m1] = [middle[k], middle[(k + 1) % SECTORS]];
-    const [low, up] = [EAVES[1], 0.64];
-    solid.part((k * 7) % 10);
-    const skirt = [[at(e0, low), at(e1, low - 0.05), at(m0, up)], [at(e1, low - 0.05), at(m1, up), at(m0, up)], [at(e1, low - 0.05), at(e2, low), at(m1, up)]];
-    skirt.forEach((face, n) => solid.face(face, STRAW[(k + n) % 2]));
-    const wide = (p) => p.map((v) => v * 1.14);
-    solid.part(CONE).face([at(wide(m0), up - 0.03), at(wide(m1), up - 0.03), [0, TOP, 0]], STRAW[k % 2]);
+    solid.part(k ? 30 + k : 31).rod(at(a, 0), at(a, WATTLE.tall), [0.035, 0.035], LOG, { sides: 6, caps: false });
+    layer(2 * k, 2 * k + 2, [[EAVES[0], EAVES[1] - 0.005], [0.5, 0.465], [0.36, 0.64]], (solid.part((k * 7) % 10), STRAW[k % 2]));
+    layer(2 * k, 2 * k + 2, [[0.425, 0.6], [0.27, 0.77], [0.13, 0.9], [0, TOP]], (solid.part(CONE), STRAW[(k + 1) % 2]));
   }
-  solid.part(CONE).rod([0, TOP - 0.09, 0], [0, TOP + 0.08, 0], [0.07, 0.03], "#b99a5e", { sides: 5 });
+  solid.part(CONE).turned([[0.09, TOP - 0.1], [0.1, TOP - 0.05], [0.055, TOP], [0.075, TOP + 0.05], [0, TOP + 0.13]], "#d9ba78", { sides: 7 });
   return solid;
 }
 
@@ -102,7 +119,7 @@ export function roof() {
       solid.part(((k * 2 + (side > 0 ? 1 : 0)) * 7) % 10);
       const low = (y, z) => [side * eave, -drop + y, z];
       const top = (y, z) => [0, RIDGE + y, z];
-      const thick = 0.08;
+      const thick = 0.1;
       const faces = [
         [low(thick, z0), low(thick, z1), top(thick, z1), top(thick, z0)],
         [low(0, z1), low(0, z0), top(0, z0), top(0, z1)],
@@ -169,7 +186,7 @@ void main() {
   float layer = 3.0 * floor(load / 4.0) + k;
   vec2 out_ = spin(vec2(sin(angle), cos(angle)), dress.w);
   float before = smoothstep(0.0, 0.35, dot(out_, normalize(eye.xz - spot.xz)));
-  float there = min(grown(k, 3.0 * (state.x - load)), grown(layer, mix(9.0, 1.0, state.z * before)));
+  float there = min(grown(k, 3.0 * (state.x - load)), grown(layer, 1.0 + 8.0 * (1.0 - smoothstep(0.0, 0.95, state.z * before))));
   if (${made}) there = 0.0;
   vec3 p = point;
   p.y = layer * ${LAYER} + (p.y - layer * ${LAYER}) * there;
@@ -186,7 +203,7 @@ void main() {
   p = mix(vec3(0, ${RIDGE}, p.z), p, left);
   p.y += ${TALL} + (part == 21.0 ? 0.0 : 1.5 * state.z * state.z);
   stand(p, facing);
-  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
+  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, share());
   open += was.w > 15.0 ? 0.0 : 10.0; // a view may colour roofs, or leave this one as pale as the ground
   fade = part == 21.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
 }`;
@@ -203,7 +220,7 @@ void main() {
     p.y *= 1.0 - 0.75 * state.z * smoothstep(0.0, 0.35, dot(out_, normalize(eye.xz - spot.xz)));
   } else p.y += 1.5 * state.z * state.z;
   stand(p, facing);
-  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
+  if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, share());
   open += was.w > 15.0 ? 0.0 : 10.0; // a view may colour roofs, or leave this one as pale as the ground
   fade = part >= 30.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
 }`;
@@ -251,7 +268,9 @@ export class Homes {
       const { screen, whole, loads, rocks } = built(now, h);
       if (screen) return this.screens.rows.add(...hut, whole, 0, open, tilt, 0, 0, 0, 0, ...small);
       const alone = stands.wide * stands.deep === 1;
-      const inner = loads < 0.5 || !alone ? small : small.map((v) => v * WITHIN);
+      // While one looks into a hut it is as wide as its square.
+      const wider = loads < 0.5 || !alone ? widened(open) : WITHIN + (SWITCHES.insides ? (1 - WITHIN) * open : 0);
+      const inner = small.map((v, k) => (k === 1 || k === 3 ? v : v * wider));
       if (loads > 0) {
         if (loads > rocks) this.logs.rows.add(...house, loads, rocks, open, tilt, 0, 0, 0, 0, ...large);
         if (rocks > 0) this.stones.rows.add(...house, loads, rocks, open, tilt, 0, 0, 0, 0, ...large);

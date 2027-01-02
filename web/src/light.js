@@ -4,11 +4,12 @@ import { DAY, DAWN_TO_DUSK } from "./names.js";
 import { look, multiply, parallel } from "./matrix.js";
 import { clamp, mix } from "./theme.js";
 
-const NOON = [0.95, 0.87, 0.74];
-const LOW = [0.95, 0.6, 0.36]; // the sun near the horizon
-const MOON = [0.22, 0.27, 0.42];
-const DAY_SKY = [0.3, 0.36, 0.45];
-const NIGHT_SKY = [0.115, 0.155, 0.28];
+const NOON = [1.0, 0.9, 0.73];
+const LOW = [1.05, 0.6, 0.3]; // the sun near the horizon
+const MOON = [0.3, 0.38, 0.6];
+const DAY_SKY = [0.3, 0.37, 0.47];
+const NIGHT_SKY = [0.115, 0.17, 0.36];
+const EVENING = [0.36, 0.27, 0.4]; // while the sun is low
 const STORM = [0.25, 0.28, 0.32];
 const MOON_WAY = [-0.45, 0.75, 0.48];
 const LOWEST = 0.16; // the sun is never drawn lower: shadows would be longer than they are of use
@@ -27,7 +28,8 @@ export function light(tick, season, storm) {
   const night = at < 1 ? 0 : clamp(Math.min(at - 1, 1 / DAWN_TO_DUSK - at) * 12);
   const clear = 1 - 0.75 * storm;
   const sun = mix(LOW, NOON, clamp(up * 1.5)).map((c) => c * day * clear);
-  const sky = mix(mix(NIGHT_SKY, DAY_SKY, day), STORM.map((c) => c * (0.55 + 0.8 * day)), storm * 0.6);
+  const low = at < 1 ? clamp(1 - up / 0.42) * clamp(up * 9) : 0;
+  const sky = mix(mix(mix(NIGHT_SKY, DAY_SKY, day), EVENING, 0.7 * low), STORM.map((c) => c * (0.55 + 0.8 * day)), storm * 0.6);
   return {
     sunWay: unit(at < 1 ? way : MOON_WAY),
     sunLight: at < 1 ? sun : MOON.map((c) => c * night * clear),
@@ -99,19 +101,24 @@ vec3 firelight(vec3 at, vec3 normal) {
   float south = texture(state, (at.xz + vec2(0, 0.7)) / size).r - texture(state, (at.xz - vec2(0, 0.7)) / size).r;
   float facing = dot(normal, normalize(vec3(east, 0.16, south)));
   glow *= 0.62 + 0.55 * max(0.0, facing);
-  return vec3(1.0, 0.56, 0.24) * glow * glow * (0.2 + 0.4 * dark) * flicker;
+  return vec3(1.0, 0.58, 0.25) * glow * (0.35 + 0.65 * glow) * (0.18 + 0.85 * dark) * flicker;
 }
 
-/** A colour as it looks in this light, with the haze of the distance. \`open\`: how much sky it sees. */
+/** A colour as it looks in this light, with the haze of the distance. \`open\`: how much sky it sees. Shade is cool
+ * and full of sky from above, and warm with what the ground throws back from below; edges catch a little of the sky. */
 vec3 shine(vec3 colour, vec3 at, vec3 normal, float open) {
   float lively = step(5.0, open); // what a view colours: all else steps back while one is on
   open -= 10.0 * lively;
-  float sun = max(0.0, dot(normal, sunWay));
+  float sun = clamp(dot(normal, sunWay) * 0.88 + 0.12, 0.0, 1.0);
   if (sun > 0.0) sun *= sunlit(at, normal);
-  vec3 sky = skyLight * (0.72 + 0.28 * normal.y) * open;
-  vec3 light = sunLight * sun + sky + firelight(at, normal);
+  vec3 above = skyLight * vec3(1.0, 1.04, 1.12), below = skyLight * vec3(1.0, 0.8, 0.62) + sunLight * vec3(0.1, 0.075, 0.045);
+  vec3 sky = mix(below, above, 0.5 + 0.5 * normal.y) * open;
+  float edge = 1.0 - max(0.0, dot(normal, normalize(eye - at)));
+  vec3 light = sunLight * 1.12 * sun + sky * (1.0 + 0.9 * edge * edge * edge) + firelight(at, normal);
   light = mix(light, vec3(0.66 + 0.42 * sun * (1.0 - dark) + 0.24 * normal.y) * mix(vec3(1), vec3(0.8, 0.86, 1.0), dark), quiet * 0.9);
-  vec3 seen = sqrt(colour * colour * light);
+  vec3 seen = colour * sqrt(light);
+  // Like paint: a little more colour than there is in the world.
+  seen = max(vec3(0), mix(vec3(dot(seen, vec3(0.3, 0.55, 0.15))), seen, 1.14));
   seen = mix(seen, mix(vec3(dot(seen, vec3(0.3, 0.59, 0.11))), vec3(0.95, 0.92, 0.85), 0.46), quiet * 0.9 * (1.0 - lively));
   return mix(seen, haze, smoothstep(far * 1.6, far * 3.4, distance(at, eye)));
 }

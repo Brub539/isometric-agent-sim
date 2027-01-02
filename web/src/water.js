@@ -43,8 +43,8 @@ flat in int kind;
 out vec4 colour;
 ${LIT}
 uniform vec2 wind;
-const vec3 SHALLOW = vec3(0.44, 0.73, 0.75), DEEP = vec3(0.13, 0.44, 0.555);
-const vec3 RIVER = vec3(0.42, 0.75, 0.83), FROZEN = vec3(0.87, 0.93, 0.955), FOAM = vec3(0.95, 0.98, 0.98);
+const vec3 SHALLOW = vec3(0.42, 0.79, 0.77), DEEP = vec3(0.09, 0.42, 0.57);
+const vec3 RIVER = vec3(0.36, 0.71, 0.82), FROZEN = vec3(0.87, 0.93, 0.955), FOAM = vec3(0.95, 0.98, 0.98);
 float is(int bit) { return float((int(lies.z) >> bit) & 1); }
 void main() {
   float fresh = kind > 0 ? 1.0 : 0.0, speed = length(flow.xy);
@@ -71,6 +71,16 @@ void main() {
   }
   waves += 0.5 * noise(at.xz * 4.0 + time * 0.3) - 0.75;
   seen += waves * mix(0.05, 0.1, fresh * min(1.0, speed)) * calm;
+  // Light plays on the bed where it is shallow, and glitters on top.
+  float per = fwidth(at.x) + fwidth(at.z), fine = calm * (1.0 - smoothstep(0.03, 0.12, per));
+  vec2 drift = way * time * mix(0.12, 0.5, fresh * min(1.0, speed));
+  float net = abs(noise(at.xz * 2.6 - drift + 0.25 * time) - noise(at.xz * 2.9 - drift * 1.3 - 0.2 * time + 11.0));
+  seen += vec3(0.1, 0.13, 0.1) * (1.0 - smoothstep(0.0, 0.07, net)) * fine * (1.0 - 0.75 * smoothstep(0.3, 1.2, flow.z));
+  float glints = smoothstep(0.8, 0.95, noise(at.xz * vec2(13.0, 21.0) + vec2(time * 0.9, -time * 0.6)) * noise(at.xz * 2.3 - time * 0.35) * 1.5);
+  // Waves come in to the beach one after the other, and run out.
+  float shallow = 1.0 - smoothstep(0.06, 0.5, flow.z), swell = fract(flow.z * 3.4 + time * 0.16 + 0.35 * noise(at.xz * 0.8));
+  float surf = (1.0 - fresh) * shallow * smoothstep(0.84, 0.97, swell) * (1.0 - smoothstep(0.97, 1.0, swell)) * (0.35 + 0.65 * noise(at.xz * 3.0 + time * 0.2));
+  seen = mix(seen, FOAM, 0.75 * surf * calm);
   seen = mix(seen, FROZEN, ice);
   vec3 up = normalize(vec3(waves * 0.06 * calm, 1, waves * 0.04 * calm));
   // Foam along whatever stands in it.
@@ -78,7 +88,7 @@ void main() {
   vec4 off = vec4(1.0 - u.x, 1.0 - u.y, u.x, u.y);
   vec4 shores = vec4(is(0), is(1), is(2), is(3)) * (1.0 - smoothstep(0.03, 0.075 + 0.05 * waves, off));
   float foam = max(max(shores.x, shores.y), max(shores.z, shores.w)) * (1.0 - ice) * mix(0.6, 0.3, fresh);
-  seen = shine(mix(seen, FOAM, foam), at, up, 1.0);
+  seen = shine(mix(seen, FOAM, foam), at, up, 1.0) + sunLight * 0.55 * glints * fine;
   colour = vec4(seen, mix(smoothstep(-0.02, 0.5, flow.z) * 0.5 + 0.5, 0.96, ice));
 }`;
 

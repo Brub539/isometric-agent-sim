@@ -24,14 +24,14 @@ export class Posts {
     this.rows = new Rows(COPY);
   }
 
-  gather({ groups, land, camera }, dt, still) {
+  gather({ groups, land, room, camera }, dt, still) {
     if (still && this.seen === groups.seen) return;
     this.seen = groups.seen;
     this.rows.clear();
     const { postat = [], posted, post } = groups.land ?? {};
     for (let b = 0; b < postat.length; b++) {
       if (postat[b] < 0) continue;
-      const [x, y] = land.centre(postat[b]);
+      const [x, y] = room.clear(...land.centre(postat[b]), 0.08);
       if (!camera.sees(x, y)) continue;
       const cloth = rgb(groups.colour(posted[b])).map((c) => (c / 255) * post[b] + 0.9 * (1 - post[b]));
       this.rows.add(x, land.at(x, y), y, SMALLEST + (1 - SMALLEST) * post[b], ...cloth, chance(postat[b], 77) * 3);

@@ -1940,7 +1940,8 @@ body:not([data-view="island"]) :is(#stage, #brain),
   #brain {
     max-height: 58dvh;
     gap: 8px;
-    padding: 6px 14px 16px;
+    padding: 10px 18px max(14px, env(safe-area-inset-bottom));
+    border-radius: 22px 22px 0 0;
   }
   #network {
     height: 300px;
@@ -2328,5 +2329,823 @@ i.body {
   }
   #go button {
     padding: 0 8px;
+  }
+}
+
+/* A big moment: first offered, then told, with the island dark around the place. */
+#light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 30%, rgb(6 24 34 / 0) 90px, rgb(6 24 34 / 0.62) 300px);
+}
+:is(.offered, .guessing) :is(#news, #legend) {
+  display: none;
+}
+:is(#moment, #guess) {
+  width: 100%;
+}
+.offer button {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 62px;
+  padding: 8px 14px;
+  border-radius: 18px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--sun), 0 5px 0 3px var(--sun-edge), 0 12px 26px rgb(8 20 30 / 0.3);
+}
+.offer span {
+  flex: 1;
+}
+.offer b {
+  display: block;
+  font-size: 17px;
+  line-height: 1.25;
+}
+.offer small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.offer .go {
+  font-size: 26px;
+  font-style: normal;
+  line-height: 1;
+}
+.banner svg {
+  display: block;
+}
+:is(#moment, #guess).told {
+  padding: 0 18px 20px;
+  overflow: visible;
+}
+.told header {
+  display: flex;
+  gap: 12px;
+  align-items: end;
+  margin-top: -16px;
+}
+:is(#moment, #guess).told p {
+  margin: 0;
+  font-size: 15px;
+}
+:is(#moment, #guess).told header p {
+  padding-bottom: 8px;
+  font-weight: 600;
+}
+:is(#moment, #guess).told h1 {
+  margin: 12px 0 4px;
+  font-size: 25px;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.pair {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+.pair button {
+  flex: 1;
+  min-height: 52px;
+  border-radius: 16px;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--wash);
+  box-shadow: 0 4px 0 var(--edge);
+}
+.pair .main {
+  flex: 1.7;
+  font-size: 17px;
+  color: #2b2620;
+  background: var(--sun);
+  box-shadow: 0 4px 0 var(--sun-edge);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(#moment, #guess):not([hidden]) {
+    animation: comes 0.35s cubic-bezier(0.2, 1.3, 0.4, 1);
+  }
+}
+@keyframes comes {
+  from {
+    translate: 0 30px;
+    opacity: 0;
+  }
+}
+
+/* A life: the way somebody came, and below it what they do now. */
+#from {
+  margin-top: -10px;
+  font-weight: 600;
+  color: var(--soft);
+}
+#life {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#life li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 0 9px 26px;
+  font-size: 15px;
+}
+#life li::before,
+#aim::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 6px;
+  background: var(--edge);
+}
+#life li::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 16px;
+  bottom: -5px;
+  width: 3px;
+  background: var(--edge);
+}
+#life time {
+  flex: none;
+  color: var(--soft);
+}
+#life .rest {
+  padding-bottom: 0;
+}
+#life .rest::before {
+  content: none;
+}
+#life .rest button {
+  min-height: 34px;
+  padding: 0 0 9px;
+  font-size: 14px;
+  color: var(--press);
+}
+#life:not([hidden]) + #aim {
+  position: relative;
+  margin-top: -12px;
+  padding-left: 26px;
+  font-size: 16px;
+  font-weight: 700;
+}
+#life[hidden] + #aim::before {
+  content: none;
+}
+#life + #aim::before {
+  left: 0;
+  top: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 9px;
+  background: var(--sun);
+}
+#brain .pair {
+  margin: 2px 0 6px;
+}
+#kinfolk button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 50px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  font-size: 15px;
+  color: var(--ink);
+}
+#kinfolk span {
+  flex: 1;
+}
+#kinfolk small {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+#kinfolk b {
+  font-size: 13px;
+  color: var(--soft);
+}
+#mind {
+  border-top: 1px solid var(--line);
+}
+#mind > summary {
+  padding: 13px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+#mind[open] {
+  display: grid;
+  gap: 12px;
+}
+/* Living along: only them, from close by. */
+.living #brain > :not(header, #aim) {
+  display: none;
+}
+.living #brain {
+  gap: 0;
+}
+.living #brain header {
+  align-items: center;
+}
+.living #brain h1 {
+  font-size: 18px;
+}
+.living :is(#map, #marks) {
+  display: none;
+}
+.kin #folk {
+  background: var(--chosen);
+}
+@media (max-width: 820px) {
+  .kin #life {
+    display: none; /* room for the family */
+  }
+  .kin #life + #aim {
+    margin-top: 0 !important;
+  }
+}
+
+/* What you have seen: a card for each, dark until then. */
+#seen h2 {
+  margin: 10px 0 6px;
+  font-size: 15px;
+  color: var(--press);
+}
+.share {
+  height: 9px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--line);
+}
+.share i {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: var(--sun);
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 18px;
+}
+.cards button {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 6px 4px 8px;
+  border-radius: 15px;
+  text-align: center;
+  color: var(--soft);
+  background: var(--wash);
+}
+.cards button.seen {
+  color: var(--ink);
+  background: #fffaf0;
+  box-shadow: 0 3px 0 var(--edge);
+}
+.cards canvas {
+  display: block;
+  width: calc(100% - 4px);
+  aspect-ratio: 1;
+  border-radius: 11px;
+}
+.cards :not(.seen) > canvas {
+  opacity: 0.55;
+}
+.cards .banner {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+}
+.cards b {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.cards small {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--soft);
+}
+#found {
+  justify-self: start;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--press);
+  background: var(--chosen);
+}
+@media (max-width: 820px) {
+  #sheet:has(#seen:not([hidden])) {
+    max-height: 72dvh; /* many cards, and nothing on the island to look at meanwhile */
+  }
+}
+
+/* The guess before winter. */
+.villages {
+  display: grid;
+  gap: 9px;
+  margin-top: 14px;
+}
+.villages :is(button, .line) {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 54px;
+  padding: 7px 14px;
+  border-radius: 15px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--wash);
+}
+.villages button {
+  box-shadow: 0 4px 0 var(--edge);
+}
+.villages b {
+  font-size: 17px;
+}
+.villages small {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.villages .share {
+  grid-column: 2 / -1;
+}
+.villages .mine {
+  background: var(--chosen);
+  box-shadow: 0 0 0 3px var(--sun);
+}
+.later {
+  display: block;
+  min-height: 44px;
+  margin: 8px auto 0;
+  padding: 0 20px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--press);
+}
+:is(#moment, #guess).told .note {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--soft);
+}
+#guess.told {
+  max-height: calc(100dvh - 170px);
+  overflow-y: auto;
+}
+#guess.told > h1 {
+  margin-top: 16px;
+}
+@media (max-height: 620px) {
+  .villages {
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .villages :is(button, .line) {
+    min-height: 46px;
+    padding: 4px 12px;
+  }
+  .guessing #map {
+    display: none;
+  }
+}
+@media (min-width: 821px) {
+  :is(#moment, #guess).told {
+    width: 390px;
+  }
+}
+#guess .villages p {
+  grid-column: 2 / -1;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+@media (max-width: 820px) {
+  .asking :is(#pace, #map) {
+    display: none; /* they would cover a village */
+  }
+}
+
+/* The start: the sea, the island that rises out of it, the name, and two ways on. */
+#start {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+  transition: opacity 0.5s;
+}
+#rise {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: #0e76a8;
+  transition: opacity 0.9s;
+}
+#start.here #rise {
+  opacity: 0;
+}
+#start::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(rgb(6 34 51 / 0.35), rgb(6 34 51 / 0) 40%, rgb(6 34 51 / 0) 62%, rgb(6 34 51 / 0.75));
+  opacity: 0;
+  transition: opacity 1.5s 1.5s;
+}
+#start.here::after {
+  opacity: 1;
+}
+#start.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+#called {
+  position: absolute;
+  z-index: 1;
+  top: max(64px, calc(env(safe-area-inset-top) + 30px));
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+}
+#called svg {
+  width: 88px;
+  height: 88px;
+  filter: drop-shadow(0 2px 8px rgb(6 34 51 / 0.6));
+}
+#called .comes {
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--came, 1));
+}
+#called h1 {
+  margin: 4px 0 0;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #fbf4e3;
+  text-shadow: 0 2px 16px rgb(6 34 51 / 0.7);
+}
+#begin {
+  position: absolute;
+  z-index: 1;
+  bottom: max(34px, calc(env(safe-area-inset-bottom) + 18px));
+  left: 50%;
+  translate: -50%;
+  display: grid;
+  gap: 12px;
+  width: min(330px, calc(100% - 56px));
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.8s 1.2s;
+}
+.here #begin {
+  opacity: 1;
+  visibility: visible;
+}
+#play-it {
+  min-height: 66px;
+  border-radius: 20px;
+  font-size: 23px;
+  font-weight: 800;
+  color: #2b2620;
+  background: var(--sun);
+  box-shadow: 0 5px 0 var(--sun-edge);
+}
+#watch-it {
+  min-height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fbf4e3;
+  background: none;
+}
+.starting :is(#time, #below, #map, #marks, #opening, #light),
+.playing #opening {
+  display: none !important;
+}
+/* The first minutes: one line on what somebody does, and one button. */
+#first {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  pointer-events: none;
+}
+#does {
+  margin: 0;
+  padding: 12px 20px;
+  border-radius: 18px;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  color: #2b2620;
+  background: #fbf4e3;
+}
+#judge {
+  pointer-events: auto;
+  min-width: min(300px, 100%);
+  min-height: 64px;
+  border-radius: 20px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #2b2620;
+  background: var(--sun);
+  box-shadow: 0 5px 0 var(--sun-edge);
+}
+#judge.blame {
+  color: #fff;
+  background: #b3323f;
+  box-shadow: 0 5px 0 #7a1f2a;
+}
+#first :is(p, button):not([hidden]) {
+  animation: comes 0.35s ease-out;
+}
+@keyframes comes {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+/* What one thinks of somebody rises over their head. */
+.cheer {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  margin: -54px 0 0 -27px;
+  border-radius: 50%;
+  background: var(--sun);
+  pointer-events: none;
+  animation: cheers 1.5s ease-out both;
+}
+.cheer svg {
+  width: 32px;
+  height: 32px;
+  fill: #fff;
+}
+.cheer.blame {
+  background: #b3323f;
+}
+.cheer.blame svg {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+@keyframes cheers {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+  25% {
+    opacity: 1;
+    scale: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -46px;
+  }
+}
+
+/* The path: seven places over the sea, and one button to go on. */
+#path {
+  position: fixed;
+  z-index: 19;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto auto;
+  justify-items: center;
+  padding: max(26px, calc(env(safe-area-inset-top) + 12px)) 20px max(14px, env(safe-area-inset-bottom));
+  color: #fbf4e3;
+  background: #1a7ea6;
+}
+#path[hidden] {
+  display: none;
+}
+#path h1 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+#tells {
+  max-width: 330px;
+  min-height: 1.3em;
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+#way {
+  position: relative;
+  width: min(100%, 420px);
+  height: 100%;
+  min-height: 0;
+}
+#way .place {
+  position: absolute;
+  left: var(--a);
+  top: var(--b);
+  translate: -50% -58%;
+  display: grid;
+  justify-items: center;
+  font-size: 15px;
+  opacity: 0.6;
+}
+#way .place canvas {
+  width: min(92px, 14vh);
+  height: min(92px, 14vh);
+}
+#way .place b {
+  margin-top: -10px;
+  white-space: nowrap;
+}
+#way .reached {
+  opacity: 1;
+}
+#way .next {
+  opacity: 0.9;
+}
+#way .here {
+  z-index: 1;
+}
+#way .here canvas {
+  width: min(116px, 17vh);
+  height: min(116px, 17vh);
+}
+#way .here b {
+  padding: 3px 12px;
+  border-radius: 12px;
+  font-size: 17px;
+  color: #2b2620;
+  background: #fbf4e3;
+}
+@media (max-height: 640px) {
+  #way .place canvas {
+    width: 11vh;
+    height: 11vh;
+  }
+  #way .here canvas {
+    width: 13.5vh;
+    height: 13.5vh;
+  }
+}
+#way .dot {
+  position: absolute;
+  left: var(--a);
+  top: var(--b);
+  width: 6px;
+  height: 6px;
+  margin: -3px;
+  border-radius: 50%;
+  background: rgb(251 244 227 / 0.35);
+}
+#way .gone {
+  background: #fbf4e3;
+}
+#on {
+  width: min(330px, 100%);
+  min-height: 62px;
+  border-radius: 20px;
+  font-size: 22px;
+  font-weight: 800;
+  color: #2b2620;
+  background: var(--sun);
+  box-shadow: 0 5px 0 var(--sun-edge);
+}
+#besides {
+  display: flex;
+  gap: 6px;
+  min-height: 14px;
+  margin-top: 10px;
+}
+#besides button {
+  min-height: 48px;
+  padding: 0 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fbf4e3;
+  background: none;
+}
+@media (orientation: landscape) {
+  #path {
+    padding-top: 14px;
+  }
+  #way {
+    width: min(100%, 1100px);
+    max-height: 520px;
+    align-self: center;
+  }
+  #way :is(.place, .dot) {
+    left: var(--c);
+    top: var(--d);
+  }
+  #way .place canvas {
+    width: 20vh;
+    height: 20vh;
+    max-width: 150px;
+    max-height: 150px;
+  }
+  #way .here canvas {
+    width: 25vh;
+    height: 25vh;
+  }
+}
+/* Whoever comes back sees their village, and below it what is next. */
+#path.near {
+  grid-template-rows: 1fr auto 150px auto auto;
+  background: linear-gradient(rgb(26 126 166 / 0) 40%, #1a7ea6 54%);
+}
+#path.near h1 {
+  align-self: end;
+}
+#path.near #way {
+  height: 150px;
+}
+@media (max-height: 640px) {
+  #path.near {
+    background: linear-gradient(rgb(26 126 166 / 0) 18%, #1a7ea6 44%);
+  }
+}
+@media (orientation: landscape) {
+  #path.near {
+    padding-left: 50vw;
+    background: linear-gradient(90deg, rgb(26 126 166 / 0) 34%, #1a7ea6 50%);
+  }
+}
+@media (max-height: 480px) {
+  #path.near {
+    grid-template-rows: 1fr auto 130px auto auto;
+  }
+  #path.near #way {
+    height: 130px;
+  }
+}
+/* For whoever plays, the clock is a picture and a year. */
+.playing #hour {
+  display: none;
+}
+.at-home :is(#time, #below, #map, #marks, #light) {
+  display: none !important;
+}
+@media (max-height: 480px) {
+  #path h1 {
+    font-size: 24px;
+  }
+  #tells {
+    margin: 0;
+    font-size: 15px;
+  }
+  #on {
+    min-height: 50px;
+  }
+  #besides {
+    margin-top: 2px;
+  }
+  #way .place {
+    font-size: 13px;
+  }
+  #way .here b {
+    font-size: 14px;
+  }
+  #called {
+    top: 14px;
+  }
+  #called svg {
+    width: 48px;
+    height: 48px;
+  }
+  #called h1 {
+    font-size: 32px;
   }
 }

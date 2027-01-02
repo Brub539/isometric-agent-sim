@@ -14,17 +14,35 @@ const ROCKS = ["#b9b5ad", "#a9a59e", "#c4c0b7", "#9f9b95"];
 const CLOTHS = ["#c8553d", "#e0a63c", "#4f86a6", "#7d9d4e", "#a8648c"];
 const [EMBER, FLAME] = ["#ff8a2a", "#ffc45a"];
 const NEARBY = 90; // tiles from the eye within which they are drawn
-const WIDE = 12; // numbers for each of them
+const WIDE = 16; // numbers for each of them
 // Parts that show what goes on in a building: embers, a drum and a horn that hang there, sacks and blades one by one,
 // and in a charcoal pit the earth over it, the wood in it and the charcoal.
 const [EMBERS, DRUM, HORN, GOODS, COVER, STACK, COAL] = [50, 51, 52, 60, 70, 71, 72];
+// And those that make way for whoever looks inside: the roof, the walls by the side they are on, and a quarter of a mound.
+const [OVER, OUTER, CUT, STILL] = [80, 90, 94, 96]; // `CUT`: what is cut off at the height of a wall. `STILL`: what stands there only while it is closed, see insides.js
 const SACKS = 6;
-const SHOWING = STANDING.replace("uniform float sway", "layout(location = 6) in vec4 state; // how high it stands, whether it burns, how full it is, and what else is there\nuniform float sway").replace(
+const OPENS = `
+  float lifted = 0.0;
+  if (part == ${OVER}.0) {
+    p.y += 1.6 * inside.x * inside.x;
+    lifted = smoothstep(0.35, 0.95, inside.x);
+  } else if (part >= ${OUTER}.0 && part < ${OUTER + 4}.0) {
+    float angle = (part - ${OUTER}.0) * 1.5708;
+    vec2 out_ = spin(vec2(sin(angle), cos(angle)), dress.w);
+    p.y = mix(p.y, min(p.y, inside.y - 0.04 * (p.y - inside.y)), inside.x * smoothstep(0.0, 0.3, dot(out_, normalize(eye.xz - spot.xz))));
+  } else if (part == ${CUT}.0) {
+    float most = mix(inside.z, min(inside.z, 0.3), smoothstep(0.1, 0.4, dot(normalize(spin(p.xz, dress.w) + 1e-5), normalize(eye.xz - spot.xz))));
+    p.y = mix(p.y, min(p.y, most - 0.04 * (p.y - most)), inside.x); // what was over it lies within it, upside down
+  }
+  else if (part == ${STILL}.0) p *= inside.x > 0.0 ? 0.0 : 1.0;
+  if (part == ${COVER}.0) lifted = smoothstep(0.0, 0.25, inside.x - 1.0 + smoothstep(0.1, 0.75, dot(normalize(spin(p.xz, dress.w) + 1e-5), normalize(eye.xz - spot.xz))));
+  settle(p, facing, size);`;
+const SHOWING = STANDING.replace("uniform float sway", "layout(location = 6) in vec4 state; // how high it stands, whether it burns, how full it is, and what else is there\nlayout(location = 7) in vec4 inside; // how far open it is, and how high its walls stay then\nuniform float sway").replace("settle(p, facing, size);", OPENS).replace(
   /\}$/,
-  `  bool shows = part == ${DRUM}.0 || part == ${COAL}.0 ? state.w > 0.05 : part == ${HORN}.0 ? state.z > 0.0 : part == ${COVER}.0 ? state.y > 0.0 : part == ${STACK}.0 ? state.z > 0.1 && state.y <= 0.0 : part >= ${GOODS}.0 && part < ${COVER}.0 ? state.z * ${SACKS}.0 > part - ${GOODS}.0 + 0.3 : true;
+  `  bool shows = part == ${DRUM}.0 || part == ${COAL}.0 ? state.w > 0.05 : part == ${HORN}.0 ? state.z > 0.0 : part == ${COVER}.0 ? state.y > 0.0 : part == ${STACK}.0 ? state.z > 0.1 && (state.y <= 0.0 || inside.x > 0.0) || state.y > 0.0 && inside.x > 0.0 : part >= ${GOODS}.0 && part < ${COVER}.0 ? state.z * ${SACKS}.0 > part - ${GOODS}.0 + 0.3 : true;
   if (!shows) gl_Position = vec4(2, 2, 2, 1); // out of the picture
   if (part == ${EMBERS}.0) tone = state.y > 0.0 ? tone * (1.7 + 0.25 * sin(time * 3.0 + spot.x)) : vec3(0.16, 0.14, 0.13);
-  fade = (p.y - state.x) * 30.0; // what isn't built yet, or has fallen
+  fade = max(lifted, (point.y - state.x) * 30.0); // what isn't built yet, or has fallen
 }`,
 );
 
@@ -38,7 +56,8 @@ export function facing(solid, corners, colour, out) {
 const [UP, DOWN] = [[0, 1, 0], [0, -1, 0]];
 
 /** Walls around a piece of ground, of logs lying on each other or of stones, with a gap in front for a door or all open. */
-export function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open = false } = {}) {
+export function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2, open = false, parts = false } = {}) {
+  const was = solid.which;
   const layer = stone ? 0.14 : 0.125;
   for (let k = 0; (k + 0.5) * layer < tall; k++) {
     const y = k * layer;
@@ -55,18 +74,26 @@ export function walls(solid, [x0, x1, z0, z1], tall, { stone = false, door = 0.2
         solid.box(...box, ROCKS[(k * 2 + m * 3) % 4]);
       }
     };
+    const [front, right, back, left] = parts ? [0, 1, 2, 3].map((n) => OUTER + n) : Array(4).fill(solid.which);
+    solid.part(back);
     lay([x0, z0], [x1, z0]);
+    solid.part(left);
     lay([x0, z0], [x0, z1]);
+    solid.part(right);
     lay([x1, z0], [x1, z1]);
+    solid.part(front);
     if (open) continue;
     const middle = (x0 + x1) / 2;
     if (y > 0.62) lay([x0, z1], [x1, z1]);
     else for (const [a, b] of [[x0, middle - door], [middle + door, x1]]) lay([a, z1], [b, z1]);
   }
+  solid.part(was);
 }
 
 /** A roof with its ridge across or deep, whichever is longer, over a piece of ground. */
-export function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [STRAW, OLD], ends = WOOD } = {}) {
+export function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colours = [STRAW, OLD], ends = WOOD, lifts = false } = {}) {
+  const was = solid.which;
+  if (lifts) solid.part(OVER);
   const across = x1 - x0 > z1 - z0;
   const [a0, a1, b0, b1] = across ? [x0, x1, z0, z1] : [z0, z1, x0, x1];
   const at = (a, y, b) => (across ? [a, y, b] : [b, y, a]);
@@ -89,6 +116,7 @@ export function gabled(solid, [x0, x1, z0, z1], low, rise, { over = 0.08, colour
     }
   if (ends) for (const [a, way] of [[a0, -1], [a1, 1]]) facing(solid, [at(a, low, b0), at(a, low, b1), at(a, low + rise, middle)], ends, at(way, 0, 0));
   solid.rod(at(a0 - over, low + rise + 0.07, middle), at(a1 + over, low + rise + 0.07, middle), [0.045, 0.045], DARK, { sides: 5 });
+  solid.part(was);
 }
 
 /** Posts at the corners of a piece of ground, and between them where that is far. */
@@ -116,6 +144,61 @@ export const heap = (solid, x, z, n = 3) => {
   for (let k = 0; k < n; k++) for (let m = 0; m < n - k; m++) solid.rod([x + 0.11 * (m + k / 2), 0.05 + 0.095 * k, z - 0.2], [x + 0.11 * (m + k / 2), 0.05 + 0.095 * k, z + 0.2], [0.052, 0.052], k % 2 ? WOOD : PALE, { sides: 6 });
 };
 
+// What is inside of those that nobody can look into from outside.
+
+/** Rods full of fish and meat over a fire that only smokes. */
+function smoking(solid, w, d) {
+  solid.box([-w * 0.66, 0, -d * 0.7], [w * 0.66, 0.012, d * 0.44], "#5d5046");
+  for (const [x, z] of around(7, 0.11)) solid.ball([x, 0.03, z - 0.06], [0.05, 0.04, 0.045], ROCKS[Math.round(20 * (x + 1)) % 4], { sides: 6, rows: 3 });
+  solid.ball([0, 0.03, -0.06], [0.075, 0.04, 0.075], "#d9632a", { sides: 7, rows: 3 });
+  [-0.2, 0, 0.18].forEach((z, row) => {
+    solid.rod([-w * 0.66, 0.62, z - 0.06], [w * 0.66, 0.62, z - 0.06], [0.014, 0.014], DARK, { sides: 5 });
+    for (let k = 0; k < 4; k++) solid.ball([-w * 0.45 + w * 0.3 * k, 0.52, z - 0.06], [0.028, 0.09, 0.018], (k + row) % 2 ? "#b5683f" : "#8f9ea6", { sides: 6, rows: 4 });
+  });
+}
+
+/** Two stalls with straw, a manger and hay. */
+function stalls(solid, [x0, x1, z0, z1]) {
+  solid.box([x0, 0.012, z0], [x1, 0.03, z1], "#d2b86c");
+  const n = Math.max(2, Math.round((x1 - x0) / 0.9));
+  for (let k = 1; k < n; k++) {
+    const x = x0 + ((x1 - x0) * k) / n;
+    for (const y of [0.16, 0.34]) solid.rod([x, y, z0 + 0.06], [x, y, z1 - 0.12], [0.026, 0.026], PALE, { sides: 5 });
+    solid.rod([x, 0, z1 - 0.12], [x, 0.44, z1 - 0.12], [0.035, 0.032], DARK, { sides: 5 });
+  }
+  solid.box([x0 + 0.08, 0.1, z0 + 0.08], [x1 - 0.08, 0.14, z0 + 0.3], WOOD).box([x0 + 0.08, 0.14, z0 + 0.27], [x1 - 0.08, 0.24, z0 + 0.3], PALE);
+  for (let k = 0; k < 2 * n; k++) solid.ball([x0 + ((x1 - x0) * (k + 0.5)) / (2 * n), 0.17, z0 + 0.18], [0.16, 0.08, 0.08], k % 2 ? "#e0c774" : "#cdb25c", { sides: 7, rows: 4 });
+}
+
+/** Two stones, one on the other, the shaft that drives them, and flour. */
+function grinding(solid, [x0, x1, z0, z1]) {
+  const [x, z] = [(x0 + x1) / 2, (z0 + z1) / 2 - 0.1];
+  solid.box([x0, 0.012, z0], [x1, 0.02, z1], "#b28d61");
+  solid.rod([x, 0, z], [x, 0.2, z], [0.34, 0.33], DARK, { sides: 14 }).rod([x, 0.2, z], [x, 0.3, z], [0.3, 0.3], ROCKS[3], { sides: 16 }).rod([x, 0.31, z], [x, 0.42, z], [0.28, 0.27], ROCKS[2], { sides: 16 });
+  solid.rod([x, 0.42, z], [x, 0.95, z], [0.035, 0.035], WOOD, { sides: 7 }).rod([x - 0.2, 0.47, z], [x + 0.2, 0.47, z], [0.025, 0.025], DARK, { sides: 5 });
+  solid.rod([x, 0.72, z], [x, 0.78, z], [0.2, 0.2], PALE, { sides: 12 });
+  for (let k = 0; k < 4; k++) sack(solid, x0 + 0.16 + 0.2 * (k % 2), 0, z1 - 0.16 - 0.2 * (k >> 1), "#efe6d2");
+  solid.box([x1 - 0.42, 0, z1 - 0.34], [x1 - 0.1, 0.16, z1 - 0.1], WOOD).box([x1 - 0.39, 0.15, z1 - 0.31], [x1 - 0.13, 0.17, z1 - 0.13], "#f4ecda");
+}
+
+/** Where the guard of an outpost sleeps and keeps its things. */
+function camp(solid, w, d) {
+  solid.box([-w + 0.14, 0.012, -d + 0.14], [-w + 0.14 + Math.min(0.62, w * 1.4), 0.06, -d + 0.42], "#dcc580").box([-w + 0.3, 0.06, -d + 0.13], [-w + 0.16 + Math.min(0.62, w * 1.4), 0.075, -d + 0.43], "#8c4a3f");
+  solid.box([w - 0.3, 0, -d + 0.16], [w - 0.1, 0.16, -d + 0.34], DARK).box([w - 0.31, 0.16, -d + 0.15], [w - 0.09, 0.19, -d + 0.35], WOOD);
+  for (const x of [0, 0.05, 0.1]) solid.rod([w - 0.14 - x, 0, 0.1], [w - 0.08 - 0.4 * x, 0.62, -0.02], [0.012, 0.012], PALE, { sides: 4 }).rod([w - 0.08 - 0.4 * x, 0.62, -0.02], [w - 0.074 - 0.4 * x, 0.72, -0.035], [0.024, 0], ROCKS[3], { sides: 4 });
+}
+
+/** The chamber in a mound: a slab, and what somebody was given to take along. */
+function chamber(solid, w, d) {
+  solid.rod([0, -0.02, -0.04 * d], [0, 0.014, -0.04 * d], [w * 0.8, w * 0.8], "#5d5046", { sides: 16 });
+  for (const [k, [x, z]] of around(9, w * 0.66).entries()) if (z < w * 0.5) solid.box([x - 0.07, 0, z - 0.04 * d - 0.06], [x + 0.07, 0.2, z - 0.04 * d + 0.06], ROCKS[k % 4]);
+  solid.box([-0.13, 0, -0.26 * d - 0.14], [0.13, 0.1, 0.14], ROCKS[2]).box([-0.1, 0.1, -0.26 * d - 0.1], [0.1, 0.13, 0.1], "#efe6d2");
+  for (const s of [-1, 1]) solid.rod([s * 0.24, 0, 0.1], [s * 0.24, 0.08, 0.1], [0.035, 0.05], "#b0643f", { sides: 7 }).rod([s * 0.24, 0.08, 0.1], [s * 0.24, 0.13, 0.1], [0.05, 0.028], "#b0643f", { sides: 7 });
+}
+
+/** How high the walls in front stay while one looks inside, and where what sticks out of the roof is cut off. */
+const STAYS = { 7: [0.5, 1], 10: [0.14, 0.82] };
+
 /** Each building by its number in the engine's table: `w` and `d` are half its width and depth. */
 export const BUILT = {
   7: function granary(solid, w, d) {
@@ -124,23 +207,24 @@ export const BUILT = {
     solid.box([box[0] - 0.06, 0.39, box[2] - 0.06], [box[1] + 0.06, 0.46, box[3] + 0.06], DARK);
     const n = Math.max(4, Math.round((box[1] - box[0]) / 0.2));
     const tall = 0.46 + 0.62;
-    solid.box([box[0], 0.46, box[2]], [box[1], tall, box[3]], PALE);
+    for (const [side, a, b] of [[0, [box[0], box[3] - 0.03], [-0.16, box[3]]], [0, [0.16, box[3] - 0.03], [box[1], box[3]]], [1, [box[1] - 0.03, box[2]], [box[1], box[3]]], [2, [box[0], box[2]], [box[1], box[2] + 0.03]], [3, [box[0], box[2]], [box[0] + 0.03, box[3]]]])
+      solid.part(OUTER + side).box([a[0], 0.46, a[1]], [b[0], tall, b[1]], PALE);
     for (let k = 0; k <= n; k++) {
       const x = box[0] + ((box[1] - box[0]) * k) / n;
-      for (const z of [box[2], box[3]]) solid.box([x - 0.02, 0.46, z - 0.025], [x + 0.02, tall, z + 0.025], WOOD);
+      for (const [z, side] of [[box[2], 2], [box[3], 0]]) if (side || Math.abs(x) > 0.14) solid.part(OUTER + side).box([x - 0.02, 0.46, z - 0.025], [x + 0.02, tall, z + 0.025], WOOD);
     }
-    solid.box([-0.16, 0.5, box[3]], [0.16, 0.96, box[3] + 0.04], DARK);
+    solid.part(OUTER).box([-0.16, 0.5, box[3]], [0.16, 0.96, box[3] + 0.04], DARK).box([-0.16, 0.9, box[3] - 0.03], [0.16, tall, box[3]], PALE).part(0);
     for (const x of [-0.11, 0.11]) solid.rod([x, 0, box[3] + 0.26], [x, 0.52, box[3] + 0.04], [0.025, 0.025], WOOD, { sides: 5 });
     for (const k of [0.25, 0.5, 0.75]) solid.rod([-0.11, 0.52 * k, box[3] + 0.26 - 0.22 * k], [0.11, 0.52 * k, box[3] + 0.26 - 0.22 * k], [0.02, 0.02], PALE, { sides: 5 });
-    gabled(solid, box, tall, 0.34 + 0.36 * Math.min(w, d), { over: 0.14, ends: PALE });
+    gabled(solid, box, tall, 0.34 + 0.36 * Math.min(w, d), { over: 0.14, ends: PALE, lifts: true });
     [0.3, 0.5, 0.7, -0.32, -0.52, -0.72].forEach((x, k) => Math.abs(x) < w - 0.08 && sack(solid.part(GOODS + k), x, 0, d - 0.12 - 0.05 * (k % 2)));
   },
   8: function workshop(solid, w, d) {
     const box = [-w + 0.1, w - 0.1, -d + 0.1, d - 0.18];
     trodden(solid, [-w, w, -d, d]);
-    walls(solid, [box[0], box[1], box[2], box[2] + (box[3] - box[2]) * 0.55], 0.72, { open: true });
+    walls(solid, [box[0], box[1], box[2], box[2] + (box[3] - box[2]) * 0.55], 0.72, { open: true, parts: true });
     posts(solid, box, 0.76);
-    gabled(solid, box, 0.76, 0.3 + 0.24 * Math.min(w, d), { colours: ["#c9b07a", "#b99f68"] });
+    gabled(solid, box, 0.76, 0.3 + 0.24 * Math.min(w, d), { colours: ["#c9b07a", "#b99f68"], lifts: true });
     const bench = d * 0.15;
     solid.box([-w * 0.55, 0.27, bench - 0.13], [w * 0.05, 0.33, bench + 0.13], PALE);
     for (const x of [-w * 0.5, 0]) for (const z of [-0.09, 0.09]) solid.rod([x, 0, bench + z], [x, 0.27, bench + z], [0.03, 0.03], DARK, { sides: 5 });
@@ -168,12 +252,13 @@ export const BUILT = {
   10: function smithy(solid, w, d) {
     const box = [-w + 0.13, w - 0.13, -d + 0.13, d - 0.3];
     trodden(solid, [-w, w, -d, d], "#8d8073");
-    walls(solid, [box[0], box[1], box[2], box[2] + (box[3] - box[2]) * 0.7], 0.8, { stone: true, open: true });
+    walls(solid, [box[0], box[1], box[2], box[2] + (box[3] - box[2]) * 0.7], 0.8, { stone: true, open: true, parts: true });
     posts(solid, box, 0.82, 0.06);
-    gabled(solid, box, 0.82, 0.26 + 0.2 * Math.min(w, d), { colours: ["#8f8579", "#80766b"], ends: ROCKS[1] });
+    gabled(solid, box, 0.82, 0.26 + 0.2 * Math.min(w, d), { colours: ["#8f8579", "#80766b"], ends: ROCKS[1], lifts: true });
     const [x, z] = [-w * 0.42, -d * 0.35];
+    solid.part(CUT);
     for (let k = 0; k < 13; k++) solid.box([x - 0.2 + 0.004 * k, k * 0.14, z - 0.2 + 0.004 * k], [x + 0.2 - 0.004 * k, k * 0.14 + 0.13, z + 0.2 - 0.004 * k], ROCKS[(k * 3) % 4]);
-    solid.box([x - 0.24, 0, z + 0.2], [x + 0.24, 0.3, z + 0.48], ROCKS[0]);
+    solid.part(STILL).box([x - 0.24, 0, z + 0.2], [x + 0.24, 0.3, z + 0.48], ROCKS[0]);
     solid.part(EMBERS).box([x - 0.17, 0.3, z + 0.23], [x + 0.17, 0.34, z + 0.44], EMBER).ball([x, 0.35, z + 0.33], [0.09, 0.06, 0.07], FLAME, { sides: 6, rows: 3 }).part(0);
     // A heap of charcoal, and the blades that wait on the rack.
     solid.part(COAL);
@@ -182,8 +267,8 @@ export const BUILT = {
     solid.part(0).rod([w * 0.1, 0.5, rack], [w * 0.95 - 0.1, 0.5, rack], [0.025, 0.025], DARK, { sides: 5 });
     for (let k = 0; k < SACKS; k++) solid.part(GOODS + k).box([w * 0.18 + 0.1 * k, 0.26, rack - 0.01], [w * 0.18 + 0.1 * k + 0.05, 0.5, rack + 0.02], "#c9d3dc");
     solid.part(0);
-    solid.rod([w * 0.3, 0, d * 0.25], [w * 0.3, 0.2, d * 0.25], [0.12, 0.11], DARK, { sides: 8 }).box([w * 0.3 - 0.15, 0.2, d * 0.25 - 0.05], [w * 0.3 + 0.12, 0.3, d * 0.25 + 0.05], "#4a4f55");
-    solid.rod([w * 0.72, 0, d * 0.5], [w * 0.72, 0.26, d * 0.5], [0.13, 0.14], WOOD, { sides: 9 });
+    solid.part(STILL).rod([w * 0.3, 0, d * 0.25], [w * 0.3, 0.2, d * 0.25], [0.12, 0.11], DARK, { sides: 8 }).box([w * 0.3 - 0.15, 0.2, d * 0.25 - 0.05], [w * 0.3 + 0.12, 0.3, d * 0.25 + 0.05], "#4a4f55");
+    solid.rod([w * 0.72, 0, d * 0.5], [w * 0.72, 0.26, d * 0.5], [0.13, 0.14], WOOD, { sides: 9 }).part(0);
   },
   11: function watchtower(solid, w, d) {
     const [foot, top, tall] = [Math.min(w, d) * 0.86, Math.min(w, d) * 0.62, platform({ wide: 2 * (w + EDGE), deep: 2 * (d + EDGE) })];
@@ -206,19 +291,22 @@ export const BUILT = {
     solid.part(HORN).rod([top * 1.1, hangs, 0.02], [top * 1.1, hangs - 0.16, 0.1], [0.02, 0.035], "#efe6d2", { sides: 6 }).rod([top * 1.1, hangs - 0.16, 0.1], [top * 1.1, hangs - 0.2, 0.26], [0.035, 0.07], "#d9c7a0", { sides: 6 }).part(0);
     const eaves = top * 1.28;
     const peak = [0, tall + 1.35, 0];
+    solid.part(OVER);
     corners.forEach(([x, z], k) => {
       const [u, v] = corners[(k + 1) % 4];
       const three = [[x * eaves, tall + 0.82, z * eaves], [u * eaves, tall + 0.82, v * eaves], peak];
       facing(solid, three, k % 2 ? STRAW : OLD, UP);
     });
+    solid.part(0);
     for (const x of [-0.12, 0.12]) solid.rod([x, 0, foot + 0.02], [x, tall, top + 0.02], [0.028, 0.028], WOOD, { sides: 5 });
     for (let k = 1; k < 9; k++) solid.rod([-0.12, (tall * k) / 9, foot + 0.02 + ((top - foot) * k) / 9], [0.12, (tall * k) / 9, foot + 0.02 + ((top - foot) * k) / 9], [0.02, 0.02], PALE, { sides: 5 });
   },
   12: function smokehouse(solid, w, d) {
     const box = [-w * 0.72, w * 0.72, -d * 0.76, d * 0.5];
-    walls(solid, box, 0.86, { door: 0.13 });
-    gabled(solid, box, 0.88, 0.34, { colours: ["#7b6a55", "#6c5c49"], ends: "#7a5c40" });
-    solid.box([-0.12, 1.2, -0.2], [0.12, 1.34, 0.04], BLACK);
+    walls(solid, box, 0.86, { door: 0.13, parts: true });
+    gabled(solid, box, 0.88, 0.34, { colours: ["#7b6a55", "#6c5c49"], ends: "#7a5c40", lifts: true });
+    solid.part(OVER).box([-0.12, 1.2, -0.2], [0.12, 1.34, 0.04], BLACK).part(0);
+    smoking(solid, w, d);
     const z = d - 0.08;
     for (const x of [-w * 0.8, w * 0.8]) solid.rod([x, 0, z], [x, 0.46, z], [0.03, 0.026], DARK, { sides: 5 });
     solid.rod([-w * 0.85, 0.45, z], [w * 0.85, 0.45, z], [0.022, 0.022], PALE, { sides: 5 });
@@ -227,9 +315,10 @@ export const BUILT = {
   13: function stable(solid, w, d) {
     trodden(solid, [-w, w, -d, d], "#a68d63");
     const box = [-w + 0.1, w - 0.1, -d + 0.1, -d + 0.1 + Math.min(0.95, d * 1.1)];
-    walls(solid, box, 0.62, { open: true });
+    walls(solid, box, 0.62, { open: true, parts: true });
     posts(solid, box, 0.66);
-    gabled(solid, box, 0.66, 0.34);
+    gabled(solid, box, 0.66, 0.34, { lifts: true });
+    stalls(solid, box);
     const [x, z] = [w - 0.05, d - 0.05];
     rails(solid, [[-x, box[3]], [-x, (box[3] + z) / 2], [-x, z], [-x / 2, z], [-0.28, z]]);
     rails(solid, [[0.28, z], [x / 2, z], [x, z], [x, (box[3] + z) / 2], [x, box[3]]]);
@@ -247,13 +336,14 @@ export const BUILT = {
     solid.rod([0, 0, 0], [0, 0.2, 0], [r, r], "#3f7f9f", { sides: 12 });
     for (const x of [-r - 0.03, r + 0.03]) solid.rod([x, 0, 0], [x, 0.82, 0], [0.04, 0.035], DARK, { sides: 6 });
     solid.rod([-r - 0.08, 0.66, 0], [r + 0.08, 0.66, 0], [0.035, 0.035], WOOD, { sides: 6 }).rod([0, 0.66, 0], [0, 0.42, 0], [0.01, 0.01], STRAW, { sides: 4 }).rod([0, 0.3, 0], [0, 0.42, 0], [0.06, 0.075], PALE, { sides: 8 });
-    gabled(solid, [-r - 0.06, r + 0.06, -0.2, 0.2], 0.8, 0.18, { over: 0.05, ends: null });
+    gabled(solid, [-r - 0.06, r + 0.06, -0.2, 0.2], 0.8, 0.18, { over: 0.05, ends: null, lifts: true });
   },
   15: function mill(solid, w, d, side) {
     const box = [-w + (side === 3 ? 0.36 : 0.13), w - (side === 1 ? 0.36 : 0.13), -d + (side === 2 ? 0.36 : 0.13), d - (side === 0 ? 0.36 : 0.16)];
-    walls(solid, box, 0.36, { stone: true });
-    walls(solid, box, 0.92, {});
-    gabled(solid, box, 0.94, 0.3 + 0.24 * Math.min(w, d));
+    walls(solid, box, 0.36, { stone: true, parts: true });
+    walls(solid, box, 0.92, { parts: true });
+    gabled(solid, box, 0.94, 0.3 + 0.24 * Math.min(w, d), { lifts: true });
+    grinding(solid, box);
     // The wheel, on the side of the stream.
     const out = [[0, d - 0.12], [w - 0.12, 0], [0, -d + 0.12], [-w + 0.12, 0]][side];
     const flat = side % 2 === 0;
@@ -285,7 +375,9 @@ export const BUILT = {
     stakes([-x, -z], [x, -z]);
     stakes([x, -z], [x, z]);
     const lean = [[-x + 0.1, 0.62, -z + 0.08], [x - 0.1, 0.62, -z + 0.08], [x - 0.1, 0.3, z * 0.35], [-x + 0.1, 0.3, z * 0.35]];
-    facing(solid, lean, HIDE, UP);
+    facing(solid.part(OVER), lean, HIDE, UP);
+    solid.part(0);
+    camp(solid, w, d);
     for (const u of [-x + 0.12, x - 0.12]) solid.rod([u, 0, z * 0.33], [u, 0.3, z * 0.33], [0.025, 0.025], DARK, { sides: 5 });
     solid.rod([x - 0.02, 0, -z + 0.02], [x - 0.02, 1.35, -z + 0.02], [0.03, 0.02], DARK, { sides: 6 });
     const flag = [[x - 0.02, 1.3, -z + 0.02], [x - 0.44, 1.2, -z + 0.02], [x - 0.02, 1.06, -z + 0.02]];
@@ -306,14 +398,15 @@ export const BUILT = {
           const [a, b] = [m, m + 1].map((c) => x - half - 0.04 + ((2 * half + 0.08) * c) / 5);
           const cloth = [[a, 0.88, z - 0.3 * faces], [b, 0.88, z - 0.3 * faces], [b, 0.66, z + 0.36 * faces], [a, 0.66, z + 0.36 * faces]];
           const colour = m % 2 ? "#f1e8d4" : CLOTHS[seen % CLOTHS.length];
-          facing(solid, cloth, colour, UP);
+          facing(solid.part(OVER), cloth, colour, UP);
         }
-        solid.box([x - half + 0.03, 0.24, z - 0.12], [x + half - 0.03, 0.29, z + 0.2], PALE);
+        solid.part(0).box([x - half + 0.03, 0.24, z - 0.12], [x + half - 0.03, 0.29, z + 0.2], PALE);
         for (let m = 0; m < 4; m++) solid.ball([x - half * 0.7 + half * 0.46 * m, 0.33, z + 0.05], [0.07, 0.06, 0.08], [CLOTHS[(seen + 1) % 5], "#d8bd62", "#8a5a3c", HIDE][m], { sides: 7, rows: 4 });
       }
   },
   18: function burialMound(solid, w, d) {
-    solid.ball([0, 0, -0.04 * d], [w * 0.9, 0.36 + 0.14 * Math.min(w, d), d * 0.82], TURF, { sides: 14, rows: 8, to: 0.5 });
+    solid.part(COVER).ball([0, 0, -0.04 * d], [w * 0.9, 0.36 + 0.14 * Math.min(w, d), d * 0.82], TURF, { sides: 20, rows: 8, to: 0.5 }).part(0);
+    chamber(solid, w, d);
     for (const x of [-0.13, 0.13]) solid.box([x - 0.05, 0, d * 0.6], [x + 0.05, 0.3, d * 0.86], ROCKS[1]);
     solid.box([-0.23, 0.3, d * 0.58], [0.23, 0.38, d * 0.88], ROCKS[2]).box([-0.09, 0, d * 0.6], [0.09, 0.3, d * 0.66], BLACK);
     solid.rod([0, 0.3, -0.04 * d], [0, 0.8 + 0.1 * w, -0.04 * d], [0.07, 0.05], ROCKS[3], { sides: 5 });
@@ -351,11 +444,12 @@ export class Buildings {
     return this.models.get(name);
   }
 
-  gather({ now, land, camera, sites, cores }, dt, still) {
-    if (still && this.sites === sites && this.cores === cores) return;
-    Object.assign(this, { sites, cores });
+  gather({ now, land, camera, sites, cores, inner }, dt, still) {
+    const opens = inner.map((v) => v.toFixed(3)).join();
+    if (still && this.sites === sites && this.cores === cores && this.opens === opens) return;
+    Object.assign(this, { sites, cores, opens });
     for (const { rows } of this.models.values()) rows.clear();
-    for (const site of [...sites, ...cores]) {
+    for (const [k, site] of [...sites, ...cores].entries()) {
       if (!BUILT[site.what]) continue;
       const [x, y] = [(site.corner % land.width) + site.wide / 2, ((site.corner / land.width) | 0) + site.deep / 2];
       if (!camera.sees(x, y)) continue;
@@ -363,7 +457,7 @@ export class Buildings {
       const kind = this.model(site.what, ...size, site.what === 15 ? wheel(site, land) : 0);
       const { done = 1, lit = 1, full = 0.4, more = 0 } = site;
       const high = done >= 1 ? 99 : 0.03 + kind.tall * done;
-      kind.rows.add(x, land.at(x, y), y, -1, 1, 1, 1, (site.way * Math.PI) / 2, high, lit ? 1 : 0, full, more);
+      kind.rows.add(x, land.at(x, y), y, -1, 1, 1, 1, (site.way * Math.PI) / 2, high, lit ? 1 : 0, full, more, done >= 1 ? (inner[k] ?? 0) : 0, ...(STAYS[site.what] ?? [0.1, 0.9]), 0);
     }
     for (const { model, rows } of this.models.values()) model.load(rows, camera);
   }
