@@ -1174,7 +1174,7 @@ async function goBack() {
   Object.assign(page, { island: { people: FIRST.people, size: FIRST.size }, seed: FIRST.seed, leaving: true });
   if (!(await engine.beginKept(await run.island()))) return;
   land();
-  [page.hours, page.lives] = [new Hours(lists.hours), new Lives(lists.lives)];
+  [page.hours, page.lives] = [new Hours(lists.hours, view.now.tick), new Lives(lists.lives)];
   if (await engine.more(story.call)) story.hear({ [story.call.join(" ")]: engine.ask(...story.call) });
 }
 
@@ -1214,7 +1214,7 @@ async function openKept(file, engineIs) {
   if (!(await engine.beginKept({ words: about.words, by: page.by, ...lists }))) return false;
   page.seed = about.seed;
   land();
-  [page.hours, page.lives] = [new Hours(lists.hours), new Lives(lists.lives)];
+  [page.hours, page.lives] = [new Hours(lists.hours, view.now.tick), new Lives(lists.lives)];
   opening.begin(view, scene, about, dayOf(about.tick));
   page.fitted = true;
   if (await engine.more(story.call)) story.hear({ [story.call.join(" ")]: engine.ask(...story.call) });
@@ -1236,6 +1236,9 @@ async function main() {
   }
   const gl = connect($("world"));
   if (!gl) {
+    // Nothing else may lie over the words.
+    for (const id of ["start", "opening"]) $(id).remove();
+    document.body.classList.remove("starting", "opening");
     show("island");
     return void ($("told").textContent = "Needs WebGL 2");
   }

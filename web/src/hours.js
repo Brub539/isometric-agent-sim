@@ -7,15 +7,18 @@ export const PARTS = 48; // of a day
 const EACH = AT.length;
 const ROWS = TRADES.length + 1; // the last is for whoever has no trade
 
+const partOf = (tick) => Math.floor(((tick % DAY) / DAY) * PARTS);
+
 export class Hours {
-  constructor(counts) {
+  /** `counts`: what was counted up to `tick`, on an island that had lived before. */
+  constructor(counts, tick) {
     this.counts = counts ? Uint32Array.from(counts) : new Uint32Array(PARTS * ROWS * EACH);
-    this.part = -1;
+    this.part = counts ? partOf(tick) : -1; // so that it goes on counting there
   }
 
   /** Takes in a look at the island. What was seen at this time of the day before makes room for it. */
   hear(now) {
-    const part = Math.floor(((now.tick % DAY) / DAY) * PARTS);
+    const part = partOf(now.tick);
     if (part !== this.part) this.counts.fill(0, part * ROWS * EACH, (part + 1) * ROWS * EACH);
     this.part = part;
     for (let i = 0; i < now.energy.length; i++) {
