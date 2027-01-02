@@ -23,7 +23,7 @@ There are three brains, from three different starts. They learned on earlier bui
 
 Counting all sizes the same, that is more than twice as many as with the rules (184 against 86). One version earlier it was 151 against 71. But most of that gain is not learned: life in the first year has become easier, since a body needs half as much food and water. Even people who choose by lot are 48 now, where they were 11. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
 
-Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: it ends before the second winter, in which most people starve, see below.
+Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: it ends before the second winter, in which many people starve, see below.
 
 The page shows this as charts under **Learning**, and [results/page](results/page) holds the numbers behind them.
 
@@ -127,7 +127,16 @@ Of 100 villages, so many have had each of these within ten days (48 islands):
 | Somebody who lives as a mason | 25 | 58 |
 | as a herder | 18 | 76 |
 
-**But all together they bring a hard second winter.** An island fills to 600 to 900 people within ten days, where it held about 300, and there is far less grain: 650 stood in the second summer on two islands where 3,000 stood with the old fields. So most people starve that winter, within about two days. On four test islands 110 to 262 were left in the fourth year.
+On 24 islands of 128 tiles over four years (people on an island, mean):
+
+| | Day 4 | Day 10 | After the second winter | Day 16 | After the third winter | Day 24 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before | 308 | 261 | 208 | 209 | 165 | 119 |
+| Now | 382 | 887 | 554 | 635 | 338 | 272 |
+
+So 323 people live in the fourth year instead of 151 (172 more, give or take 38), and no island died out, where two had before.
+
+**But each winter now brings a famine.** An island fills to about 900 people by the second autumn, and far less grain stands in the fields: 650 in the second summer on two islands where 3,000 stood with the old fields. By the end of that winter more than a third of the people are gone, and on 7 of the 24 islands more than half. The third winter takes almost half again.
 
 As before, none of this is learned: these are rules, and the brains are the same. `BURN=1 DRY=1 TOIL=0 BIRTH=.75`, `BACKPACKS=0`, `PACE=1`, `LOGS=0 STUMPS=0 SPARED=0`, `FIELDS=0`, `EARNED=0`, `RISES=0`, `HEALTH=0`, `SERVICES=0`, `KEEPING=0`, `RING=0`, `TRACKS=0`, `ANYFIRE=1`, `HOLDS=0` and `ATTACKS=0` each take a piece out again.
 
@@ -143,7 +152,7 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 | Tired, and home is elsewhere | go home to sleep | 10% | 25% | 6% | 3 of 3 |
 | One's own child is hungry | give it food | 6% | 14% | 7% | 2 of 3 |
 
-Where only two of the three learned something, the numbers are those two's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
+Where only two of the three learned something, the numbers are those two's. In daily life all three also make a new tool when theirs is blunt.
 
 **Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt, giving food to strangers who are hungry. People do most of them, but not clearly more when it matters. Hunting looks learned in `isosim moments`, where nobody hunts on a full stomach, but that is the rule and not the brain. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
 
@@ -151,7 +160,7 @@ Where only two of the three learned something, the numbers are those two's. In d
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Most people starve in the second winter.** Islands fill much faster than their stores. On four test islands 600 to 900 people became 110 to 262 by the fourth year. Before this version villages shrank too, but slowly: too few children were born, and in a count over twelve years two of twelve islands died out in the seventh. What comes next is that couples go by the food that is stored for winter.
+- **Winters bring famine.** Islands fill much faster than their stores: 887 people on day 10 become 554 by day 12, and 272 after four years. Before this version there were fewer people all along, and villages shrank slowly, since too few children were born. What is being tried next is that couples go by the food that is stored for winter.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
 - **Few people are specialists.** In the fourth year 5 of 100 grown people were masons, 11 carried and 2 were smiths, counted one version before this. Seven villages in ten had a smithy then, but no more people an iron tool for it. Skills on the page shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
