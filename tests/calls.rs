@@ -5,6 +5,7 @@ use super::owners::{a_well, FOOD};
 use isosim_engine::agent::hands::Food;
 use isosim_engine::constants::*;
 use isosim_engine::simulation::World;
+use isosim_engine::world::animals::{CHASING, ROAMING};
 
 /// A village of three by day, with homes to mend of its own, who pass on work. Returns the store and the village.
 fn by_day() -> (World, usize, usize) {
@@ -235,4 +236,96 @@ fn whoever_the_head_calls_begins_before_any_news_of_it() {
         w.has_cores = false;
         assert_eq!(w.core_work(v), None);
     }
+}
+
+/// Somebody at work for the village, a job for two near the store. Returns the village's world, the store and the row of the job.
+fn at_work(goal: u8) -> (World, usize, usize) {
+    let (mut w, t, _) = by_day();
+    (apart(&mut w, 0, t, 23.0), apart(&mut w, 1, t, 2.0), apart(&mut w, 2, t, 20.0));
+    let k = offers(&mut w, goal, t, 2);
+    hears_all(&mut w, 1);
+    assert!(w.take_job(1, k));
+    w.settle_mind(1, DONE);
+    (w, t, k)
+}
+
+#[test]
+fn at_work_only_a_real_need_or_danger_stops_anybody() {
+    for (held, trifle) in [(true, false), (false, true)] {
+        let (mut w, _, _) = at_work(WALL);
+        w.carries_on = held;
+        // The first yawn, a storm, a theft and a gift.
+        w.agents.tired[1] = 0.65;
+        assert_eq!(w.stirred(1).is_some(), trifle);
+        w.agents.tired[1] = 0.0;
+        w.settle_mind(1, DONE);
+        w.weather[0] = 50;
+        assert_eq!(w.stirred(1).is_some(), trifle);
+        w.weather[0] = 0;
+        (w.agents.robbed_by[1], w.agents.vexed[1]) = (w.agents.uid[2], true);
+        assert_eq!(w.stirred(1).is_some(), trifle);
+        w.agents.robbed_by[1] = -1;
+        w.agents.helped[1] = w.agents.uid[2];
+        assert_eq!(w.stirred(1).is_some(), trifle);
+        w.agents.helped[1] = -1;
+        // A blow, and being worn out.
+        w.agents.harmed[1] = w.agents.uid[2];
+        assert_eq!(w.stirred(1), Some(STARTLED));
+        w.agents.harmed[1] = -1;
+        w.agents.tired[1] = 0.9;
+        assert_eq!(w.stirred(1), Some(IN_NEED));
+    }
+}
+
+#[test]
+fn a_try_that_was_interrupted_does_not_make_the_work_hopeless() {
+    let (mut w, _, k) = at_work(WALL);
+    w.job_ends(1, false);
+    w.run_jobs();
+    assert_eq!(w.jobs.failed[k], 0, "to go and drink says nothing about the work");
+    assert!(w.take_job(1, k));
+    w.fails(1);
+    w.job_ends(1, false);
+    w.run_jobs();
+    assert_eq!(w.jobs.failed[k], 1, "what could not be done does");
+}
+
+#[test]
+fn a_load_is_brought_where_it_goes_before_the_night() {
+    for (goal, stops) in [(WALL, Some(NEW_HOUR)), (CARRY, None)] {
+        let (mut w, _, _) = at_work(WALL);
+        w.agents.goal[1] = goal;
+        w.tick += DAY / 2;
+        w.agents.got_on[1] = w.tick;
+        assert!(w.light() < 0.05);
+        assert_eq!(w.stirred(1), stops);
+    }
+}
+
+#[test]
+fn a_wolf_that_hunts_no_people_stops_nobody_at_work() {
+    for (food, mode, prey, flees) in [(0.0, ROAMING, -1, true), (1e9, ROAMING, -1, false), (1.0, CHASING, -2, false), (1.0, CHASING, 1, true)] {
+        let (mut w, _, _) = at_work(WALL);
+        let (x, y) = (w.agents.x[1], w.agents.y[1]);
+        let a = (0..w.animals.len()).find(|&a| w.animals.kind[a] == HUNTER).expect("there are wolves");
+        (w.animals.x[a], w.animals.y[a], w.animals.food[a]) = (x + 1.5, y, if food > 0.0 { food } else { 1.0 });
+        (w.animals.mode[a], w.animals.prey[a]) = (mode, prey);
+        assert_eq!(w.is_after_people(a), flees);
+    }
+}
+
+#[test]
+fn a_woman_who_could_have_a_child_is_not_called_away_and_eats_well_before_she_works() {
+    let (mut w, t, _) = by_day();
+    (apart(&mut w, 0, t, 23.0), apart(&mut w, 1, t, 2.0), apart(&mut w, 2, t, 20.0));
+    let k = offers(&mut w, WALL, t, 2);
+    hears_all(&mut w, 1);
+    (w.agents.female[1], w.agents.ready[1], w.agents.mate[1]) = (true, true, -1);
+    assert_eq!(w.next_for_village(1), None);
+    w.agents.ready[1] = false;
+    w.agents.energy[1] = 0.74 * w.agents.cap[1];
+    (w.agents.rest[1], w.keeps_grain, w.harvests) = (0, true, true);
+    assert_eq!(w.next_for_village(1), Some(k));
+    assert!(w.serves(1));
+    assert_eq!(w.agents.goal[1], MEAL, "fed enough to work, and not yet for a child");
 }

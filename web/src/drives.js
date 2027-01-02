@@ -17,13 +17,13 @@ const STAYS = 6000; // milliseconds for which it says what came of it
 /** Why nobody goes, in the order of `Why` in the engine. */
 const WHY = [
   "",
-  "There are no wild cattle there any more.",
-  "Moving herds together is switched off on this island.",
+  "The herd is gone.",
+  "Herding is turned off.",
   "That pen is full.",
-  "That is too far to drive them before dark.",
-  "There is no way for cattle from here to there: water, cliffs, walls or homes are between.",
-  "It gets dark soon. Ask again in the morning.",
-  "It takes three people near the herd who are grown, awake, fed and well. There are fewer now.",
+  "Too far before dark.",
+  "No way for cattle there.",
+  "Too late today.",
+  "Needs three fit people nearby.",
 ];
 
 /** What the engine tells about all plans, as objects. */
@@ -116,7 +116,7 @@ export class Driving {
   constructor(box, send) {
     Object.assign(this, { box, send, herd: null, picks: false });
     this.word = el("p", { role: "status" });
-    this.go = el("button", { class: "act", onclick: () => this.pick() }, "Drive them…");
+    this.go = el("button", { class: "act", onclick: () => this.pick() }, "Drive");
     this.leave = el("button", { onclick: () => this.offer(null) }, "Cancel");
     box.replaceChildren(this.word, el("div", {}, this.go, this.leave));
     this.offer(null);
@@ -126,7 +126,7 @@ export class Driving {
   offer(herd) {
     clearTimeout(this.ends);
     Object.assign(this, { herd, picks: false });
-    this.show(herd && `${herd.many > 1 ? `${herd.many} wild cattle` : "A wild cow"}. People nearby can drive ${herd.many > 1 ? "them" : "it"} together.`, true);
+    this.show(herd && (herd.many > 1 ? `${herd.many} wild cattle` : "A wild cow"), true);
   }
 
   show(text, asks) {
@@ -138,7 +138,7 @@ export class Driving {
 
   pick() {
     this.picks = true;
-    this.show("Now tap where they should go: into a pen, or to any open ground.", false);
+    this.show("Tap where they should go.", false);
   }
 
   /** A tap on tile t while it waits for where to go. */
@@ -147,7 +147,7 @@ export class Driving {
     Object.assign(this, { herd: null, picks: false });
     if (t === null || t < 0) return this.show("Tap a place on the island.", false);
     const answer = await this.send(...at, t);
-    this.show(answer > 0 ? "They are on their way. Orange: the herd. Blue: who drives it. Purple: who waits at the end. Green flag: where it goes." : WHY[-answer - 1] || "They can't do that now.", false);
+    this.show(answer > 0 ? "On their way." : WHY[-answer - 1] || "Not possible now.", false);
     this.ends = setTimeout(() => this.offer(null), (answer > 0 ? 2.5 : 1) * STAYS);
   }
 }

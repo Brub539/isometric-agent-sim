@@ -25,7 +25,7 @@ export class Growing {
     Object.assign(this, { act, box: el("div", { class: "limits" }), on: true, size: 2, changed: new Map() });
     this.word = el("p", { role: "status" });
     this.off = el("button", { onclick: () => this.switch(!this.on) });
-    this.usual = el("button", { onclick: () => this.reset() }, "Proposed numbers");
+    this.usual = el("button", { onclick: () => this.reset() }, "Reset");
     this.sizes = el("select", { "aria-label": "Size of the village", onchange: () => ((this.size = this.sizes.selectedIndex), this.show()) }, ...AT_SIZE.map((name, k) => el("option", {}, k ? `${name} grown people` : name)));
     this.list = el("ul");
     this.box.replaceChildren(el("div", { role: "group", "aria-label": "What a village takes on" }, this.off, this.usual), this.word, this.sizes, el("div", { class: "rows" }, this.list));
@@ -41,10 +41,10 @@ export class Growing {
   };
 
   show() {
-    this.off.textContent = this.on ? "Switch these off" : "Switch these on";
+    this.off.textContent = this.on ? "Turn off" : "Turn on";
     this.off.setAttribute("aria-pressed", String(!this.on));
     this.usual.disabled = !this.changed.size;
-    this.word.textContent = this.on ? "A village at its limit begins no more of that kind. Fields beyond it go wild. How many homes a village can have is up to its center." : "Off: a village of any size begins whatever its people like.";
+    this.word.textContent = this.on ? "Most for a village of this size" : "No limits";
     this.list.replaceChildren(...this.table[this.size].map(([, most], k) => this.row(k, most)));
   }
 

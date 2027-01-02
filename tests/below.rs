@@ -450,6 +450,7 @@ fn village(seed: u64) -> Option<(World, usize)> {
     if w.villages.len() == 0 {
         w.ask(7, 0);
     }
+    w.villages.ways.fill(1 << MINE_WAY);
     let v = (0..w.villages.len()).find(|&v| w.villages.number[v] >= 0)?;
     w.villages.ways.fill(1 << MINE_WAY); // What is not open to it a village sends nobody for.
     Some((w, v))

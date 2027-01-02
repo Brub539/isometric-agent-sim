@@ -423,6 +423,16 @@ impl World {
             a.worked[i] = true;
             return WORK_COST;
         }
+        if self.agents.load[i] <= 0.0 && self.agents.goal[i] == SMITH {
+            let at = self.agents.goal_at[i].max(0) as usize;
+            let here = |n: &usize| *n == t || self.home_on(*n).is_some() && self.is_beside(t, *n);
+            let Some(n) = self.iron_for(i, at).filter(here) else { return 0.0 };
+            let some = self.take_ore(IRONSTONE, n, 1.0);
+            let a = &mut self.agents;
+            (a.load[i], a.rock[i], a.ore[i], a.earth[i], a.cut[i], a.lode[i], a.load_whose[i]) = (some, true, true, false, 0.0, IRONSTONE, 0);
+            a.worked[i] = true;
+            return WORK_COST;
+        }
         if self.agents.load[i] <= 0.0 {
             let Some(kind) = self.agents.seam[i].checked_add(2).filter(|&k| k <= 0).map(|k| -k as usize) else { return 0.0 };
             let good = FIRST_LODE + kind as u8;
@@ -440,7 +450,11 @@ impl World {
         // Where it is full inside it is handed in at the door.
         let store = self.works_for(i).and_then(|v| self.storehouse(v)).map(|h| self.homes.tile[h] as i32);
         let own = usize::try_from(store.unwrap_or(self.agents.home[i])).ok().filter(|&h| self.is_beside(t, h));
-        let there = self.home_on(t).filter(|&h| self.belongs(i, h)).or_else(|| own.and_then(|h| self.home_on(h)));
+        let smithy = || {
+            let h = self.village_of(i).filter(|_| self.ironwork && lode == IRONSTONE).and_then(|v| self.core_of(v, 2))?;
+            self.is_beside(t, self.homes.tile[h] as usize).then_some(h)
+        };
+        let there = self.home_on(t).filter(|&h| self.belongs(i, h)).or_else(smithy).or_else(|| own.and_then(|h| self.home_on(h)));
         let Some(h) = there.filter(|_| lode > 0) else { return 0.0 };
         let some = self.agents.load[i];
         if lode == COAL {

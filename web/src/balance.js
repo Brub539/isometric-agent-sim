@@ -45,8 +45,8 @@ export class Balance {
     const all = countsOf(numbers);
     const now = all.at(-1);
     const gone = ANIMALS.filter((_, k) => !now.kinds[k]).map(([, many]) => many.toLowerCase());
-    const kept = now.kept ? ` Families keep ${now.kept} of them.` : "";
-    this.word.textContent = gone.length ? `No ${gone.join(" or ")} left. What ate them goes hungry, and what they ate grows in number.` : `Nobody sets how many there can be: they hold each other back.${kept}`;
+    const kept = now.kept ? `${now.kept} are tame.` : "";
+    this.word.textContent = gone.length ? `No ${gone.join(" or ")} left.` : kept;
     this.rows.forEach(({ count, curve, none }, kind) => {
       count.textContent = String(now.kinds[kind]);
       none.disabled = !now.kinds[kind];

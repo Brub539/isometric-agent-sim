@@ -285,6 +285,17 @@ impl World {
         if self.agents.load[i] >= 1.0 && World::is_metal(self.agents.lode[i]) {
             // Best of all in the smithy, where there is charcoal.
             let smithy = self.village_of(i).and_then(|v| self.core_of(v, 2)).map(|h| self.homes.tile[h] as usize);
+            // Its village has somebody who makes more of it than an open fire does.
+            let waits = smithy.filter(|&t| self.ironwork && self.agents.lode[i] == IRONSTONE && self.core_on(t).is_some_and(|h| self.is_sound(h, 2)));
+            if let Some(there) = waits.filter(|_| self.agents.called_for[i] != IRON_WAY as i8) {
+                self.now_does(i, CARRIES);
+                if self.tile(i) == there || self.is_beside(self.ground(i), there) && !self.may_enter(i, there) {
+                    return Do::Act(HANDLE);
+                }
+                if let Some(next) = self.go(i, there) {
+                    return next;
+                }
+            }
             if let Some(there) = smithy.filter(|&t| self.hot_smithy(i, t).is_some()) {
                 if self.tile(i) != there {
                     self.now_does(i, CARRIES);

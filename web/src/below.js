@@ -345,7 +345,7 @@ export class Mouths {
 }
 
 /** Two posts and a beam under a roof. */
-function props() {
+export function props() {
   const [wood, dark] = ["#a97c4f", "#7d5a39"];
   const solid = new Solid();
   for (const x of [-0.42, 0.42]) solid.rod([x, 0, 0], [x, 0.62, 0], [0.055, 0.05], wood, { sides: 6 });
@@ -355,7 +355,7 @@ function props() {
 }
 
 /** Half a block of rails, from its middle outwards. */
-function rails() {
+export function rails() {
   const solid = new Solid();
   for (const x of [-0.13, 0.13]) solid.box([x - 0.018, 0.03, -0.02], [x + 0.018, 0.065, 0.5], "#8b8f96");
   for (const z of [0.05, 0.22, 0.39]) solid.box([-0.21, 0, z - 0.035], [0.21, 0.035, z + 0.035], "#7d5a39");
@@ -363,14 +363,14 @@ function rails() {
 }
 
 /** A cart. What is in it takes the colour of its row. */
-function cart() {
+export function cart() {
   const solid = new Solid().box([-0.2, 0.12, -0.27], [0.2, 0.36, 0.27], "#8a6440").box([-0.22, 0.33, -0.29], [0.22, 0.38, 0.29], "#5e5f66");
   for (const x of [-0.15, 0.15]) for (const z of [-0.16, 0.16]) solid.rod([x - 0.03, 0.1, z], [x + 0.03, 0.1, z], [0.09, 0.09], "#4a4b51", { sides: 8 });
   return solid;
 }
 
 /** Lumps of ore, in the colour of the row. */
-function lumps() {
+export function lumps() {
   const solid = new Solid();
   for (const [x, z, r, h] of [[0, 0, 0.2, 0.17], [0.2, 0.08, 0.14, 0.11], [-0.17, 0.1, 0.15, 0.12], [0.05, -0.19, 0.15, 0.11], [0.02, 0.02, 0.12, 0.27]])
     solid.ball([x, h * 0.5, z], [r, h, r], [1, 1, 1, 1], { sides: 5, rows: 3 });

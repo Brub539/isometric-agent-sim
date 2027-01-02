@@ -26,6 +26,8 @@ const FROM_THE_FORGE: f64 = 0.25;
 const A_SPLINTER: f64 = 0.05;
 /// Grown people in a village for each who is asked at a time to bring a load to a building.
 const GROWN_A_BUILDER: f64 = 6.0;
+/// What it counts against a place for a pit that no way leads there from any trees.
+const FAR_FROM_WOOD: f64 = 20.0;
 /// Tiles around the store in which the planner looks for a place to build.
 const BUILDS_WITHIN: i32 = 11;
 
@@ -692,6 +694,12 @@ impl World {
     /// The planner looks for what the village could use of these buildings and offers work for it: to go on with one
     /// that is begun or falling in, to begin one that it lacks, or to run those that it has. True if it offered some.
     pub(super) fn see_to_cores(&mut self, i: usize, v: usize, board: &[usize], pay: f64) -> Option<usize> {
+        self.see_to_cores_of(None, i, v, board, pay)
+    }
+
+    /// The same for one side only: to raise them, to run the smithy, or to keep watch.
+    pub(super) fn see_to_cores_of(&mut self, side: Option<usize>, i: usize, v: usize, board: &[usize], pay: f64) -> Option<usize> {
+        let of = |s: usize| side.is_none_or(|side| side == s);
         let called = || self.has_planners && (0..self.agents.len()).any(|j| self.agents.village[j] == v as i32 && self.agents.called_for[j] >= 0);
         if !self.has_cores || !self.can_spare_hands(v) && !called() {
             return None;
@@ -702,7 +710,7 @@ impl World {
         // Work on the center goes on beside that on other buildings.
         let center = self.center_work(v).map(|n| n.0);
         let raised = |w: &World, here: bool| board.iter().any(|&k| w.jobs.goal[k] == RAISE && (Some(w.jobs.tile[k] as usize) == center) == here);
-        if center.is_some() && !raised(self, true) || !raised(self, false) {
+        if of(BUILDING_SIDE) && (center.is_some() && !raised(self, true) || !raised(self, false)) {
             let begun = || (0..ALONE).filter_map(|k| self.core_of(v, k)).find(|&h| self.lacks_work(h) && !(self.maintains && self.homes.sound[h]));
             let place = center.filter(|_| !raised(self, true)).or_else(|| match begun() {
                 Some(h) => Some(at(self, h)),
@@ -718,7 +726,7 @@ impl World {
                 return self.offer_work(i, RAISE, t, None, pay * usual_for(RAISE), false, lacks.ceil().clamp(1.0, most) as i32);
             }
         }
-        if let (Some(pit), Some(smithy)) = (has(self, 1), has(self, 2)) {
+        if let (true, Some(pit), Some(smithy)) = (of(CRAFT_SIDE), has(self, 1), has(self, 2)) {
             let coal = self.kept_in(pit, Good::Coal) + self.kept_in(smithy, Good::Coal);
             if coal < 1.0 && self.homes.smolders[pit] <= 0 && !on(self, BURN_COAL) {
                 return self.offer_work(i, BURN_COAL, at(self, pit), None, pay * usual_for(BURN_COAL), false, 1);
@@ -727,6 +735,9 @@ impl World {
             if coal >= self.facts[FORGE_TAKES] && self.kept_in(smithy, Good::Blade) < 2.0 && self.map.vein[t] >= 0 && !on(self, SMITH) {
                 return self.offer_work(i, SMITH, t, None, pay * usual_for(SMITH), false, 1);
             }
+        }
+        if !of(SAFETY_SIDE) {
+            return None;
         }
         let tower = has(self, 3);
         // The drum hangs on the tower, or else in the hall where people meet.
@@ -816,11 +827,20 @@ impl World {
             // Loads are carried there: a way around a tall step counts, and where none leads nothing is built.
             let Some((way, _)) = self.paths.way(&self.map, t, at) else { continue };
             let cost = cost + (way - 1.5 * far).max(0.0);
+            let cost = cost + if k == 1 && self.ironwork { self.trouble_with_wood(t) } else { 0.0 };
             if best.is_none_or(|b| cost < b.0) && self.may_begin_core(v, k, t) {
                 best = Some((cost, t));
             }
         }
         best.map(|b| b.1)
+    }
+
+    /// How far wood has to be carried to a pit on tile t, and how much of a climb that is. Four loads go in at a time.
+    fn trouble_with_wood(&self, t: usize) -> f64 {
+        let Ok(trees) = usize::try_from(self.map.wood[t]) else { return FAR_FROM_WOOD };
+        let ((x, y), (u, v)) = (self.map.grid.place(t), self.map.grid.place(trees));
+        let far = (x - u).abs().max((y - v).abs()) as f64;
+        self.paths.way(&self.map, trees, t).map_or(FAR_FROM_WOOD, |(way, _)| 0.5 * far + (way - 1.5 * far).max(0.0))
     }
 
     /// Is there still something to do of a job of raising on tile t for village v?

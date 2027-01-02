@@ -14,24 +14,24 @@ const TALKED_OF = 300; // ticks for which the map shows where the earth shook
 const RUN = 60; // tiles with fish from which on they are worth a name
 /** By the bits of the engine, see src/constants/wonders.rs: its name, and a word about it. */
 const KINDS = {
-  [1 << 0]: ["Great lake", "Nobody can swim across. In a hard winter it freezes, and people walk over."],
-  [1 << 1]: ["Broad river", "Too much water to swim with a load. People cross at the fords."],
-  [1 << 3]: ["Mountain pass", "The range is all cliffs. On foot one gets across only here."],
-  [1 << 4]: ["Sea current", "Takes along whatever floats, always the same way."],
-  [HERD]: ["Great herd", "Crosses the land in spring and in autumn, always by this trail."],
-  [1 << 7]: ["Salt flat", "Nothing grows here. Grazers come to lick, and salt keeps food all winter."],
-  [1 << 8]: ["Waterfall", "No boat gets up here. Goods have to be carried around."],
-  [1 << 9]: ["Canyon", "Its walls are too tall to climb. People go round, or make a ladder."],
-  [1 << 10]: ["River delta", "The best soil there is, and the first to be flooded."],
-  [DESERT]: ["Desert", "Hardly any rain falls here. The way across leads from spring to spring."],
-  [1 << 14]: ["Oasis", "Never runs dry, not even when the lakes shrink. Whoever holds it holds the desert."],
-  [1 << 16]: ["Swamp", "Slow to cross, and people fall ill here. But nobody sees far into the reeds."],
-  [FOG]: ["Fog", "Hides whoever is in it, until the sun stands high."],
-  [1 << 18]: ["Low-tide path", "Twice a day the sea bares it, for as long as it takes to cross."],
-  [1 << 19]: ["Hot spring", "Warm all winter, and never frozen. Whoever has no fire can sleep here."],
-  [VOLCANO]: ["Volcano", "The best soil lies around it, until it breaks out again."],
-  [QUAKE]: ["Earthquake", "Stone walls crack, wooden ones sway. Here the ground has risen by a step."],
-  [FISH]: ["Fish run", "Every autumn the rivers fill with fish, up to the first waterfall."],
+  [1 << 0]: ["Great lake", "Too wide to swim."],
+  [1 << 1]: ["Broad river", "Cross at the fords."],
+  [1 << 3]: ["Mountain pass", "The only way across."],
+  [1 << 4]: ["Sea current", "Carries what floats."],
+  [HERD]: ["Great herd", "Passes in spring and autumn."],
+  [1 << 7]: ["Salt flat", "Salt keeps food all winter."],
+  [1 << 8]: ["Waterfall", "No boat gets past."],
+  [1 << 9]: ["Canyon", "Too steep to climb."],
+  [1 << 10]: ["River delta", "Best soil, first to flood."],
+  [DESERT]: ["Desert", "Hardly any rain."],
+  [1 << 14]: ["Oasis", "Never runs dry."],
+  [1 << 16]: ["Swamp", "Slow, and makes people ill."],
+  [FOG]: ["Fog", "Hides whoever is in it."],
+  [1 << 18]: ["Low-tide path", "Dry twice a day."],
+  [1 << 19]: ["Hot spring", "Warm all winter."],
+  [VOLCANO]: ["Volcano", "Rich soil, until it breaks out."],
+  [QUAKE]: ["Earthquake", "The ground rose here."],
+  [FISH]: ["Fish run", "Full of fish in autumn."],
 };
 /** Seen from close by, and from below. */
 const FALLS = 1 << 8;
@@ -46,7 +46,7 @@ export function sights({ land, now }) {
     if (!KINDS[kind]) continue;
     const place = sight(kind, x + 0.5, y + 0.5, wide);
     const t = y * land.width + x;
-    if (kind === VOLCANO && stirs(now)) place.about = stirs(now) < 2 ? "It smokes. Soon it will break out." : "It breaks out: lava runs down its sides, and ash falls all around.";
+    if (kind === VOLCANO && stirs(now)) place.about = stirs(now) < 2 ? "Smoking." : "Breaking out!";
     if (kind === FALLS) Object.assign(place, { wide: 11, turn: Math.atan2(land.flowx[t], land.flowy[t]) });
     all.push(place);
   }

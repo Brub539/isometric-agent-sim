@@ -6,6 +6,7 @@ use isosim_engine::constants::*;
 use isosim_engine::goals::Do;
 use isosim_engine::simulation::World;
 use isosim_engine::world::goods::Spot;
+use isosim_engine::world::owners::Whose;
 use isosim_engine::world::Kind;
 use isosim_engine::world::mines::{BOULDERS, IRON};
 
@@ -443,4 +444,60 @@ fn a_pit_and_a_smithy_tell_what_they_have_a_use_for() {
     assert_eq!(w.move_goods(Good::Coal, Spot::Home(p), Spot::Hands(uid), 1.0), 1.0);
     w.put_down(0);
     assert_eq!(w.amount(Good::Coal, w.spot_on(p + 3)), 1.0);
+}
+
+#[test]
+fn iron_from_the_mine_goes_to_the_smithy_and_a_smith_fetches_it() {
+    for on in [true, false] {
+        let (mut w, old, v) = place();
+        let (smithy, s) = has(&mut w, v, 2);
+        has(&mut w, v, 1);
+        (w.ironwork, w.map.vein) = (on, vec![-1; w.map.vein.len()]);
+        w.below.doors.clear();
+        w.store_in(smithy, Good::Coal, 1.0);
+        w.agents.iron.fill(0.0);
+        assert!(!w.has_iron_near(v) && !w.could_smith(1, s, true), "there is none yet");
+        w.lay_ore(IRONSTONE, old, 1.0, Whose::Nobody);
+        assert!(w.has_iron_near(v) && w.iron_of(v) == Some(old));
+        assert_eq!(w.could_smith(1, s, true), on);
+        w.agents.tool[1] = 1.0;
+        w.begin_goal(1, SMITH, s, None);
+        let all = works(&mut w, 600);
+        assert_eq!(all.contains(&Kind::Forged), on);
+        assert_eq!(w.agents.iron[1] >= RICH_EDGE, on);
+        assert_eq!(w.ore_at(IRONSTONE, old) < 0.5, on);
+    }
+}
+
+#[test]
+fn a_mine_brings_ironworks_with_it_where_there_is_iron() {
+    for (on, iron, mine) in [(true, true, true), (true, false, true), (true, true, false), (false, true, true)] {
+        let (mut w, old, v) = place();
+        (w.has_planners, w.locks, w.ironwork) = (true, true, on);
+        w.map.vein.fill(-1);
+        w.below.doors.clear();
+        if iron {
+            w.lay_ore(IRONSTONE, old, 1.0, Whose::Nobody);
+        }
+        (w.villages.ways[v], w.villages.chose[v]) = ((mine as u32) << MINE_WAY, 9);
+        w.iron_comes_with_a_mine(v);
+        assert_eq!(w.has_way(v, IRON_WAY), on && iron && mine);
+        assert_eq!(w.villages.chose[v], 9, "nobody has to give up a choice for it");
+    }
+}
+
+#[test]
+fn whoever_is_called_to_the_smithy_sees_it_through() {
+    let (mut w, _, v) = place();
+    let (_, s) = has(&mut w, v, 2);
+    w.begin_goal(1, SMITH, s, None);
+    assert!(!w.is_on_duty(1), "its own idea");
+    w.agents.called_for[1] = IRON_WAY as i8;
+    assert!(w.is_on_duty(1));
+    w.begin_goal(1, TEND, s, None);
+    assert!(!w.is_on_duty(1));
+    w.begin_goal(1, RAISE, s, None);
+    assert!(w.is_on_duty(1));
+    w.ironwork = false;
+    assert!(!w.is_on_duty(1));
 }

@@ -122,7 +122,7 @@ export class Solid {
 }
 
 /** The start of every shader that draws copies of a solid. */
-const VERTEX = `
+export const VERTEX = `
 layout(location = 0) in vec3 point;
 layout(location = 1) in vec3 facing;
 layout(location = 2) in vec4 paint;

@@ -2,7 +2,6 @@
 
 import { KEPT, memory, network } from "./brain.js";
 import { aboutBoat, windNow } from "./boats.js";
-import { Advancing } from "./advances.js";
 import { Beside } from "./beside.js";
 import { aboutDead, aboutVault, health } from "./bodies.js";
 import { aboutFish } from "./shoals.js";
@@ -11,7 +10,7 @@ import { aboutAlarm, aboutCore, core } from "./cores.js";
 import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { aboutAnimal, aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
-import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, aboutStore, canGive, forVillage, storeAt, stores } from "./village.js";
+import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, aboutStore, canGive, chosenBy, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { Cutting } from "./cutting.js";
 import { Learning } from "./learning.js";
@@ -32,6 +31,7 @@ import { Story, StoryView, dayOf, sentence, short } from "./story.js";
 import { TRAINED, UNTRAINED } from "./groups.js";
 import { because, weighed } from "./why.js";
 import { gestures } from "./gestures.js";
+import { Skills } from "./skills.js";
 import { outdoors } from "./settlements.js";
 import { Training } from "./training.js";
 import { WANTS, WorldView } from "./world.js";
@@ -56,11 +56,13 @@ const SMALL = 820; // pixels of width below which a panel and the island can't b
 const AROUND = 9; // tiles across the screen around where something happened
 const STANDS = 2000; // milliseconds between two looks at how the groups stand
 /** The sheets over the bar, one at a time: what each is called, and what part of the page it is. */
-const SHEETS = { story: ["What happened", "story"], growth: ["Development map", "growth"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
+const SHEETS = { story: ["What happened", "story"], learning: ["What they learned", "learning"], build: ["Build", "build"], world: ["World", "rules"] };
+
+const MAPPED = "skills"; // the development map, which is no sheet: it lies over the whole island
 
 const page = { playing: true, speed: 1, seed: 15, thoughts: [], focus: null, map: null, sheet: null };
 const story = new Story();
-let engine, view, scene, training, pulse, shaping, driving, placing, settings, sizes, annals, learning, cutting, advancing;
+let engine, view, scene, training, pulse, shaping, driving, placing, settings, sizes, annals, learning, cutting, skills;
 const pace = new Pace();
 
 /** Files packed into the page by web/build.py, or beside it while developing. */
@@ -83,7 +85,7 @@ function land() {
   learning?.hear(null);
   Object.assign(page, { thoughts: [], map: null, fitted: false, leaving: false, why: null, stood: 0, told: undefined });
   cutting?.begin();
-  advancing?.begin();
+  skills?.begin();
   visit(-1);
   follow(-1);
   play(true);
@@ -106,8 +108,12 @@ function open(name) {
   if (name && cutting?.on) cutting.open(false);
   page.sheet = name;
   tip(null);
-  $("sheet").hidden = !name;
+  const grows = name === MAPPED; // over the island, in place of it
+  $("sheet").hidden = !name || grows;
+  $("grown").hidden = !grows;
+  if (!grows) $("piece").hidden = true;
   document.body.classList.toggle("reading", !!name); // the line of news makes room for the sheet
+  document.body.classList.toggle("growing", grows);
   for (const b of $("bar").children) if (b.value) b.setAttribute("aria-pressed", String(b.value === name));
   for (const [key, [title, part]] of Object.entries(SHEETS)) {
     $(part).hidden = key !== name;
@@ -115,8 +121,8 @@ function open(name) {
   }
   build(name === "build" ? (page.kind ?? "Buildings") : null);
   if (name === "story") stand();
-  if (name === "growth") {
-    advancing.group = story.group ?? "all";
+  if (grows) {
+    skills.open(story.group);
     stand();
   }
   if (name === "learning") {
@@ -143,7 +149,7 @@ async function stand() {
   if (!(await engine.more(["standings"]))) return;
   story.stand(engine.ask("standings"));
   if (page.sheet === "story") annals.tell(everyone());
-  if (page.sheet === "growth") advancing.look();
+  if (page.sheet === MAPPED) skills.look();
 }
 
 /** Goes to where something happened, and says it there. */
@@ -165,7 +171,7 @@ function news(ms) {
   if (line === page.told) return;
   page.told = line;
   const who = line && line.name !== "Landed" && el("b", { style: `--group: ${view.groups.colour(line.group)}` }, sentence(story.name(line.group)));
-  $("news").replaceChildren(el("time", {}, `Day ${line ? dayOf(line.tick) : 1}`), el("span", {}, who, line ? story.say(line) : `${alive()} people come ashore`));
+  $("news").replaceChildren(el("time", {}, `Day ${line ? dayOf(line.tick) : 1}`), el("span", {}, who, line ? story.say(line) : `${alive()} came ashore`));
   $("news").hidden = false;
 }
 
@@ -175,8 +181,8 @@ function legend() {
   if (view.ailing) return; // then it says what the colours are
   $("legend").hidden = !page.beside || !both;
   if ($("legend").hidden) return;
-  const say = (side, name, colour) => el("span", { class: "dot", style: `--group: ${colour}` }, `${name}: ${side[1]} alive of ${side[0]} who landed`);
-  $("legend").replaceChildren(say(both[0], "Trained", TRAINED), say(both[1], "Never trained", UNTRAINED));
+  const say = (side, name, colour) => el("span", { class: "dot", style: `--group: ${colour}` }, `${name}: ${side[1]} of ${side[0]} alive`);
+  $("legend").replaceChildren(say(both[0], "Trained", TRAINED), say(both[1], "Untrained", UNTRAINED));
 }
 
 /** An island out of the training: its story is told again, up to where it is, and from there it lives on. */
@@ -418,8 +424,10 @@ function frame(ms) {
   if (!page.fitted) greet();
   scene.fit(pace.after(dt));
   pulse.late = pace.late;
-  scene.draw(view, dt);
-  if (!pace.late || (frames = (frames + 1) % 2)) drawMap();
+  if (page.sheet === MAPPED) skills.draw(scene.gl, wide, high, dt, scene.shade);
+  else scene.draw(view, dt);
+  if (page.sheet === MAPPED) $("map").hidden = true;
+  else if (!pace.late || (frames = (frames + 1) % 2)) drawMap();
   if (view.selected >= 0 && $("inside").open) drawBrain(ms);
   if (ms - page.stood > STANDS) stand();
   news(ms);
@@ -480,13 +488,13 @@ const alive = () => view.now.energy.reduce((n, e) => n + (e > 0), 0);
 function slower() {
   const real = pulse.real / USUAL;
   if (!page.playing || pulse.over || !real || real >= SLOWER * page.speed) return "";
-  return `\n${real < 10 ? real.toFixed(1) : Math.round(real)}× is the most this device can`;
+  return `\nRuns at ${real < 10 ? real.toFixed(1) : Math.round(real)}×`;
 }
 
 /** What the fields are at, in the days when that matters. */
 function fields(now) {
   const all = now.grain?.reduce((sum, some, k) => sum + (now.biomass[k] > 0 ? some : 0), 0) ?? 0;
-  return all > 5 && ripeness(now.tick) === 1 ? "\nThe grain is ripe" : "";
+  return all > 5 && ripeness(now.tick) === 1 ? "\nHarvest time" : "";
 }
 
 /** Shows who is ill and where the dead have spoiled something, or stops showing it. */
@@ -502,8 +510,8 @@ function ailing(now) {
   const { ill, beasts, dead, foul } = health(now);
   const many = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   if (view.ailing) $("legend").hidden = false;
-  if (view.ailing) $("legend").textContent = `Green pins: ${many(ill, "person", "people")} and ${many(beasts, "animal", "animals")} ill. Yellow: the smell of ${many(dead, "body", "bodies")}. Purple: ${many(foul, "square", "squares")} of fouled ground.`;
-  return ill || dead ? `\n${ill} ill, ${many(dead, "body lies", "bodies lie")} about` : "";
+  if (view.ailing) $("legend").textContent = `Green: ill. Yellow: ${many(dead, "body", "bodies")}. Purple: foul ground.`;
+  return ill || dead ? `\n${[ill && `${ill} ill`, dead && `${dead} dead`].filter(Boolean).join(", ")}` : "";
 }
 
 function tell() {
@@ -516,7 +524,8 @@ function tell() {
   $("wind").hidden = !now.wind;
   if (now.wind) {
     const { text, points, hard } = windNow(view.fleet.wind, view.camera.now.turn);
-    $("wind").lastChild.textContent = text;
+    $("wind").setAttribute("title", text);
+    $("wind").lastChild.textContent = "Wind";
     $("wind").firstChild.style.transform = `rotate(${points}rad) scale(${0.6 + 0.4 * Math.min(1.4, hard)})`;
   }
   if (now.grain?.some((some) => some > 0)) page.harvests = true; // not every world has a harvest
@@ -524,7 +533,7 @@ function tell() {
   if (settings?.lands.chain ?? true) settings?.allow("teams");
   if (view.stack?.exists) settings?.allow("mines");
   $("hour").firstChild.textContent = clock(now.tick);
-  $("hour").lastChild.textContent = untilTurn(now.tick);
+  $("hour").setAttribute("title", untilTurn(now.tick));
   $("sky").firstChild.style.left = `${(100 * (now.tick % DAY)) / DAY}%`;
   tellHome();
   cutting.count();
@@ -533,8 +542,13 @@ function tell() {
   if (selected < 0) return;
   $("who").textContent = `${fullName(now, selected)}, ${Math.floor(now.age[selected] / LIFE_YEAR)}`;
   const share = view.groups.trained?.[selected] ?? -1;
-  const taught = share < 0 ? [] : [share > 0.99 ? "trained" : share < 0.01 ? "never trained" : "of trained and untrained parents"];
-  $("kin").textContent = [...taught, aboutPerson(now, selected, engine.ask("regarded", selected)), ...forVillage(now, selected), ...aboutAlarm(now, selected)].join(", ");
+  const taught = share < 0 ? [] : [share > 0.99 ? "trained" : share < 0.01 ? "untrained" : "mixed parents"];
+  // What they are first, then how they stand with others: each a few words on its own.
+  const tags = [...forVillage(now, selected), ...taught, ...aboutAlarm(now, selected), ...aboutPerson(now, selected, engine.ask("regarded", selected))];
+  if (page.tags !== tags.join("|")) {
+    page.tags = tags.join("|");
+    $("kin").replaceChildren(...tags.map((tag) => el("span", {}, tag.replace(/^./, (c) => c.toUpperCase()))));
+  }
   $("aim").textContent = aim(now, selected);
   $("ask").hidden = now.age[selected] < ADULT / 2; // children can't be asked yet
   $("who").style.setProperty("--group", view.groups.of(now, selected, selected));
@@ -544,7 +558,7 @@ function tell() {
 function aim(now, i) {
   if (now.asleep[i] > 0) return "Asleep";
   const step = STEPS[now.stage[i]];
-  return `${GOALS[now.aim[i]][1]}${step ? `, ${step}` : ""}${now.ordered[i] ? " because you asked" : ""}`;
+  return `${GOALS[now.aim[i]][1]}${step ? `, ${step}` : ""}${now.ordered[i] ? ", your ask" : ""}`;
 }
 
 /** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */
@@ -558,7 +572,7 @@ async function askFor(name) {
   const call = ["order", selected, goal(name)];
   const came = (await engine.more(call)) && engine.ask(...call)?.[0] > 0;
   if (view.uid !== uid) return;
-  $("aim").textContent = came ? `${GOALS[goal(name)][1]} because you asked` : NEEDS_HOME.has(name) ? "They need a home of their own for that" : "There is nowhere near to do that";
+  $("aim").textContent = came ? `${GOALS[goal(name)][1]}, your ask` : NEEDS_HOME.has(name) ? "Needs a home first" : "No place for it nearby";
   told = performance.now() + 1500; // let that be read
 }
 
@@ -569,15 +583,18 @@ function tellHome() {
   if ($("house").hidden) return;
   const h = now.home[home];
   const store = storeAt(now, home);
-  if (store < 0 && page.store === home) $("reply").textContent = "The village fell apart: too few people here know each other well enough yet. Its store stands empty.";
+  if (store < 0 && page.store === home) $("reply").textContent = "The village fell apart.";
   page.store = store >= 0 ? home : null;
-  const { name, lines } = store >= 0 ? aboutStore(now, store) : core(now, h) ? aboutCore(now, h) : aboutHome(now, h, clock);
+  const { name, lines, more = [] } = store >= 0 ? aboutStore(now, store) : core(now, h) ? aboutCore(now, h) : aboutHome(now, h, clock);
   $("house").firstElementChild.textContent = name;
   $("house").firstElementChild.style.setProperty("--group", view.groups.colour(view.groups.homes.get(home) ?? -1));
   $("theirs").hidden = view.family < 0 || store >= 0;
   $("dedicate").hidden = store >= 0 || core(now, h) > 0 || !canGive(now, h, HUT);
   $("village").hidden = store < 0;
-  $("house").querySelector("dl").replaceChildren(...lines.flatMap(([label, text]) => [el("dt", {}, label), el("dd", {}, text)]));
+  const write = (box, all) => box.replaceChildren(...all.flatMap(([label, text]) => [el("dt", {}, label), el("dd", {}, text)]));
+  write($("house").querySelector("dl"), lines);
+  $("more").hidden = !more.length;
+  write($("more").querySelector("dl"), more);
 }
 
 /** Asks something of the home or the village whose panel is open, and says what came of it. */
@@ -638,7 +655,7 @@ function toFields() {
     clearTimeout(page.tellingLand);
     page.tellingLand = setTimeout(() => tip(null), 2 * READING);
   };
-  if (!all.length) return open(null), says("No grain stands now.", "People work the fields from spring on.");
+  if (!all.length) return open(null), says("No grain now.");
   page.field = ((page.field ?? -1) + 1) % Math.min(all.length, FIELDS);
   const { x, y, tiles, grain } = all[page.field];
   open(null);
@@ -646,8 +663,8 @@ function toFields() {
   camera.fly({ x, y, far: camera.span(Math.max(9, 3 * Math.sqrt(tiles))) });
   const days = Math.round(grain / MEAL_A_DAY);
   const feeds = days < 1 ? "less than a day" : `${days} day${days === 1 ? "" : "s"}`;
-  const when = ripeness(now.tick) === 1 ? "ripe now" : "green until the end of summer";
-  says(`${tiles} tile${tiles === 1 ? "" : "s"} of grain, ${when}`, `Food for one person for ${feeds}`);
+  const when = ripeness(now.tick) === 1 ? "ripe now" : "still green";
+  says(`Grain, ${when}`, `${feeds} of food`);
 }
 
 function tip(lines, x, y) {
@@ -711,16 +728,19 @@ function wire() {
     go,
     look: (x, y) => ((view.follow = false), view.camera.fly({ x, y, far: view.camera.span(2 * AROUND) })),
     colour: (group) => view.groups.colour(group),
-    map: () => open("growth"),
     ask: async (...call) => ((await engine.more(call)) ? engine.ask(...call) : null),
   });
-  advancing = new Advancing($("growth"), page.reached, {
+  skills = new Skills({ over: $("grown"), card: $("piece") }, page.reached, {
     ...act,
     name: (group) => short(story.name(group)),
     village: (group) => story.standings.find((one) => one.group === group)?.village ?? -1,
     colour: (group) => view.groups.colour(group),
     now: () => view.now,
+    // What the engine says of a village's plans. Without locks anything can be begun at any time.
+    plans: () => ({ locks: (settings.chose("planners") ?? 1) === 1 }),
+    why: (group) => chosenBy(view.now, view.now.villages.number.indexOf(story.standings.find((one) => one.group === group)?.village ?? -1)),
     follow: (i) => follow(i),
+    close: () => open(null),
   });
   learning = new Learning($("learning"), training, page.learned, { land: () => (open(null), begin(page.seed)), train: () => (open(null), training.go(training.phase)) });
   if (page.findings) learning.box.append(page.findings);
@@ -734,7 +754,7 @@ function wire() {
     $("speed").setAttribute("aria-expanded", String(on));
   };
   $("inside").addEventListener("toggle", () => $("inside").open && view.selected >= 0 && ponder(view.selected));
-  addEventListener("keydown", ({ key }) => key === "Escape" && (page.sheet ? open(null) : view.selected >= 0 ? follow(-1) : visit(-1)));
+  addEventListener("keydown", ({ key }) => key === "Escape" && (page.sheet === MAPPED ? skills.out() : page.sheet ? open(null) : view.selected >= 0 ? follow(-1) : visit(-1)));
   $("play").onclick = () => (play(!page.playing), tells({ playing: page.playing }));
   $("new").onclick = () => {
     open(null);
@@ -742,7 +762,7 @@ function wire() {
     tells({ seed: page.seed });
   };
   $("close").onclick = () => follow(-1);
-  $("ask").replaceChildren(el("option", { value: "" }, "Ask them to…"), ...ASKS.map((name) => el("option", { value: name }, name)));
+  $("ask").replaceChildren(el("option", { value: "" }, "Ask for…"), ...ASKS.map((name) => el("option", { value: name }, name)));
   $("ask").onchange = () => {
     if ($("ask").value) askFor($("ask").value);
     $("ask").value = "";
@@ -778,11 +798,12 @@ function wire() {
   });
   choose(1);
   const shows = () => tells({ camera: { ...view.camera.goal } });
+  const mapped = () => page.sheet === MAPPED;
   gestures($("world"), {
-    pan: (from, to) => ((view.follow = false), view.camera.pan(from, to), shows()),
-    turn: (around, over) => (view.camera.turn(around, over), shows()),
-    zoom: (factor, x, y) => (view.camera.zoom(factor, x, y), shows()),
-    tap,
+    pan: (from, to) => (mapped() ? skills.pan(from, to) : ((view.follow = false), view.camera.pan(from, to), shows())),
+    turn: (around, over) => mapped() || (view.camera.turn(around, over), shows()),
+    zoom: (factor, x, y) => mapped() || (view.camera.zoom(factor, x, y), shows()),
+    tap: (x, y) => (mapped() ? skills.tap(x, y) : tap(x, y)),
   });
   $("map").onclick = (e) => {
     if (page.map.opens) return openMap(true);
@@ -819,12 +840,12 @@ async function main() {
   if (findings.cards.length) {
     const box = el("div", { id: "results" });
     results(box, findings, school.brains.at(-1), tip);
-    page.findings = el("details", {}, el("summary", {}, "Measured about the longest training"), box);
+    page.findings = el("details", {}, el("summary", {}, "More results"), box);
   }
   const gl = connect($("world"));
   if (!gl) {
     show("island");
-    return void ($("told").textContent = "This page needs WebGL 2");
+    return void ($("told").textContent = "Needs WebGL 2");
   }
   scene = new Scene(gl);
   sizes = new Sizes($("sizes"), wasm, (all) => {
@@ -841,7 +862,7 @@ async function main() {
   open(null);
   show("island");
   tells({ ready: true });
-  if (new URLSearchParams(location.search).has("lab")) globalThis.isosim = { page, view, scene, engine, play, begin, look, live: async (ticks) => (await engine.change({ live: { ticks, longest: 1e9, whole: true } }), look()) };
+  if (new URLSearchParams(location.search).has("lab")) globalThis.isosim = { page, skills, view, scene, engine, play, begin, look, live: async (ticks) => (await engine.change({ live: { ticks, longest: 1e9, whole: true } }), look()) };
   requestAnimationFrame(frame);
 }
 

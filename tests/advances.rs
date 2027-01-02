@@ -20,18 +20,33 @@ fn the_page_has_a_place_for_each_advance() {
         .collect();
     let names: Vec<&str> = rows.iter().map(|row| row[0]).collect();
     assert_eq!(names, ADVANCES.map(|a| a.name).to_vec());
-    // No two of one side lie on the same place.
-    let mut places: Vec<(bool, &str, &str)> = rows
-        .iter()
-        .zip(&ADVANCES)
-        .map(|(row, a)| {
-            let mut at = row[1].split(',').skip(1);
-            (a.trade, at.next().unwrap().trim(), at.next().unwrap().trim())
-        })
-        .collect();
+    // Each has one place on the map, buildings first and who works there after them. What a place stands after is something
+    // that it needs, straight away or for something that it needs in turn.
+    let map = std::fs::read_to_string("web/src/branches.js").unwrap();
+    let numbers = |list: &str| -> Vec<usize> {
+        list.split(']').next().unwrap().split(',').map(|n| n.trim().parse().unwrap()).collect()
+    };
+    let mut places = vec![];
+    for step in map.split("{ on: [").skip(1) {
+        let step = step.split('}').next().unwrap();
+        let on = numbers(step);
+        assert!(on.windows(2).all(|two| ADVANCES[two[0]].trade <= ADVANCES[two[1]].trade));
+        let mut needs = ADVANCES[on[0]].needs.to_vec();
+        for k in 0..N_ADVANCES {
+            needs.extend(needs.get(k).map_or(&[][..], |&n| ADVANCES[n].needs).to_vec());
+        }
+        if let Some(after) = step.split("after: [").nth(1) {
+            for k in numbers(after) {
+                assert!(needs.contains(&k), "{} does not need {}", ADVANCES[on[0]].name, ADVANCES[k].name);
+            }
+        }
+        places.extend(on);
+    }
     places.sort();
-    places.dedup();
-    assert_eq!(places.len(), N_ADVANCES);
+    assert_eq!(places, (0..N_ADVANCES).collect::<Vec<_>>());
+    let models = std::fs::read_to_string("web/src/pieces.js").unwrap();
+    let models = models.split("const PIECES = [").nth(1).unwrap().split("\n];").next().unwrap();
+    assert_eq!(models.lines().filter(|line| line.starts_with("  ")).count(), N_ADVANCES);
     let counted = std::fs::read_to_string("web/data/advances.json").unwrap();
     let mut from = 0;
     for a in ADVANCES.iter().filter(|a| matches!(a.made, Yes | NoTrade)) {
@@ -42,6 +57,21 @@ fn the_page_has_a_place_for_each_advance() {
         page.split("const ENDS = [").nth(1).unwrap().split("\n]").next().unwrap().lines().count()
             == ENDS + 1
     );
+}
+
+#[test]
+fn the_page_counts_with_the_numbers_of_the_world() {
+    let page = std::fs::read_to_string("web/src/progress.js").unwrap();
+    let holds = |line: String| assert!(page.contains(&line), "{line}");
+    holds(format!("export const SIZES = {:?};", PLACE_STAGES.map(|s| s.from)));
+    holds(format!("const TAKES_UP = {BY_THE_WAY};"));
+    holds(format!("const [HUT, HOUSE, SETTLED] = [{HUT}, {HOUSE}, {SOUND_HUT}];"));
+    holds(format!("const FAMILIES = {FOUNDING_FAMILIES};"));
+    let cores: Vec<String> =
+        CORES.iter().enumerate().filter(|one| one.0 != THE_CENTER).map(|(k, what)| format!("{}: {what}", TO_GRANARY + k)).collect();
+    holds(format!("const CORE = {{ {} }};", cores.join(", ")));
+    let opens: Vec<String> = OPENINGS.iter().map(|way| format!("{:?}", way.opens)).collect();
+    holds(format!("const OPENS = [{}];", opens.join(", ")));
 }
 
 #[test]

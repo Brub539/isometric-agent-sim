@@ -2,59 +2,58 @@
 // counts it (src/evolution/chronicle.rs). Here it is put into words, and a tap on a line goes to where it was.
 
 import { family, person, village } from "./calling.js";
-import { clock } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
-import { ANIMALS, DAY, YEAR } from "./names.js";
+import { ANIMALS, DAY, TROUBLES, YEAR } from "./names.js";
 import { css, rgb } from "./theme.js";
-import { WANTS_IT, reason } from "./village.js";
+import { WANTS_IT } from "./village.js";
 
-const patches = (n) => `${n} ${n === 1 ? "patch" : "patches"}`;
 /** Where an illness came from, by the numbers of the engine. */
-const CAUGHT = { 4: "the smell of a body", 5: "ground over a plain grave", 6: "spoiled food" };
+const CAUGHT = { 4: "a body nearby", 5: "foul ground", 6: "bad food" };
 const people = (n) => `${n} ${n === 1 ? "person" : "people"}`;
 
 /** What can happen, in the order of `What` in the engine: how it reads, given the three numbers of a line and what
  * others are called, and whether it is big enough for the line under the island. */
 const WHAT = {
-  Landed: { big: true, says: ([n]) => `${n} people came ashore` },
-  FirstHut: { big: true, says: ([who]) => `First hut, built by ${person(who)}` },
-  FirstHouse: { big: true, says: ([who]) => `First house, built by ${person(who)}` },
-  FirstCrop: { big: false, says: () => "First food from plants they tended" },
-  FirstBarrel: { big: true, says: () => "First barrel to keep food in" },
-  FirstIron: { big: true, says: ([who]) => `First iron, smelted by ${person(who)}` },
-  FirstWall: { big: false, says: ([who]) => `First piece of wall, by ${person(who)}` },
-  FirstPost: { big: false, says: ([who]) => `First post to mark their land, by ${person(who)}` },
-  FirstBirth: { big: false, says: ([who, mother]) => `First child born here: ${person(who)}, to ${person(mother)}` },
-  Store: { big: true, says: ([n]) => `First store: from now on they are ${village(n)}, a village`, again: ([n]) => `A new store, and a new name: ${village(n)}` },
-  FirstPay: { big: true, says: ([who]) => `First job done for pay, by ${person(who)}` },
-  Border: { big: true, says: ([other], name) => `Their land meets that of ${name(other)}` },
-  LandWon: { big: false, says: ([from, to]) => `Won land: from ${from} to ${patches(to)}` },
-  LandLost: { big: false, says: ([from, to]) => `Lost land: from ${from} to ${patches(to)}` },
-  Raided: { big: true, says: ([by], name) => (by < 0 ? "A home of theirs was raided" : `A home of theirs was raided by ${name(by)}`) },
-  Winter: { big: true, says: ([died, starved, left]) => (died ? `Winter over: ${died} died, ${starved} of them of hunger. ${left} live` : `Winter over: nobody died. ${left} live`) },
-  Famine: { big: true, says: ([starved, of]) => `Hunger: ${starved} of ${of} starved in a day` },
-  People: { big: true, says: ([n]) => `They are ${n} now` },
-  Split: { big: true, says: ([from, n], name) => (from < 0 ? `${people(n)} began a camp of their own` : `${people(n)} left ${name(from)}`) },
-  Ended: { big: true, says: ([into, most], name) => (into < 0 ? `They are gone. Once they were ${most}` : `They went over to ${name(into)}`) },
-  StoreLost: { big: true, says: ([stands]) => (stands ? "The village fell apart: nobody keeps its store any more" : "Their store is gone, and the village with it") },
-  FirstSaved: { big: true, says: ([who]) => `First home saved from fire: ${person(who)} poured the last water` },
-  FirstBoat: { big: true, says: ([who]) => `First boat, launched by ${person(who)}` },
-  FirstCatch: { big: true, says: ([who]) => `First fish caught from a boat, by ${person(who)}` },
-  FirstIceFish: { big: true, says: ([who]) => `First fish caught through the ice, by ${person(who)}` },
-  FirstHelper: { big: true, says: ([who, master]) => `First helper of a master: ${person(who)} learns from ${person(master)}` },
-  FirstLearnt: { big: true, says: ([who, master]) => `First to learn a trade from a master: ${person(who)}, from ${person(master)}` },
-  FirstIll: { big: true, says: ([who, from]) => `First fell ill from ${CAUGHT[from] ?? "the dead"}: ${person(who)}` },
-  Ground: { big: true, says: ([who, room]) => (room < 0 ? `Ground set aside for their dead, chosen by ${person(who)}` : `${person(who)} chose a cave for their dead`) },
-  Outbreak: { big: true, says: ([had, died]) => `An illness is over: ${had} had it, ${died ? died : "nobody"} died` },
-  Shook: { big: true, says: ([cracked]) => (cracked > 0 ? `The earth shook, and ${cracked} ${cracked === 1 ? "wall of stone" : "walls of stone"} cracked` : "The earth shook near them") },
-  Erupted: { big: true, says: () => "The volcano near them broke out" },
-  Slid: { big: false, says: () => "A slope slid down near them, where no trees hold it any more" },
-  FirstHerd: { big: true, says: ([who, kind]) => `First animal kept: ${person(who)} brought a ${ANIMALS[kind]?.[0].toLowerCase() ?? "wild animal"} home` },
-  FirstPen: { big: true, says: ([who]) => `First pen for animals, closed by ${person(who)}` },
-  FirstPlowed: { big: true, says: ([who]) => `First field plowed with an animal, that of ${person(who)}` },
-  PlansNow: { big: false, says: ([who]) => `${person(who)} plans for them now: they trust nobody more` },
-  Chose: { big: true, says: ([who, way, why]) => `${person(who)}, who plans for them, chose ${WANTS_IT[way]}: ${reason(why % 100, Math.floor(why / 100), who)}` },
-  PlanWorks: { big: true, says: ([who, way]) => `They have ${WANTS_IT[way]} now, as ${person(who)} planned` },
+  Landed: { big: true, says: ([n]) => `${n} came ashore` },
+  FirstHut: { big: true, says: ([who]) => `First hut, by ${person(who)}` },
+  FirstHouse: { big: true, says: ([who]) => `First house, by ${person(who)}` },
+  FirstCrop: { big: false, says: () => "First harvest" },
+  FirstBarrel: { big: true, says: () => "First barrel" },
+  FirstIron: { big: true, says: ([who]) => `First iron, by ${person(who)}` },
+  FirstWall: { big: false, says: ([who]) => `First wall, by ${person(who)}` },
+  FirstPost: { big: false, says: ([who]) => `First border post, by ${person(who)}` },
+  FirstBirth: { big: false, says: ([who, mother]) => `First child: ${person(who)}` },
+  Store: { big: true, says: ([n]) => `Became a village: ${village(n)}`, again: ([n]) => `New store, new name: ${village(n)}` },
+  FirstPay: { big: true, says: ([who]) => `First paid work, by ${person(who)}` },
+  Border: { big: true, says: ([other], name) => `Now neighbors of ${name(other)}` },
+  LandWon: { big: false, says: ([from, to]) => `Won land: ${from} → ${to}` },
+  LandLost: { big: false, says: ([from, to]) => `Lost land: ${from} → ${to}` },
+  Raided: { big: true, says: ([by], name) => (by < 0 ? "A home was raided" : `Raided by ${name(by)}`) },
+  Winter: { big: true, says: ([died, starved, left]) => (died ? `Winter over: ${died} died, ${left} live` : `Winter over: nobody died`) },
+  Famine: { big: true, says: ([starved, of]) => `Famine: ${starved} of ${of} starved` },
+  People: { big: true, says: ([n]) => `Now ${n} people` },
+  Split: { big: true, says: ([from, n], name) => (from < 0 ? `${people(n)} began a camp` : `${people(n)} left ${name(from)}`) },
+  Ended: { big: true, says: ([into, most], name) => (into < 0 ? `Gone. Once they were ${most}` : `Joined ${name(into)}`) },
+  StoreLost: { big: true, says: ([stands]) => (stands ? "The village fell apart" : "Lost their store and village") },
+  FirstSaved: { big: true, says: ([who]) => `First home saved from fire` },
+  FirstBoat: { big: true, says: ([who]) => `First boat, by ${person(who)}` },
+  FirstCatch: { big: true, says: ([who]) => `First catch at sea, by ${person(who)}` },
+  FirstIceFish: { big: true, says: ([who]) => `First ice fishing, by ${person(who)}` },
+  FirstHelper: { big: true, says: ([who, master]) => `${person(who)} learns from ${person(master)}` },
+  FirstLearnt: { big: true, says: ([who, master]) => `${person(who)} learned a trade from ${person(master)}` },
+  FirstIll: { big: true, says: ([who, from]) => `${person(who)} fell ill: ${CAUGHT[from] ?? "the dead"}` },
+  Ground: { big: true, says: ([who, room]) => (room < 0 ? "First burial ground" : "First burial cave") },
+  Outbreak: { big: true, says: ([had, died]) => `Illness over: ${had} ill, ${died} died` },
+  Shook: { big: true, says: ([cracked]) => (cracked > 0 ? `Earthquake: ${cracked} walls cracked`.replace("1 walls", "1 wall") : "Earthquake nearby") },
+  Erupted: { big: true, says: () => "The volcano broke out" },
+  Slid: { big: false, says: () => "A landslide nearby" },
+  FirstHerd: { big: true, says: ([who, kind]) => `First ${ANIMALS[kind]?.[0].toLowerCase() ?? "animal"} brought home, by ${person(who)}` },
+  FirstPen: { big: true, says: ([who]) => `First pen, by ${person(who)}` },
+  FirstPlowed: { big: true, says: ([who]) => `First plowed field, by ${person(who)}` },
+  PlansNow: { big: false, says: ([who]) => `${person(who)} plans now` },
+  Chose: { big: true, says: ([who, way, why]) => `${person(who)} chose ${WANTS_IT[way]}: ${TROUBLES[why % 100]}` },
+  PlanWorks: { big: true, says: ([who, way]) => `Now they have ${WANTS_IT[way]}` },
+  LostSeat: { big: false, says: ([who]) => `${person(who)} lost their seat: too little done` },
 };
 const KINDS = Object.entries(WHAT);
 const LINE = 7; // numbers
@@ -63,16 +62,17 @@ const STANDING = ["group", "family", "village", "stage", "people", "grown", "fam
 /** The stages by which a camp grows into a realm, and what the next one takes, by the rules of the engine. The last two can't be
  * reached yet. */
 const STAGES = [
-  ["Camp", (s) => `Held ground comes next: 4 patches of land that are plainly theirs. They have ${s.patches}.`],
-  ["Held ground", () => "Borders come next: land that touches that of another group."],
-  ["Borders", (s) => `A village comes next: a hut that stands empty, with 8 grown people of 3 families around it, becomes their store. They are ${s.grown} grown in ${s.families} families.`],
-  ["Village", (s) => `A stronghold comes next: walls, a gate and a watchtower. They have ${s.walls} pieces of wall and ${s.gates} gates near the store. Nobody can build a watchtower yet.`],
+  ["Camp", (s) => `Next: 4 patches of land. Has ${s.patches}.`],
+  ["Held ground", () => "Next: land that touches a neighbor's."],
+  ["Borders", (s) => `Next: a store, for 8 grown-ups of 3 families. Has ${s.grown} of ${s.families}.`],
+  ["Village", (s) => `Next: a walled village with a watchtower. Has ${s.walls} ${s.walls === 1 ? "wall" : "walls"}.`],
   ["Stronghold", () => ""],
   ["Realm", () => ""],
 ];
 const REACHED = 4; // stages that the world has by now
 const SHOWS = 4000; // milliseconds for which a new line stands under the island at least
-const KEPT = 80; // lines that are listed
+const KEPT = 80; // lines that can be listed
+const FIRST = 8; // and how many are at first
 
 export const dayOf = (tick) => Math.floor(tick / DAY) + 1;
 
@@ -143,7 +143,7 @@ export class Story {
 
 /** The story as a panel: a button for each group, how far it has come, its curves and what happened to it. */
 export class StoryView {
-  /** `act`: go(tile), colour(group), map() that opens the development map, ask(...calls) that answers with what `Beside.ask` gives. */
+  /** `act`: go(tile), colour(group), ask(...calls) that answers with what `Beside.ask` gives. */
   constructor(box, story, act) {
     Object.assign(this, { box, story, act });
     this.who = el("div", { class: "chips", role: "group", "aria-label": "Whose story" });
@@ -152,12 +152,13 @@ export class StoryView {
     this.curve = el("canvas", { "aria-label": "People, homes and land, day by day" });
     this.key = el("p", { class: "key" });
     this.list = el("ol", { class: "lines" });
-    this.map = el("button", { class: "wide", onclick: () => act.map() }, "Development map");
-    box.replaceChildren(this.who, this.stage, this.next, this.map, this.curve, this.key, this.list);
+    this.more = el("button", { class: "wide", onclick: () => ((this.long = true), this.tell()) }, "Show more");
+    box.replaceChildren(this.who, this.stage, this.next, this.curve, this.key, this.list, this.more);
   }
 
   pick(group) {
     this.story.group = group;
+    this.long = false;
     this.dots = null;
     this.tell();
     if (group === null) return;
@@ -175,12 +176,14 @@ export class StoryView {
     this.stage.hidden = this.next.hidden = !s;
     if (s) {
       this.stage.replaceChildren(...STAGES.map(([name], k) => el("li", { "aria-current": k === s.stage ? "step" : undefined, class: k <= s.stage ? "done" : k >= REACHED ? "later" : undefined }, name)));
-      this.next.textContent = `${story.group === null ? `Furthest so far: ${story.name(s.group)}. ` : ""}${STAGES[s.stage][1](s)}`;
+      this.next.textContent = `${story.group === null ? `${short(story.name(s.group))} leads. ` : ""}${STAGES[s.stage][1](s)}`;
     }
-    const lines = story.listed();
+    const all = story.listed();
+    const lines = this.long ? all : all.slice(0, FIRST);
+    this.more.hidden = lines.length === all.length;
     this.list.replaceChildren(
       ...lines.map((line) =>
-        el("li", {}, el("button", { onclick: () => act.go(line) }, el("time", {}, `Day ${dayOf(line.tick)}`, el("small", {}, clock(line.tick))), el("span", { style: `--group: ${act.colour(line.group)}` }, story.group === null && el("b", {}, sentence(story.name(line.group))), story.say(line)))),
+        el("li", {}, el("button", { onclick: () => act.go(line) }, el("time", {}, `Day ${dayOf(line.tick)}`), el("span", { style: `--group: ${act.colour(line.group)}` }, story.group === null && el("b", {}, short(story.name(line.group))), story.say(line)))),
       ),
     );
     this.curve.hidden = this.key.hidden = !s;
@@ -201,7 +204,7 @@ export class StoryView {
     const x = (tick) => ((tick - from) / (to - from)) * w;
     g.fillStyle = css(rgb(colours.series[0]), 0.1);
     for (let year = Math.floor(from / YEAR); year * YEAR < to; year++) g.fillRect(x((year + 0.6) * YEAR), 0, x((year + 0.95) * YEAR) - x((year + 0.6) * YEAR), h);
-    const kinds = [["people", 0], ["homes", 1], ["patches of land", 2]];
+    const kinds = [["people", 0], ["homes", 1], ["land", 2]];
     kinds.forEach(([, series], k) => {
       const most = Math.max(4, ...rows.map((r) => r[k + 1]));
       g.beginPath();

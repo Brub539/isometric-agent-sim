@@ -6,6 +6,7 @@
   --soft: #53666e;
   --line: #dbe4e5;
   --press: #1c6fcf;
+  --good: #1d7a4c;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -14,6 +15,7 @@
     --ink: #eef5f5;
     --soft: #a3b6bc;
     --line: #24383f;
+    --good: #6fd6a0;
   }
 }
 
@@ -365,86 +367,387 @@ button[aria-pressed="true"] {
   font-weight: 400;
 }
 
-/* The development map: a dark sea with a tile for each building and trade, and under it what is known of the one that was tapped. */
-.sea {
+/* The development map: it lies over the whole island, with a name under each of its own islands. */
+#grown {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+#grown header {
+  position: absolute;
+  inset: 0 0 auto;
   display: flex;
-  gap: 18px;
-  margin: 8px -16px 0;
-  padding: 10px 8px;
-  background: #0f2730;
-}
-.sea .side {
-  flex: 1;
-}
-.sea svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.sea [data-k] {
-  cursor: pointer;
-}
-.sea [data-k]:focus-visible {
-  outline-offset: 0;
-}
-.sea .fresh {
-  animation: fresh 1.6s ease-out;
-}
-@keyframes fresh {
-  from {
-    opacity: 0.2;
-    filter: brightness(2.2);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sea .fresh {
-    animation: none;
-  }
-}
-#growth .key {
-  font-size: 12px;
-}
-#growth .card {
-  position: sticky;
-  z-index: 1;
-  bottom: 0;
-  max-height: 42dvh;
-  margin: 10px -16px -16px;
-  padding: 2px 6px 14px 16px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-radius: 15px 15px 0 0;
-  background: var(--surface);
-  box-shadow: 0 -5px 18px rgb(8 30 42 / 0.28);
-}
-#growth .card header {
-  display: flex;
-  justify-content: space-between;
+  gap: 8px;
   align-items: center;
+  padding: max(10px, env(safe-area-inset-top)) 0 10px 10px;
 }
-#growth .card h2 {
-  margin: 0;
+#grown .back {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
   font-size: 16px;
 }
-#growth .card p {
-  margin: 0;
-  color: var(--ink);
+#grown :is(.back, .chips button) {
+  color: #ffffff;
+  background: rgb(9 33 43 / 0.72);
+  pointer-events: auto;
 }
-#growth .card dl {
+#grown .chips {
+  flex: 1;
+  margin: 0;
+  padding: 0 10px 0 0;
+  pointer-events: auto;
+}
+#grown .chips button[aria-pressed="true"] {
+  color: #0f2730;
+  background: #ffffff;
+}
+.name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-height: 24px;
+  padding: 3px 8px 4px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+  color: #ffffff;
+  background: rgb(9 33 43 / 0.78);
+  pointer-events: auto;
+}
+.name :is(.title, small) {
+  display: block;
+}
+.name small {
+  font-size: 12px;
+  font-weight: 400;
+  color: #dbe9ec;
+}
+.name .tick {
+  color: #a5dd72;
+}
+.name .cross {
+  padding: 0 5px;
+  border-radius: 5px;
+  color: #ffffff;
+  background: #b23b2c;
+}
+.name:is(.dim, .later) {
+  color: #b9d3da;
+  background: rgb(9 33 43 / 0.6);
+}
+.name.later {
+  padding: 1px 6px 2px;
+  font-size: 12px;
+  font-weight: 400;
+}
+.name:is(.dim, .later) small {
+  font-size: 11px;
+  color: #b9d3da;
+}
+/* Many side by side on a small screen. */
+.tight .name {
+  padding: 3px 5px 4px;
+  font-size: 12px;
+}
+.tight .name small {
+  font-size: 11px;
+}
+.tight .stars {
+  margin-left: 2px;
+  letter-spacing: 0;
+}
+.tiny .who {
+  display: none !important;
+}
+.close .name {
+  min-height: 0;
+  padding: 2px 6px 3px;
+  font-size: 12px;
+}
+.close .dots {
+  display: none;
+}
+/* What comes next. */
+.name.next {
+  box-shadow: 0 0 0 2px #ffc861;
+}
+.name em {
+  display: table;
+  margin: 1px auto;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  color: #0f2730;
+  background: #ffc861;
+}
+.name .title em {
+  display: inline;
+  margin-left: 5px;
+  padding: 0 5px;
+}
+.name em.gone {
+  color: #ffffff;
+  background: #b23b2c;
+}
+.name .title small {
+  display: inline;
+  margin-left: 5px;
+}
+.stars {
+  margin-left: 4px;
+  letter-spacing: 1px;
+  color: #ffc861;
+}
+.stars i {
+  font-style: normal;
+  color: rgb(255 255 255 / 0.3);
+}
+.name[aria-pressed="true"],
+.name[aria-pressed="true"] small {
+  color: #0f2730;
+  background: #ffffff;
+}
+.name[aria-pressed="true"] .stars {
+  color: #a86a00;
+}
+.name[aria-pressed="true"] .stars i {
+  color: #b9c6ca;
+}
+.name[aria-pressed="true"] .tick {
+  color: var(--good);
+}
+/* One dot for each place of a branch: there, begun, lost or still to come. */
+.dots {
+  display: block;
+  margin: 3px 0 1px;
+  line-height: 9px;
+}
+.dots i {
+  display: inline-block;
+  box-sizing: border-box;
+  margin: 0 1.5px;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid rgb(255 255 255 / 0.55);
+  border-radius: 50%;
+}
+.dots .has {
+  border-color: #ffc861;
+  background: #ffc861;
+}
+.dots .begun {
+  border-color: #ffc861;
+  background: linear-gradient(90deg, #ffc861 50%, transparent 0);
+}
+.dots .lost {
+  border-color: #ff9c8a;
+  border-radius: 2px;
+  background: linear-gradient(45deg, transparent 42%, #ff9c8a 42% 58%, transparent 58%);
+}
+/* How much there is of what something takes. */
+.bar {
+  display: inline-block;
+  flex: none;
+  align-self: center;
+  width: 64px;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #d98a00 var(--share), var(--line) 0);
+}
+#grown .foot {
+  position: absolute;
+  inset: auto 0 calc(env(safe-area-inset-bottom) + 74px);
+  text-align: center;
+}
+#grown .foot button {
+  display: inline-block;
+  min-height: 44px;
+  margin: 6px 3px 0;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #0f2730;
+  background: #ffffff;
+  pointer-events: auto;
+}
+#grown .foot button.people {
+  color: #ffffff;
+  background: rgb(9 33 43 / 0.78);
+}
+#grown .foot button.people[aria-pressed="true"] {
+  color: #0f2730;
+  background: #ffffff;
+}
+.coming :is(b, span) {
+  margin-right: 7px;
+}
+.coming b {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #ffc861;
+}
+.coming .bar {
+  width: 44px;
+  margin-right: 7px;
+  vertical-align: 1px;
+}
+.coming .much {
+  margin-right: 0;
+  font-weight: 400;
+}
+.since {
+  display: inline-block;
+  margin: 0;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #ffffff;
+  background: rgb(9 33 43 / 0.78);
+}
+.since span {
+  margin-left: 12px;
+}
+.since .won {
+  color: #a5dd72;
+}
+.since .gone {
+  color: #ffa797;
+}
+.growing :is(#clock, #map, #news, #legend) {
+  display: none;
+}
+#piece {
+  max-height: 46dvh;
+  padding: 4px 6px 12px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#piece header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+#piece h1 {
+  font-size: 18px;
+}
+#piece header b {
+  flex: 1;
+  font-size: 13px;
+  color: var(--soft);
+}
+#piece header b.has {
+  color: var(--good);
+}
+#piece header b.lost {
+  color: var(--bad);
+}
+#piece p {
+  margin-right: 10px;
+}
+#piece dl {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
-  gap: 7px 10px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
   margin: 10px 10px 0 0;
   font-size: 13px;
 }
-#growth dt {
+#piece dt {
   color: var(--soft);
 }
-#growth dd {
+#piece dd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
   margin: 0;
 }
-#growth dd li + li {
-  margin-top: 5px;
+.need small {
+  margin-left: 6px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.need {
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+  color: var(--ink);
+  background: var(--wash);
+}
+.need.done {
+  color: var(--good);
+}
+/* How far something has come: a small picture for each step. */
+.ladder {
+  display: flex;
+  gap: 6px;
+  margin: 10px 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ladder li {
+  flex: 0 1 92px;
+}
+.ladder.sizes {
+  gap: 4px;
+}
+.ladder.sizes li {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.sizes .rung {
+  font-size: 11px;
+}
+.rung {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  padding: 0 0 4px;
+  border-radius: 10px;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--soft);
+  background: var(--wash);
+}
+.rung canvas {
+  width: 100%;
+  height: auto;
+  margin-bottom: 4px;
+}
+.rung[aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--ink);
+}
+.next .rung {
+  box-shadow: inset 0 0 0 2px #b87400;
+}
+#piece details {
+  margin-top: 8px;
+  font-size: 13px;
+}
+#piece summary {
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--soft);
+  cursor: pointer;
+}
+#piece ul {
+  margin: 0 10px 0 0;
+  padding-left: 18px;
 }
 .jobs summary i {
   margin-left: 8px;
@@ -564,23 +867,36 @@ button[aria-pressed="true"] {
 
 /* The rules of the world. */
 .setting {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr);
-  gap: 10px;
-  align-items: center;
   padding-bottom: 12px;
   font-size: 14px;
 }
-.setting small {
-  display: block;
-  color: var(--soft);
+.label {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 40px;
+  font-size: 14px;
 }
-.limits > div:first-child {
+.label p {
+  flex: 0 0 100%;
+  padding-bottom: 8px;
+}
+.ask {
+  width: 44px;
+  padding: 0;
+  font-size: 14px;
+}
+.ask[aria-expanded="true"] {
+  color: var(--press);
+}
+.limits > [role="group"] {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px;
 }
-.limits > div:first-child button {
+.limits > [role="group"] button {
   font-size: 14px;
 }
 .limits li {
@@ -912,11 +1228,19 @@ button:disabled {
 #house dd {
   margin: 0;
 }
-#kin {
-  color: var(--soft);
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
-#kin::first-letter {
-  text-transform: uppercase;
+.tags span {
+  padding: 3px 9px;
+  border-radius: 8px;
+  font-size: 13px;
+  background: var(--wash);
+}
+#more dl {
+  margin-bottom: 8px;
 }
 #map {
   position: absolute;
@@ -983,6 +1307,11 @@ button:disabled {
   align-items: baseline;
   font-weight: 600;
 }
+#why .head {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--soft);
+}
 #why span {
   flex: 1;
 }
@@ -1005,7 +1334,7 @@ button:disabled {
   background: var(--press);
 }
 #why .against span::before {
-  content: "Against it: ";
+  content: "But ";
   font-weight: 400;
 }
 aside header {
@@ -1530,21 +1859,6 @@ body:not([data-view="island"]) :is(#stage, #brain),
     width: 390px;
     max-height: calc(100dvh - 240px);
   }
-  #sheet:has(#growth:not([hidden])) {
-    z-index: 2;
-    max-height: calc(100dvh - 96px);
-  }
-}
-@media (max-width: 1179px) {
-  .sea .other {
-    display: none;
-  }
-}
-/* Wide enough for both sides of the map beside a strip of the island. */
-@media (min-width: 1180px) {
-  #sheet:has(.sea:not([hidden])):has(#growth:not([hidden])) {
-    width: 800px;
-  }
 }
 @media (max-width: 820px) {
   body[data-view="island"].watching {
@@ -1561,11 +1875,11 @@ body:not([data-view="island"]) :is(#stage, #brain),
   .panel {
     max-height: 48dvh;
   }
+  #piece {
+    width: 100%;
+  }
   #sheet:has(#build:not([hidden])) {
     max-height: 40dvh;
-  }
-  #sheet:has(#growth:not([hidden])) {
-    max-height: calc(100dvh - 84px);
   }
   #sizes {
     grid-template: minmax(0, 46fr) minmax(0, 54fr) / minmax(0, 1fr);
@@ -1573,6 +1887,29 @@ body:not([data-view="island"]) :is(#stage, #brain),
 }
 @media (max-width: 400px) {
   #bar button {
-    padding: 0 10px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  #speed {
+    min-width: 46px;
+  }
+}
+
+@media (max-width: 374px) {
+  .coming .bar {
+    display: none;
+  }
+  #grown .foot button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 359px) {
+  #bar button {
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  #bar :is(#play, #speed) {
+    min-width: 36px;
   }
 }

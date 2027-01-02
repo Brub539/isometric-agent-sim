@@ -100,13 +100,13 @@ export class Groups {
     const { group, how, rival, part } = this.land;
     const b = this.block(t, wide);
     const size = (g) => this.land.people.reduce((n, other) => n + (other === g), 0);
-    const who = (g, much) => `${Math.round(100 * much)}% held by a group of ${size(g)}`;
+    const who = (g, much) => `${Math.round(100 * much)}%, group of ${size(g)}`;
     const { posted, post } = this.land;
-    const stands = post[b] <= 0 ? [] : [posted[b] === group[b] ? "Its post stands here" : posted[b] < 0 ? "The post of a family that is gone" : `A post of a group of ${size(posted[b])}`];
+    const stands = post[b] <= 0 ? [] : [posted[b] === group[b] ? "Marked by a post" : posted[b] < 0 ? "An old post" : `Post of a group of ${size(posted[b])}`];
     if (group[b] < 0 || how[b] < HELD / 6) return ["Nobody's land", ...stands];
     if (this.disputed(b)) return ["Disputed land", who(group[b], how[b]), who(rival[b], part[b]), ...stands];
-    const theirs = how[b] >= THEIRS ? ["What grows here is theirs"] : [];
-    return [how[b] < HELD ? "Nobody's land yet" : "Held land", who(group[b], how[b]), ...stands, ...theirs];
+    const theirs = how[b] >= THEIRS ? [] : [];
+    return [how[b] < HELD ? "Nobody's land" : "Held land", who(group[b], how[b]), ...stands, ...theirs];
   }
 
   /** Two groups are after the same block. */

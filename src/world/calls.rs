@@ -12,7 +12,7 @@ const ROWS: usize = 32 * NEWS;
 impl World {
     /// All of this on or off. To be told before anybody lives there.
     pub fn set_passes(&mut self, on: bool) {
-        (self.news, self.hails, self.village_first, self.steady, self.feeds_workers) = (on, on, on, on, on);
+        (self.news, self.hails, self.village_first, self.steady, self.feeds_workers, self.carries_on) = (on, on, on, on, on, on);
     }
 
     /// Does i know that village work k is to be had? Strangers are told at the store or see it, see `can_be_hired`.
@@ -20,7 +20,9 @@ impl World {
         if !self.news {
             return self.has_planners && self.is_called_to(i, k) || self.word_got_around(i, k);
         }
-        let own = || self.agents.had_job[i] == self.jobs.number[k] || self.keeper_of(k) == Some(i);
+        // And whoever was called for it is told by the planner who did.
+        let called = || self.has_planners && self.sides && self.is_called_to(i, k);
+        let own = || self.agents.had_job[i] == self.jobs.number[k] || self.keeper_of(k) == Some(i) || called();
         k >= ROWS || self.agents.village[i] != self.jobs.village[k] || self.agents.heard[i][k / 32] >> (k % 32) & 1 == 1 || own()
     }
 
@@ -166,11 +168,12 @@ impl World {
         goes
     }
 
-    /// Has i somebody to look after first: a child at the breast or on the way, or a partner beside it who wants one too?
+    /// Has i somebody to look after first: a child at the breast or on the way, a partner beside it who wants one too,
+    /// or for a woman that she could have one now? With them at work far from home a twentieth fewer were born.
     fn has_a_child_in_mind(&self, i: usize) -> bool {
         let a = &self.agents;
         let nurses = || a.female[i] && a.children[i] > 0 && (0..a.len()).any(|j| a.energy[j] > 0.0 && a.mother[j] == a.uid[i] && a.age[j] < NURSING);
-        a.pregnant[i] > 0 || a.ready[i] && a.mate[i] >= 0 || nurses()
+        a.pregnant[i] > 0 || a.ready[i] && (a.mate[i] >= 0 || self.carries_on && a.female[i]) || nurses()
     }
 
     /// Can i be asked to work for its village, if it gets something to eat first?
@@ -196,6 +199,16 @@ impl World {
     /// i sets to job k, after a meal from the store if it needs one. Its trade stays what it was.
     fn sets_to(&mut self, i: usize, k: usize) -> bool {
         let a = &self.agents;
+        // Whoever could have a child eats enough for two first.
+        let bears = self.carries_on && a.female[i] && a.age[i] >= ADULT && a.age[i] <= FERTILE_END && a.rest[i] <= 0;
+        if bears && a.drew[i] < RATION {
+            self.agents.fed_till[i] = self.tick + FED_FOR;
+            if self.goes_to_table(i) {
+                self.agents.had_job[i] = self.jobs.number[k];
+                return true;
+            }
+        }
+        let a = &self.agents;
         if (a.energy[i] + a.broth[i]) / a.cap[i] < FIT_TO_WORK {
             self.agents.fed_till[i] = self.tick + FED_FOR;
             self.agents.had_job[i] = self.jobs.number[k];
@@ -211,6 +224,20 @@ impl World {
             (self.agents.trade[i], self.agents.worked_at[i]) = trade;
         }
         goes
+    }
+
+    /// i has made up its mind to see to a body for which the village offers pay: then the job is its own, and nobody else is sent.
+    pub(crate) fn is_paid_for_it(&mut self, i: usize) {
+        let a = &self.agents;
+        if !self.carries_on || a.goal[i] != BURY_IN_BEAST || a.job[i] >= 0 || a.village[i] < 0 {
+            return;
+        }
+        let uid = a.buries_uid[i];
+        let job = (0..self.jobs.len()).find(|&k| self.jobs.number[k] >= 0 && self.jobs.goal[k] == BURY_IN_BEAST && self.jobs.person[k] == uid && self.jobs.village[k] == a.village[i]);
+        if let Some(k) = job {
+            self.hears_of(i, k);
+            self.take_job(i, k);
+        }
     }
 
     /// Is job k one of the trade `own`? Whoever has a trade gets its work first, so that people stay at one thing.

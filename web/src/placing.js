@@ -23,7 +23,7 @@ export class Placing {
     this.turn = el("button", { onclick: () => this.pick(this.what, ((this.place?.way ?? 3) + 1) % 4) }, "Turn");
     this.put = el("button", { class: "act", onclick: () => this.does() });
     this.word = el("p", { role: "status" });
-    const key = [["fits", "It fits here"], ["room", "Free, too little room"], ["taken", "Taken"], ["unfit", "Won't carry it"]];
+    const key = [["fits", "Fits"], ["room", "Too tight"], ["taken", "Taken"], ["unfit", "Too soft"]];
     this.key = el("ul", {}, ...key.map(([name, text]) => el("li", { class: name }, text)));
     box.replaceChildren(el("div", { role: "group", "aria-label": "Place a building" }, this.choose, this.turn, this.put), this.word, this.key);
     this.open(false);
@@ -87,10 +87,10 @@ export class Placing {
 
   tell(place, text) {
     const { building } = this;
-    const free = `Tap a square to see whether a ${building.name.toLowerCase()} fits. It takes ${large(building.size)}.`;
+    const free = `Tap a square. Takes ${large(building.size)}.`;
     this.word.textContent = text ?? (place ? say(building, place) : free);
     const away = place && !place.fits && TAKEN.has(place.why);
-    this.put.textContent = away ? "Take away" : "Put here";
+    this.put.textContent = away ? "Take away" : "Build";
     this.put.disabled = !place || (!place.fits && !away);
   }
 
@@ -100,9 +100,9 @@ export class Placing {
     if (!place) return;
     const done = place.fits ? await this.act.build(["put_up", what, place.t, place.way]) : await this.act.shape(SHAPES.Clear, place.tile);
     this.place = null;
-    const failed = place.fits ? "Somebody was faster: that place is taken by now." : "Somebody lives there, so it stays.";
-    const good = place.fits ? `The ${building.name.toLowerCase()} stands.` : "It is gone.";
-    this.tell(null, done ? `${good} Tap another square.` : failed);
+    const failed = place.fits ? "Just taken." : "Somebody lives there.";
+    const good = place.fits ? "Built." : "Gone.";
+    this.tell(null, done ? good : failed);
     await this.look(true);
   }
 }

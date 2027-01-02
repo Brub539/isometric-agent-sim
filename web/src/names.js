@@ -119,6 +119,8 @@ export const MASTER = 0.7;
  * the same as in constants/planners.rs. */
 export const PLANNERS = ["Head planner", "Food planner", "Storekeeper", "Building planner", "Craft planner", "Watch leader", "Health planner", "Explorer"];
 export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses"];
+/** Which planner each thing is asked by that somebody can be called for: the openings, and then the builders and the carriers. */
+export const ASKED_BY = [2, 4, 7, 5, 1, 3, 3, 2];
 export const TROUBLES = ["people go hungry", "the store is empty", "food spoils", "the fields take all their time", "their tools are blunt", "they were robbed", "hunters come close", "fires broke out", "their roofs are bad", "people fall ill"];
 export const KNOWS_FOR = [0, 50, 75, 100, 130, 160];
 /** The goods, by the numbers of the engine. */

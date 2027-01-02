@@ -10,7 +10,7 @@ const NEARBY = 60; // tiles from the eye within which they are drawn
 const SPOTS = [[0.56, 0.3], [0.6, 0.02], [0.52, -0.27], [-0.55, 0.32]]; // of barrels, beside the door and behind it
 
 /** A few rocks leaning on each other. `seam`: what runs through them. */
-function rocks(tones, seam) {
+export function rocks(tones, seam) {
   const solid = new Solid()
     .ball([-0.12, 0.12, -0.06], [0.36, 0.42, 0.32], tones[0], { sides: 6, rows: 3 })
     .ball([0.26, 0.04, 0.14], [0.26, 0.28, 0.24], tones[1], { sides: 5, rows: 3 })
@@ -21,7 +21,7 @@ function rocks(tones, seam) {
   return solid;
 }
 
-function barrel() {
+export function barrel() {
   const [stave, hoop] = ["#a4713f", "#4d4a4c"];
   const solid = new Solid().rod([0, 0, 0], [0, 0.17, 0], [0.115, 0.145], stave, { sides: 9, caps: false });
   solid.rod([0, 0.17, 0], [0, 0.34, 0], [0.145, 0.115], "#b27f4a", { sides: 9 });

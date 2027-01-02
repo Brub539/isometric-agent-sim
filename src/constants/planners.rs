@@ -351,5 +351,86 @@ pub const KEEP_A_DAY: f64 = 2.5;
 /// the head to come when called.
 pub const CALLS_FROM: f64 = 0.55;
 pub const COMES_WHEN_CALLED: f32 = 0.05;
+/// How many of those who are called raise one building at a time.
+pub const HANDS_AT_ONE: usize = 3;
+/// Grown people for each smith once the smithy stands.
+pub const A_SMITH_FOR: i32 = 40;
+/// Loads of charcoal in the village below which the next charge is set alight.
+pub const NEXT_CHARGE: f64 = 1.75;
 /// Ticks after which whoever finds nothing to do in its trade is called no more.
 pub const LET_GO_AFTER: i32 = 1600;
+
+// Every planner runs its own side.
+
+/// Everyday work of a side that a village calls people for, whatever it has opened.
+pub struct Crew {
+    pub name: &'static str,
+    /// The planner that it works for.
+    pub asks: usize,
+    pub trade: usize,
+    pub goals: &'static [u8],
+}
+pub const CREWS: [Crew; N_CREWS] = [
+    Crew {
+        name: "Builders",
+        asks: BUILDING_SIDE,
+        trade: WOODWORK,
+        goals: &[SETTLE, RAISE, COOPER],
+    },
+    Crew {
+        name: "Carriers",
+        asks: STORE_SIDE,
+        trade: HAULING,
+        goals: &[CARRY, HAUL_STONE, HAUL_ORE],
+    },
+];
+pub const N_CREWS: usize = 2;
+/// What somebody can be called for: the ways first, and then the crews.
+pub const N_CALLINGS: usize = N_OPENINGS + N_CREWS;
+pub struct Calling {
+    pub asks: usize,
+    pub trade: usize,
+    pub goals: &'static [u8],
+}
+pub const fn calling(k: usize) -> Calling {
+    if k < N_OPENINGS {
+        let way = &OPENINGS[k];
+        Calling { asks: way.asks, trade: way.trade, goals: way.goals }
+    } else {
+        let crew = &CREWS[k - N_OPENINGS];
+        Calling { asks: crew.asks, trade: crew.trade, goals: crew.goals }
+    }
+}
+/// Which planner a piece of work belongs to.
+pub fn side_of(goal: u8) -> usize {
+    match goal {
+        TEND | GATHER | PLANT_TREES => FOOD_SIDE,
+        CARRY | HAUL_STONE | HAUL_ORE | COOPER | FIREWOOD => STORE_SIDE,
+        SETTLE | RAISE | MASON | WALL => BUILDING_SIDE,
+        SMITH | BURN_COAL => CRAFT_SIDE,
+        ANSWER_FIRE | BRING_WATER | MAKE_DRUM => SAFETY_SIDE,
+        BURY | BURY_IN_BEAST | CARRY_OFF => HEALTH_SIDE,
+        MINE | SHORE_UP | LAY_TRACK => FAR_SIDE,
+        _ => HEAD_SIDE,
+    }
+}
+/// How many sides without a planner of their own the head sees to at a time, those in most trouble first.
+pub const HEAD_SEES_TO: usize = 3;
+/// Offers that somebody calls one more for, and the largest share of the grown people in one crew.
+pub const ONE_FOR: i32 = 2;
+pub const MOST_IN_A_CREW: f64 = 0.25;
+/// How fed the grown people are, one with another, from which on a village can spare somebody for work that feeds nobody today, and
+/// so much more until it can spare this share of them.
+pub const SPARES_FROM: f64 = 0.5;
+pub const SPARES_ALL_AT: f64 = 0.25;
+pub const SPARES_AT_MOST: f64 = 0.5;
+/// How much more somebody is wanted who is young, and how much less who keeps a field.
+pub const HAS_LONG_TO_DO_IT: f64 = 0.4;
+pub const STOPS_AT: i32 = 60 * super::body::LIFE_YEAR;
+pub const KEEPS_A_FIELD: f64 = 0.4;
+/// At dawn a planner is judged by what came of the work of its side, if there was so much of it: with less than the first share
+/// finished another gets its seat, and from the second on it is trusted more.
+pub const JUDGED_FROM: f32 = 4.0;
+pub const TOO_LITTLE_DONE: f32 = 0.25;
+pub const WELL_DONE: f32 = 0.6;
+pub const LIKES_A_GOOD_DAY: f32 = 0.05;

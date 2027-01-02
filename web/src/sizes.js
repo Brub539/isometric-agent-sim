@@ -123,7 +123,7 @@ export class Sizes {
     this.whole.hidden = this.picked === null;
     if (this.picked === null) {
       const missing = new Set(this.laid.filter(({ x }) => x < 0).map(({ what }) => BUILDINGS[what].name.toLowerCase()));
-      this.word.textContent = missing.size ? `At these sizes there is no room for ${missing.size > 1 ? "some of these" : "a"}: ${[...missing].join(", ")}.` : "Tap a building, or pick one from the list.";
+      this.word.textContent = missing.size ? `At these sizes there is no room for ${missing.size > 1 ? "some of these" : "a"}: ${[...missing].join(", ")}.` : "Tap a building.";
       return;
     }
     const { name, apart, door } = this.table[this.picked];
@@ -155,12 +155,12 @@ export class Sizes {
     this.lists = [["Chosen", ({ chosen }) => chosen], ["As before", ({ before }, k) => before ?? this.sizes[k]]];
     this.presets = this.lists.map(([name, from]) => el("button", { onclick: () => this.all(from) }, name));
     this.list.replaceChildren(
-      el("header", {}, el("h1", {}, "How large each building is"), el("div", { class: "row", role: "group", "aria-label": "All sizes at once" }, ...this.presets)),
+      el("header", {}, el("h1", {}, "Building sizes"), el("div", { class: "row", role: "group", "aria-label": "All sizes at once" }, ...this.presets)),
       el("h2", {}, "Built today"),
       ...this.lines.slice(0, PLANNED).map(({ line }) => line),
-      el("h2", {}, "Planned, nobody builds these yet"),
+      el("h2", {}, "Planned"),
       ...this.lines.slice(PLANNED).map(({ line }) => line),
-      el("footer", {}, el("button", { class: "act", onclick: () => this.copy() }, "Copy my sizes"), el("button", { onclick: () => this.live(this.sizes) }, "New island with these"), this.said),
+      el("footer", {}, el("button", { class: "act", onclick: () => this.copy() }, "Copy"), el("button", { onclick: () => this.live(this.sizes) }, "Use on a new island"), this.said),
     );
     this.pressAll();
   }

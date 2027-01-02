@@ -185,3 +185,71 @@ fn every_building_and_trade_is_the_business_of_one_planner() {
         assert!((way.helps.iter().map(|h| h.1).sum::<f64>() - 1.5).abs() < 1e-9, "{}", way.name);
     }
 }
+
+/// A village of three with sides, in which the first two are called to build.
+fn with_builders() -> (World, usize, usize) {
+    let (mut w, t, v) = planned();
+    looks(&mut w, 1);
+    w.sides = true;
+    let head = w.row_of(w.villages.planner[v]).unwrap();
+    for i in (0..3).filter(|&i| i != head) {
+        (w.agents.called_for[i], w.agents.called_at[i]) = (N_OPENINGS as i8, w.tick);
+        (w.agents.energy[i], w.agents.water[i]) = (0.6 * w.agents.cap[i], WATER_FULL);
+    }
+    (w, t, v)
+}
+
+#[test]
+fn whoever_is_called_goes_on_with_what_was_begun_before_anything_new() {
+    let (mut w, t, v) = with_builders();
+    let head = w.row_of(w.villages.planner[v]).unwrap();
+    let i = (0..3).find(|&i| i != head).unwrap();
+    w.agents.job.fill(-1);
+    for k in 0..w.jobs.len() {
+        w.jobs.clear(k);
+    }
+    let h = w.storehouse(v).unwrap();
+    w.homes.strength[h] = HUT;
+    while w.light() < 0.9 {
+        w.tick += 20;
+    }
+    let (new, old) = (
+        w.offer_work(head, SETTLE, t, None, 1.0, false, 1).unwrap(),
+        w.offer_work(head, SETTLE, t, None, 1.0, false, 1).unwrap(),
+    );
+    w.jobs.turns.fill(true);
+    w.jobs.failed[old] = 1;
+    let board = [new, old];
+    assert_eq!(w.on_the_board(i, &board), Some(old), "not {new}");
+}
+
+#[test]
+fn a_village_that_is_hungry_can_spare_nobody_and_a_careful_planner_keeps_more_back() {
+    let (mut w, _, v) = with_builders();
+    w.agents.called_for.fill(-1);
+    let full = |w: &mut World, much: f64| {
+        (0..w.agents.len()).for_each(|i| w.agents.energy[i] = much * w.agents.cap[i])
+    };
+    full(&mut w, 0.4);
+    assert_eq!(w.can_spare(v), 0);
+    full(&mut w, 0.9);
+    w.agents.careful.fill(0.0);
+    let bold = w.can_spare(v);
+    w.agents.careful.fill(1.0);
+    assert!(bold > w.can_spare(v), "{bold} {}", w.can_spare(v));
+}
+
+#[test]
+fn a_planner_on_whose_side_little_gets_done_loses_its_seat() {
+    let (w, _, v) = with_builders();
+    let head = w.row_of(w.villages.planner[v]).unwrap();
+    let i = (0..3).find(|&i| i != head).unwrap();
+    for (done, stays) in [(8.0, true), (1.0, false)] {
+        let mut w = w.clone();
+        w.villages.seats[v][BUILDING_SIDE] = w.agents.uid[i];
+        (w.villages.side_ended[v][BUILDING_SIDE], w.villages.side_done[v][BUILDING_SIDE]) =
+            (10.0, done);
+        w.judge_sides(v);
+        assert_eq!(w.villages.seats[v][BUILDING_SIDE] >= 0, stays);
+    }
+}

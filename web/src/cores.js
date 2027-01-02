@@ -77,9 +77,9 @@ const DANGERS = ["something", "strangers", "wild animals", "a fire"];
 /** What somebody knows of an alarm, in words, or nothing. */
 export function aboutAlarm(now, i) {
   if (!now.alarm) return [];
-  if (sounds(now, i)) return [`calls everybody with ${sounds(now, i) === 2 ? "a horn" : "a drum"}`];
-  if (now.tick - now.alarm[i] < 120) return [`heard the alarm: ${DANGERS[now.alarm_what[i]]}`];
-  if (now.spies[i] >= 0) return [`sees ${DANGERS[now.spies_what[i]]} from up there`];
+  if (sounds(now, i)) return ["sounds the alarm"];
+  if (now.tick - now.alarm[i] < 120) return [`warned of ${DANGERS[now.alarm_what[i]]}`];
+  if (now.spies[i] >= 0) return [`sees ${DANGERS[now.spies_what[i]]}`];
   return [];
 }
 
@@ -98,12 +98,12 @@ export function aboutCore(now, h) {
   const lines = [["Belongs to", v >= 0 ? "the village" : "nobody"]];
   if (what === CENTER) return { name: NAMES[what], lines: [...lines, ...aboutCenter(now, t), ...here(now, h)] };
   const share = Math.round((100 * now.strength[h]) / WHOLE);
-  lines.push(["State", now.up[h] > 0 ? (share > 80 ? "sound" : `${share} of 100 parts left. It needs repairs.`) : `not finished: ${share} of 100 parts stand. It takes ${{ [GRANARY]: "wood and stone", [PIT]: "wood", [SMITHY]: "wood and stone", [TOWER]: "wood" }[what]}.`]);
+  lines.push(["State", now.up[h] > 0 ? (share > 80 ? "sound" : `${share}%, needs repair`) : `${share}% built`]);
   lines.push(...here(now, h));
-  if (what === GRANARY) lines.push(["Food", now.pile_look[t] >= 0 ? lasts(now.pile[t]) : "none"], ["Mice", now.mice[h] > 0.5 ? "many. Nobody has been in for long." : now.mice[h] > 0.1 ? "some" : "none"]);
-  if (what === PIT) lines.push(["Inside", now.smolders[h] > 0 ? "wood that smolders under earth" : inside(now, h).wood > 0 ? `${loads(inside(now, h).wood, "wood")}, not lit yet` : "nothing"], ["Charcoal", loads(inside(now, h).coal, "charcoal")]);
-  if (what === SMITHY) lines.push(["Charcoal", loads(inside(now, h).coal, "charcoal")], ["On the rack", `${Math.floor(inside(now, h).blades)} blades, ${Math.floor(inside(now, h).points)} points for arrows`]);
-  if (what === TOWER) lines.push(["To warn with", horn(now, t) ? "a horn" : now.drum[h] > 0 ? "a log drum" : "nothing hangs there"]);
+  if (what === GRANARY) lines.push(["Food", now.pile_look[t] >= 0 ? lasts(now.pile[t]) : "none"], ["Mice", now.mice[h] > 0.5 ? "many" : now.mice[h] > 0.1 ? "some" : "none"]);
+  if (what === PIT) lines.push(["Inside", now.smolders[h] > 0 ? "burning" : inside(now, h).wood > 0 ? `${loads(inside(now, h).wood, "wood")}, not lit` : "nothing"], ["Charcoal", loads(inside(now, h).coal, "charcoal")]);
+  if (what === SMITHY) lines.push(["Charcoal", loads(inside(now, h).coal, "charcoal")], ["On the rack", `${Math.floor(inside(now, h).blades)} blades, ${Math.floor(inside(now, h).points)} arrow points`]);
+  if (what === TOWER) lines.push(["To warn with", horn(now, t) ? "a horn" : now.drum[h] > 0 ? "a log drum" : "nothing"]);
   return { name: NAMES[what], lines };
 }
 

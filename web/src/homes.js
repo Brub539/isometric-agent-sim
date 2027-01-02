@@ -41,7 +41,7 @@ function layers(draw) {
 }
 
 /** Part: which of the three logs of a load it is, plus 10 for each load. */
-function logs() {
+export function logs() {
   const solid = new Solid();
   layers((part, side, layer, from, to) => {
     const ends = [from, to].map((x) => toSide(side, [x + (Math.abs(x) === HALF ? Math.sign(x) * 0.07 : 0), (layer + 0.5) * LAYER, HALF]));
@@ -51,7 +51,7 @@ function logs() {
 }
 
 /** The same walls of stones. */
-function masonry() {
+export function masonry() {
   const solid = new Solid();
   layers((part, side, layer, from, to) => {
     const n = Math.max(1, Math.round((to - from) / 0.32));
@@ -65,7 +65,7 @@ function masonry() {
 }
 
 /** A round hut. Part: 0 to 9 for the bundles of thatch in the order in which they go, CONE for its top, 30 and more for the walls. */
-function hut() {
+export function hut() {
   const solid = new Solid();
   const [foot, eaves, middle] = [around(SECTORS, WATTLE.reach, -Math.PI / SECTORS), around(SECTORS * 2, EAVES[0], -Math.PI / SECTORS), around(SECTORS, 0.36, -Math.PI / SECTORS)];
   const at = ([x, z], y) => [x, y, z];
@@ -91,7 +91,7 @@ function hut() {
 }
 
 /** Part: which of the strips of thatch it is, in the order in which they go; 20 for what stays. */
-function roof() {
+export function roof() {
   const solid = new Solid();
   const [eave, long] = [HALF + 0.17, HALF + 0.12];
   const drop = (RIDGE * (eave - HALF)) / HALF;

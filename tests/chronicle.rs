@@ -119,9 +119,9 @@ fn the_page_has_words_for_all_of_it() {
     assert_eq!(named, factors);
     let story = std::fs::read_to_string("web/src/story.js").unwrap();
     let told: Vec<&str> = story.lines().filter_map(|l| l.strip_prefix("  ")?.split_once(": {").map(|p| p.0)).collect();
-    let last = What::PlanWorks as usize;
+    let last = What::LostSeat as usize;
     assert_eq!(told.len(), last + 1, "{told:?}");
-    assert_eq!(told[last], "PlanWorks");
+    assert_eq!(told[last], "LostSeat");
 }
 
 #[test]

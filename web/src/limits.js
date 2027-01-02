@@ -50,7 +50,7 @@ export function aboutPlaces(places) {
   if (!places) return null;
   const [what, taken, most] = places;
   const free = most - taken;
-  const said = INSIDE.has(what) ? `${taken} inside, room for ${most}` : `${taken} of ${most} places taken`;
+  const said = INSIDE.has(what) ? `${taken} of ${most} inside` : `${taken} of ${most}`;
   return `${LIMITS[what][1]}: ${said}${free <= 0 ? ", full" : ""}`;
 }
 
@@ -60,12 +60,12 @@ export class Limiting {
     Object.assign(this, { act, box: el("div", { class: "limits" }), limited: true, changed: new Map(), facts: new Map() });
     this.word = el("p", { role: "status" });
     this.off = el("button", { onclick: () => this.switch(!this.limited) });
-    this.usual = el("button", { onclick: () => this.reset() }, "Proposed numbers");
+    this.usual = el("button", { onclick: () => this.reset() }, "Reset");
     this.list = el("ul");
     this.later = el("ul", { class: "later" });
-    const plans = el("details", {}, el("summary", {}, "Planned buildings"), this.later);
+    const plans = el("details", {}, el("summary", {}, "Planned"), this.later);
     this.costs = el("ul");
-    const costs = el("details", {}, el("summary", {}, "What buildings cost and how long they last"), this.costs);
+    const costs = el("details", {}, el("summary", {}, "Costs"), this.costs);
     this.box.replaceChildren(el("div", { role: "group", "aria-label": "Limits" }, this.off, this.usual), this.word, el("div", { class: "rows" }, this.list, costs, plans));
   }
 
@@ -75,10 +75,10 @@ export class Limiting {
     if (!numbers) return;
     const { today, planned } = limitsOf(numbers);
     this.today = today;
-    this.off.textContent = this.limited ? "Switch limits off" : "Switch limits on";
+    this.off.textContent = this.limited ? "Turn off" : "Turn on";
     this.off.setAttribute("aria-pressed", String(!this.limited));
     this.usual.disabled = !this.changed.size && !this.facts.size;
-    this.word.textContent = this.limited ? "The most people at once. Small children always fit in with their family." : "Limits are off: any number of people crowd onto one thing.";
+    this.word.textContent = this.limited ? "Most people at once" : "No limits";
     this.list.replaceChildren(...today.map((limit, k) => this.row(limit, k)));
     this.tellFacts();
     this.later.replaceChildren(...planned.map(({ name, inside, work }) => el("li", {}, el("span", {}, name), el("b", {}, [inside && `${inside} inside`, `${work} at work`].filter(Boolean).join(", ")))));

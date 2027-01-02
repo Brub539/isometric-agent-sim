@@ -277,6 +277,40 @@ fn a_custom_sends_somebody_to_each_body_and_leaving_them_stops_all_of_it() {
 
 /// Two neighbours whose store is full, and a third who has died near it.
 #[test]
+fn whoever_sees_to_the_dead_unasked_is_paid_for_it_and_nobody_else_is_sent() {
+    for first in [true, false] {
+        let (mut w, t, v) = village(3);
+        w.set_passes(true);
+        w.villages.keep[v] = 0.0;
+        w.lay(t, Food { amount: 20.0, ..FOOD });
+        let planner = w.row_of(w.villages.planner[v]).unwrap();
+        let dead = (0..3).find(|&i| i != planner).unwrap();
+        let hand = (0..3).find(|&i| i != planner && i != dead).unwrap();
+        let (x, y) = w.map.grid.place(t);
+        let all = (-6..=6).flat_map(|dy| (-6..=6).map(move |dx| (x + dx, y + dy))).filter_map(|(x, y)| w.map.grid.tile(x, y));
+        let n = all.into_iter().find(|&n| w.takes_grave(n) && w.way(hand, w.tile(hand), n).is_some()).unwrap();
+        (w.agents.x[dead], w.agents.y[dead]) = w.map.grid.centre(n);
+        w.die(dead, OLD);
+        animal_dies(&mut w, n);
+        rows(&w).into_iter().for_each(|i| a_well(&mut w, i));
+        let burials = |w: &World| (0..w.jobs.len()).filter(|&k| w.jobs.number[k] >= 0 && w.jobs.goal[k] == BURY_IN_BEAST).collect::<Vec<_>>();
+        if first {
+            // The job is there first: it becomes that of whoever goes of itself.
+            w.see_to_village(v, 1.0);
+            let k = burials(&w)[0];
+            w.begin_goal(hand, BURY_IN_BEAST, n, None);
+            w.is_paid_for_it(hand);
+            assert_eq!(w.agents.job[hand], k as i32);
+        } else {
+            // Somebody is at it already: nothing is offered.
+            w.begin_goal(hand, BURY_IN_BEAST, n, None);
+            w.see_to_village(v, 1.0);
+            assert!(burials(&w).is_empty());
+        }
+    }
+}
+
+#[test]
 fn a_village_pays_for_a_safe_burial_and_for_no_other() {
     let (mut w, t, v) = village(3);
     w.villages.keep[v] = 0.0;

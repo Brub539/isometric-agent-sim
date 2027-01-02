@@ -18,7 +18,7 @@ const TOP = 100; // the part on top of everything else
 const [POST, DOOR, BAND] = [0, 10, 20];
 
 /** Half a wall of stones, from the middle of a tile to its edge. Part: which stone, from below. */
-function stones() {
+export function stones() {
   const solid = new Solid();
   const deep = 0.14;
   for (let row = 0; row < MOST * 2; row++)
@@ -43,7 +43,7 @@ function pier() {
 }
 
 /** Sharpened logs side by side. Heights up to 1 are shares of the log, and what is above 1 its tip. */
-function logs() {
+export function logs() {
   const solid = new Solid();
   const pitch = REACH / 4;
   for (let k = 0; k < 4; k++) {
@@ -55,7 +55,7 @@ function logs() {
   return solid;
 }
 
-function post() {
+export function post() {
   const solid = new Solid().part(0).rod([0, 0, 0], [0, 1, 0], [0.088, 0.08], DARK, { sides: 7, caps: false });
   return solid.rod([0, 1, 0], [0, 1.19, 0], [0.08, 0], TIP, { sides: 7, caps: false });
 }
@@ -68,7 +68,7 @@ function fence() {
 }
 
 /** Two leaves between posts. Heights are shares: of the wall for the posts, of the door for the leaves. */
-function gate() {
+export function gate() {
   const solid = new Solid().part(POST);
   for (const x of [-0.42, 0.42]) {
     solid.rod([x, 0, 0], [x, 1, 0], [0.09, 0.082], own(DARK, 0), { sides: 7, caps: false });

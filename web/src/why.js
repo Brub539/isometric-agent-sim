@@ -14,7 +14,7 @@ const WORDS = [
   ["wounds", "wounded", "has no wounds", "their wounds"],
   ["tiredness", "tired", "rested", "how tired they are"],
   ["illness", "ill or poisoned", "well", "how well they are"],
-  ["food in hand", "holds food", "has empty hands", "the taste of what they hold"],
+  ["food in hand", "holds food", "has empty hands", "the taste of it"],
   ["load", "carries a load", "carries no load", "what they carry"],
   ["tool", "has a sharp tool", "has no good tool", "their tool"],
   ["own weapons", "armed", "has no weapon", "their weapons"],
@@ -22,43 +22,43 @@ const WORDS = [
   ["company", "has friends around", "alone", "who is around"],
   ["strangers", "strangers are near", "no strangers are near", "the strangers around"],
   ["child", "a child of theirs cries", "no child of theirs cries", "their children nearby"],
-  ["someone in need", "somebody beside them is hungry", "nobody beside them is hungry", "who beside them needs food"],
-  ["someone within reach", "somebody within reach holds food", "nobody within reach holds food", "who is within reach"],
+  ["someone in need", "somebody near is hungry", "nobody near is hungry", "who needs food"],
+  ["someone within reach", "somebody near holds food", "nobody near holds food", "who is within reach"],
   ["hour", "it is bright day", "it is getting dark", "the hour of the day"],
   ["season", "these are warm days", "these are cold days", "the season"],
   ["storm", "a storm is blowing", "there is no storm", "the weather"],
-  ["age", "older than most", "young", "whether they are a man or a woman"],
+  ["age", "older than most", "young", "their age or sex"],
   ["partner", "could have a child", "can't have a child now", "their partner"],
   ["animals", "animals are there", "no animals are there", "the animals within reach"],
   ["nature", "bold by nature", "timid by nature", "their nature"],
-  ["practice", "practised at a craft", "has little practice", "what they have practised"],
-  ["what came up", "", "", "what made them look up"],
-  ["begun", "has already begun", "has nothing begun there", "what they were at before"],
+  ["practice", "has practice", "has little practice", "their practice"],
+  ["what came up", "", "", "what came up"],
+  ["begun", "has already begun", "has not begun", "what they did before"],
   ["fire", "a fire burns there", "no fire burns there", "the fires around"],
   ["home", "a home stands there", "no home stands there", "the homes around"],
-  ["food there", "there is food there", "there is no food there", "the food around"],
-  ["water there", "there is water there", "there is no water there", "the water around"],
+  ["food there", "food is there", "no food is there", "the food around"],
+  ["water there", "water is there", "no water is there", "the water around"],
   ["people there", "people are there", "nobody is there", "who is where"],
-  ["wood and stone", "there is wood or stone there", "there is no wood or stone there", "the wood and stone around"],
-  ["ground", "the ground there is firm", "the ground there is soft", "what the ground is like"],
-  ["whose land", "that land is somebody's", "that land is nobody's", "whose land it is"],
+  ["wood and stone", "wood or stone is there", "no wood or stone there", "the wood and stone"],
+  ["ground", "firm ground", "soft ground", "the ground"],
+  ["whose land", "somebody's land", "nobody's land", "whose land it is"],
   ["how near", "it is near", "it is far", "how far it is"],
-  ["village", "the village has something for them there", "the village has nothing for them there", "whose things are there"],
-  ["the dead", "a body lies there or fouls the place", "no dead are there", "the dead there"],
-  ["pay", "there is pay for it", "there is no pay for it", "the work on offer"],
+  ["village", "the village has something there", "the village has nothing there", "whose things are there"],
+  ["the dead", "a body lies there", "no dead are there", "the dead there"],
+  ["pay", "it is paid", "it isn't paid", "the work on offer"],
   ["boat", "a boat is there", "no boat is there", "the boats around"],
-  ["wind", "the wind blows that way", "the wind blows against them", "the wind"],
-  ["fish", "there are fish to go to", "there are no fish to go to", "the fish in the water"],
-  ["mine", "ore can be dug there", "there is nothing to dig for there", "what lies below ground"],
-  ["liking", "likes whoever is there", "doesn't like whoever is there", "who likes whom"],
-  ["fear", "is afraid of somebody there", "is afraid of nobody there", "who fears whom"],
-  ["a trade to learn", "somebody there knows a trade better", "nobody there knows a trade better", "who is learning from whom"],
-  ["alarm", "has heard an alarm", "no alarm is ringing", "the horn or drum at hand"],
-  ["village buildings", "a village building stands there", "no village building stands there", "the village buildings around"],
-  ["memory", "", "", "something they remember. What it is can't be read from the network"],
+  ["wind", "the wind helps", "the wind is against them", "the wind"],
+  ["fish", "fish are there", "no fish are there", "the fish"],
+  ["mine", "ore is there", "no ore is there", "what lies below"],
+  ["liking", "likes them", "doesn't like them", "who likes whom"],
+  ["fear", "is afraid of them", "isn't afraid of them", "who fears whom"],
+  ["a trade to learn", "can learn from them", "can't learn from them", "who learns from whom"],
+  ["alarm", "heard an alarm", "no alarm", "the horn or drum"],
+  ["village buildings", "a village building is there", "no village building there", "the village buildings"],
+  ["memory", "", "", "something they remember"],
 ];
 /** What made them look up, in the order of the engine: see DONE and those after it. */
-const CAME_UP = ["had just finished something", "could not go on with what they were at", "was startled", "a need grew stronger", "the light or the weather changed", "somebody called on them", "had been at the same thing for long"];
+const CAME_UP = ["just finished something", "couldn't go on", "was startled", "a need grew", "light or weather changed", "somebody called", "did the same for long"];
 const HEAD = 5; // numbers before those of the reasons
 const EACH = 3;
 const SAME = 0.04; // closer than that to what is usual, there is neither more nor less of it
@@ -83,17 +83,16 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
 /** What there is to read for somebody at `at`, a goal by its number. */
 export function because(told, { at, ordered, carried }) {
-  if (carried) return [el("p", {}, "Their mother carries them, so they choose nothing now.")];
-  if (ordered) return [el("p", {}, "You asked for it. Their own brain did not choose this.")];
-  if (!told) return [el("p", {}, "They have not chosen anything yet.")];
+  if (carried) return [el("p", {}, "Their mother carries them.")];
+  if (ordered) return [el("p", {}, "You asked for it.")];
+  if (!told) return [el("p", {}, "Nothing chosen yet.")];
   const joined = told.goal === goal("Go along");
-  if (told.goal !== at && !joined) return [el("p", {}, "Their brain did not choose this. What set it off can't be told.")];
+  if (told.goal !== at && !joined) return [el("p", {}, "Not their choice. We can't tell why.")];
   const { chance, other, others, pro, con } = told;
-  const line = ({ text, without }, kind) => el("li", { class: kind }, el("span", {}, capital(text)), el("small", {}, `${percent(without)} without`), el("i", {}, el("i", { style: `width: ${100 * without}%` })));
+  const line = ({ text, without }, kind) => el("li", { class: kind }, el("span", {}, capital(text)), el("small", {}, percent(without)), el("i", {}, el("i", { style: `width: ${100 * without}%` })));
   const lines = [...pro.map((r) => line(r, "for")), ...con.map((r) => line(r, "against"))];
-  const sure = chance >= 0.6 ? "They were fairly sure" : chance >= 0.25 ? "It could have gone another way" : "One of many things they might have done";
   return [
-    el("p", {}, `${sure}: ${percent(chance)} for this${others >= 0.03 ? `, ${percent(others)} for “${GOALS[other][0].toLowerCase()}”` : ""}.${lines.length ? " What weighed most, and how likely it would have been without:" : ""}`),
-    lines.length ? el("ul", { style: `--was: ${100 * chance}%` }, ...lines) : el("p", {}, "No single thing decided it."),
+    el("p", {}, `${percent(chance)} likely${others >= 0.03 ? `. Next: ${GOALS[other][0].toLowerCase()}, ${percent(others)}` : ""}`),
+    lines.length ? el("ul", { style: `--was: ${100 * chance}%` }, el("li", { class: "head" }, el("span", {}, "Because"), el("small", {}, "without it")), ...lines) : el("p", {}, "No single reason."),
   ];
 }

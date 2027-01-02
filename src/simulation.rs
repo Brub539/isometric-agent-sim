@@ -159,13 +159,14 @@ pub struct World {
     /// Villages send people to bring ripe grain from the fields to the store. CARRIES=0: everybody brings in their own.
     pub sends_carriers: bool,
     /// How work is passed on, see world/calls.rs: news of it goes from one to the next; people ask each other by name; the village's work
-    /// goes before small wants; nobody gets up for a trifle; and the village feeds those who work for it. PASSES=0 turns all of it off,
-    /// and NEWS, HAILS, FIRST, STEADY and FEEDS with 0 or 1 a part.
+    /// goes before small wants; nobody gets up for a trifle; the village feeds those who work for it; and whoever is at work for the village stops
+    /// for a real danger or need only. PASSES=0 turns all of it off, and NEWS, HAILS, FIRST, STEADY, FEEDS and ONWARD with 0 or 1 a part.
     pub news: bool,
     pub hails: bool,
     pub village_first: bool,
     pub steady: bool,
     pub feeds_workers: bool,
+    pub carries_on: bool,
     /// For trials: how often somebody was asked, that in place of whoever stopped, how often they came, how often
     /// somebody went of itself, and how often somebody idle got up for news.
     pub passed: [u32; 5],
@@ -188,6 +189,8 @@ pub struct World {
     pub miners: bool,
     pub guards: bool,
     pub kettles: bool,
+    /// A mine brings ironworks with it, its iron goes to the smithy, and whoever is called stays at that work. IRONWORK=0: as before.
+    pub ironwork: bool,
     /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
     pub lasting: bool,
     pub has_cores: bool,
@@ -345,6 +348,8 @@ pub struct World {
     pub calls_people: bool,
     pub by_person: bool,
     pub heirs: bool,
+    /// Every planner runs its side: offers its work, calls people for it, and is judged by what gets done.
+    pub sides: bool,
     /// What every village opens first, for trials: FIRST_WAY=3.
     pub first_way: Option<usize>,
     /// Nobody takes the place of a head planner who lives, for trials.
@@ -467,6 +472,8 @@ impl World {
             village_first: in_passes("FIRST"),
             steady: in_passes("STEADY"),
             feeds_workers: in_passes("FEEDS"),
+            // Off for now: islands with many wolves died out with it. ONWARD=1 turns it on.
+            carries_on: told("ONWARD", "1") && in_passes("ONWARD"),
             passed: [0; 5],
             brings_in: !told("BRINGS", "0"),
             yields: setting("YIELD").and_then(|v| v.parse().ok()).unwrap_or(GRAIN_YIELDS),
@@ -481,6 +488,7 @@ impl World {
             calls_people: !told("CALLS", "0"),
             by_person: !told("PERSON", "0"),
             heirs: !told("HEIRS_OF", "0"),
+            sides: !told("SIDES", "0"),
             sure_heads: false,
             first_way: setting("FIRST_WAY").and_then(|v| v.parse().ok()),
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
@@ -488,6 +496,7 @@ impl World {
             facts: usual_facts(),
             lasting: !told("LASTING", "0"),
             miners: !told("MINERS", "0"),
+            ironwork: !told("IRONWORK", "0"),
             guards: !told("MINERS", "0") && !told("GUARDS", "0"),
             kettles: told("KETTLES", "1"),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),

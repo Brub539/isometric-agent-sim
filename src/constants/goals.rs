@@ -415,6 +415,7 @@ pub const PATIENCE: [f64; 2] = [30.0, 110.0];
 pub const LINGERS: f64 = 0.4;
 pub const FIGHTS_ON: f64 = 0.15;
 pub const HIRED_STAYS: f64 = 3.0;
+pub const HELD_STAYS: f64 = 8.0;
 /// Ticks for which one does not try again what could not be done.
 pub const GIVES_UP: i32 = 60;
 /// Tiles from which the most timid and the boldest take fright at a hunter.
