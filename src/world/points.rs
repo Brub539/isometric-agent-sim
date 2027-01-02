@@ -38,10 +38,14 @@ impl World {
         }
     }
 
+    /// The steps that village v has chosen and that take one of its places. What all have from the start takes none.
+    fn steps_in_place(&self, v: usize) -> impl Iterator<Item = usize> + '_ {
+        (0..N_OPENINGS).filter(move |&k| !OPENINGS[k].free && OPENINGS[k].makes.is_none() && self.villages.ways[v] >> k & 1 == 1)
+    }
+
     /// How many steps village v can have, and how many it has.
     pub fn places_of(&self, v: usize) -> (usize, usize) {
-        let counts = |&k: &usize| !OPENINGS[k].free && OPENINGS[k].makes.is_none() && self.villages.ways[v] >> k & 1 == 1;
-        let has = (0..N_OPENINGS).filter(counts).count();
+        let has = self.steps_in_place(v).count();
         let most = if self.any_steps { N_OPENINGS } else { self.villages.places[v].max(STEPS_AT_MOST[0] as i32) as usize };
         (most, has)
     }
@@ -165,7 +169,7 @@ impl World {
 
     /// Once all places are taken a village can still give up a step for a far better one, and pays twice for that.
     fn would_swap(&self, v: usize, all: &[(usize, f64, usize)], i: usize, who: Person, have: f64) -> Option<InMind> {
-        let has: Vec<usize> = (0..N_OPENINGS).filter(|&k| self.villages.ways[v] >> k & 1 == 1).collect();
+        let has: Vec<usize> = self.steps_in_place(v).collect();
         if has.len() < self.places_of(v).0 {
             return None;
         }

@@ -51,6 +51,22 @@ fn a_village_can_have_only_so_many_steps() {
 }
 
 #[test]
+fn what_all_have_from_the_start_is_never_given_up_for_a_step() {
+    let (mut w, v, head) = paying();
+    // Nobody is ill, so nothing that it has is worth less to it than its cooking pots, and it badly needs a granary.
+    let have = 1 << POTS_WAY | 1 << TOWER_WAY | 1 << GUARDS_WAY;
+    (w.villages.ways[v], w.villages.chose[v], w.villages.lore[v]) = (have, 2, 1000.0);
+    (w.villages.stage[v], w.villages.places[v]) = (1, 2);
+    w.agents.lived.iter_mut().for_each(|l| {
+        l.fill(0.0);
+        (l[T_SPOILS], l[T_EMPTY], l[T_ROBBERS]) = (0.9, 0.9, 0.1);
+    });
+    assert_eq!(w.places_of(v), (2, 2));
+    let swap = w.has_in_mind(head, v, ANYBODY, false).and_then(|m| m.gives_up);
+    assert_eq!(swap, Some(GUARDS_WAY));
+}
+
+#[test]
 fn the_patient_save_for_a_deeper_step_and_the_bold_take_what_they_can_have() {
     let (mut w, v, head) = paying();
     (w.villages.ways[v], w.villages.chose[v]) = (1 << TOWER_WAY, 1);

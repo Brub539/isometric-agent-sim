@@ -21,7 +21,7 @@ There are three brains, from three different starts. They learned on earlier bui
 | **Trained brains**, mean of three | **168** | **165** | **163** | **163** |
 | Each of the three | 179, 161, 165 | 177, 161, 158 | 171, 165, 152 | 173, 161, 156 |
 
-Counting all sizes the same, that is almost twice as many as with the rules (165 against 85). One version earlier it was 184 against 86: in the first year fewer children are born now, since people are home by dark and mind the way. Even people who choose by lot are 44, where they were 11 before a body needed half as much food and water. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
+Counting all sizes the same, that is almost twice as many as with the rules (165 against 85). One version earlier it was 184 against 86. About half of that drop comes from the new people and half from the new world: the people of before, put into this same world, reach 174. Even people who choose by lot are 44, where they were 11 before a body needed half as much food and water. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: it ends before the second winter, in which many people starve, see below.
 
@@ -164,6 +164,8 @@ With them came seven rules, each counted by itself before they were joined:
 - **Fields:** a village may keep 10 at the start and up to 40 with all steps of better farming.
 - **Protected fields:** the last of those steps. Stone walls, straw mats and dung keep six beds green in winter. On islands where larger villages were given it, 55% fewer starved in the second winter, but over four years as many did. Few villages get that far: 4 of 20 after four years.
 
+**Over four years far more live than one version before.** On 12 islands of 128 tiles, the first half of a count that is still going on, 1,219 people are alive on average in the third year and 993 in the fourth, where the same islands had 417 and 269. That makes 724 more in the fourth year, give or take 80. None died out, and the emptiest had 190 people at its lowest. This counts the new people and all new rules together, so it doesn't say which of them did it.
+
 These are rules that weigh, not something learned. `WAY=0`, `ONWARD=0`, `FAMILIES=0`, `HOURS=0`, `POINTS=0` and `COVERS=0` turn them off, and most can be switched under **World** on the page.
 
 ### What they have learned
@@ -172,25 +174,26 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 42% | 70% | 11% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.1% | 40% | 5% | 3 of 3 |
-| Tired | lie down to sleep | 15% | 27% | 8% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 10% | 25% | 6% | 3 of 3 |
-| One's own child is hungry | give it food | 6% | 14% | 7% | 2 of 3 |
+| Hungry | eat, or go for food | 43% | 68% | 11% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.4% | 49% | 5% | 3 of 3 |
+| Tired | lie down to sleep | 16% | 28% | 6% | 3 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 6% | 25% | 6% | 3 of 3 |
+| One's own child is hungry | give it food | 5% | 22% | 7% | 3 of 3 |
+| A stranger is hungry | give them food | 4% | 13% | 7% | 1 of 3 |
 
-Where only two of the three learned something, the numbers are those two's. In daily life all three also make a new tool when theirs is blunt.
+Where only one of the three learned something, the numbers are that one's. Feeding one's child got clearer with the last two lessons: before them it was 14%, and two of three. In daily life all three also make a new tool when theirs is blunt.
 
-**Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt, giving food to strangers who are hungry. People do most of them, but not clearly more when it matters. Hunting looks learned in `isosim moments`, where nobody hunts on a full stomach, but that is the rule and not the brain. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
+**Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt. People do most of them, but not clearly more when it matters. Hunting looks learned in `isosim moments`, where nobody hunts on a full stomach, but that is the rule and not the brain. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
 
 ### What doesn't work yet
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Winters bring famine.** Islands fill much faster than their stores: 887 people on day 10 become 554 by day 12, and 272 after four years. Before this version there were fewer people all along, and villages shrank slowly, since too few children were born. What is being tried next is that couples go by the food that is stored for winter.
-- **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Few people are specialists.** In the fourth year 5 of 100 grown people were masons, 11 carried and 2 were smiths, counted one version before this. Seven villages in ten had a smithy then, but no more people an iron tool for it. Skills on the page shows what each trade lacks.
+- **Winters bring famine.** The second winter no longer shrinks most islands, but the third takes 41 of 100 people (1,490 on day 16, 881 on day 18) and the fourth 31, on the same 12 islands. People multiply faster than their stores. What is being tried next is that couples go by the food that is stored for winter.
+- **Learning from one's own luck doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores. Only the two lessons in which the whole village counts moved them to tend fields and feed each other, and even those leave more village work unfinished.
+- **Few people are specialists.** In the fourth year 5 of 100 grown people were masons, 11 carried and 2 were smiths, counted two versions before this. Seven villages in ten had a smithy then, but no more people an iron tool for it. Skills on the page shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
-- **Nobody mines or burns charcoal by their own choice.** Villages send miners now, and 15 in 100 grown people carry an iron tool, but most ore stays at the mine, and thirst ends many trips.
+- **Nobody mines or burns charcoal by their own choice.** Villages send miners, but only 28 in 100 villages have a mine since they have to choose what they spend on, and there is less iron.
 - **Many doors stay broken.** After four years 44% of finished homes had a broken door before there were maintainers. With them it is about 3 in 10 in the second week, and it hasn't been counted over years.
 - **Fires still take homes.** About one burning home in sixteen gets water, and from one person each. Ten people who are told to save about half of a hut.
 - **Wild animals still die out on some islands.** People hunt only when they are hungry (`SPARES=0` lifts that). After three years all four kinds are left on 43 of 48 islands, and on 36 without this rule and without animals that fight back. Without people they last everywhere.
