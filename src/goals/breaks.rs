@@ -67,10 +67,12 @@ impl World {
         // Whoever was sent goes on until one is really close.
         let bold = if self.miners && self.agents.sent[i] { 1.0 } else { self.agents.bold[i] };
         let reach = between(FRIGHT, bold).min(self.sight());
+        // One that lies full in the grass, or that is after a deer, is no reason to drop what the village waits for.
+        let held = self.is_held(i);
         let mut there = false;
         self.game_near.each(self.agents.x[i], self.agents.y[i], reach, |a| {
             let live = self.is_dangerous(a) && self.animals.food[a] > 0.0;
-            there |= live && self.gap2(i, a) <= reach * reach;
+            there |= live && self.gap2(i, a) <= reach * reach && (!held || self.is_after_people(a));
         });
         there && !self.safe(i, false)
     }
@@ -119,9 +121,10 @@ impl World {
         let a = &self.agents;
         // Somebody who helps itself in one's field is no reason to leave a chore half done.
         // Whoever was sent to the mine stays at it, but for real danger.
-        let stays = self.miners && a.sent[i];
-        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays && !self.keeps_up(i) {
-            if stays && !self.is_below(i) {
+        let (sent, duty) = (self.miners && a.sent[i], self.is_on_duty(i));
+        let stays = sent || duty;
+        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays && !self.keeps_up(i) && !self.is_held(i) {
+            if sent && !self.is_below(i) {
                 self.beset(i);
             }
             self.startled[0] += (self.agents.job[i] >= 0) as u32;
@@ -171,26 +174,31 @@ impl World {
         // not, and whoever feels sick stops eating: those who ate on died of it.
         let at_table = matches!(a.goal[i], MEAL | WATER | COLLECT);
         let at_work = self.steady && self.is_at_work(i);
+        let held = self.is_held(i);
         let digs = matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
-        let waits = |k: usize, new: u32| new == 1 && self.steady && (at_table && matches!(k, 0 | 1 | 3 | 5) || at_work && k == 5);
+        let waits = |k: usize, new: u32| new == 1 && self.steady && (at_table && matches!(k, 0 | 1 | 3 | 5) || at_work && k == 5 || held && k == 3);
         // Only thirst is heeded in time by whoever guards, or is still on the way: it kills within a day.
-        let thirsts = stays && (a.goal[i] == GUARD || !self.is_below(i));
+        // And whoever has coal or ore on its shoulder for the smithy brings it there first.
+        let laden = duty && a.goal[i] == SMITH && a.load[i] >= 0.5 && (a.coal[i] || a.ore[i]);
+        let thirsts = stays && !laden && (a.goal[i] == GUARD || !self.is_below(i));
         for k in 0..NEEDS {
             let (old, new) = (was >> (3 * k) & 7, now >> (3 * k) & 7);
             // Whoever was sent somewhere does not turn back at the first pang.
             if new > old && waits(k, new) {
                 continue;
             }
-            if new > old && (new > 1 || !a.sent[i] || k == 1 && thirsts) {
+            if new > old && (new > 1 || !(a.sent[i] || duty) || k == 1 && thirsts) {
                 return Some(IN_NEED);
             }
             // What got better can get worse again.
             eased = eased & !(7 << (3 * k)) | new << (3 * k);
         }
         self.agents.minds[i] = eased;
-        // Whoever was sent leaves off when it gets dark, and lets the weather be weather.
-        let hour = if stays { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
-        if hour != 0 {
+        // Whoever was sent leaves off when it gets dark, and lets the weather be weather. So does whoever is at work for the village, and
+        // what it bears it brings where it goes before the night.
+        let bears = held && matches!(self.agents.goal[i], CARRY | BRING_WATER);
+        let hour = if bears { 0 } else if stays || held { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
+        if hour != 0 && !laden {
             return Some(NEW_HOUR);
         }
         if (self.tick + i as i32) % LOOKS_UP == 0 && !self.is_below(i) {
@@ -199,13 +207,13 @@ impl World {
             let heeds = if stays || self.has_chores && self.is_at_work(i) || self.steady && (at_table || digs) { 0b0100011 } else { 0b1110011 };
             if new & !old & heeds != 0 {
                 let what = (new & !old & heeds).trailing_zeros() as usize;
-                if stays && what == 0 {
+                if sent && what == 0 {
                     self.beset(i);
                 }
                 self.startled[1 + what] += (self.agents.job[i] >= 0) as u32;
                 return Some(STARTLED);
             }
-            if new >> 2 & 3 > old >> 2 & 3 {
+            if new >> 2 & 3 > old >> 2 & 3 && !(held && new >> 2 & 3 == 1) {
                 return Some(CALLED);
             }
             self.agents.minds[i] = self.agents.minds[i] & ((1 << ALARMS) - 1) | new << ALARMS;
@@ -233,7 +241,13 @@ impl World {
             near && a.wants[j] == WOOING - 1 && a.meets[j] == a.uid[i] && a.goal[i] != COURT
         });
         // Whoever was sent to work is not courted away from it.
-        courted && !(self.miners && a.sent[i] && a.goal[i] != GUARD) || a.helped[i] >= 0
+        courted && !(self.miners && a.sent[i] && a.goal[i] != GUARD || self.is_on_duty(i)) || a.helped[i] >= 0 && !self.is_held(i)
+    }
+
+    /// Is i at work for its village, where only a real danger or need makes it stop? What others took from it, a first yawn, a storm, a
+    /// child that whimpers and a gift wait until the piece is done.
+    fn is_held(&self, i: usize) -> bool {
+        self.carries_on && self.agents.job[i] >= 0
     }
 
     /// Ticks for which i stays with something before it asks itself whether to go on.
@@ -244,9 +258,12 @@ impl World {
             NAP => return i32::MAX,
             MINE | SHORE_UP | LAY_TRACK if a.job[i] >= 0 || a.sent[i] => return i32::MAX,
             GUARD if self.miners && a.sent[i] => return i32::MAX,
+            _ if self.is_on_duty(i) => return i32::MAX,
             IDLE | VISIT => long * LINGERS,
             ATTACK | RAID => long * FIGHTS_ON,
             // Who is hired walks to the work and back again before asking whether to go on.
+            // And who works for the village for as long as it takes, unless nothing comes of it at all.
+            _ if self.is_held(i) => long * HELD_STAYS,
             _ if a.job[i] >= 0 || self.has_chores && a.chore[i] >= 0 && self.at_chore(i) => long * HIRED_STAYS,
             _ => long,
         };

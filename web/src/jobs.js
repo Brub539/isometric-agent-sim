@@ -21,18 +21,18 @@ const WANTED = [
   ["Put out a fire", "It can't wait for its turn.", (what) => kinds("Put out a fire").includes(what)],
   ["Keep the store", "From there the steward sees what is missing.", (what) => what === GUARD],
   ["Bury the dead", "The dead make others ill.", (what) => kinds("Bury in an animal", "Bury the dead").includes(what)],
-  ["Tend fields, bring food in", "Food comes before buildings.", (what, whom, good) => what === goal("Tend plants") || (what === CARRY && good === FOOD)],
-  ["Mend doors and homes, put things away", "The maintainers see to it, broken doors first.", CHORE],
+  ["Tend fields", "Food comes before buildings.", (what, whom, good) => what === goal("Tend plants") || (what === CARRY && good === FOOD)],
+  ["Mend and tidy", "The maintainers see to it, broken doors first.", CHORE],
   ["Mend the store", "Without its store there is no village.", (what, whom) => what === HOME && whom < 0],
-  ["Make barrels for food", "Food that is left over would spoil.", (what) => what === goal("Barrel")],
-  ["Build huts for those without", "Some families have no roof.", (what, whom) => what === HOME && whom >= 0],
-  ["Village buildings, charcoal, iron", "Only while people are well fed.", (what) => kinds("Raise a village building", "Burn charcoal", "Log drum", "Iron edge").includes(what)],
-  ["Bring wood, stone and the like", "Somebody near has run short of it.", (what, whom, good) => (what === CARRY && good !== FOOD) || kinds("Firewood", "Bring stone", "Bring ore").includes(what)],
-  ["Put water by the walls", "To have it there when something burns.", (what) => what === goal("Bring water")],
+  ["Make barrels", "Food that is left over would spoil.", (what) => what === goal("Barrel")],
+  ["Build huts", "Some families have no roof.", (what, whom) => what === HOME && whom >= 0],
+  ["Village buildings", "Only while people are well fed.", (what) => kinds("Raise a village building", "Burn charcoal", "Log drum", "Iron edge").includes(what)],
+  ["Bring wood and stone", "Somebody near has run short of it.", (what, whom, good) => (what === CARRY && good !== FOOD) || kinds("Firewood", "Bring stone", "Bring ore").includes(what)],
+  ["Store water", "To have it there when something burns.", (what) => what === goal("Bring water")],
   ["Plant trees", "Wood near the store is running out.", (what) => what === goal("Plant trees")],
-  ["Build in stone, raise walls", "Once nothing above is missing.", (what) => kinds("Set stone", "Raise a wall").includes(what)],
+  ["Build walls", "Once nothing above is missing.", (what) => kinds("Set stone", "Raise a wall").includes(what)],
   ["Mine ore", "While people are well fed, one in ten is sent.", (what) => MINING.includes(what), (what) => MINING.includes(what)],
-  ["Guard the miners", "Only after trouble on the way to a mine: one goes along with up to three of them.", () => false, (what, job) => what === GUARD && job < 0],
+  ["Guard the miners", "Only after trouble on the way to a mine.", () => false, (what, job) => what === GUARD && job < 0],
 ];
 
 const IDLE = "No trade yet";
@@ -75,21 +75,21 @@ export function aboutJobs(now, { grown, people, missing, village, wanted, plan }
       "details",
       { open: open.has(t) ? "" : undefined, ontoggle: () => (box.open ? open.add(t) : open.delete(t)) },
       el("summary", {}, `${all.length} ${t < 0 ? "without a trade" : many(name, all.length).toLowerCase()}`, masters && el("i", {}, `${masters} ${masters === 1 ? "master" : "masters"}`),
-        el("small", {}, doing.slice(0, 3).map(([does, who]) => `${who.length} ${ofMany(does)}`).join(", ") + (doing.length > 3 ? " and more" : ""))),
+        el("small", {}, doing.slice(0, 1).map(([does, who]) => `${who.length} ${ofMany(does)}`).join(", ") + (doing.length > 1 ? "…" : ""))),
       el("ul", {}, ...doing.flatMap(([does, who]) => who.map((i) => el("li", {}, el("button", { onclick: () => follow(i) }, fullName(now, i), el("small", {}, does)))))),
     );
     return box;
   };
-  const stands = ({ offers, at, free }) => (offers ? [at && `${at} at work`, free && `${free} to take`].filter(Boolean).join(", ") || "the steward is away" : "nothing now");
+  const stands = ({ offers, at, free }) => (offers ? [at && `${at} at work`, free && `${free} open`].filter(Boolean).join(", ") || "steward away" : "–");
   return [
-    el("h2", {}, `Who does what, of ${grown} grown`),
+    el("h2", {}, `${grown} grown-ups`),
     ...people.map(fold),
-    missing.length > 0 && el("p", { class: "missing" }, el("b", {}, "Nobody is a: "), missing.join(", ")),
-    el("h2", {}, "What the village wants done, first things first"),
-    plan && el("p", {}, el("b", {}, "It is setting up: "), plan),
+    missing.length > 0 && el("p", { class: "missing" }, el("b", {}, "Missing: "), missing.join(", ")),
+    el("h2", {}, "Wanted, first to last"),
+    plan && el("p", {}, el("b", {}, "Next: "), plan),
     village
-      ? el("ol", { class: "wanted" }, ...wanted.map((one) => el("li", { class: one.offers ? undefined : "none" }, el("span", {}, one.name, el("i", {}, one.why)), el("small", {}, stands(one)))))
-      : el("p", {}, "No store yet, so nobody hands out work. Everybody does what seems best to them."),
+      ? el("ol", { class: "wanted" }, ...wanted.map((one) => el("li", { class: one.offers ? undefined : "none" }, el("span", { title: one.why }, one.name), el("small", {}, stands(one)))))
+      : el("p", {}, "No store yet, so no work is offered."),
   ].filter(Boolean);
 }
 

@@ -74,7 +74,7 @@ function hull(n) {
 }
 
 /** All that a hull of this length can have. The shader leaves out what it has not. */
-function boat(n) {
+export function boat(n) {
   const solid = hull(n);
   const wide = halfWide(n);
   const rim = 0.17 + 0.03 * n ** 0.5;
@@ -405,7 +405,7 @@ export function aboutBoat(now, b) {
   const v = now.boats;
   const part = (k) => v.parts[b * KINDS + k];
   const some = (n, one, many = `${one}s`) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
-  if (part(HULL) < 1) return [`A boat being built, ${Math.round(100 * v.begun[b])}% done`, `Belongs to ${named(now, v.whose[b])}`];
+  if (part(HULL) < 1) return [`Boat, ${Math.round(100 * v.begun[b])}% built`, `Of ${named(now, v.whose[b])}`];
   const made = [part(HULL) > 1 ? `${part(HULL)} hull lengths` : null, ...some(part(MAST), "sail"), ...some(part(BENCH), "rowing bench", "rowing benches"), ...some(part(HOLD), "hold"), ...some(part(ROOF), "cabin")].filter(Boolean);
   const goods = [];
   const lot = (k) => v.lots[b * 3 + k];
@@ -419,11 +419,11 @@ export function aboutBoat(now, b) {
   if (lot(SALT) > 0.05) goods.push(`salt${casks.salt ? " in a barrel" : ""}`);
   goods.push(...some(casks.food - filled, "empty barrel"));
   for (const [of, name] of [["wood", "wood"], ["stone", "stone"], ["ore", "ore"]]) if (v[of][b] > 0.05) goods.push(`${v[of][b] < 1.5 ? "a load" : `${Math.round(v[of][b])} loads`} of ${name}`);
-  const lines = [`${part(HULL) > 2 ? "Ship" : "Boat"}${made.length ? ` with ${made.join(", ")}` : ""}`, v.whose[b] ? `Belongs to ${named(now, v.whose[b])}` : "Belongs to nobody any more"];
+  const lines = [`${part(HULL) > 2 ? "Ship" : "Boat"}${made.length ? ` with ${made.join(", ")}` : ""}`, v.whose[b] ? `Of ${named(now, v.whose[b])}` : "Nobody's"];
   lines.push(goods.length ? `Carries ${goods.join(", ")}` : "Empty");
   if (v.crew[b] > 0) lines.push(`${v.crew[b]} aboard${v.lines_were[b] > 0 ? ", fishing" : ""}`);
-  else if (!v.tied[b]) lines.push("Drifts: nobody tied it up");
+  else if (!v.tied[b]) lines.push("Adrift");
   if (v.water[b] > 0.15) lines.push(`${Math.round(100 * v.water[b])}% full of water`);
-  if (v.sound[b] < 0.5) lines.push("Its planks are worn");
+  if (v.sound[b] < 0.5) lines.push("Worn");
   return lines;
 }

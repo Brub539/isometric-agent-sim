@@ -256,6 +256,9 @@ function part(kind, edges, covered, stone) {
   return solid;
 }
 
+/** One part as if it stood alone, with a door in front and windows: for the development map. */
+export const room = (kind) => part(kind, kind === HALL ? [["d"], "w", ["", ""], "w"] : [["d"], "w", ["w"], "w"], false, false);
+
 // Where the village core stands in each room, from its middle.
 const CORE_AT = { [HALL]: [1.48, 0.62], [OFFICE]: [0.62, 0.62], [STOREROOM]: [-0.05, -0.2], [WORKSHOP]: [-0.66, 0.3], [CELLAR]: [0.1, 0.1], [VAULT]: [0.1, 0.1], [LOFT]: [0, 0.4], [WATCH]: [0, 0] };
 /** The village core: a carved stone with a light in it, on a plinth, with a band in the colour of the village. */

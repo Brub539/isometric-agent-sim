@@ -13,7 +13,7 @@ const BEHIND = 0.78; // tiles that a sledge is behind the animal
 const [WOOD, PALE, DARK, IRON, STRAW] = ["#a97c4f", "#c49a68", "#6f5038", "#4b4a4c", "#e0c06a"];
 
 /** An ard: a share, a beam to the yoke and a stilt to hold it by. The yoke lies across the animal's shoulders, and whoever holds it walks behind. */
-function plow() {
+export function plow() {
   const solid = new Solid().rod([0, 0.52, 0.02], [0, 0.06, 0.34], [0.022, 0.032], WOOD, { sides: 6 });
   solid.rod([-0.09, 0.52, 0.02], [0.09, 0.52, 0.02], [0.018, 0.018], DARK, { sides: 5 });
   solid.rod([0, 0.12, 0.3], [0, 0.27, 0.5], [0.03, 0.024], PALE, { sides: 6 }).rod([-0.19, 0.27, 0.5], [0.19, 0.27, 0.5], [0.02, 0.02], DARK, { sides: 5 });

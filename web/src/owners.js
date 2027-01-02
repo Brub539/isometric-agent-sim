@@ -40,9 +40,9 @@ const list = (all) => (all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${al
 /** How long food lasts one grown person, to read. */
 export function lasts(biomass) {
   const days = biomass / MEAL_A_DAY;
-  if (days >= 1.75) return `food for ${Math.round(days)} days`;
-  if (days >= 0.75) return "food for a day";
-  return days >= 0.3 ? "food for half a day" : "a bite of food";
+  if (days >= 1.75) return `${Math.round(days)} days of food`;
+  if (days >= 0.75) return "a day of food";
+  return days >= 0.3 ? "half a day of food" : "a bite of food";
 }
 
 /** The weapons in some rows of those that lie about. */
@@ -70,21 +70,21 @@ export function belongings(now, house) {
 
 /** Who may come in, to read. */
 function door(now, h) {
-  if (now.strength[h] < HUT) return "No door: anyone can walk in.";
-  if (now.door[h] <= 0) return "The door is broken: anyone can walk in.";
-  return "The door is shut to strangers.";
+  if (now.strength[h] < HUT) return "none";
+  if (now.door[h] <= 0) return "broken";
+  return "shut";
 }
 
 /** How many people have set out to put out a fire somewhere on the island, to read. */
 function helpers(now) {
   const all = now.uid.reduce((n, _, i) => n + (now.energy[i] > 0 && now.aim[i] === goal("Put out a fire")), 0);
-  return all ? `${some(all, "person is", "people are")} on the way to a fire or fighting one` : "nobody is coming to put it out";
+  return all ? `${all} on the way` : "nobody is coming";
 }
 
 /** What there is to say about home h: a name and some lines, each a label and what stands beside it. */
 export function aboutHome(now, h, hour) {
   const t = now.house[h];
-  if (now.owner[h] < 0) return { name: "Empty home", house: -1, lines: [["Owner", "Nobody. Whoever moves in has it."]] };
+  if (now.owner[h] < 0) return { name: "Empty home", house: -1, lines: [["Owner", "nobody"]] };
   const house = now.housed[h];
   const theirs = belongings(now, house);
   const lives = theirs.people.filter((i) => now.dwells[i] === t);
@@ -92,17 +92,17 @@ export function aboutHome(now, h, hour) {
   const small = lives.length - grown.length;
   const people = [...grown.map((i) => `${person(now.uid[i])} (${Math.floor(now.age[i] / LIFE_YEAR)})`), ...(small ? [some(small, "child", "children")] : [])];
   const lines = now.blaze[t] > 0 ? [["On fire", helpers(now)]] : [];
-  lines.push(["Lives here", people.length ? list(people) : "nobody right now"]);
+  lines.push(["Lives here", people.length ? list(people) : "nobody now"]);
   const inside = [];
   if (now.pile_look[t] >= 0) inside.push(lasts(now.pile[t]));
-  if (now.wood?.[h] >= 1) inside.push(`${Math.floor(now.wood[h])} of ${WOODPILE} loads of firewood`);
+  if (now.wood?.[h] >= 1) inside.push(`${Math.floor(now.wood[h])} firewood`);
   if (now.barrels?.[h] >= 1) inside.push(some(Math.floor(now.barrels[h]), "barrel"));
   if (now.kettle?.[h] > 0) inside.push("a copper kettle that boils the poison out of food");
   const ore = now.lying?.filter(([at, , loads]) => at === t && loads >= 1) ?? [];
   for (const [, rock, loads] of ore) inside.push(some(Math.floor(loads), `load of ${ROCKS[rock][0].toLowerCase()}`, `loads of ${ROCKS[rock][0].toLowerCase()}`));
   const k = now.arms ? now.arms.tile.findIndex((at, row) => at === t && weapons(now.arms, row)) : -1;
   if (k >= 0) inside.push(weapons(now.arms, k));
-  lines.push(["Inside", inside.length ? list(inside) : "no stores"]);
+  lines.push(["Inside", inside.length ? list(inside) : "nothing"]);
   const more = [];
   if (theirs.homes.length > 1) more.push(some(theirs.homes.length - 1, "home"));
   if (theirs.walls.length) more.push(some(theirs.walls.length, "piece of wall", "pieces of wall"));
@@ -111,16 +111,16 @@ export function aboutHome(now, h, hour) {
   const lying = theirs.arms.filter((row) => now.home[now.arms.tile[row]] < 0);
   if (lying.length) more.push(`${weapons(now.arms, ...lying)} on the ground`);
   if (more.length) lines.push(["Also theirs", list(more)]);
-  if (theirs.thieves.length) lines.push(["Stolen", `${list(theirs.thieves.map((i) => fullName(now, i)))} ${theirs.thieves.length > 1 ? "have" : "has"} some of their food`]);
+  if (theirs.thieves.length) lines.push(["Stolen", `food, by ${list(theirs.thieves.map((i) => person(now.uid[i])))}`]);
   const away = now.tick - now.kept[h];
   const left = Math.ceil((24 * (GIVEN_UP - away)) / DAY);
-  if (away > DAY / 8) lines.push(["Left alone", left > 0 ? `since ${hour(now.kept[h])}. If nobody comes back in ${left} h, anyone can have it.` : "for a day. Anyone can have it now."]);
+  if (away > DAY / 8) lines.push(["Left alone", left > 0 ? `since ${hour(now.kept[h])}, free in ${left} h` : "free to take"]);
   lines.push(["Door", door(now, h)]);
   return { name: `The ${family(house)} family`, house, lines };
 }
 
 const TAME = 0.5; // how calm an animal is that is used to people, as in the engine
-const LIVES = { [WOLF]: "Hunts boars, cattle and now and then people", [SNAKE]: "Eats mice, and kills wolf cubs" };
+const LIVES = { [WOLF]: "Hunts boars, cattle and people", [SNAKE]: "Eats mice, and kills wolf cubs" };
 const GROWN = 400; // ticks after which an animal is grown, as in the engine
 
 /** What animal stands on a tile, or close by, and whose it is, or null. `at`: in tiles. */
@@ -132,37 +132,37 @@ export function aboutAnimal(now, [x, y]) {
   }
   if (best < 0) return null;
   const name = `${now.aage[best] < GROWN ? "Young " : ""}${ANIMALS[now.akind[best]][0]}`;
-  const whose = now.aowner?.[best] >= 0 ? `kept by the ${family(now.aowner[best])} family` : "wild";
+  const whose = now.aowner?.[best] >= 0 ? `of the ${family(now.aowner[best])} family` : "wild";
   if (now.taught?.[best] >= 0.99 && now.aowner[best] >= 0) return [`Ox, ${whose}`, atWork(now, now.aowner[best])];
-  return [`${capital(name.toLowerCase())}, ${whose}`, LIVES[now.akind[best]] ?? (now.acalm?.[best] >= TAME ? "Used to people" : now.acalm?.[best] < 0 ? "Very wary: people have hunted its kind" : "Afraid of people")];
+  return [`${capital(name.toLowerCase())}, ${whose}`, LIVES[now.akind[best]] ?? (now.acalm?.[best] >= TAME ? "Tame" : now.acalm?.[best] < 0 ? "Very wary of people" : "Afraid of people")];
 }
 
 /** What an ox of that family does for it. */
 function atWork(now, house) {
   const p = now.teams ? now.teams.house.indexOf(house) : -1;
   const has = p < 0 ? [] : [now.teams.plow[p] > SOUND && "a plow", now.teams.sledge[p] > SOUND && "a sledge"].filter(Boolean);
-  if (!has.length) return "Has learnt to pull, and there is nothing yet for it to pull";
+  if (!has.length) return "Trained, nothing to pull yet";
   const beds = Math.round(now.teams.plowed[p]);
-  return `Pulls ${list(has)}${beds ? `. ${some(beds, "bed")} plowed so far` : ""}`;
+  return `Pulls ${list(has)}${beds ? `, ${some(beds, "bed")} plowed` : ""}`;
 }
 
 /** What lies or stands on a tile and whose it is, as lines to read, or null. */
 export function aboutTile(now, t) {
-  const whose = (code) => `Belongs to ${named(now, code)}`;
+  const whose = (code) => `Of ${named(now, code)}`;
   if (now.arms) {
     const k = now.arms.tile.findIndex((at, row) => at === t && weapons(now.arms, row));
     if (k >= 0) return [capital(weapons(now.arms, k)), whose(now.arms.whose[k])];
   }
   if (now.blaze[t] > 0) return ["Fire", capital(helpers(now))];
   const b = now.buckets ? now.buckets.tile.findIndex((at, row) => at === t && now.buckets.sound[row] > 0) : -1;
-  if (b >= 0) return [now.buckets.water[b] > 0.05 ? `Bucket, ${Math.round((100 * now.buckets.water[b]) / now.buckets.sound[b])}% full of water` : "Empty bucket", whose(now.buckets.whose[b])];
+  if (b >= 0) return [now.buckets.water[b] > 0.05 ? `Bucket, ${Math.round((100 * now.buckets.water[b]) / now.buckets.sound[b])}% full` : "Empty bucket", whose(now.buckets.whose[b])];
   if (now.pile_look[t] >= 0) return [capital(lasts(now.pile[t])), whose(now.pile_whose[t])];
-  if (now.hay?.[t] >= 12) return [now.hay[t] >= 60 ? "Stack of hay" : "Hay", "Feeds animals when the grass is gone"];
+  if (now.hay?.[t] >= 12) return [now.hay[t] >= 60 ? "Stack of hay" : "Hay", "Winter feed for animals"];
   const k = now.works ? now.works.tile.findIndex((at, row) => at === t && now.works.wood[row] + now.works.stone[row] > 0) : -1;
   if (k < 0) return null;
   const { wood, stone, gate, house, rails } = now.works;
-  if (rails?.[k]) return [gate[k] ? "Gate of a pen" : "Fence of a pen", house[k] >= 0 ? `Made by the ${family(house[k])} family` : "Nobody's"];
-  return [`${gate[k] ? "Fence with a door" : "Wall"}, ${some(Math.ceil(wood[k] + stone[k]), "load")}`, house[k] >= 0 ? `Raised by the ${family(house[k])} family` : "Nobody's"];
+  if (rails?.[k]) return [gate[k] ? "Gate of a pen" : "Fence of a pen", house[k] >= 0 ? `Of the ${family(house[k])} family` : "Nobody's"];
+  return [`${gate[k] ? "Fence with a door" : "Wall"}, ${some(Math.ceil(wood[k] + stone[k]), "load")}`, house[k] >= 0 ? `Of the ${family(house[k])} family` : "Nobody's"];
 }
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
@@ -176,7 +176,7 @@ export function spread(now, land, house) {
 }
 
 /** What a trade is called for whoever learns it, in the order of the engine. */
-const CRAFTS = ["woodwork", "stonework", "ironwork", "fieldwork", "hunting", "carrying", "keeping a store"];
+const CRAFTS = ["woodwork", "stonework", "ironwork", "fieldwork", "hunting", "carrying", "storekeeping"];
 const GIFTED = 0.6; // of 1: from here on a gift is worth telling
 const FEELS = 0.12; // liking and fear below which nobody shows any
 
@@ -194,10 +194,10 @@ function standingOf(now, i, thinks) {
   if (now.trade[i] < 0) {
     const gifts = CRAFTS.map((_, t) => now.gift[CRAFTS.length * i + t]);
     const most = gifts.indexOf(Math.max(...gifts));
-    if (gifts[most] > GIFTED) parts.push(`has a gift for ${CRAFTS[most]}`);
+    if (gifts[most] > GIFTED) parts.push(`gift for ${CRAFTS[most]}`);
   }
   const master = now.master[i] >= 0 ? now.uid.indexOf(now.master[i]) : -1;
-  if (master >= 0) parts.push(`learns ${CRAFTS[now.learns[i]]} from ${person(now.master[i])}`);
+  if (master >= 0) parts.push(`learns from ${person(now.master[i])}`);
   const helpers = [...now.master.keys()].filter((j) => now.master[j] === now.uid[i] && now.energy[j] > 0);
   if (helpers.length) parts.push(`teaches ${list(helpers.map((j) => person(now.uid[j])))}`);
   const counts = [0, 0, 0];
@@ -206,13 +206,13 @@ function standingOf(now, i, thinks) {
   return parts;
 }
 
-/** One line about i: its family and home, and whom it robbed. */
+/** What there is to say about i, in a few short pieces: its family and home, who likes it, and whether it robbed anybody. */
 export function aboutPerson(now, i, thinks) {
   const with_ = now.uid.reduce((n, _, j) => n + (j !== i && now.energy[j] > 0 && now.kin[j] === now.kin[i]), 0);
-  const parts = [with_ ? `${some(with_, "relative")} at home` : "On their own"];
+  const parts = [with_ ? `family of ${with_ + 1}` : "on their own"];
   const h = now.dwells[i] >= 0 ? now.home[now.dwells[i]] : -1;
   if (h < 0 || now.strength[h] <= 0) parts.push("no home");
   parts.push(...standingOf(now, i, thinks));
-  if (now.held[i] > 0 && now.loot[i]) parts.push(`carries food taken from ${named(now, now.loot[i])}`);
-  return parts.join(", ");
+  if (now.held[i] > 0 && now.loot[i]) parts.push("carries stolen food");
+  return parts;
 }

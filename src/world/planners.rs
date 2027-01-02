@@ -5,6 +5,7 @@
 
 use crate::constants::*;
 use crate::simulation::World;
+use crate::world::owners::Whose;
 use crate::world::Kind;
 
 impl World {
@@ -28,7 +29,7 @@ impl World {
             let k = self.agents.called_for[i];
             if k >= 0
                 && self.agents.job[i] >= 0
-                && OPENINGS[k as usize].goals.contains(&self.agents.goal[i])
+                && calling(k as usize).goals.contains(&self.agents.goal[i])
             {
                 self.agents.worked_at[i] = self.tick;
             }
@@ -40,11 +41,17 @@ impl World {
         for v in
             (0..self.villages.len()).filter(|&v| self.villages.number[v] >= 0).collect::<Vec<_>>()
         {
+            if self.sides && self.tick % DAY == 0 {
+                self.judge_sides(v);
+            }
             self.seat_planners(v);
             self.teach_heir(v);
             self.look_after_plan(v);
             self.choose(v);
-            if self.calls_people {
+            self.iron_comes_with_a_mine(v);
+            if self.calls_people && self.sides {
+                self.fill_crews(v);
+            } else if self.calls_people {
                 self.call_people(v);
             }
         }
@@ -88,8 +95,8 @@ impl World {
                 .map(|&c| seen[c])
                 .fold(if side == FAR_SIDE { 0.4 } else { 0.0 }, f64::max)
         };
-        let free =
-            (1..N_PLANNERS).filter(|&side| PLANNERS[side].on && self.villages.seats[v][side] < 0);
+        let free = (1..N_PLANNERS)
+            .filter(|&side| (PLANNERS[side].on || self.sides) && self.villages.seats[v][side] < 0);
         let Some(side) = free.max_by(|&p, &q| press(p).total_cmp(&press(q)).then(q.cmp(&p))) else {
             return;
         };
@@ -250,6 +257,43 @@ impl World {
         self.note(Kind::Chose, self.agents.uid[i], k as i32, self.villages.tile[v] as usize);
     }
 
+    /// Whoever opens a mine for its iron opens what makes something of it too, and gives up no other choice for that.
+    pub fn iron_comes_with_a_mine(&mut self, v: usize) {
+        let w = &self.villages;
+        let shut = (w.ways[v] | w.in_vain[v]) >> IRON_WAY & 1 == 0;
+        if self.ironwork && shut && w.ways[v] >> MINE_WAY & 1 == 1 && self.has_iron_near(v) {
+            self.villages.ways[v] |= 1 << IRON_WAY;
+        }
+    }
+
+    /// Does anybody know of iron around the store of village v, on the ground or behind a way in?
+    pub fn has_iron_near(&self, v: usize) -> bool {
+        let at = self.villages.tile[v] as usize;
+        let kind = (IRONSTONE - FIRST_LODE) as usize;
+        let near = |t: u32| (self.apart(at, t as usize) as f64).sqrt() <= VILLAGE_REACH;
+        self.map.vein[at] >= 0 || self.iron_of(v).is_some() || self.below.doors.iter().any(|d| near(d.tile) && d.finds[0][kind].cell >= 0)
+    }
+
+    /// The tile with iron from below that village v can use: in its smithy, in its store, or the nearest that lies in the open.
+    pub fn iron_of(&self, v: usize) -> Option<usize> {
+        let at = self.villages.tile[v] as usize;
+        let smithy = self.core_of(v, 2).map(|h| self.homes.tile[h] as usize);
+        let there = smithy.into_iter().chain([at]).find(|&t| self.ore_at(IRONSTONE, t) >= 0.5);
+        let free = |whose: Whose| matches!(whose, Whose::Nobody) || whose == Whose::Village(self.villages.number[v]);
+        there.or_else(|| {
+            let lies = self.ore_lying().filter(|&(t, lode, whose)| lode == IRONSTONE && free(whose) && self.home_on(t as usize).is_none());
+            let near = lies.map(|(t, ..)| (self.apart(at, t as usize), t as usize));
+            near.filter(|n| (n.0 as f64).sqrt() <= VILLAGE_REACH).min().map(|n| n.1)
+        })
+    }
+
+    /// Is i at the work that its village has called it for and keeps it fed for? It sees that through, but for real danger or need.
+    pub fn is_on_duty(&self, i: usize) -> bool {
+        let goal = self.agents.goal[i];
+        let Some(way) = usize::try_from(self.agents.called_for[i]).ok().filter(|&k| self.ironwork && k < N_OPENINGS) else { return false };
+        goal == RAISE || OPENINGS[way].goals.contains(&goal) && !matches!(goal, GUARD | SOUND_ALARM)
+    }
+
     /// The core building that village v should raise, finish or mend next: of its plan first, then of its other ways.
     pub(super) fn next_core(&self, v: usize) -> Option<usize> {
         let plan = usize::try_from(self.villages.plan[v]).ok();
@@ -279,8 +323,8 @@ impl World {
         let way = self.agents.called_for[i];
         way >= 0
             && self.agents.village[i] == self.jobs.village[k]
-            && (self.jobs.way[k] == way
-                || OPENINGS[way as usize].goals.contains(&self.jobs.goal[k]))
+            && !self.jobs.upkeep[k]
+            && (self.jobs.way[k] == way || calling(way as usize).goals.contains(&self.jobs.goal[k]))
     }
 
     /// Is i kept fed by its village, since it was called for something or plans for it?
@@ -299,9 +343,19 @@ impl World {
             let Ok(k) = usize::try_from(self.agents.called_for[i]) else { continue };
             let a = &self.agents;
             let idle = self.tick - a.worked_at[i].max(a.called_at[i]) > LET_GO_AFTER;
+            let open = |v: usize| k >= N_OPENINGS || self.has_way(v, k);
             let stays = a.energy[i] > 0.0
-                && a.trade[i] == OPENINGS[k].trade as i8
-                && self.village_of(i).is_some_and(|v| self.has_way(v, k));
+                && if self.sides {
+                    // Whoever lives a little apart for a while, or helps out with something else, still has its calling.
+                    let leads =
+                        self.village_of(i).is_some_and(|v| self.villages.planner[v] == a.uid[i]);
+                    !leads && self.village_of(i).is_none_or(open)
+                } else {
+                    a.trade[i] == calling(k).trade as i8 && self.village_of(i).is_some_and(open)
+                };
+            if self.sides && stays && a.trade[i] != calling(k).trade as i8 {
+                self.agents.trade[i] = calling(k).trade as i8;
+            }
             if idle || !stays {
                 self.agents.called_for[i] = -1;
             }
@@ -310,7 +364,6 @@ impl World {
 
     /// The village calls whoever suits it best for each way that runs, as many as it can do without in the fields.
     fn call_people(&mut self, v: usize) {
-        let Some(head) = self.row_of(self.villages.planner[v]) else { return };
         let a = &self.agents;
         let ours = |i: usize| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.age[i] >= ADULT;
         let full = |i: usize| (a.energy[i] + a.broth[i]) / a.cap[i];
@@ -325,12 +378,25 @@ impl World {
             .filter(|&k| OPENINGS[k].one_of > 0 && self.villages.ways[v] >> k & 1 == 1)
             .find(|&k| {
                 let has = grown.iter().filter(|&&i| a.called_for[i] == k as i8).count() as i32;
-                has < (grown.len() as i32 / OPENINGS[k].one_of).max(1)
+                // One smithy keeps one of them busy.
+                let forges = self.ironwork && k == IRON_WAY && self.way_works(v, k);
+                let one_of = if forges { A_SMITH_FOR } else { OPENINGS[k].one_of };
+                has < (grown.len() as i32 / one_of).max(1)
             })
         else {
             return;
         };
-        let trade = OPENINGS[k].trade;
+        self.calls_for(v, k);
+    }
+
+    /// Calls whoever suits it best for this, a way or a crew. True if somebody came.
+    pub(super) fn calls_for(&mut self, v: usize, k: usize) -> bool {
+        let Some(head) = self.row_of(self.villages.planner[v]) else { return false };
+        let a = &self.agents;
+        let ours = |i: usize| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.age[i] >= ADULT;
+        let full = |i: usize| (a.energy[i] + a.broth[i]) / a.cap[i];
+        let grown: Vec<usize> = (0..a.len()).filter(|&i| ours(i)).collect();
+        let (trade, asks) = (calling(k).trade, calling(k).asks);
         let free = |i: usize| {
             a.called_for[i] < 0
                 && i != head
@@ -341,8 +407,7 @@ impl World {
         };
         // A master of something else is not called away from it, and a planner only to what it looks after.
         let plans = |i: usize| {
-            (1..N_PLANNERS)
-                .any(|side| self.villages.seats[v][side] == a.uid[i] && OPENINGS[k].asks != side)
+            (1..N_PLANNERS).any(|side| self.villages.seats[v][side] == a.uid[i] && asks != side)
         };
         let other = |i: usize| {
             plans(i)
@@ -353,6 +418,14 @@ impl World {
                 + 0.5 * a.gift[i][trade]
                 + 0.3 * (a.trade[i] == trade as i8) as u8 as f64
                 + 0.2 * self.likes(i, head) as f64
+                + if self.sides {
+                    // Whoever is young has long to do it, and whoever keeps a field feeds people with that.
+                    let keeps_field = a.chore[i] == TEND as i32 || a.field_at[i] >= 0;
+                    HAS_LONG_TO_DO_IT * (1.0 - a.age[i] as f64 / STOPS_AT as f64).max(0.0)
+                        - if keeps_field { KEEPS_A_FIELD } else { 0.0 }
+                } else {
+                    0.0
+                }
         };
         let mut all: Vec<(f64, usize)> =
             grown.iter().filter(|&&i| free(i) && !other(i)).map(|&i| (good(i), i)).collect();
@@ -361,11 +434,12 @@ impl World {
         let Some(&(_, i)) =
             all.iter().take(3).find(|&&(_, i)| self.follows_word_of(i, head) >= COMES_WHEN_CALLED)
         else {
-            return;
+            return false;
         };
         self.take_up_trade(i, trade);
         (self.agents.called_for[i], self.agents.called_at[i]) = (k as i8, self.tick);
         self.note(Kind::Called, self.agents.uid[i], k as i32, self.villages.tile[v] as usize);
+        true
     }
 
     /// A sound hut of somebody of village v, whose walls could be of stone, if the village has set out for that: first of those who have
@@ -406,7 +480,14 @@ impl World {
                 | FIREWOOD
                 | GATHER
         );
-        may_wait && self.does_its_duty(i)
+        // A smith whose smithy stands has a trade of its own, and leaves other work to others.
+        let others = matches!(self.agents.goal[i], RAISE | BREAK_IN | BRING_ANIMAL | MINE | GUARD | CARRY | COOPER | HAUL_STONE | HANDIWORK);
+        (may_wait || others && self.has_a_smithy(i)) && self.does_its_duty(i)
+    }
+
+    /// Is i called as a smith, where a pit and a smithy stand?
+    fn has_a_smithy(&self, i: usize) -> bool {
+        self.ironwork && self.agents.called_for[i] == IRON_WAY as i8 && self.village_of(i).is_some_and(|v| self.way_works(v, IRON_WAY))
     }
 
     /// i goes to the work that its village has called it for, as long as its day's work is not done. Nobody has to offer it first: it
@@ -430,14 +511,23 @@ impl World {
         {
             return false;
         }
-        let Some(head) = self.row_of(self.villages.planner[v]) else { return false };
         let board = self.board_of(v);
+        if self.sides {
+            // What is begun comes before anything new.
+            if let Some(job) = self.on_the_board(i, &board) {
+                return self.makes_ready(i) || self.take_job(i, job);
+            }
+            if k >= N_OPENINGS {
+                return false;
+            }
+        }
+        let Some(head) = self.row_of(self.villages.planner[v]) else { return false };
         let Some((goal, t, seam, goods)) = self.duty_of(v, k, &board) else { return false };
         let a = &self.agents;
         if a.failed[i] == goal && self.tick < a.failed_until[i] {
             return false;
         }
-        if self.makes_ready(i) {
+        if self.ironwork && self.eats_at_store(i, v) || self.makes_ready(i) {
             return true;
         }
         let pay = super::council::usual(goal).1;
@@ -465,7 +555,11 @@ impl World {
         k: usize,
         board: &[usize],
     ) -> Option<(u8, usize, i32, Option<(Good, Option<super::goods::Spot>, i32)>)> {
-        self.own_duty(v, k, board).or_else(|| {
+        let own = self.own_duty(v, k, board);
+        if self.sides {
+            return own;
+        }
+        own.or_else(|| {
             // Whoever has nothing to do in its own trade lends a hand with what the village builds.
             let (t, hands) = self.core_work(v)?;
             let there = board
@@ -499,22 +593,29 @@ impl World {
                 Some((h, t)) => self.lacks_work(h).then_some(t),
                 None => self.core_ground(v, c),
             };
-            if let Some(t) = place.filter(|&t| on(RAISE, t) < 2) {
+            if let Some(t) = place.filter(|&t| on(RAISE, t) < if self.ironwork { HANDS_AT_ONE } else { 2 }) {
                 return Some((RAISE, t, -1, None));
             }
         }
         match k {
             IRON_WAY => {
                 let ((pit, by_pit), (smithy, forge)) = at(1).zip(at(2))?;
+                // Nobody forges where there is no roof yet.
+                if self.ironwork && !(self.homes.sound[pit] && self.homes.sound[smithy]) {
+                    return None;
+                }
                 let coal = self.kept_in(pit, Good::Coal) + self.kept_in(smithy, Good::Coal);
-                if coal < 1.0 && self.homes.smolders[pit] <= 0 && on(BURN_COAL, by_pit) == 0 {
+                // The next charge burns while there is still some to forge with.
+                let enough = if self.ironwork { NEXT_CHARGE } else { 1.0 };
+                if coal < enough && self.homes.smolders[pit] <= 0 && on(BURN_COAL, by_pit) == 0 {
                     return Some((BURN_COAL, by_pit, -1, None));
                 }
                 let wanted = self.kept_in(smithy, Good::Blade) < RACK / 2.0
                     || self.kept_in(smithy, Good::Point) < POINTS_ROOM / 2.0;
+                let ore = self.map.vein[forge] >= 0 || self.ironwork && self.iron_of(v).is_some();
                 (coal >= self.facts[FORGE_TAKES]
                     && wanted
-                    && self.map.vein[forge] >= 0
+                    && ore
                     && on(SMITH, forge) == 0)
                     .then_some((SMITH, forge, -1, None))
             }
@@ -528,7 +629,7 @@ impl World {
             }
             STONE_WAY => self.hut_for_a_mason(v, board).map(|t| (MASON, t, -1, None)),
             A_GRANARY_WAY => self
-                .to_be_brought(v, board)
+                .to_be_brought(v, board, &super::council::BROUGHT)
                 .map(|(good, from, t, loads)| (CARRY, t, -1, Some((good, from, loads)))),
             _ => None,
         }

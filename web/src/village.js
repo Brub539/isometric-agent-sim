@@ -3,7 +3,7 @@
 
 import { person, village } from "./calling.js";
 import { fullName } from "./owners.js";
-import { ADULT, GOODS, KNOWS_FOR, MASTER, OPENINGS, PLANNERS, TRADES, TROUBLES, YEAR, goal } from "./names.js";
+import { ADULT, ASKED_BY, GOODS, KNOWS_FOR, MASTER, OPENINGS, PLANNERS, TRADES, TROUBLES, YEAR, goal } from "./names.js";
 
 export const MEAL_A_DAY = 2.5; // biomass that a grown person eats in a day
 const WINTER = [0.6, 0.95]; // of the year, as in the engine
@@ -17,15 +17,15 @@ export const DEDICATE = 6;
 export const FOUND = 7;
 /** What came of it, to read. */
 export const SAYS = {
-  Dedicate: ["This hut is the village's store now. Its family moves out.", "Too few people near here trust this family. Try a hut in a bigger group."],
-  Found: ["The hut that most people would share is the village's store now. Its family moves out.", "No village yet: a store needs a hut and six grown people who know each other. Let the island run until evening."],
-  Hut: ["Offered: a hut for a family without one.", "Everybody has a hut, or there is no good ground near the store."],
-  Barrel: ["Offered: a barrel. Food keeps longer in it.", "The steward can't offer that now."],
-  Walls: ["Offered: better walls for the store.", "The steward can't offer that now."],
-  Guard: ["Offered: a guard for the store, paid by the hour until you stop it.", "The steward can't offer that now."],
-  Trees: ["Offered: young trees for bare ground near the store.", "There is no good ground for trees near the store."],
-  "Give food": ["You put food for 8 days of one person into the store. While it lasts, the steward can pay for work.", "There is no store here."],
-  "Stop all": ["All offers are taken back. Whoever is at a piece may finish it. The steward may make new ones; its pay stands under World.", "There are no offers."],
+  Dedicate: ["Now the village's store.", "Too few trust this family."],
+  Found: ["The best hut is now a store.", "Too early: it takes a hut and six friends."],
+  Hut: ["Offered: a hut.", "Everybody has one, or no room."],
+  Barrel: ["Offered: a barrel.", "Not possible now."],
+  Walls: ["Offered: better walls.", "Not possible now."],
+  Guard: ["Offered: a guard.", "Not possible now."],
+  Trees: ["Offered: young trees.", "No good ground near."],
+  "Give food": ["8 days of food added.", "No store here."],
+  "Stop all": ["All offers taken back.", "No offers."],
 };
 
 /** Food as days that it feeds one grown person. */
@@ -87,7 +87,7 @@ function board(now, v) {
   for (const k of jobs ? Array.from(jobs.number, (_, k) => k) : []) {
     if (jobs.number[k] < 0 || jobs.village[k] !== v) continue;
     const [what] = named(jobs, k);
-    const pay = jobs.turns[k] ? "" : `, ${days(jobs.offers[k])} of food${jobs.by_day[k] ? " for half a day" : ""}`;
+    const pay = jobs.turns[k] ? "" : `, ${days(jobs.offers[k])}`;
     const kind = kinds.get(what + pay) ?? { what, pay, at: [], free: 0, waits: 0 };
     const at = now.uid.reduce((all, _, i) => (now.job[i] === k && now.energy[i] > 0 ? [...all, i] : all), []);
     const pays = jobs.turns[k] || spare(now, v) >= jobs.offers[k] * (jobs.by_day[k] ? 0.25 : 1);
@@ -97,7 +97,7 @@ function board(now, v) {
   }
   return [...kinds.values()].map(({ what, pay, at, free, waits }) => {
     const names = at.length > 3 ? `${at.length} people` : at.map((i) => fullName(now, i)).join(" and ");
-    const parts = [at.length && `${names} at work`, free && `${free} to take`, waits && `${waits} until the store can pay`].filter(Boolean);
+    const parts = [at.length && `${names} at work`, free && `${free} free`, waits && `${waits} unpaid`].filter(Boolean);
     return `${what}${pay}: ${parts.join(", ")}`;
   });
 }
@@ -113,6 +113,8 @@ function kept(now, v) {
 const spare = (now, v) => now.pile[now.villages.tile[v]] - kept(now, v) - now.villages.debts[v];
 
 export const WANTS_IT = ["a granary", "ironworks", "a mine", "a watchtower", "oxen", "stone houses"];
+/** What somebody was called for: the work of an opening, or everyday work. */
+const CALLED_TO = ["carry for the granary", "work iron", "mine", "keep watch", "teach oxen", "build in stone", "build homes", "carry goods"];
 /** What tipped the choice of a planner, by the engine's number, with 10 more where it was having little of it. */
 const ADVISED = 6;
 const TIPPED = { 1: "takes risks", 11: "avoids risks", 2: "is patient", 12: "can't wait", 3: "is careful", 13: "worries little", 4: "has been through it", 5: "knows that trade" };
@@ -133,22 +135,30 @@ function because(now, v) {
   return reason(...now.villages.why.subarray(3 * v, 3 * v + 3));
 }
 
+/** The same for whoever asks about the plan alone: "by Ada, since food spoils". */
+export const chosenBy = (now, v) => `by ${person(now.villages.why[3 * v + 2])}, since ${because(now, v)}`;
+
 /** What village v is setting up, who chose it and why, to read, or nothing. */
-export const planOf = (now, v) => (plans(now, v) && now.villages.plan[v] >= 0 ? `${OPENINGS[now.villages.plan[v]].toLowerCase()}. ${person(now.villages.why[3 * v + 2])} chose it: ${because(now, v)}` : "");
+export const planOf = (now, v) => (plans(now, v) && now.villages.plan[v] >= 0 ? `${OPENINGS[now.villages.plan[v]].toLowerCase()}. ${person(now.villages.why[3 * v + 2])} chose it, since ${because(now, v)}` : "");
 
 /** What the planners of village v do, in lines. */
 function planned(now, v) {
   const { villages } = now;
   const lore = Math.floor(villages.lore[v]);
   const level = KNOWS_FOR.filter((from) => lore >= from).length;
-  const others = PLANNERS.map((name, k) => [name, villages.seats[PLANNERS.length * v + k]]).filter(([, uid], k) => k && uid >= 0);
-  const named = others.map(([name, uid]) => [name, fullName(now, now.uid.indexOf(uid))]).filter(([, who]) => who);
+  // Each with the people that work for it, and what came of its work lately.
+  const named = PLANNERS.map((name, k) => {
+    const who = fullName(now, now.uid.indexOf(villages.seats[PLANNERS.length * v + k]));
+    const theirs = Array.from(now.called_for, (c, i) => i).filter((i) => now.village[i] === v && now.energy[i] > 0 && now.called_for[i] >= 0 && ASKED_BY[now.called_for[i]] === k).length;
+    const ended = villages.side_ended?.[PLANNERS.length * v + k] ?? 0;
+    const done = ended >= 2 ? `, ${Math.round((100 * villages.side_done[PLANNERS.length * v + k]) / ended)}% of the work done that was begun` : "";
+    return [name, who && `${who}${theirs ? `, ${theirs} ${theirs === 1 ? "person" : "people"}` : ""}${done}`];
+  }).filter(([, who], k) => k && who);
   const heir = fullName(now, now.uid.indexOf(villages.heir[v]));
   return [
-    ["Level", `${level}${level < KNOWS_FOR.length ? `. They learn from their work: ${lore} of ${KNOWS_FOR[level]} for level ${level + 1}` : ", the last"}`],
-    ["Chose", opened(now, v).join(", ").toLowerCase() || "nothing that is finished yet"],
-    ["Plans", planOf(now, v) || (level > villages.chose[v] ? "weighing what comes next" : "nothing new until the next level")],
-    ["Planners", [...named.map(([name, who]) => `${name}: ${who}`), heir && `${heir} learns from the head planner`].filter(Boolean).join("\n") || "only the head planner, until the village grows"],
+    ["Level", `${level}${level < KNOWS_FOR.length ? `, ${lore}/${KNOWS_FOR[level]} to level ${level + 1}` : ", the last"}`],
+    ["Chose", opened(now, v).join(", ").toLowerCase() || "nothing finished yet"],
+    ["Planners", [...named.map(([name, who]) => `${name}: ${who}`), heir && `Learns from the head: ${heir}`].filter(Boolean).join("\n") || "only the head"],
   ];
 }
 
@@ -162,21 +172,26 @@ export function aboutStore(now, v) {
   const there = now.pile_look[villages.tile[v]] >= 0 ? now.pile[villages.tile[v]] : 0;
   const owed = Math.min(there, villages.debts[v]);
   const winter = Math.min(there - owed, kept(now, v));
-  const parts = [owed > 0.12 && `${days(owed)} owed for work`, winter > 0.12 && `${days(winter)} kept for winter`, `${days(there - owed - winter)} to pay with`].filter(Boolean);
+  const parts = [owed > 0.12 && `${days(owed)} owed`, winter > 0.12 && `${days(winter)} for winter`, `${days(there - owed - winter)} to spend`].filter(Boolean);
   const barrels = Math.floor(now.barrels?.[h] ?? 0);
   const work = board(now, v);
   return {
-    name: `${village(villages.number[v])}, the store`,
+    name: village(villages.number[v]),
     lines: [
-      ["People", `${members.length} in ${families} ${families === 1 ? "family" : "families"}, ${grown} grown`],
-      [plans(now, v) ? "Head planner" : "Steward", `${fullName(now, now.uid.indexOf(villages.planner[v])) ?? "nobody"}, whom they trust most`],
+      ["People", `${members.length}, ${grown} grown`],
+      [plans(now, v) ? "Head planner" : "Steward", fullName(now, now.uid.indexOf(villages.planner[v])) ?? "nobody"],
+      ...(plans(now, v) ? [["Next", planOf(now, v) || "nothing chosen"]] : []),
+      ["Trades", trades(now, members) || "none yet"],
+      ["Food", `${there > 0.12 ? days(there) : "none"}${barrels ? `, ${barrels} ${barrels === 1 ? "barrel" : "barrels"}` : ""}${now.kettle?.[h] > 0 ? ", a copper kettle" : ""}`],
+    ],
+    more: [
+      ["Families", String(families)],
       ...(plans(now, v) ? planned(now, v) : []),
-      ["Trades", trades(now, members) || "nobody has one yet"],
-      ["Food", `${there > 0.12 ? `${days(there)} for one person: ${parts.join(", ")}` : "none"}${barrels ? `. ${barrels} ${barrels === 1 ? "barrel" : "barrels"}` : ""}${now.kettle?.[h] > 0 ? ". A copper kettle boils the poison out of it" : ""}`],
-      ["Lives off it", `about ${Math.min(100, Math.round((100 * villages.feeds[v]) / (MEAL_A_DAY * Math.max(members.length, 1))))}% of what its people eat came from here in the last day`],
-      ["So far", `${days(villages.brought[v])} brought, ${days(villages.shared[v])} shared with the hungry, ${days(villages.paid[v])} fetched by those who earned or brought it, ${days(villages.robbed[v])} stolen`],
-      ["Pay", jobs?.number.some((n, k) => n >= 0 && jobs.village[k] === v && jobs.turns[k]) ? "help when they need it, for as long as the store has no food to spare" : "food from the store"],
-      ["Work", work.length ? work.join("\n") : "none offered"],
+      ["Food goes to", there > 0.12 ? parts.join(", ") : "nobody"],
+      ["Feeds", `${Math.min(100, Math.round((100 * villages.feeds[v]) / (MEAL_A_DAY * Math.max(members.length, 1))))}% of what they eat`],
+      ["So far", `${days(villages.brought[v])} brought, ${days(villages.shared[v])} given, ${days(villages.paid[v])} paid, ${days(villages.robbed[v])} stolen`],
+      ["Pay", jobs?.number.some((n, k) => n >= 0 && jobs.village[k] === v && jobs.turns[k]) ? "help in return" : "food"],
+      ["Work", work.length ? work.join("\n") : "none"],
     ],
   };
 }
@@ -195,15 +210,15 @@ export function forVillage(now, i) {
     const at = villages.plan[v];
     parts.push(k >= 0 ? `${PLANNERS[k].toLowerCase()} of ${village(villages.number[v])}` : `of ${village(villages.number[v])}`);
     if (at >= 0 && villages.why[3 * v + 2] === now.uid[i]) parts.push(`wants ${WANTS_IT[at]}: ${because(now, v)}`);
-    if (now.called_for[i] >= 0) parts.push(`called to work for ${WANTS_IT[now.called_for[i]]}`);
+    if (now.called_for[i] >= 0) parts.push(`called to ${CALLED_TO[now.called_for[i]]}`);
     if (villages.heir[v] === now.uid[i]) parts.push("learns from the head planner");
   } else if (v >= 0) parts.push(leads ? `${does.startsWith("master s") ? "master steward" : "steward"} of ${village(villages.number[v])}` : `of ${village(villages.number[v])}`);
   const k = now.job[i];
   if (k >= 0 && jobs) {
     const whom = jobs.person[k] >= 0 && jobs.goal[k] !== GUARD ? ` for ${person(jobs.person[k])}` : "";
-    parts.push(`${named(jobs, k)[1]}${whom}, ${jobs.turns[k] ? "to be helped in turn" : `for ${days(now.wage[i])} of food`}`);
+    parts.push(`${named(jobs, k)[1]}${whom}, ${jobs.turns[k] ? "for help" : `for ${days(now.wage[i])}`}`);
   }
-  if (now.owed[i] > 0.12) parts.push(`has ${days(now.owed[i])} of food to fetch from the store`);
+  if (now.owed[i] > 0.12) parts.push(`owed ${days(now.owed[i])}`);
   return parts;
 }
 

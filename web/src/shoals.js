@@ -174,7 +174,7 @@ export function aboutFish({ shoals }, x, y) {
     if (!(shoals.full[s] > 0) || shoals.fish[s] < 1 || Math.hypot(shoals.x[s] - x, shoals.y[s] - y) > NEAR) continue;
     const share = shoals.fish[s] / shoals.full[s];
     const { names } = KINDS[shoals.kind[s]];
-    const many = share < 0.35 ? "Few are left. They take a year or two to grow back" : share < 0.75 ? "Fewer than there could be" : "Plenty of them";
+    const many = share < 0.35 ? "Few left" : share < 0.75 ? "Some" : "Plenty";
     return [`${names[shoals.fresh[s] ? 1 : 0]}, ${["small", "middling", "large"][shoals.kind[s]]} fish`, many];
   }
   return null;

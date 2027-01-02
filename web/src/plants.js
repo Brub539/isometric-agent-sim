@@ -89,7 +89,7 @@ function shoot() {
 }
 
 /** Stalks with heavy ears. */
-function ears() {
+export function ears() {
   const solid = new Solid();
   for (const [x, z] of [...around(5, 0.2), [0, 0]]) {
     solid.rod([x * 0.5, 0, z * 0.5], [x, 0.78, z], [0.022, 0.016], GREEN, { sides: 3, caps: false });

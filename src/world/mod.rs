@@ -28,6 +28,7 @@ mod growth;
 pub mod harvest;
 pub mod judge;
 pub mod lore;
+pub mod sides;
 pub mod haze;
 pub mod hay;
 pub mod heaps;
@@ -367,6 +368,9 @@ table! {
         sits_since: i32 = -1,
         /// Whom the head teaches what it knows.
         heir: i32 = -1,
+        /// Of the work of each side, lately: how many stretches of it ended, and how many of these with a piece that was done.
+        side_ended: [f32; N_PLANNERS] = [0.0; N_PLANNERS],
+        side_done: [f32; N_PLANNERS] = [0.0; N_PLANNERS],
         /// What the last choice came from: the trouble, and then what made the difference, see world/judge.rs.
         why: [i32; 3] = [-1; 3],
     }
@@ -611,6 +615,8 @@ pub enum Kind {
     PlanDone,
     PlanFailed,
     Called,
+    /// A planner lost its seat, since too little was done on its side: who, and which side.
+    Replaced,
 }
 
 table! {

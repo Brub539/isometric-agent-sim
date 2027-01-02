@@ -22,10 +22,10 @@ const ASKED = 6; // people who have to be asked before an answer counts
 
 /** What can be set, what each choice means, and what it is at first. */
 const SETTINGS = {
-  islands: { title: "Islands at once", choices: { 8: "8", 16: "16", 32: "32" }, first: "16" },
-  winters: { title: "Winters", choices: { 0.3: "Grow harder", 1: "Hard at once" }, first: "0.3" },
-  length: { title: "Compare after", choices: { 60: "1 min", 300: "5 min", 0: "When I say" }, first: "60" },
-  auto: { title: "Next phase", choices: { "": "When I press", yes: "By itself" }, first: "" },
+  islands: { title: "Islands", choices: { 8: "8", 16: "16", 32: "32" }, first: "16" },
+  winters: { title: "Winters", choices: { 0.3: "Mild first", 1: "Hard" }, first: "0.3" },
+  length: { title: "Compare after", choices: { 60: "1 min", 300: "5 min", 0: "By hand" }, first: "60" },
+  auto: { title: "Next phase", choices: { "": "By hand", yes: "By itself" }, first: "" },
 };
 
 const button = (text, onclick, kind) => el("button", { onclick, class: kind }, text);
@@ -153,7 +153,7 @@ export class Training {
         }),
       ),
     );
-    if (!this.keepsake.works) this.say("This page can't store anything, so what you train is gone when you close it.");
+    if (!this.keepsake.works) this.say("Not saved after you close the page.");
     this.acts(button("Start", () => this.start(), "main"));
   }
 
@@ -315,7 +315,7 @@ export class Training {
     this.school.close(); // a phone may not have the room for both
     this.pairs = Array.from({ length: 8 }, () => [{}, {}]);
     this.result = null;
-    this.verdict("Both live on the same 8 new islands, for two years with full winters. The brain before is on the left, the new one on the right.");
+    this.verdict("Left: before. Right: now. Same 8 islands.");
     this.acts(button("Skip", () => this.settle(true)));
     const seen = ({ island, side, ground, glance, share }) => {
       const one = this.pairs[island][side];
@@ -323,7 +323,7 @@ export class Training {
       if (glance) one.glance = readGlance(glance);
       if (share !== undefined) one.share = share;
     };
-    const lost = () => (this.settle(true), this.say("There was no room to compare. The new brain is kept."));
+    const lost = () => (this.settle(true), this.say("Couldn't compare. The new brain is kept."));
     this.contest = new Contest(this.wasm, [this.earlier.slice(), this.now.state.slice(0, this.genes)], { seen, over: (lived) => this.judge(lived), lost }, Math.max(1, teachers ?? 1));
   }
 
@@ -340,9 +340,9 @@ export class Training {
     const error = Math.sqrt(mean(gains.map((v) => (v - gain) ** 2)) / (gains.length - 1));
     const sure = Math.abs(gain) > 2 * error;
     const of = (v) => Math.round(v * 100);
-    const text = !sure ? "Too close to call." : gain > 0 ? "The new brain keeps more people alive." : "The new brain does worse.";
+    const text = !sure ? "No clear change." : gain > 0 ? "More stay alive now." : "Fewer stay alive now.";
     this.result = { worse: sure && gain < 0 };
-    this.verdict(`${text} So many are alive on average over two years, for every 100 who landed.`, `${of(was)} → ${of(is)}`);
+    this.verdict(`${text} Alive, of 100:`, `${of(was)} → ${of(is)}`);
     const [go, back] = [() => this.settle(true), () => this.settle(false)];
     this.acts(button("Go back", back, this.result.worse && "main"), button("Keep it, go on", go, !this.result.worse && "main"));
     this.byItself(this.result.worse ? back : go);

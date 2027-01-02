@@ -18,14 +18,20 @@
       </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
+      <section id="grown" hidden aria-label="Skills of a village"></section>
       <div id="below">
+        <section id="piece" class="panel" hidden role="status"></section>
         <section id="house" class="panel" hidden aria-label="Whose home this is">
           <h1></h1>
           <dl></dl>
           <div class="acts">
-            <button id="theirs">Show all that is theirs</button>
-            <button id="dedicate" hidden>Make it the village's store</button>
+            <button id="theirs">Show what's theirs</button>
+            <button id="dedicate" hidden>Make it the store</button>
           </div>
+          <details id="more" hidden>
+            <summary>More</summary>
+            <dl></dl>
+          </details>
           <details id="village" hidden>
             <summary>Offer work</summary>
             <div id="offers" role="group" aria-label="Offer work"></div>
@@ -38,7 +44,6 @@
             <button id="shut" aria-label="Close">✕</button>
           </header>
           <div id="story"></div>
-          <div id="growth"></div>
           <div id="learning"></div>
           <div id="build">
             <div id="kinds" class="pick" role="group" aria-label="What to build"></div>
@@ -59,6 +64,7 @@
         <nav id="bar">
           <button id="play" aria-label="Pause"></button>
           <button id="speed" aria-expanded="false"></button>
+          <button value="skills">Skills</button>
           <button value="learning">Learning</button>
           <button value="build">Build</button>
           <button value="world">World</button>
@@ -70,13 +76,13 @@
         <h1 id="who"></h1>
         <button id="close" aria-label="Close">✕</button>
       </header>
-      <p id="kin"></p>
+      <p id="kin" class="tags"></p>
       <p id="aim"></p>
       <section id="why" aria-label="Why they do it"></section>
       <select id="ask" aria-label="Ask them to do something"></select>
       <section id="day"><h2>Their day</h2><ol id="diary"></ol></section>
       <details id="inside">
-        <summary>Look into their brain</summary>
+        <summary>Inside their brain</summary>
         <canvas id="network" aria-label="Its network, running"></canvas>
         <canvas id="memory" aria-label="Its memory over the last 120 ticks"></canvas>
       </details>

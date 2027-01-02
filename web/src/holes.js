@@ -70,9 +70,9 @@ export function aboutHole({ holes, ice }, t) {
   const rods = Math.ceil(holes.rods[k]);
   const sit = holes.lines_were[k];
   const lines = ["Hole in the ice"];
-  if (holes.open[k] < OPEN) lines.push("Not open yet, or frozen over again");
-  else if (sit > 0) lines.push(sit === 1 ? "Somebody fishes here" : `${sit} people fish here`);
-  else lines.push("Nobody is here, so it will freeze over");
+  if (holes.open[k] < OPEN) lines.push("Frozen over");
+  else if (sit > 0) lines.push(sit === 1 ? "1 fishing" : `${sit} fishing`);
+  else lines.push("Nobody here");
   if (rods > 0) lines.push(rods === 1 ? "1 fishing rod" : `${rods} fishing rods`);
   return lines;
 }

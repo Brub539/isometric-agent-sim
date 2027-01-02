@@ -504,6 +504,7 @@ impl Population {
             let choice = brain.decide(&can, customs.mind, bent(world, i), dice) as usize;
             take_up(world, i, &brain.senses, choice);
             world.sets_mind_on(i);
+            world.is_paid_for_it(i);
             let _ = world.goes_to_work(i) || world.turns_to_duty(i);
             thought[i] = true;
             actions[i] = match world.pursue(i) {

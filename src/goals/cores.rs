@@ -49,7 +49,7 @@ impl World {
     }
 
     /// Is there what it takes to forge in the smithy on tile t: charcoal, ore, and something to break that with?
-    pub(super) fn could_smith(&self, i: usize, t: usize, tools: bool) -> bool {
+    pub fn could_smith(&self, i: usize, t: usize, tools: bool) -> bool {
         if !self.has_cores || self.agents.age[i] < offers::WORKS_FROM {
             return false;
         }
@@ -57,7 +57,7 @@ impl World {
         let has = self.ware_of(i);
         let ore = has == Some(Ware::Ore) || self.heap_of(Ware::Ore, t) >= 1.0 || tools && (self.map.vein[t] >= 0 || self.map.vein[self.tile(i)] >= 0);
         let coal = has == Some(Ware::Coal) || self.kept_in(h, Good::Coal) >= self.facts[FORGE_TAKES] - 1e-6 || self.pit_with_coal(i).is_some();
-        ore && coal
+        (ore || tools && self.iron_for(i, t).is_some()) && coal
     }
 
     /// Load after load of what it lacks, until it stands. Whoever is paid for it is paid for each load.
@@ -153,6 +153,20 @@ impl World {
             return self.work(i, if self.may_charge(i, at) { LAY_BY } else { PUT_DOWN });
         }
         if !has_ore {
+            // Iron from the mine first: it is brought for that, and makes steel.
+            if let Some(n) = self.iron_for(i, at) {
+                if let Some(next) = self.free_hands_for_work(i) {
+                    return next;
+                }
+                if self.ware_of(i).is_some() {
+                    return Do::Act(PUT_DOWN);
+                }
+                self.now_does(i, FETCHES_ORE);
+                if self.home_on(n).is_some() && self.is_beside(self.ground(i), n) {
+                    return Do::Act(HANDLE);
+                }
+                return self.go(i, n).unwrap_or(Do::Act(HANDLE));
+            }
             let waits = self.heap_of(Ware::Ore, at) > 0.0;
             if !waits {
                 if let Some(next) = self.sharpen(i, if self.agents.load[i] > 0.0 { PICK } else { 1.5 * PICK }) {
@@ -169,6 +183,12 @@ impl World {
             return self.work(i, MAKE);
         }
         self.free_hands_for_work(i).unwrap_or(Do::Stuck)
+    }
+
+    /// Where iron from below lies for the smith i, whose smithy is on tile `at`.
+    pub(crate) fn iron_for(&self, i: usize, at: usize) -> Option<usize> {
+        let v = self.village_of(i).filter(|&v| self.ironwork && self.core_of(v, 2).is_some_and(|h| self.homes.tile[h] as usize == at))?;
+        self.iron_of(v)
     }
 
     /// Goes to where the horn or the drum is, unless it has a horn, and sounds it for a while.

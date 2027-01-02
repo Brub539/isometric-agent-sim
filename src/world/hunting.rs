@@ -130,6 +130,15 @@ impl World {
         (self.animals.food[b] > 0.0).then_some((self.animals.x[b], self.animals.y[b]))
     }
 
+    /// Is this one after somebody, or hungry enough to be soon?
+    pub(crate) fn is_after_people(&self, a: usize) -> bool {
+        match self.animals.mode[a] {
+            CHASING | TURNED => self.animals.prey[a] >= 0,
+            ROAMING => self.animals.food[a] < self.hunts_at(self.animals.kind[a] as usize),
+            _ => false,
+        }
+    }
+
     pub fn hunt(&mut self, a: usize) {
         let kind = self.animals.kind[a] as usize;
         if self.animals.mode[a] == ROAMING && self.animals.food[a] < self.hunts_at(kind) {

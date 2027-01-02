@@ -8,7 +8,7 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 ![People, huts and fields on an island](docs/village.jpg)
 
-**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing, and opens a **Development map** of the buildings and trades that each village has come to. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing. **Skills** shows a village's buildings and trades as islands with bridges between them: what it has, what it can begin, and what has to come first. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
 
 ## What came of it
 
@@ -17,11 +17,11 @@ There are three brains, from three different starts. They learned on earlier bui
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
 | Whatever is possible, by lot | 11 | 11 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 72 | 74 | 68 | 71 |
-| **Trained brains**, mean of three | **161** | **155** | **147** | **149** |
-| Each of the three | 169, 153, 162 | 163, 150, 153 | 159, 138, 144 | 157, 145, 144 |
+| People who follow [rules written by hand](src/planner) | 72 | 72 | 68 | 71 |
+| **Trained brains**, mean of three | **158** | **154** | **143** | **147** |
+| Each of the three | 165, 151, 158 | 161, 145, 154 | 154, 135, 141 | 154, 144, 143 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (153 against 71). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (71 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 153 instead of 169, mostly since nobody has children in a shortage any more.
+Counting all sizes the same, that is more than twice as many as with the rules (151 against 71). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (71 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 151 instead of 169, mostly since nobody has children in a shortage any more.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
 
@@ -85,6 +85,22 @@ On 24 other islands 210 people lived instead of 231 in the third year (give or t
 
 Here too the brains learned nothing new: the village offers the work, and whoever has a hand free takes it. `CENTER=0` and `MAINTAINERS=0` turn the two off.
 
+### From ore to smith
+
+A village that opens a mine where there is iron gets a charcoal pit and a smithy with it. Miners bring the iron there, and whoever is called for such work sees it through, but for danger and real need. Every planner now runs its own side: it offers the work there, calls people for it as long as the village can feed them, and loses its seat when too little gets done. Counted on the same 12 islands, each time with all of the above:
+
+| | Third year, without | with | Fourth year, without | with |
+| --- | ---: | ---: | ---: | ---: |
+| People alive on an island | 195 | 172 | 157 | 140 |
+| Villages with a smithy | 7% | 55% | 21% | 69% |
+| Masons, in 100 grown people | 3.6 | 6.6 | 3.8 | 5.4 |
+| Smiths | 1.4 | 1.6 | 0.9 | 1.8 |
+| Grown people with an iron tool | 13.2% | 9.8% | 10.5% | 10.5% |
+| Begun village work that gets finished | 61% | 78% | 69% | 76% |
+| Grown people who starve, in 100 of their days | 4.1 | 4.1 | 2.7 | 5.0 |
+
+Fewer people were alive each time. By itself that is within chance (give or take 25 and 37), but every piece since the children's rule has cost some. `IRONWORK=0` and `SIDES=0` turn the two off.
+
 ### What they have learned
 
 Something counts as learned only if it is chosen clearly more often than by lot in the situations where it pays, and less where it doesn't. To find out, the same moment is put to the same person twice with one thing changed (`isosim moments`):
@@ -93,9 +109,9 @@ Something counts as learned only if it is chosen clearly more often than by lot 
 | --- | --- | ---: | ---: | ---: | --- |
 | Hungry | eat, or go for food | 36% | 67% | 10% | 3 of 3 |
 | Thirsty | drink, or go for water | 0.5% | 38% | 4% | 3 of 3 |
-| Tired | lie down to sleep | 11% | 20% | 6% | 3 of 3 |
+| Tired | lie down to sleep | 11% | 19% | 6% | 3 of 3 |
 | Tired, and home is elsewhere | go home to sleep | 8% | 18% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 14% | 9% | 1 of 3 |
+| One's own child is hungry | give it food | 7% | 15% | 9% | 1 of 3 |
 
 Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
@@ -107,7 +123,7 @@ Much that people can do brings them nothing so far, and they hardly choose it. M
 
 - **Villages shrink after two years.** On 24 islands with everything in, 310 people live after four days and 149 after four years. People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 86 children grow up for every 100 adults who die. In a count over twelve years, one mend before this version, the number stayed near 140 on average from the fifth year on. But single islands swing widely, and two of twelve died out in the seventh year.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Few people are specialists.** In the fourth year about 4 of 100 grown people are masons, 11 carry and 1 is a smith. Two islands in three have a smithy. The development map shows what each trade lacks.
+- **Few people are specialists.** In the fourth year 5 of 100 grown people are masons, 11 carry and 2 are smiths. Seven villages in ten have a smithy, but no more people have an iron tool for it. Skills on the page shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by their own choice.** Villages send miners now, and 15 in 100 grown people carry an iron tool, but most ore stays at the mine, and thirst ends many trips.
 - **Many doors stay broken.** After four years 44% of finished homes had a broken door before there were maintainers. With them it is about 3 in 10 in the second week, and it hasn't been counted over years.

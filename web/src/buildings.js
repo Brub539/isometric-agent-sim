@@ -101,7 +101,7 @@ export function posts(solid, [x0, x1, z0, z1], tall, thick = 0.05) {
 /** Trodden ground, a hair above the grass. */
 export const trodden = (solid, [x0, x1, z0, z1], colour = "#b39a72") => solid.box([x0, -0.06, z0], [x1, 0.012, z1], colour);
 
-function rails(solid, points, tall = 0.36) {
+export function rails(solid, points, tall = 0.36) {
   for (let k = 0; k < points.length; k++) {
     const [x, z] = points[k];
     solid.rod([x, 0, z], [x, tall, z], [0.04, 0.035], DARK, { sides: 5 });
@@ -117,7 +117,7 @@ export const heap = (solid, x, z, n = 3) => {
 };
 
 /** Each building by its number in the engine's table: `w` and `d` are half its width and depth. */
-const BUILT = {
+export const BUILT = {
   7: function granary(solid, w, d) {
     const box = [-w * 0.84, w * 0.84, -d * 0.84, d * 0.72];
     for (const x of [box[0] + 0.1, 0, box[1] - 0.1]) for (const z of [box[2] + 0.1, box[3] - 0.1]) solid.rod([x, 0, z], [x, 0.34, z], [0.09, 0.075], ROCKS[1], { sides: 7 }).rod([x, 0.34, z], [x, 0.39, z], [0.15, 0.15], ROCKS[2], { sides: 8 });

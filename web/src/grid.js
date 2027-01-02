@@ -43,25 +43,22 @@ const [FREE, SOFT] = [0, 4];
 const REASONS = [
   () => "",
   () => "The island ends here.",
-  () => "Open water. Set pillars there first, then it carries a building.",
-  () => "Too cold: nobody builds on snow.",
-  ({ firm }, had) => {
-    const pillars = Math.ceil((firm - had) / 4);
-    return `Too soft. Of the 16 small squares there, ${had} are firm and it takes ${firm}. ${pillars === 1 ? "One pillar" : `${pillars} pillars`} would do.`;
-  },
-  () => "A home stands there.",
-  () => "A wall stands there.",
-  () => "Another building stands there.",
-  () => "That is a field.",
+  () => "Open water: needs pillars.",
+  () => "Too cold.",
+  ({ firm }, had) => `Too soft: needs ${Math.ceil((firm - had) / 4)} ${Math.ceil((firm - had) / 4) === 1 ? "pillar" : "pillars"}.`,
+  () => "A home is there.",
+  () => "A wall is there.",
+  () => "A building is there.",
+  () => "A field is there.",
   () => "A fire burns there.",
-  () => "Things lie there. They have to be cleared away first.",
-  () => "That is the free square before somebody's door.",
-  () => "The ground is not level there. Dig or raise it first.",
-  ({ apart }) => (apart ? `Too near a roof: because of fire it keeps ${apart} ${apart > 1 ? "squares" : "square"} away.` : "Too near something that burns."),
-  () => "Its door would open onto water, a wall or a neighbor. Try turning it.",
-  () => "One side has to touch a stream.",
-  () => "The dead lie there, or that ground is set aside for them.",
-  () => "That is a lane, or ground that the village keeps for something else.",
+  () => "Things lie there.",
+  () => "In front of a door.",
+  () => "Not level.",
+  () => "Too near a roof or a fire.",
+  () => "The door is blocked. Turn it.",
+  () => "Needs a stream beside it.",
+  () => "A burial ground.",
+  () => "A lane.",
 ];
 
 /** The answer of the engine about one place, by names: see `World::judge`. */
@@ -71,10 +68,8 @@ export function judged([why, tile, firm, needs, family, x, y, wide, deep, way], 
 
 /** The same in words. `turned`: the door was asked to look a certain way. */
 export function say(building, place) {
-  const { name, size } = building;
-  if (!place.fits) return `No ${name.toLowerCase()} here. ${REASONS[place.why](building, place.firm)}`;
-  const held = place.family >= 0 ? " A family holds this land." : "";
-  return `A ${name.toLowerCase()} fits: ${large(size)}, all free${building.firm ? " and firm" : ""}.${building.door ? " Dots mark the way to its door." : ""}${held}`;
+  if (!place.fits) return REASONS[place.why](building, place.firm);
+  return place.family >= 0 ? "Fits, on a family's land." : "Fits.";
 }
 
 /** What the picture of the squares holds for each: its state, two bytes for its soft patches, and a mark. */

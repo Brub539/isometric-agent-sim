@@ -98,6 +98,6 @@ export class Cutting {
     this.word.textContent = heightOf(under.cut);
     const ores = [...under.ores()].sort((a, b) => a[0] - b[0]);
     const line = ([rock]) => el("li", { style: `--ore: ${ROCKS[rock][1]}` }, ROCKS[rock][0]);
-    this.key.replaceChildren(...(ores.length ? ores.map(line) : [el("li", { class: "none" }, "No ore at this height")]));
+    this.key.replaceChildren(...(ores.length ? ores.map(line) : [el("li", { class: "none" }, "No ore here")]));
   }
 }

@@ -10,18 +10,18 @@ export const SHAPES = { Wall: 0, Dig: 1, Raise: 2, Pillars: 3, Clear: 4 };
 const NEEDS = [[16, "a full house"], [12, "a hut or a tower"], [8, "a windbreak or a field"]];
 
 const SAYS = {
-  Wall: "Tap a river to wall it off. The water looks for another way.",
-  Dig: "Tap land to dig it one step lower. Water runs into a ditch that joins a river.",
-  Raise: "Tap land to heap it one step higher, or a river to fill it in.",
-  Pillars: "Tap water or a soft shore to set a floor on pillars.",
-  Clear: "Tap something you made to take it away again.",
+  Wall: "Tap a river to block it.",
+  Dig: "Tap land to lower it.",
+  Raise: "Tap land or water to raise it.",
+  Pillars: "Tap water to build over it.",
+  Clear: "Tap what you made to remove it.",
 };
 const REFUSED = {
   Wall: "No wall fits there.",
-  Dig: "That can't be dug: it is water, rock or built on, or as low as it goes.",
-  Raise: "That can't be raised: a building or a cliff is in the way.",
-  Pillars: "Pillars reach only one plot out from land, or from another floor.",
-  Clear: "There is nothing to clear on that plot.",
+  Dig: "Can't dig here.",
+  Raise: "Can't raise this.",
+  Pillars: "Too far from land.",
+  Clear: "Nothing to remove.",
 };
 
 export class Shaping {
@@ -49,7 +49,7 @@ export class Shaping {
   /** Says what came of a tap on tile t, and what the ground carries now: see `shape` in beside.js. */
   tell(t, land, { done, firm }) {
     const { tool } = this;
-    this.word.textContent = [!done && REFUSED[tool], done && tool === "Wall" ? "The water looks for its way now." : carries(firm, land, t), done && tool === "Dig" && above(land, t)]
+    this.word.textContent = [!done && REFUSED[tool], done && tool === "Wall" ? "Blocked." : carries(firm, land, t), done && tool === "Dig" && above(land, t)]
       .filter(Boolean)
       .join(" ");
   }
@@ -65,13 +65,13 @@ function above({ width: w, level, kind }, t) {
   }
   if (near < 0) return "";
   const steps = level[t] - level[near];
-  return steps > 0 ? `Still ${steps} ${steps > 1 ? "steps" : "step"} above the water.` : "Deep enough for water, once the ditch reaches it.";
+  return steps > 0 ? `${steps} above water.` : "Deep enough for water.";
 }
 
 /** What the ground on tile t carries, in words. */
 function carries(firm, land, t) {
   const wet = [SEA, FRESH].includes(land.kind[t]) && firm === 0;
-  if (wet) return "Open water: 0 of 16 patches are firm, so nothing can stand here without pillars.";
+  if (wet) return "Open water: needs pillars.";
   const best = NEEDS.find(([least]) => firm >= least);
-  return `${firm} of 16 patches are firm: ${best ? `enough for ${best[1]}` : "too few for any building"}.`;
+  return best ? `Carries ${best[1]}.` : "Too soft to build on.";
 }

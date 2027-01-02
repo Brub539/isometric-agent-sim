@@ -119,7 +119,7 @@ function bound(solid) {
 }
 
 /** Earth over a body. A plain grave has a bare stone; one with an animal its horns, and grass that grows. */
-function mound(safe) {
+export function mound(safe) {
   const solid = new Solid().ball([0, -0.02, 0], [0.3, 0.2, 0.52], safe ? "#6f5a36" : "#5d4738", { sides: 10, rows: 3, to: 0.5 });
   if (!safe) {
     solid.box([-0.15, 0, -0.62], [0.15, 0.42, -0.53], "#8d8b8c");
@@ -298,7 +298,7 @@ export function aboutVault({ bodies }, t, room = null) {
   if (!all.length) return null;
   const plain = all.filter((b) => bodies.within[b] === NOBODY).length;
   const [who, lie] = all.length === 1 ? ["One of the dead", "lies"] : [`${all.length} of the dead`, "lie"];
-  return [`${who} ${lie} ${room === null ? "in the cave here" : "here"}`, plain ? "Not all in animals: whoever stays down there can fall ill" : "Laid in animals: nobody falls ill of them"];
+  return [`${all.length} dead lie here`.replace("1 dead lie", "1 dead lies"), plain ? "Can make people ill" : "Safely buried"];
 }
 
 /** What lies dead on tile t or fouls the ground there, as lines to read, or null. */
@@ -306,14 +306,14 @@ export function aboutDead(now, t) {
   const all = lying(now, t);
   const b = all.find((k) => now.bodies.what[k] === A_PERSON) ?? all[0];
   const foul = now.foul?.[t] ?? 0;
-  if (b === undefined && foul < 0.05 && now.rest?.[t]) return ["Ground set aside for the dead", "Nobody builds or sows here"];
-  if (b === undefined) return foul >= 0.05 ? [foul >= 0.25 ? "Fouled ground: nothing can be sown here" : "Ground that was fouled and heals", "Whoever stays or eats here can fall ill"] : null;
+  if (b === undefined && foul < 0.05 && now.rest?.[t]) return ["Burial ground"];
+  if (b === undefined) return foul >= 0.05 ? [foul >= 0.25 ? "Foul ground" : "Healing ground", "Can make people ill"] : null;
   const { what, uid, house, ill, rot, within, buried } = now.bodies;
   const beast = (kind) => (ANIMALS[kind]?.[0].toLowerCase() ?? "animal");
   const who = what[b] === A_PERSON ? `${nameOf(uid[b])} ${family(house[b])}` : `a ${beast(what[b])}`;
-  if (buried[b]) return [`Grave of ${who}`, within[b] !== NOBODY ? `Laid in a ${beast(within[b])}'s body: the ground stays sound` : "A plain grave: it fouls the ground around it"];
+  if (buried[b]) return [`Grave of ${who}`, within[b] !== NOBODY ? "Safely buried" : "Fouls the ground"];
   const stage = STAGE.find(([from]) => rot[b] >= from)[1];
-  return [`The body of ${who}`, `${stage}${within[b] !== NOBODY ? `, laid in a ${beast(within[b])}'s body` : ""}${ill[b] ? `, died of ${DEATHS[6]}` : ""}`, ...(rot[b] < BARE && rot[b] >= SWELLS ? ["Whoever stays near can fall ill"] : [])];
+  return [`The body of ${who}`, `${stage}${within[b] !== NOBODY ? `, laid in a ${beast(within[b])}'s body` : ""}${ill[b] ? `, died of ${DEATHS[6]}` : ""}`, ...(rot[b] < BARE && rot[b] >= SWELLS ? ["Can make people ill"] : [])];
 }
 
 /** How many are ill, lie dead and how much ground is fouled, to read. */

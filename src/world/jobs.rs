@@ -186,7 +186,7 @@ impl World {
     /// Offers work, if i is the planner of its village: `parts` pieces of it, or with `by_day` a place for so
     /// many at a time. Returns the row of the job.
     pub fn offer_work(&mut self, i: usize, goal: u8, t: usize, person: Option<usize>, pay: f64, by_day: bool, parts: i32) -> Option<usize> {
-        let v = self.village_of(i).filter(|&v| self.runs_village(i, v))?;
+        let v = self.village_of(i).filter(|&v| self.runs_village(i, v) || self.runs_a_side(i, v))?;
         let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
         let (tx, ty) = self.map.grid.centre(t);
         if (tx - x).hypot(ty - y) > VILLAGE_REACH || pay <= 0.0 || parts <= 0 {
@@ -291,6 +291,17 @@ impl World {
         self.could_do(i, k) && self.is_asked(i, k)
     }
 
+    /// Is somebody else seeing to the body that job k is about, without having taken the job?
+    fn sees_another_at(&self, k: usize, i: usize) -> bool {
+        self.jobs.goal[k] == BURY_IN_BEAST && self.body_of(k).is_some_and(|b| self.has_a_bearer(b, i))
+    }
+
+    /// Is somebody other than i on the way to body b, or carrying it?
+    pub(super) fn has_a_bearer(&self, b: usize, i: usize) -> bool {
+        let a = &self.agents;
+        (0..a.len()).any(|j| j != i && a.energy[j] > 0.0 && a.buries[j] == b as i32 && a.buries_uid[j] == self.bodies.uid[b] && a.goal_at[j] >= 0 && matches!(a.goal[j], BURY | BURY_IN_BEAST | CARRY_OFF))
+    }
+
     /// The same whether it is i's turn or that of somebody of the trade.
     pub(crate) fn could_do(&self, i: usize, k: usize) -> bool {
         let (a, j) = (&self.agents, &self.jobs);
@@ -305,6 +316,9 @@ impl World {
             return false;
         }
         if j.goal[k] == BURY_IN_BEAST && !(self.may_see_to_bodies(i) && a.bears[i] < 0) {
+            return false;
+        }
+        if self.carries_on && self.sees_another_at(k, i) {
             return false;
         }
         let v = j.village[k];
@@ -398,6 +412,11 @@ impl World {
                 continue;
             }
             self.jobs.taken[k] -= 1;
+            if self.has_planners && self.sides {
+                let (v, side) = (self.jobs.village[k] as usize, side_of(self.jobs.goal[k]));
+                self.villages.side_ended[v][side] += 1.0;
+                self.villages.side_done[v][side] += end.done as u8 as f32;
+            }
             if end.done {
                 self.keeps_round(k, end.uid);
                 if let Some(i) = self.row_of(end.uid) {
@@ -407,7 +426,11 @@ impl World {
             if end.done && !self.jobs.by_day[k] {
                 self.pay_piece(k, end.uid);
             } else if !end.done {
-                self.jobs.failed[k] += 1;
+                // To drink, to flee or to go to bed says nothing about the work: another try is as good as the first. Only what could not
+                // be done counts.
+                let a = &self.agents;
+                let could_not = a.failed[end.who] == self.jobs.goal[k] && a.failed_until[end.who] - self.tick >= GIVES_UP - 2;
+                self.jobs.failed[k] += (!self.carries_on || could_not && !self.sees_another_at(k, end.who)) as i32;
                 // Whoever stops asks somebody else to go on, unless it is at it again already.
                 let stops = self.agents.uid[end.who] == end.uid && self.agents.energy[end.who] > 0.0 && self.agents.job[end.who] != end.job;
                 if stops {
@@ -569,7 +592,7 @@ impl World {
     }
 
     /// Whoever serves the village eats out of its store before it sets out, if there is anything for it.
-    fn eats_at_store(&mut self, i: usize, v: usize) -> bool {
+    pub(super) fn eats_at_store(&mut self, i: usize, v: usize) -> bool {
         let a = &self.agents;
         let hungry = (a.energy[i] + a.broth[i]) / a.cap[i] < FULL_ENOUGH_TO_DIG && a.gut[i] < 0.4 * GUT * a.mass[i];
         let tried = a.goal[i] == COLLECT || a.failed[i] == COLLECT && self.tick < a.failed_until[i];
