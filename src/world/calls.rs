@@ -12,7 +12,8 @@ const ROWS: usize = 32 * NEWS;
 impl World {
     /// All of this on or off. To be told before anybody lives there.
     pub fn set_passes(&mut self, on: bool) {
-        (self.news, self.hails, self.village_first, self.steady, self.feeds_workers, self.carries_on) = (on, on, on, on, on, on);
+        (self.news, self.hails, self.village_first, self.steady, self.feeds_workers) = (on, on, on, on, on);
+        self.carries_on &= on;
     }
 
     /// Does i know that village work k is to be had? Strangers are told at the store or see it, see `can_be_hired`.

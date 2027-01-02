@@ -9,17 +9,20 @@ use crate::brain::network::odds;
 use crate::brain::reasons::Usual;
 use crate::brain::WHOLE;
 use crate::columns::{AsColumn, Column};
-use crate::constants::{ADVANCES, BUILDINGS, SIZES as TAKES};
+use crate::constants::{ADVANCES, BUILDINGS, DAY, OF_FIELDS, SIZES as TAKES, TICKS_WERE};
 use crate::agent::arrival::BAND;
 use crate::evolution::chronicle::{walled, Chronicle};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
+use crate::goals::services::Services;
+use crate::goals::steady::Steady;
 use crate::settings::*;
 use crate::simulation::World;
 use crate::training::island::{ROOM_FOR_ONE, SIZES};
 use crate::training::ppo::*;
 use crate::training::school::*;
 use crate::world::board::BOARD;
+use crate::world::stages::{limits_with, usual_limits, Earned};
 
 const ALL: u32 = EVERY_PART;
 /// Ticks after which the page wants to know anew who belongs together, as BELONGS in web/src/groups.js.
@@ -541,21 +544,40 @@ pub extern "C" fn fact(k: usize, value: f64) -> bool {
     on(|p| p.island.as_mut().is_some_and(|i| i.world.set_fact(k, value)))
 }
 
-/// What a village takes on at each stage of its growth, kind by kind: the most as proposed, and what is in force now.
+/// How much of each kind a village may have (constants/earned.rs), kind by kind: what each upgrade adds, the start and the ceiling, each
+/// as proposed and as it is in force now.
 #[no_mangle]
-pub extern "C" fn stages() -> bool {
+pub extern "C" fn earned() -> bool {
     on(|p| {
         let Some(island) = &p.island else { return false };
-        let pairs = PLACE_STAGES.iter().zip(&island.world.places.most);
-        p.numbers = pairs.flat_map(|(s, now)| s.most.iter().zip(now).flat_map(|(a, b)| [*a as f32, *b as f32])).collect();
+        let line = |e: &Earned| e.adds.iter().chain([&e.start, &e.most]).map(|&n| n as f32).collect::<Vec<_>>();
+        let pairs = usual_limits().into_iter().zip(&island.world.places.limits);
+        p.numbers = pairs.flat_map(|(a, b)| line(&a).into_iter().zip(line(b)).flat_map(|(a, b)| [a, b])).collect();
         tell(&mut p.answer, p.numbers[..].column())
     })
 }
 
-/// From now on a village at that stage takes on no more of this kind. What is there already stays, but for fields.
+/// Changes one of those on this island: what an upgrade adds to a kind, or after all upgrades the start and the ceiling.
 #[no_mangle]
-pub extern "C" fn stage_most(stage: usize, kind: usize, most: u16) -> bool {
-    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_most(stage, kind, most)))
+pub extern "C" fn earn(kind: usize, what: usize, much: u16) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_earned(kind, what, much)))
+}
+
+/// What each stage asks of a village that wants to get there (constants/rise.rs): as proposed, and what is in force now.
+#[no_mangle]
+pub extern "C" fn stage_asks() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let pairs = GROWTH_STAGES.iter().zip(&island.world.stage_asks);
+        p.numbers = pairs.flat_map(|(s, now)| s.asks.iter().zip(now).flat_map(|(a, b)| [*a as f32, *b as f32])).collect();
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Changes one of those on this island.
+#[no_mangle]
+pub extern "C" fn stage_ask(stage: usize, what: usize, much: f64) -> bool {
+    on(|p| p.island.as_mut().is_some_and(|i| i.world.set_ask(stage, what, much)))
 }
 
 /// Switches these limits off or on again.
@@ -585,6 +607,12 @@ pub extern "C" fn planners(how: usize) -> bool {
         (island.world.has_planners, island.world.locks) = (how > 0, how != 2);
         true
     })
+}
+
+/// What people can do about poison and illness: 0 nothing, 1 cook in pots, 2 that and healers.
+#[no_mangle]
+pub extern "C" fn healing(how: usize) -> bool {
+    on(|p| p.island.as_mut().map(|i| (i.world.pots, i.world.healers) = (how > 0, how > 1)).is_some())
 }
 
 /// How many animals there have been: for each look six numbers, the tick, how many of each kind in the order of
@@ -804,6 +832,39 @@ pub extern "C" fn plans() -> bool {
     })
 }
 
+/// The mines that villages work, see world/tracks.rs: for each the number of its village, its entrance, how far it has come, the
+/// loads that came out and that its cart brought to the store; then the cart: how far it is made, the block that it stands in or -1,
+/// where it is on the track, which way it rolls, what is in it and how much, and who goes with it, a row, or -1, and whether an ox pulls;
+/// then how many tiles the track has, and each of them with how sound it is.
+#[no_mangle]
+pub extern "C" fn tracks() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let w = &island.world;
+        p.numbers.clear();
+        for (k, l) in w.lines.iter().enumerate().filter(|(_, l)| l.village >= 0) {
+            let c = &l.cart;
+            let by = if c.by < 0 { None } else { w.row_of(c.by) };
+            let drawn = by.is_some_and(|i| w.agents.leads[i] >= 0);
+            let line = [l.village as f64, l.mouth as f64, w.mine_step(k) as f64, l.out, l.hauled, c.made, c.cell as f64, c.along, c.way, c.lode as f64, c.load];
+            p.numbers.extend(line.map(|v| v as f32));
+            p.numbers.extend([by.map_or(-1.0, |i| i as f32), drawn as u8 as f32, l.path.len() as f32]);
+            p.numbers.extend(l.path.iter().flat_map(|&t| [t as f32, w.tiles.rails[t as usize] as f32]));
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Do villages make carts for their mines and lay tracks to them? What is there stays.
+#[no_mangle]
+pub extern "C" fn carts(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.lay_tracks(yes > 0);
+        true
+    })
+}
+
 /// Sends people to drive the wild cattle around (x, y) to tile t, into the pen if it lies in one. Answers 1 if they set out, or
 /// else less than 0: minus one less the reason, by the order of `Why`.
 #[no_mangle]
@@ -827,6 +888,38 @@ pub extern "C" fn spares(yes: usize) -> bool {
     })
 }
 
+/// Do villages that were robbed raise walls around their centers, from now on? What stands stays.
+#[no_mangle]
+pub extern "C" fn rings(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.has_rings = yes > 0;
+        true
+    })
+}
+
+/// How many times BASE_SPEED do people walk about their own business, from now on?
+#[no_mangle]
+pub extern "C" fn walks_at(times: f64) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.walks_at = times.clamp(1.0, 5.0);
+        true
+    })
+}
+
+/// Do woods last from now on: fires that take a log and no whole tree, stumps that sprout, and young trees that are left?
+#[no_mangle]
+pub extern "C" fn woods_last(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let w = &mut island.world;
+        (w.saves_wood, w.stumps, w.spares_young) = (yes > 0, yes > 0, yes > 0);
+        w.count_all_wood();
+        true
+    })
+}
+
 /// How full do both parents have to be before they have a child, from now on, from 0 to 1?
 #[no_mangle]
 pub extern "C" fn birth_full(share: f64) -> bool {
@@ -837,12 +930,55 @@ pub extern "C" fn birth_full(share: f64) -> bool {
     })
 }
 
+/// Do people set about a hunt by a plan that is written out, from now on?
+#[no_mangle]
+pub extern "C" fn attacks(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.scripted = yes > 0;
+        true
+    })
+}
+
+/// Do packs of wolves keep to areas of their own from now on, so that there is only room for so many?
+#[no_mangle]
+pub extern "C" fn packs(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.pack_size = if yes > 0 { HOLDS_AREA } else { 0 };
+        true
+    })
+}
+
+/// Do some cook, carry water, bury the dead and herd for all, does the village feed whoever has a trade, and do they keep to it, from now on?
+#[no_mangle]
+pub extern "C" fn services(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.services = Services::all(yes > 0);
+        island.world.keeping = Steady::all(yes > 0);
+        true
+    })
+}
+
 /// Do animals come to the help of their own and turn on whoever hurts them, from now on?
 #[no_mangle]
 pub extern "C" fn stands(yes: usize) -> bool {
     on(|p| {
         let Some(island) = &mut p.island else { return false };
         island.world.stands = yes > 0;
+        true
+    })
+}
+
+/// Do people weed in time, and may villages choose dung, water and ditches for their fields, from now on?
+#[no_mangle]
+pub extern "C" fn better_farming(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let w = &mut island.world;
+        (w.dungs, w.waters_beds, w.digs_ditches, w.weeds_soon) = (yes > 0, yes > 0, yes > 0, yes > 0);
+        w.places.limits[OF_FIELDS] = limits_with(yes > 0)[OF_FIELDS];
         true
     })
 }
@@ -1069,6 +1205,30 @@ pub extern "C" fn sides() -> bool {
         let much = |i: usize| if a.energy[i] > 0.0 { p.chronicle.trained(a.uid[i]).unwrap_or(1.0) } else { -1.0 };
         p.numbers.extend((0..a.len()).map(much));
         tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
+/// Bodies get hungry and thirsty so many times as fast as usual.
+#[no_mangle]
+pub extern "C" fn needs(times: f64) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        (island.world.burns, island.world.dries) = (times * TICKS_WERE / DAY as f64, times * TICKS_WERE / DAY as f64);
+        true
+    })
+}
+
+/// Do people have packs? Without, those that they have lie empty on their backs no more.
+#[no_mangle]
+pub extern "C" fn backpacks(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        let w = &mut island.world;
+        w.has_packs = yes > 0;
+        if yes == 0 {
+            (0..w.agents.len()).for_each(|i| w.spill_pack(i));
+        }
+        true
     })
 }
 

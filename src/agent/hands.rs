@@ -106,7 +106,7 @@ impl World {
         }
     }
 
-    fn remove(&mut self, i: usize, t: usize, from: Source, amount: f64) {
+    pub(super) fn remove(&mut self, i: usize, t: usize, from: Source, amount: f64) {
         match from {
             Source::Plant(f) => {
                 self.pick(f, amount);
@@ -133,10 +133,15 @@ impl World {
     /// Food goes down the throat of i. A tool opens plants, and a fire nearby cooks what somebody brought
     /// to it, but not what one eats off the ground.
     pub fn swallow(&mut self, i: usize, food: Food, brought: bool) {
-        // What grows around the home of somebody with a kettle is not eaten raw either.
-        let kettle = self.kettle_for(i);
+        // What grows around the home of somebody with a pot is not eaten raw either.
+        let pot = self.pot_for(i);
         let fire = brought && self.set.has(FIRE) && self.fire_near(self.agents.x[i], self.agents.y[i]);
-        let cooked = fire || kettle.is_some();
+        self.swallow_cooked(i, food, fire, pot);
+    }
+
+    /// The same, for food that has been over a fire or in the pot of a home.
+    pub(crate) fn swallow_cooked(&mut self, i: usize, food: Food, fire: bool, pot: Option<(usize, f64)>) {
+        let cooked = fire || pot.is_some();
         let mut worth = richness(food.look);
         if self.agents.tool[i] > 0.0 {
             worth *= 1.0 + TOOL_FOOD * self.edge(i);
@@ -145,13 +150,17 @@ impl World {
         let mut toxin = food.toxin * food.toxin * TOXICITY;
         if cooked {
             worth *= 1.0 + COOKED;
-            toxin *= 1.0 - if kettle.is_some() { KETTLE_SAFER } else { COOKED_SAFER };
+            toxin *= 1.0 - pot.map_or(COOKED_SAFER, |p| p.1);
         }
-        if let Some(h) = kettle.filter(|_| !fire) {
+        if let Some((h, _)) = pot.filter(|_| !fire) {
             self.homes.wood[h] = (self.homes.wood[h] - KETTLE_BURNS * food.amount).max(0.0);
         }
         if food.foul > 0.0 {
             self.eat_foul(i, food, cooked);
+        }
+        if self.dungs {
+            let bound = HARVEST_NUTRIENT * (1.0 - food.dry + food.dry / CROP_FOOD / self.yields);
+            self.agents.waste[i] += PEOPLE_GIVE * bound * food.amount;
         }
         self.ledger[5] += food.amount;
         self.ledger[6] += food.amount * food.dry;
@@ -172,16 +181,17 @@ impl World {
         }
     }
 
-    /// Eats out of the hand.
+    /// Eats out of the hand, or else out of the pack.
     pub fn eat_held(&mut self, i: usize) {
-        if let Some(food) = self.in_hands(i) {
-            self.eat_from(i, self.tile(i), Source::Hands, food);
+        match self.in_hands(i).filter(|_| self.may_eat_held(i)) {
+            Some(food) => self.eat_from(i, self.tile(i), Source::Hands, food),
+            None => self.eat_packed(i),
         }
     }
 
     /// How well i gets food out of there, next to a grown-up. Children gather little, by mouth or by
     /// hand, from plants or out of the ground. What others have gathered they eat as well as anyone.
-    fn skill(&self, i: usize, from: Source) -> f64 {
+    pub(super) fn skill(&self, i: usize, from: Source) -> f64 {
         if matches!(from, Source::Pile | Source::Hands) {
             return 1.0;
         }
@@ -233,12 +243,14 @@ impl World {
         match pool {
             Some(pool) if gulp > 0.0 => {
                 self.agents.water[i] += gulp;
-                self.draw(pool, gulp);
+                let skin = self.fill_skin(i);
+                self.draw(pool, gulp + skin);
                 self.agents.worked[i] = true;
             }
             Some(_) => {}
             None => match self.stands_water(i).filter(|_| self.agents.pail[i] <= 0.0) {
                 Some(k) => self.sip_from(i, k),
+                None if self.agents.pail[i] <= 0.0 => self.sip_skin(i),
                 None => self.sip(i),
             },
         }
@@ -292,6 +304,9 @@ impl World {
         }
         // Whoever bends down for a bucket or a spear leaves the food alone that lies beside it, also when somebody else
         // was quicker.
+        if self.agents.dung_at[i] == t as i32 && self.agents.goal[i] == TEND && self.finds_dung(i, t) {
+            return self.gather_dung(i, t);
+        }
         let other = self.agents.goal[i] == PICK_UP;
         if other && !self.takes_else(i, t) {
             return 0.0;
@@ -322,7 +337,7 @@ impl World {
     }
 
     /// Out of the store of a village i takes no more than is its due, as long as anything is.
-    fn fair_share(&self, i: usize, from: Source, some: f64) -> f64 {
+    pub(super) fn fair_share(&self, i: usize, from: Source, some: f64) -> f64 {
         let store = self.at_store(i).filter(|_| from == Source::Pile);
         let due = store.map_or(0.0, |v| self.allowance(i, v));
         if due >= WITHERED {
@@ -345,7 +360,8 @@ impl World {
             Source::Pile => food.amount,
             Source::Pit => (DIGS * self.skill(i, from)).min(food.amount),
             _ if food.dry >= 1.0 => (self.cuts * HANDFUL * self.skill(i, from)).min(food.amount),
-            _ => (HANDFUL * self.skill(i, from)).min(food.amount),
+            // Who gathers for others every day is quick at it.
+            _ => (HANDFUL * self.skill(i, from) * if self.is_cook(i) { self.skill_pace(i, COOKING) } else { 1.0 }).min(food.amount),
         };
         let some = food.portion(self.fair_share(i, from, most.min(room)));
         let due = self.at_store(i).is_some_and(|v| some.amount <= self.allowance(i, v) + 1e-9);

@@ -36,7 +36,7 @@ export const ALL = [
   ["Village store", "One store for all. It makes them a village."],
   ["Granary", "Room for 120 meals. Hardly any of it rots."],
   ["Charcoal pit", "Turns wood into fuel for the smithy."],
-  ["Smithy", "Twice as much iron from the same ore."],
+  ["Smithy", "Makes iron tools. Iron from a mine needs one."],
   ["Watchtower", "Sees robbers and wolves from 20 tiles away."],
   ["Drum or horn", "Wakes the village at night."],
   ["Village hall", "Hands out work, and makes room for more homes."],
@@ -76,11 +76,13 @@ export const ALL = [
   ["Watch leader", "Places the lookouts."],
   ["Fighter", "Trains the others to fight."],
   ["Scout", "Explores far places."],
-  ["Healer", "Wounds close twice as fast."],
-  ["Cook", "Smokes meat for the winter."],
+  ["Healer", "Treats the sick and the poisoned with herbs."],
+  ["Cook", "Brings warm food to people at work."],
   ["Miller", "Runs the mill."],
   ["Wolf tamer", "Raises wolves that guard homes."],
   ["Trader", "Carries goods between villages."],
+  ["Water carrier", "Brings water to people at work."],
+  ["Gravedigger", "Buries the dead of the village."],
 ].map(([name, gives]) => ({ name, gives }));
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

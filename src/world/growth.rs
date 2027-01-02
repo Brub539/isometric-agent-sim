@@ -18,7 +18,7 @@ impl World {
         if !self.keeps_growth || !self.set.has(LAND) {
             return 0.0;
         }
-        if self.is_sent_for(i, t) {
+        if self.is_sent_for(i, t) || self.is_cook(i) && self.owner_there(t).is_some_and(|j| self.agents.village[j] == self.agents.village[i]) {
             return 0.0;
         }
         let own = self.own_hold(i, t);

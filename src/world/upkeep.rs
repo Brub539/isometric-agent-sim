@@ -159,6 +159,14 @@ impl World {
                 all.push(Chore::work(1.0 + 0.3 * stands, MAKE_PEN, t, None));
             }
         }
+        for k in (0..self.lines.len()).filter(|&k| self.lines[k].village == self.villages.number[v]) {
+            let t = self.lines[k].mouth as usize;
+            let on = board.iter().any(|&j| self.jobs.tile[j] as usize == t && self.jobs.goal[j] == LAY_TRACK);
+            if !on && self.worn_track(k) && self.wants_hands(LAY_TRACK, t) > 0 {
+                // A cart that can't get through leaves the ore at the mine.
+                all.push(Chore::work(if self.is_whole(k) { 0.6 } else { 1.2 }, LAY_TRACK, t, None));
+            }
+        }
         self.first_in_reach(v, all)
     }
 

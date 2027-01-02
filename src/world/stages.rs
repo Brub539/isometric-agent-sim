@@ -1,7 +1,7 @@
-//! What a village takes on at its stage of growth (constants/stages.rs): homes that stand close together are one place,
-//! and as many grown people as live there make its stage. At its limit a place begins nothing more of that kind. Of
-//! its beds it keeps up those nearest to its homes and lets the others go wild. What stands is finished and mended as
-//! ever, ripe grain is cut wherever it stands, and nobody is told what to do instead.
+//! What a village takes on: homes that stand close together are one place, and the places whose people belong to one village share its
+//! limits. Those grow with what the village has unlocked (constants/earned.rs). At its limit it begins nothing more of that kind. What
+//! stands is finished and mended as ever, ripe grain is cut wherever it stands, and nobody is told what to do instead. Only fields
+//! beyond the ceiling go wild, those furthest from the homes first.
 
 use crate::constants::*;
 use crate::simulation::World;
@@ -9,11 +9,59 @@ use std::collections::HashMap;
 
 const NOWHERE: u16 = u16::MAX;
 
+/// The limits of constants/earned.rs: for each kind what it starts with, what each upgrade adds, and its ceiling.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Earned {
+    pub start: u16,
+    pub adds: [u16; N_UPGRADES],
+    pub most: u16,
+}
+
+/// The table as it is proposed. Trials change it with EARNS="kind:upgrade:number ...", where N_UPGRADES stands for the start and one
+/// more for the ceiling.
+pub fn usual_limits() -> [Earned; STAGE_KINDS] {
+    limits_with(std::env::var("FIELDS").map_or(true, |v| v != "0"))
+}
+
+/// The same for an island that farms better, or as before.
+pub fn limits_with(better_farming: bool) -> [Earned; STAGE_KINDS] {
+    let mut all: [Earned; STAGE_KINDS] = std::array::from_fn(|kind| {
+        let before = kind == OF_FIELDS && !better_farming;
+        let limit = if before { &FIELDS_BEFORE } else { &EARNED_LIMITS[kind] };
+        let mut e = Earned { start: limit.start, most: limit.most, ..Earned::default() };
+        limit.by.iter().for_each(|&(upgrade, more)| e.adds[upgrade] = more);
+        e
+    });
+    for told in std::env::var("EARNS").unwrap_or_default().split(' ') {
+        let n: Vec<usize> = told.split(':').filter_map(|v| v.parse().ok()).collect();
+        if let [kind, what, much] = n[..] {
+            change(&mut all, kind, what, much as u16);
+        }
+    }
+    all
+}
+
+fn change(all: &mut [Earned; STAGE_KINDS], kind: usize, what: usize, much: u16) -> bool {
+    let Some(limit) = all.get_mut(kind) else { return false };
+    match what {
+        N_UPGRADES => limit.start = much,
+        what if what == N_UPGRADES + 1 => limit.most = much,
+        what if what < N_UPGRADES => limit.adds[what] = much,
+        _ => return false,
+    }
+    true
+}
+
 /// What stands in each place, and which place each tile belongs to.
 #[derive(Clone, Default)]
 pub struct Places {
     pub on: bool,
     pub most: [[u16; STAGE_KINDS]; N_STAGES],
+    /// Limits grow by upgrades (constants/earned.rs), and no more by how many people there are.
+    pub earned: bool,
+    pub limits: [Earned; STAGE_KINDS],
+    /// How many of each kind a village has in all its places.
+    pub of_village: Vec<[usize; STAGE_KINDS]>,
     /// How many grown people live in each place, and how many of each kind it has. Beds are counted one by one.
     pub grown: Vec<usize>,
     pub has: Vec<[usize; STAGE_KINDS]>,
@@ -42,20 +90,34 @@ pub fn stage_of(grown: usize) -> usize {
     PLACE_STAGES.iter().rposition(|s| grown >= s.from).unwrap_or(0)
 }
 
+/// Fields are counted in beds.
+fn times(kind: usize) -> usize {
+    if kind == OF_FIELDS {
+        BEDS_OF_A_FIELD
+    } else {
+        1
+    }
+}
+
 impl Places {
     pub fn new(on: bool) -> Self {
-        Places { on, most: usual_most(), ..Places::default() }
+        let earned = std::env::var("EARNED").map_or(true, |v| v != "0");
+        Places { on, most: usual_most(), earned, limits: usual_limits(), ..Places::default() }
     }
 
     /// The most of a kind that place p can have. Fields are counted in beds.
     fn most(&self, p: usize, kind: usize) -> usize {
-        let most = self.most[stage_of(self.grown[p])][kind] as usize;
-        most * if kind == OF_FIELDS { BEDS_OF_A_FIELD } else { 1 }
+        self.most[stage_of(self.grown[p])][kind] as usize * times(kind)
     }
 
     /// The place that tile t belongs to.
     pub fn at(&self, t: usize) -> Option<usize> {
         self.of_tile.get(t).filter(|&&p| p != NOWHERE).map(|&p| p as usize)
+    }
+
+    /// The village that most of those who live in place p belong to.
+    pub fn village_of(&self, p: usize) -> Option<usize> {
+        self.village.get(p).copied().flatten()
     }
 
     /// The village that most of those belong to who live around tile t.
@@ -65,9 +127,38 @@ impl Places {
 }
 
 impl World {
+    /// How many of this kind a village may have by what it has unlocked, or people who have none. Homes hang on the center, see
+    /// `homes_allowed`.
+    pub fn limit_of(&self, village: Option<usize>, kind: usize) -> usize {
+        let limit = &self.places.limits[kind];
+        let more: usize = village.map_or(0, |v| {
+            let adds = limit.adds.iter().enumerate().filter(|a| *a.1 > 0);
+            // A core building is begun with the way itself, and everything else waits until that runs.
+            let has = |k: usize| self.has_upgrade(v, k) || kind >= OF_CORES && k < N_OPENINGS && self.has_way(v, k);
+            adds.filter(|&(k, _)| has(k)).map(|a| *a.1 as usize).sum()
+        });
+        (limit.start as usize + more).min(limit.most as usize)
+    }
+
+    /// Does village v have this upgrade? A way counts from when it runs, and still does when its building falls. Without planners all of
+    /// them are free.
+    pub fn has_upgrade(&self, v: usize, k: usize) -> bool {
+        if k < N_OPENINGS {
+            return self.has_way(v, k) && self.villages.plan[v] != k as i32;
+        }
+        self.has_part(v, (k - N_OPENINGS) as u8)
+    }
+
     /// Has the place around tile t as many of this kind as it takes on at its stage?
     pub fn takes_no_more(&self, kind: usize, t: usize) -> bool {
-        let full = |p: usize| self.places.has[p][kind] >= self.places.most(p, kind);
+        let full = |p: usize| {
+            if !self.places.earned {
+                return self.places.has[p][kind] >= self.places.most(p, kind);
+            }
+            let village = self.places.village_of(p).filter(|&v| self.villages.number[v] >= 0);
+            let has = village.map_or(&self.places.has[p], |v| &self.places.of_village[v]);
+            has[kind] >= self.limit_of(village, kind) * times(kind)
+        };
         // How many homes a village can have hangs on its center.
         let by_center = kind == OF_HOMES && self.has_centers && self.governed_by(t).is_some();
         let by_stage = kind < STAGE_KINDS && !by_center;
@@ -100,6 +191,9 @@ impl World {
     pub(crate) fn one_more(&mut self, kind: usize, t: usize) {
         if let Some(p) = self.places.at(t).filter(|_| self.places.on) {
             self.places.has[p][kind] += 1;
+            if let Some(of) = self.places.village_of(p).and_then(|v| self.places.of_village.get_mut(v)) {
+                of[kind] += 1;
+            }
             if kind == OF_FIELDS {
                 self.places.kept[t] = true;
             }
@@ -174,7 +268,7 @@ impl World {
             }
         }
         for k in (0..self.works.len())
-            .filter(|&k| !self.works.gate[k] && self.works.wood[k] + self.works.stone[k] > 0.0)
+            .filter(|&k| !self.works.gate[k] && self.works.wood[k] + self.works.stone[k] > 0.0 && self.ring_on(self.works.tile[k] as usize) == NO_RING)
         {
             if let Some(p) = at(self.works.tile[k] as usize) {
                 has[p][OF_WALLS] += 1;
@@ -207,7 +301,13 @@ impl World {
         for (p, .., t) in beds {
             let n = &mut has[p as usize][OF_FIELDS];
             *n += 1;
-            kept[t] = *n <= self.places.most(p as usize, OF_FIELDS);
+            // Progress lowers no limit, so what stands is kept, but for what passes the ceiling.
+            let most = if self.places.earned {
+                self.places.limits[OF_FIELDS].most as usize * times(OF_FIELDS)
+            } else {
+                self.places.most(p as usize, OF_FIELDS)
+            };
+            kept[t] = *n <= most;
         }
         (self.places.has, self.places.kept) = (has, kept);
         self.count_homes_of_villages(&lived);
@@ -215,7 +315,7 @@ impl World {
 
     /// Which village each place belongs to: that of most who live there.
     fn count_homes_of_villages(&mut self, lived: &[usize]) {
-        if !self.has_centers {
+        if !(self.has_centers || self.places.earned) {
             return;
         }
         let mut live = vec![vec![0; self.villages.len()]; self.places.grown.len()];
@@ -229,6 +329,13 @@ impl World {
         }
         let most = |n: &Vec<i32>| (0..n.len()).filter(|&v| n[v] > 0).max_by_key(|&v| (n[v], std::cmp::Reverse(v)));
         self.places.village = live.iter().map(most).collect();
+        let mut all = vec![[0; STAGE_KINDS]; self.villages.len()];
+        for (p, has) in self.places.has.iter().enumerate() {
+            if let Some(v) = self.places.village[p] {
+                (0..STAGE_KINDS).for_each(|kind| all[v][kind] += has[kind]);
+            }
+        }
+        self.places.of_village = all;
         let mut homes = vec![0; self.villages.len()];
         for &h in lived {
             if let Some(v) = self.governed_by(self.homes.tile[h] as usize) {
@@ -236,6 +343,16 @@ impl World {
             }
         }
         self.places.homes_of = homes;
+        for v in 0..self.villages.len() {
+            self.villages.has[v] = self.places.of_village[v].map(|n| n as i32);
+            self.villages.may_have[v] = std::array::from_fn(|kind| match kind {
+                OF_HOMES if self.has_centers => self.homes_allowed(v) as i32,
+                _ => self.limit_of(Some(v), kind) as i32,
+            });
+            if self.has_centers {
+                self.villages.has[v][OF_HOMES] = self.places.homes_of[v] as i32;
+            }
+        }
     }
 
     /// Changes the most of a kind at a stage on a running island. False if there is no such line.
@@ -247,8 +364,15 @@ impl World {
         true
     }
 
+    /// Changes a number of constants/earned.rs on a running island: what an upgrade adds to this kind, the start (N_UPGRADES) or the
+    /// ceiling (one more). False if there is no such line.
+    pub fn set_earned(&mut self, kind: usize, what: usize, much: u16) -> bool {
+        change(&mut self.places.limits, kind, what, much)
+    }
+
     /// Switches these limits off or on again.
     pub fn set_stages(&mut self, on: bool) {
-        self.places = Places { on, most: self.places.most, ..Places::default() };
+        let p = &self.places;
+        self.places = Places { on, most: p.most, earned: p.earned, limits: p.limits, ..Places::default() };
     }
 }

@@ -10,7 +10,7 @@ import { clamp, mix, rgb } from "./theme.js";
 import { pail, pailWater } from "./buckets.js";
 import { bow, shield, spear } from "./weapons.js";
 
-const WIDE = 32; // numbers for each of them
+const WIDE = 36; // numbers for each of them
 const FAR = 70; // tiles of distance from which the simple body will do
 const HURT = [214, 60, 60];
 const SICK = [138, 168, 72];
@@ -20,7 +20,7 @@ const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
 const FIST = 0.075;
 const CUT = act("Cut");
-const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT, PICKAXE, HORN] = Array(18).keys();
+const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT, PICKAXE, HORN, PACK, FLASK] = Array(20).keys();
 
 const soak = (colour, wet) => colour.map((c, k) => c * (1 - WET.dark * wet) + WET.blue[k] * wet);
 
@@ -30,7 +30,8 @@ layout(location = 7) in vec4 hands; // left: forward, up; right: forward, up
 layout(location = 8) in vec4 held; // food: its colour and size. Below 0 a tool
 layout(location = 9) in vec4 gear; // spear, bow, shield, and how far they are raised
 layout(location = 10) in vec4 load; // a bucket, how full it is, and how much of a load of wood and of stone, or -1 with a young tree
-layout(location = 11) in vec4 calls; // a horn: 1 on its belt, 2 at its mouth
+layout(location = 11) in vec4 calls; // a horn: 1 on its belt, 2 at its mouth; a pack, from a half when it is empty to 1, and how full its water skin is
+layout(location = 12) in vec4 goes; // how far steps reach, for which part of one a foot stands, and how much it runs
 void main() {
   vec3 p = point, n = facing;
   float side = p.x < 0.0 ? -1.0 : 1.0;
@@ -76,6 +77,9 @@ void main() {
   if (part == ${HORN}.0) {
     p = calls.x > 1.5 ? vec3(p.x, p.y, p.z) + vec3(0.0, 0.62, 0.3) : calls.x > 0.5 ? vec3(p.z * 0.8 - 0.3, p.y * 0.8 + 0.3, p.x * 0.8 + 0.05) : vec3(0);
   }
+  // A pack sits on the back and grows with what is in it, and the water skin hangs at its side.
+  if (part == ${PACK}.0) p = calls.y > 0.0 ? vec3(p.x, p.y, p.z * calls.y) + vec3(0.0, 0.44, -0.24) : vec3(0);
+  if (part == ${FLASK}.0) p = calls.y > 0.0 ? vec3(p.x * (0.6 + 0.4 * calls.z), p.y, p.z * (0.6 + 0.4 * calls.z)) + vec3(-0.3, 0.3, -0.16) : vec3(0);
   if (part == ${SHOOT}.0) p = load.w < 0.0 ? p + vec3(-0.31, hands.y, hands.x) : vec3(0);
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0 || part == ${PICKAXE}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
@@ -83,10 +87,11 @@ void main() {
   if (part == ${PICKAXE}.0) p *= held.w < -2.5 && load.x <= 0.0 ? 1.0 : 0.0;
   if (part == ${EYE}.0) p.y = mix(0.7, p.y, mix(0.16, 1.0, awake));
   if (part == ${LEFT_FOOT}.0 || part == ${RIGHT_FOOT}.0) {
-    float round = (pose.x + (side > 0.0 ? 0.0 : 0.5)) * 6.2832;
-    float walks = step(0.001, pose.x) * awake;
-    p.z += 0.13 * sin(round) * walks;
-    p.y += 0.07 * max(0.0, cos(round)) * walks;
+    // On the ground a foot goes back as fast as the body goes on. Then it swings forward.
+    float at = fract(pose.x + (side > 0.0 ? 0.0 : 0.5)), swing = max(at - goes.y, 0.0) / (1.0 - goes.y);
+    float reach = goes.x * awake;
+    p.z += reach * (at < goes.y ? 1.0 - 2.0 * at / goes.y : -cos(swing * 3.1416));
+    p.y += min(reach * 2.0, 0.08 + 0.1 * goes.z) * sin(swing * 3.1416);
   } else {
     if (hand) {
       vec2 reach = part == ${LEFT_HAND}.0 || part == ${FOOD_HELD}.0 ? hands.xy : hands.zw;
@@ -97,6 +102,8 @@ void main() {
     p.yz = vec2(p.y * c - p.z * s, p.z * c + p.y * s);
     n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
   }
+  // Whoever runs is off the ground between two steps.
+  p.y += 0.05 * goes.z * awake * (0.5 - 0.5 * cos((2.0 * pose.x - goes.y) * 6.2832));
   // Asleep they lie on their backs.
   float s = sin(pose.w * 1.5), c = cos(pose.w * 1.5);
   p.yz = vec2(p.y * c + p.z * s, p.z * c - p.y * s + 0.5 * s);
@@ -123,6 +130,11 @@ function loads(solid) {
   for (const [x, y] of [[0, 0], [0.13, 0.01], [0.06, 0.11]]) solid.rod([x, y, -0.55], [x, y, 0.55], [0.062, 0.058], "#8f6a48", { sides: 6 });
   solid.part(ROCK).box([-0.16, -0.12, -0.13], [0.16, 0.12, 0.13], "#b4b0a8");
   solid.part(HORN).rod([0, 0, 0], [0, 0.03, 0.16], [0.02, 0.04], "#efe6d2", { sides: 6 }).rod([0, 0.03, 0.16], [0, 0.13, 0.32], [0.04, 0.085], "#d9c7a0", { sides: 6 });
+  const [hide, seam] = ["#a9744a", "#6e4528"];
+  solid.part(PACK).box([-0.19, -0.17, -0.25], [0.19, 0.13, 0], hide).box([-0.2, 0.1, -0.27], [0.2, 0.2, 0.02], seam);
+  for (const side of [-0.1, 0.1]) solid.box([side - 0.02, -0.06, -0.275], [side + 0.02, 0.12, -0.24], "#e0c08c");
+  solid.rod([-0.22, 0.25, -0.12], [0.22, 0.25, -0.12], [0.06, 0.06], "#d8c8a0", { sides: 6 });
+  solid.part(FLASK).ball([0, 0, 0], [0.085, 0.12, 0.085], "#c98f5a", { sides: 7, rows: 4 }).rod([0, 0.1, 0], [0, 0.18, 0], [0.03, 0.035], seam, { sides: 5 });
   solid.part(SHOOT).ball([0, -0.05, 0], [0.065, 0.06, 0.065], "#6b4f36", { sides: 6, rows: 3 });
   solid.rod([0, 0, 0], [0, 0.24, 0], [0.018, 0.012], "#7d6655", { sides: 4, caps: false });
   for (const [x, y, z] of [[-0.09, 0.26, 0.02], [0.08, 0.3, 0.04], [0, 0.36, -0.05], [0.01, 0.22, 0.08]]) solid.ball([x, y, z], [0.06, 0.05, 0.06], "#7fae5a", { sides: 5, rows: 2 });
@@ -175,15 +187,19 @@ export class People {
       const group = rgb(view.groups.of(now, i, view.selected));
       const well = soak(group, now.soaked[i]);
       const colour = mix(now.sick?.[i] > 0 ? mix(well, SICK, 0.55) : well, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
-      const { crouch, left, right } = body.pose;
-      const lean = body.pose.lean + (now.sick?.[i] > 0 && !body.lies ? 0.2 + 0.05 * Math.sin(moves.time * 1.6 + i) : 0); // the sick hang their heads
+      const { crouch } = body.pose;
+      // Arms swing against the legs, unless they have something to do.
+      const swings = body.aims > 0.1 || body.pose.lean > 0.05 ? 0 : 0.6 * body.reach * Math.cos(2 * Math.PI * (body.steps - (body.stands - 0.5) / 2));
+      const bears = now.bucket?.[i] || now.load?.[i] > 0;
+      const [left, right] = [[body.pose.left[0] + swings, body.pose.left[1] + 0.06 * body.runs], [body.pose.right[0] - (bears ? 0 : swings), body.pose.right[1] + (bears ? 0 : 0.06 * body.runs)]];
+      const lean = body.pose.lean + 0.14 * body.runs + (now.sick?.[i] > 0 && !body.lies ? 0.2 + 0.05 * Math.sin(moves.time * 1.6 + i) : 0); // the sick hang their heads
       const ground = beneath?.high ?? this.feet(view, x, y, tall, now.carried[i]);
       const falls = moves.falling(body);
       if (falls !== undefined) body.feet = { x, y, high: falls };
       const stands = body.deck ?? falls ?? (body.hangs > 0.05 && body.over !== undefined ? this.hangs(moves, body, ground, x, y) : beneath ? ground : tread(body, view.land, x, y, ground, now.carried[i] ? 0 : body.walks, dt));
       const spot = [x, stands + (body.up ?? 0) + moves.flight(body), y, tall];
-      const pose = [body.walks > 0.1 ? body.steps : 0, lean, crouch, body.lies];
-      this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i), body.calls === 2 ? 2 : now.horn?.[i] > 0 ? 1 : 0, 0, 0, 0);
+      const pose = [body.steps, lean, crouch, body.lies];
+      this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i), body.calls === 2 ? 2 : now.horn?.[i] > 0 ? 1 : 0, ...onTheBack(now, i), 0, body.reach, body.stands, body.runs, 0);
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
@@ -203,7 +219,7 @@ export class People {
     const left = 1 - (now.tick - since) / past.lies(killed);
     const sinks = 0.3 * clamp(1 - left * 4);
     const pale = mix(rgb(colour), ASHES, 0.75).map((c) => c / 255);
-    const pose = [0, 0, 0, 1, ...DROPPED, ...DROPPED, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const pose = [0, 0, 0, 1, ...DROPPED, ...DROPPED, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     this.rows.add(x, land.at(x, y) - sinks, y, tall, ...pale, heading, ...pose);
   }
 
@@ -232,6 +248,20 @@ const burden = ({ bucket, pail, load, rock, shoot, ore, cut, earth, coal, cask }
   rock?.[i] || coal?.[i] ? 0 : (load?.[i] ?? 0),
   (rock?.[i] || coal?.[i]) && load[i] > 0 ? Math.min(load[i], 0.99) + (coal?.[i] ? 10 : earth?.[i] ? 6 : ore?.[i] ? 2 : cut?.[i] >= 1 ? 4 : 0) : cask?.[i] ? 8.99 : shoot?.[i] ? -1 : 0,
 ];
+
+const PACK_FOOD = 1.5; // biomass, and units of water, as in the engine
+const PACK_WATER = 40;
+const PACK_WORN = 0.25;
+
+/** A pack and the water skin beside it: how large it looks, and how full the skin is. */
+const onTheBack = ({ pack, pack_food, skin }, i) => (pack?.[i] >= PACK_WORN ? [0.55 + 0.45 * Math.min(1, pack_food[i] / PACK_FOOD), Math.min(1, skin[i] / PACK_WATER)] : [0, 0]);
+
+/** The same in words, or nothing if there is no pack. */
+export function aboutPack({ pack, pack_food, skin }, i) {
+  if (!(pack?.[i] >= PACK_WORN)) return [];
+  const has = [pack_food[i] > 0.1 && "food", skin[i] > 2 && "water"].filter(Boolean);
+  return [has.length ? `a pack with ${has.join(" and ")}` : "an empty pack"];
+}
 
 /** What is in someone's hands: food in its colour, or else a tool. */
 function holds(now, i) {

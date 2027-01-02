@@ -5,8 +5,10 @@
 //! carried. Nothing here picks a goal.
 
 pub mod breaks;
+pub mod carting;
 pub mod cores;
 pub mod burying;
+pub mod caring;
 pub mod doing;
 pub mod errands;
 pub mod fishing;
@@ -15,9 +17,13 @@ pub mod herding;
 pub mod terrain;
 pub mod hired;
 pub mod mining;
+pub mod muck;
 pub mod nature;
 pub mod offers;
+pub mod packing;
 pub mod sailing;
+pub mod services;
+pub mod steady;
 pub mod drives;
 pub mod teams;
 pub mod water;
@@ -67,7 +73,18 @@ pub const LOADS: u8 = 26;
 pub const SCOUTS: u8 = 27;
 pub const DRIVES_ON: u8 = 28;
 pub const HOLDS_IT: u8 = 29;
-pub const STEPS: [&str; 30] = [
+/// In an attack: see attack/moves.rs.
+pub const TAKES_PLACE: u8 = 30;
+pub const WAITS_FOR_OTHERS: u8 = 31;
+pub const STRIKES: u8 = 32;
+pub const HOLDS_SHIELD: u8 = 33;
+pub const GETS_ASIDE: u8 = 34;
+pub const HELPS_OUT: u8 = 35;
+pub const GOES_AFTER: u8 = 36;
+pub const BREAKS_OFF: u8 = 37;
+/// Puts food and water into its pack before it goes.
+pub const PACKS: u8 = 38;
+pub const STEPS: [&str; 39] = [
     "sets out",
     "walks there",
     "fetches wood",
@@ -98,6 +115,15 @@ pub const STEPS: [&str; 30] = [
     "looks for the herd",
     "drives the herd",
     "holds the gate",
+    "takes its place",
+    "waits for the others",
+    "strikes",
+    "holds its shield up",
+    "gets out of the way",
+    "helps another",
+    "goes after it",
+    "breaks off",
+    "packs for the way",
 ];
 
 /// The end of a job that somebody had posted.
@@ -133,6 +159,7 @@ impl World {
     /// hunt, of an animal.
     pub fn begin_goal(&mut self, i: usize, goal: u8, at: usize, who: Option<usize>) {
         self.job_ends(i, false);
+        self.leaves_herd(i, goal);
         self.leave_place(i);
         if goal != CARRY {
             self.free_shoulder(i);
@@ -150,6 +177,7 @@ impl World {
         } else {
             self.set_down(i);
         }
+        self.agents.dung_at[i] = -1;
         let had = self.stands_at(i, goal, at);
         let uid = who.map_or(-1, |j| if about_animal(goal) { self.animals.uid[j] } else { self.agents.uid[j] });
         let tick = self.tick;
@@ -170,7 +198,7 @@ impl World {
         (a.ordered[i], a.seeks[i], a.bumps[i], a.detour[i], a.job[i]) = (false, 0, 0, -1, -1);
         a.rungs_at[i] = -1;
         a.came[i] = false;
-        a.plan[i] = -1;
+        (a.plan[i], a.attack[i]) = (-1, crate::attack::NO_ATTACK);
         a.helps[i] = -1;
         (a.errand[i], a.errand_from[i]) = (Good::Wood as u8, -1);
         (a.vessel[i], a.ashore[i]) = (-1, -1);
@@ -188,7 +216,7 @@ impl World {
             self.return_borrowed(i);
         }
         let a = &mut self.agents;
-        (a.seam[i], a.sent[i]) = (-1, false);
+        (a.seam[i], a.sent[i], a.serves[i]) = (-1, false, false);
         if who.is_some() {
             if about_animal(goal) {
                 a.stalks[i] = uid;
@@ -283,7 +311,8 @@ impl World {
                 let game = game.map(|k| (self.gap2(i, k), k)).filter(|k| k.0 < if goal == BRING_ANIMAL { 400.0 } else { 100.0 });
                 game.min_by(|p, q| p.0.total_cmp(&q.0)).map(|(_, k)| (self.animal_tile(k), Some(k)))
             }
-            FIREWOOD | MASON | COOPER | PUT_BY | MAKE_PEN | KEEP_ANIMALS | SLAUGHTER | BREAK_IN | DRIVE => at(a.home[i]),
+            MAKE_PEN | KEEP_ANIMALS | BREAK_IN => at(self.farm_home(i)),
+            FIREWOOD | MASON | COOPER | PUT_BY | SLAUGHTER | DRIVE => at(a.home[i]),
             SETTLE => at(a.home[i]).or(Some((t, None))),
             RAISE | BURN_COAL | SOUND_ALARM | MAKE_DRUM => self.core_place(i, goal).map(|t| (t, None)),
             TOOL => at(self.map.stones[t]),

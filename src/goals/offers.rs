@@ -39,6 +39,7 @@ impl World {
             can[FIRST_OFFER + k] = !tried(work.goal, self.jobs.tile[work.job as usize] as usize);
         }
         can[0] = true;
+        self.leave_to_others(i, &mut can);
         can
     }
 
@@ -86,7 +87,7 @@ impl World {
             WATER if q == LIVE_AT => self.has_buckets && a.water[i] < 0.9 * WATER_FULL && own().is_some() && self.water_kept(t).0 > 0.1,
             WATER => {
                 let thirsty = a.water[i] < 0.9 * WATER_FULL;
-                thirsty && (!here || a.pail[i] > 0.0 || self.drinks_from(i, t).is_some() || self.stands_water(i).is_some())
+                thirsty && (!here || a.pail[i] > 0.0 || a.skin[i] > 0.0 || self.drinks_from(i, t).is_some() || self.stands_water(i).is_some())
             }
             MEAL if here => hungry && (self.can(i, EAT) && !self.others_table(i, t) || self.can(i, EAT_HELD) || self.eats_aboard(i)),
             MEAL if q == LIVE_AT => hungry && (self.tiles.pile_dry[t] <= MOSTLY || self.needs_grain(i)) && own().is_some() && s.places[q][P_FOOD_WAS] + s.places[q][P_STORE] > 0.0,
@@ -163,7 +164,8 @@ impl World {
                 let barrel = hut.is_some_and(|h| self.homes.barrels[h] < BARRELS);
                 // Salt does the same as a barrel, without wood.
                 let salt = hut.is_some_and(|h| self.wants_salt(i, h));
-                worker && (salt || barrel && (sharp || stones) && has_wood())
+                let pots = own().is_some_and(|h| self.wants_pots(i, h));
+                worker && (salt || pots || barrel && (sharp || stones) && has_wood())
             }
             SPEAR_MAKING => self.arms(i, sharp, stones) && a.spear[i] < 0.6 && self.map.trees_at(t),
             BOW_MAKING => self.arms(i, sharp, stones) && stones && (a.bow[i] < 0.6 || a.arrows[i] < 3.0),
@@ -183,8 +185,8 @@ impl World {
                 self.has_buckets && worker && self.burns_by(t) && (self.could_have_bucket(i) || others())
             }
             HANDIWORK => {
-                use crate::agent::weapons::Craft::{Blocks, Bucket, Shield};
-                self.set.has(TOOLS) && matches!(self.craft(i, t), Some(Blocks | Bucket | Shield))
+                use crate::agent::weapons::Craft::{Blocks, Bucket, Pack, Shield};
+                self.set.has(TOOLS) && matches!(self.craft(i, t), Some(Blocks | Bucket | Shield | Pack))
             }
             BURY | BURY_IN_BEAST | CARRY_OFF => {
                 let borne = usize::try_from(a.bears[i]).ok().filter(|_| here);

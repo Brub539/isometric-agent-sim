@@ -1,6 +1,7 @@
 //! Three kinds that eat each other in a circle: wolves eat boars, boars eat snakes, and snakes take the cubs of
 //! wolves. So none of them grows without end: whoever becomes many feeds the one that eats it. Cattle stand
-//! beside the circle. They turn grass into meat and milk, and wolves eat them as well.
+//! beside the circle. They turn grass into meat and milk, and wolves eat them as well. Wolves that live off herds of people would
+//! still become too many, so packs keep others off their ground: see world/packs.rs.
 
 /// Runs through the woods, digs for roots and acorns, and eats snakes [real: boars do, and their hide and fat
 /// protect them from most bites].
@@ -88,6 +89,16 @@ pub const USUAL_CIRCLE: Circle = Circle {
     brave: [0.7, 0.6, 0.6, 0.01],
     braves_wolves: 0.25,
 };
+/// How many other grown wolves live within TERRITORY of one at most before no more are born there [real: a pack keeps others off its
+/// ground, and its grown young leave it].
+pub const HOLDS_AREA: usize = 3;
+/// And how few there are where one bears two cubs at a time.
+pub const TWINS_BELOW: usize = 2;
+/// Tiles from which a grown wolf keeps snakes from a cub.
+pub const WATCHES_CUBS: f64 = 4.0;
+/// Tiles from which wolves smell cattle and boars, and the stores below which they go there.
+pub const SMELLS_PREY: f64 = 25.0;
+pub const FOLLOWS_SCENT_AT: f64 = 80.0;
 /// What a charge does to a grown person, where a wound of 1 kills, and a snake's bite.
 pub const GORES: [f64; ANIMALS] = [0.25, 0.14, 0.18, 0.2];
 /// Tiles from which others of its kind come to the help of one, how many have to be there before they do, and how many come at once.

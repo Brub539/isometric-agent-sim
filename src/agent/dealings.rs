@@ -73,7 +73,7 @@ impl World {
                 self.use_wood(i, some / LOGS);
             } else {
                 self.take_growth(i, t);
-                self.fell(t, 1.0);
+                self.fell_log(t);
             }
             self.homes.wood[h] += some.max(1.0);
             self.agents.worked[i] = true;
@@ -112,11 +112,19 @@ impl World {
         let Some(j) = self.takes_from(i) else { return };
         let room = GUT * self.agents.mass[j] - self.agents.gut[j];
         let amount = food.amount.min(room);
+        let serves = self.agents.serves[i];
+        // A cook gives nobody more than they have use for.
+        let amount = if serves { amount.min(self.has_use_for(j, food)) } else { amount };
         self.note(Kind::Gave, self.agents.uid[i], self.agents.uid[j], self.tile(i));
         let hungry = (1.0 - (self.agents.energy[j] + self.agents.broth[j]) / self.agents.cap[j]).clamp(0.0, 1.0) as f32;
         self.use_held(i, amount);
-        self.swallow(j, food.portion(amount), true);
-        self.agents.helped[j] = self.agents.uid[i];
+        if serves {
+            self.swallow_cooked(j, food.portion(amount), self.agents.cooked[i], None);
+            self.packs_lunch(i, j);
+        } else {
+            self.swallow(j, food.portion(amount), true);
+            self.agents.helped[j] = self.agents.uid[i];
+        }
         self.agents.gifts[i] += amount;
         self.good_turn(i, j, LIKES_FOOD * hungry);
         self.agents.worked[i] = true;
@@ -144,7 +152,7 @@ impl World {
     }
 
     /// How hard j strikes with the best it has in its hands.
-    pub(crate) fn power(&self, j: usize) -> f64 {
+    pub fn power(&self, j: usize) -> f64 {
         let fit = 1.0 - 0.5 * self.weary(j);
         self.pounds(j).max(self.agents.mass[j] * fit * self.spear_blow(j))
     }

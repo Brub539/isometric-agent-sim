@@ -19,7 +19,12 @@ const LAYS = act("Put down"); // a load, on a tile near by
 const CUTS = act("Cut");
 const POUR = 0.9; // seconds that it takes to empty a bucket
 const REEL = 0.6; // seconds that a blow is felt
-const STRIDE = 5.5; // steps to a tile
+// Steps for how fast somebody goes, in body sizes a second: so many pairs of steps a second, more and longer ones the
+// faster it goes, and the part of each during which a foot is on the ground. It gets there without sliding.
+const STEPS = { slow: 1.6, more: 0.36, most: 3.9 };
+const STANDS = { slow: 0.6, less: 0.09, least: 0.28 };
+const LONGEST = 0.32; // body sizes that a foot goes forward and back, at most
+const RUNS = { from: 2.2, to: 4.5 }; // where a walk becomes a run
 const WARDS = 1.5; // seconds that a shield is held up after a blow or a shot
 const BREATHS = 0.28; // of somebody asleep, in a second
 const SHIVER = 0.05; // radians, of somebody soaked
@@ -54,7 +59,7 @@ export class Moves {
     if (known?.uid === now.uid[i]) return known;
     const heading = chance(now.uid[i], 5) * 2 * Math.PI;
     const place = { x: now.px[i], y: now.py[i], aside: [0, 0] };
-    const pose = { act: 0, since: -9, reels: -9, thrown: -9, fell: -99, harms: false, hangs: 0, grip: [0, 0], part: 0, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0 };
+    const pose = { act: 0, since: -9, reels: -9, thrown: -9, fell: -99, harms: false, hangs: 0, grip: [0, 0], part: 0, wards: -9, pours: -9, did: -9, shivers: 0, aims: 0, pose: IDLE, lies: 0, steps: chance(i, 2), walks: 0, goes: 0, runs: 0, reach: 0, stands: 0.5 };
     return (this.bodies[i] = { uid: now.uid[i], heading, ...place, ...pose });
   }
 
@@ -234,7 +239,7 @@ export class Moves {
     }
     const walking = dt > 0 && far > 0.004 && far < 2;
     body.walks += ((walking ? 1 : 0) - body.walks) * ease(10, dt);
-    body.steps = (body.steps + Math.min(far * STRIDE, dt * 3)) % 1;
+    this.pace(body, walking ? far / dt / stature(now.age[i], now.size[i]) : 0, dt);
     this.climb(view, i, body, dt);
     const busy = this.time - body.since < HELD;
     const way = busy && body.faces !== undefined ? body.faces : walking ? Math.atan2(dx, dy) : null;
@@ -259,6 +264,16 @@ export class Moves {
     if (!this.floats(view, i, body, dt)) this.sit(now, i, body, dt);
   }
 
+  /** How somebody steps who goes `fast`, in body sizes a second: how often, how far, and whether it runs. */
+  pace(body, fast, dt) {
+    if (fast > 0) body.goes += (fast - body.goes) * (body.walks < 0.2 ? 1 : ease(8, dt));
+    const often = Math.min(STEPS.slow + STEPS.more * body.goes, STEPS.most);
+    body.stands = clamp(STANDS.slow - STANDS.less * body.goes, STANDS.least, 1);
+    body.reach = Math.min((body.stands * body.goes) / often / 2, LONGEST) * body.walks;
+    body.runs = clamp((body.goes - RUNS.from) / (RUNS.to - RUNS.from)) * body.walks;
+    body.steps = (body.steps + often * dt) % 1;
+  }
+
   /** Aboard everybody has a seat, looks ahead and goes up and down with the boat. */
   floats({ now, fleet }, i, body, dt) {
     const boat = now.boat?.[i] >= 0 ? fleet.rows[now.boat[i]] : null;
@@ -271,7 +286,7 @@ export class Moves {
     body.aside = body.apart = body.aside.map((v, n) => v + (aside[n] - v) * k);
     body.heading += turned(body.heading, boat.heading) * ease(9, dt);
     if (now.last_action[i] <= 8 && !(now.asleep[i] > 0)) body.pose = between(body.pose, SITS, ease(14, dt));
-    [body.walks, body.deck] = [0, height];
+    [body.walks, body.reach, body.runs, body.deck] = [0, 0, 0, height];
     return true;
   }
 

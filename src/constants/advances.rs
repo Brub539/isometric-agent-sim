@@ -135,6 +135,8 @@ pub const TO_COOK: usize = 55;
 pub const TO_MILLER: usize = 56;
 pub const TO_TAMER: usize = 57;
 pub const TO_TRADER: usize = 58;
+pub const TO_WATER_CARRIER: usize = 59;
+pub const TO_GRAVEDIGGER: usize = 60;
 
 pub const ADVANCES: [Advance; N_ADVANCES] = [
     built("Hut", &[], 0, &[(Good::Wood, 3.0)], &[SETTLE]),
@@ -198,7 +200,7 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     trade("Miner", Yes, &[], &[MINE, SHORE_UP, LAY_TRACK]),
     trade(
         "Herder",
-        NoTrade,
+        Yes,
         &[TO_HUT],
         &[MAKE_PEN, BRING_ANIMAL, KEEP_ANIMALS, SLAUGHTER, BREAK_IN, DRIVE],
     ),
@@ -217,15 +219,19 @@ pub const ADVANCES: [Advance; N_ADVANCES] = [
     dreamt("Watch leader", &[TO_GUARD]),
     dreamt("Fighter", &[TO_HUNTER]),
     dreamt("Scout", &[TO_HUNTER]),
-    dreamt("Healer", &[TO_HELPER]),
-    dreamt("Cook", &[TO_SMOKEHOUSE]),
+    trade("Healer", Yes, &[TO_STORE], &[]),
+    // What these three do is what others do for themselves, but for all: see goals/services.rs.
+    trade("Cook", Yes, &[TO_STORE], &[]),
     dreamt("Miller", &[TO_MILL]),
     dreamt("Wolf tamer", &[TO_HERDER, TO_KENNEL]),
     dreamt("Trader", &[TO_CARRIER, TO_MARKET]),
+    trade("Water carrier", Yes, &[TO_STORE], &[]),
+    trade("Gravedigger", Yes, &[TO_STORE], &[]),
 ];
-pub const N_ADVANCES: usize = 59;
+pub const N_ADVANCES: usize = 61;
 /// The buildings come before it, and the trades from it on.
 pub const FIRST_TRADE: usize = TO_BUILDER;
 /// Where each trade that people can have stands in this table, in the order of TRADE_NAMES.
 pub const OF_TRADE: [usize; TRADES] =
-    [TO_BUILDER, TO_MASON, TO_SMITH, TO_FARMER, TO_HUNTER, TO_CARRIER, TO_STEWARD, TO_MINER, TO_GUARD, TO_MAINTAINER];
+    [TO_BUILDER, TO_MASON, TO_SMITH, TO_FARMER, TO_HUNTER, TO_CARRIER, TO_STEWARD, TO_MINER, TO_GUARD,
+     TO_MAINTAINER, TO_HEALER, TO_COOK, TO_WATER_CARRIER, TO_GRAVEDIGGER, TO_HERDER];

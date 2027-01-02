@@ -21,7 +21,7 @@ const PALE = [0.5, 0.66, 0.38];
 const [SHOOT, RIPE] = [0.3, [0.55, 0.95]]; // biomass up to which it is a shoot, and between which fruit takes on its colour
 const FULL = 1.6; // and of the largest one that was tended well
 const [SHOOTS, EARS] = [8, 9]; // the places of shoots and of grain among the models
-const [IN_EAR, HEAVY] = [0.5, 8]; // grain from which a crop is drawn with its ears, and with the largest
+const [IN_EAR, HEAVY] = [0.5, 10]; // grain from which a crop is drawn with its ears, and with the largest
 const [STRAW, GOLD] = [[0.86, 0.72, 0.38], "#e3b341"];
 const BEARS = 1; // the part that is fruit
 const small = { sides: 5, rows: 3 };
@@ -152,7 +152,7 @@ export class Plants {
   /** A field in ear: green until late in summer, and then all of it turns to gold in the same days. */
   grain(land, t, grain, ripe) {
     const [cx, cy] = land.centre(t);
-    const size = (this.sparse ? 1.2 : 1) * (0.3 + 0.34 * clamp(grain / HEAVY));
+    const size = (this.sparse ? 1.2 : 1) * (0.26 + 0.52 * clamp(grain / HEAVY));
     const turned = clamp((ripe - 0.75) / 0.25);
     const { rows } = this.kinds[EARS];
     for (let k = 0; k < 9; k += this.sparse ? 2 : 1) {

@@ -250,6 +250,9 @@ impl World {
     /// How much i may take from the store of its village right now, by what everybody there holds to be right:
     /// what it has earned, or for the hungry the rest of a day's ration.
     pub fn allowance(&self, i: usize, v: usize) -> f64 {
+        if self.is_cook(i) && self.agents.village[i] == v as i32 {
+            return self.left_for_cooks(v);
+        }
         if self.agents.village[i] != v as i32 {
             return self.agents.owed[i].min(self.stored(v)) * (self.agents.owed_by[i] == v as i32) as u8 as f64;
         }
@@ -259,15 +262,30 @@ impl World {
         let there = self.stored(v);
         let free = if full < STARVING { there } else { there - self.kept_back(v) - (self.villages.debts[v] - owed).max(0.0) };
         // Whoever it sends into danger eats before the need is great.
-        let serves = self.miners && matches!(self.trade(i), Some(MINING | GUARDING));
-        let ration = if full < if serves { FED_TO_SERVE } else { NEEDY } || full < READY && self.is_at_village_work(i) { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
+        let serves = self.miners && matches!(self.trade(i), Some(MINING | GUARDING)) || self.healers && self.trade(i) == Some(HEALCRAFT);
+        let below = if serves { FED_TO_SERVE } else if self.is_kept(i) { STORE_FEEDS_BELOW } else { NEEDY };
+        let ration = if full < below || full < READY && self.is_at_village_work(i) { (RATION - a.drew[i]).min(free).max(0.0) } else { 0.0 };
         // Whom the village has called for something it keeps fed.
         let board = if full < KEPT_FED && self.has_board(i) { (KEEP_A_DAY - a.drew[i]).min(there - 0.5 * self.kept_back(v)).max(0.0) } else { 0.0 };
         (owed + ration.max(board)).min(there)
     }
 
+    /// What a cook may take out of the store of village v for the others: nothing while it is filled for the winter, and never what
+    /// its people will need until spring.
+    fn left_for_cooks(&self, v: usize) -> f64 {
+        let year = (self.tick % YEAR) as f64 / YEAR as f64;
+        let left = ((WINTER_ENDS - year) / (WINTER_ENDS - WINTER_BEGINS)).clamp(0.0, 1.0);
+        let winter = if year < WINTER_BEGINS { 1.0 } else { left };
+        if self.is_saving() { 0.0 } else { (self.stored(v) - self.villages.keep[v] * self.villages.people[v] as f64 * winter - LEAVES_THERE).max(0.0) }
+    }
+
     /// i has taken so much from the store of village v: first what is owed to it, then its ration.
     pub(crate) fn draw_from_store(&mut self, i: usize, v: usize, some: f64) {
+        if self.is_cook(i) && self.agents.village[i] == v as i32 {
+            self.villages.shared[v] += some;
+            self.villages.feeds[v] += some;
+            return;
+        }
         let owed = if self.agents.owed_by[i] == v as i32 { self.agents.owed[i] } else { 0.0 };
         let pay = some.min(owed);
         self.agents.owed[i] -= pay;

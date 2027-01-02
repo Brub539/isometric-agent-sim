@@ -66,7 +66,7 @@ impl World {
     }
 
     /// Does i know of what this way needs, near enough to the store of village v? From 0 for no to 1 for close by.
-    fn knows_a_place(&self, i: usize, v: usize, k: usize) -> f64 {
+    pub(super) fn knows_a_place(&self, i: usize, v: usize, k: usize) -> f64 {
         let Some(what) = OPENINGS[k].near else { return 1.0 };
         let at = self.villages.tile[v] as usize;
         let Ok(t) = usize::try_from(self.agents.knows_of[i][what]) else { return 0.0 };
@@ -146,10 +146,13 @@ impl World {
             .collect()
     }
 
-    /// The ways that village v has not opened, and has not tried in vain.
+    /// The ways that village v may open at its stage and has not, and that it has not tried in vain.
     pub fn ways_left(&self, v: usize) -> Vec<usize> {
         (0..N_OPENINGS)
+            .filter(|&k| self.is_there(k))
             .filter(|&k| (self.villages.ways[v] | self.villages.in_vain[v]) >> k & 1 == 0)
+            .filter(|&k| k != HERBS_WAY || self.has_way(v, HEALER_WAY))
+            .filter(|&k| self.opens_way(v, k))
             .collect()
     }
 

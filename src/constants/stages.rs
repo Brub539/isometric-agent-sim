@@ -1,7 +1,6 @@
-//! How much a village takes on at each stage of its growth. This is the one table of it: to change a number, change
-//! it here, or on a running island with `World::set_most`. It says what is begun and kept up, and nobody is told what
-//! to do instead. The steps at 8, 12 and 25 grown people are those at which a village shares out its work. The other
-//! numbers were tried on islands for ten days and for four years, see results/trials.md.
+//! What there is a limit on, and the limits by how many people live in a place, as they were before villages earned them (earned.rs).
+//! Only trials still go by this table (EARNED=0). The steps at 8, 12 and 25 grown people are those at which a village shares out its
+//! work. The numbers were tried on islands for ten days and for four years, see results/trials.md.
 
 pub struct Stage {
     pub name: &'static str,

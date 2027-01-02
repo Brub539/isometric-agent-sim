@@ -371,7 +371,7 @@ fn every_way_is_the_cheapest_whoever_asks() {
             None => w.pile_up(built, 1.0 + (turn % 3) as f64, 0.0, turn % 4 != 0, owner),
         }
         for i in [0, other] {
-            let who = Who::Kin(w.agents.line[i], w.agents.home[i]);
+            let who = Who::Kin(w.agents.line[i], w.agents.home[i], w.agents.village[i]);
             for here in [from, to, t].into_iter().filter(|&here| here != built) {
                 let (x, y) = w.map.grid.place(here);
                 let on = |a: usize| {

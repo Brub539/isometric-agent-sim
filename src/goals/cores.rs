@@ -62,6 +62,9 @@ impl World {
 
     /// Load after load of what it lacks, until it stands. Whoever is paid for it is paid for each load.
     pub(super) fn raise_for_village(&mut self, i: usize, at: usize) -> Do {
+        if self.in_ditch(at) {
+            return self.digs_ditch(i, at);
+        }
         let core = self.core_on(at);
         if core.is_none() && self.home_on(at).is_some() || core.is_some_and(|h| !self.belongs(i, h)) {
             return Do::Stuck;

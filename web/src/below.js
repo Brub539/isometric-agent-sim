@@ -36,7 +36,7 @@ export const ROCKS = [
 export const FIRST_LODE = 6;
 const [PROPPED, RAILS] = [2, 4]; // what people did to a block, as in the engine
 const LODES = ROCKS.length - FIRST_LODE;
-const TONES = ROCKS.map(([, colour]) => rgb(colour).map((c) => c / 255));
+export const TONES = ROCKS.map(([, colour]) => rgb(colour).map((c) => c / 255));
 const LAKE = [0.16, 0.42, 0.55];
 const OPEN_WATER = [0.27, 0.58, 0.68];
 const FARTHEST = 3; // tiles off the coast up to which the ground is drawn
@@ -364,7 +364,7 @@ export function rails() {
 
 /** A cart. What is in it takes the colour of its row. */
 export function cart() {
-  const solid = new Solid().box([-0.2, 0.12, -0.27], [0.2, 0.36, 0.27], "#8a6440").box([-0.22, 0.33, -0.29], [0.22, 0.38, 0.29], "#5e5f66");
+  const solid = new Solid().box([-0.2, 0.12, -0.27], [0.2, 0.36, 0.27], "#8a6440").box([-0.22, 0.33, -0.29], [0.22, 0.38, 0.29], "#5e5f66").box([-0.17, 0.375, -0.24], [0.17, 0.384, 0.24], "#3a2c22"); // the dark inside
   for (const x of [-0.15, 0.15]) for (const z of [-0.16, 0.16]) solid.rod([x - 0.03, 0.1, z], [x + 0.03, 0.1, z], [0.09, 0.09], "#4a4b51", { sides: 8 });
   return solid;
 }

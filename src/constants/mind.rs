@@ -95,6 +95,8 @@ pub const ROPES: u8 = SET_RAIL + 1;
 /// Cuts grass or rakes up straw, and puts it down where the animals are.
 pub const MOW: u8 = ROPES + 1;
 pub const STACK_HAY: u8 = MOW + 1;
+/// Puts food that is here into its pack, and water into the skin.
+pub const PACK_UP: u8 = STACK_HAY + 1;
 
 /// A tile and the eight around it.
 pub const AROUND: usize = 9;

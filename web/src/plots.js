@@ -24,6 +24,8 @@ export const WORKED = 0.1; // how loose the earth is from which on it is a plot
 const LOOSE = 0.5; // and from which on it is a bed in good order
 const TIRED = 0.35; // what is left in the soil below which it turns pale
 const PALE = rgb("#b9a27c");
+const [GOOD, FAT] = [0.45, 0.9]; // from what is in the soil it turns dark, and where it is darkest
+const DARK = rgb("#3a2619");
 
 /** Whether people look after a plant: they sowed it, or they have tended it of late. */
 const kept = (now, k) => now.biomass[k] > 0 && (now.care[k] > TENDED || now.sown[k] === SOWN);
@@ -116,7 +118,9 @@ export class Plots {
         const [x, y] = land.centre(t);
         if (!camera.sees(x, y)) continue;
         const wet = mix(DRY, WET, Math.min(1, now.moist[t] * 1.3 + (now.doused?.[t] ?? 0)));
-        const earth = mix(wet, PALE, 0.8 * clamp(1 - (now.rich?.[t] ?? 1) / TIRED)).map((c) => c / 255);
+        const rich = now.rich?.[t] ?? TIRED;
+        const fed = mix(wet, DARK, 0.75 * clamp((rich - GOOD) / (FAT - GOOD)));
+        const earth = mix(fed, PALE, 0.8 * clamp(1 - rich / TIRED)).map((c) => c / 255);
         const ends = [t + 1, t - w, t - 1, t + w].reduce((sum, n, k) => sum + (now.beds.has(n) && land.tops[n] === land.tops[t] ? 0 : 1 << k), 0);
         this.rows.add(x, land.at(x, y), y, 1, ...earth, 0, ends, left, 0, 0);
       }

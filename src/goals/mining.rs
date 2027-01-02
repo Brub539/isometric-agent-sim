@@ -13,7 +13,7 @@ const ENOUGH: f64 = 0.45;
 /// Blocks of soft rock on the way from which on the careful bring props.
 const RISKY: u16 = 2;
 /// In `agents.goal_had`: it has what it came for, or there is nothing to be had.
-const HEADS_OUT: f64 = 2.0;
+pub(super) const HEADS_OUT: f64 = 2.0;
 
 impl World {
     pub(super) fn is_mining(goal: u8) -> bool {
@@ -38,6 +38,18 @@ impl World {
     pub(super) fn mine(&mut self, i: usize, at: usize) -> Do {
         if self.is_below(i) {
             return self.mine_below(i);
+        }
+        if self.agents.seam[i] <= -2 && self.agents.load[i] <= 0.0 {
+            self.takes_cart(i, at);
+            match (self.cart_of(i).map(|k| self.lines[k].cart.cell), self.door_at(i, at)) {
+                // Somebody has left it below: that comes first.
+                (Some(cell), Some(door)) if cell >= 0 => return self.go_in(i, at, door),
+                (Some(_), _) if self.agents.goal_had[i] == HEADS_OUT => self.agents.goal_had[i] = 0.0,
+                _ => {}
+            }
+        }
+        if let Some(next) = self.roll(i, at) {
+            return next;
         }
         if self.agents.lode[i] > 0 && self.agents.load[i] > 0.0 {
             return self.bring_ore(i);
@@ -105,6 +117,11 @@ impl World {
         if (props && !self.has_wood(i, ENOUGH)) || (dark && !self.has_wood(i, TORCH_WOOD)) {
             return self.fetch_wood(i);
         }
+        if self.takes_cart(i, at) {
+            if let Some(next) = self.roll(i, at) {
+                return next;
+            }
+        }
         self.go_in(i, at, door)
     }
 
@@ -159,7 +176,7 @@ impl World {
         Do::Act(if self.below.rock[cell] == HOLLOW { INTO } else { CUT })
     }
 
-    fn step_or_cut(&mut self, i: usize, next: usize) -> Do {
+    pub(super) fn step_or_cut(&mut self, i: usize, next: usize) -> Do {
         self.agents.face[i] = next as i32;
         let hollow = self.below.rock[next] == HOLLOW;
         self.now_does(i, if hollow { DEEP } else { DIGS });
@@ -167,7 +184,7 @@ impl World {
     }
 
     /// The first step to the nearest block that is right, and that block.
-    fn way_below(&self, i: usize, grade: f64, right: impl Fn(usize) -> bool) -> Option<(usize, usize)> {
+    pub(super) fn way_below(&self, i: usize, grade: f64, right: impl Fn(usize) -> bool) -> Option<(usize, usize)> {
         let mut found = None;
         self.explore(self.agents.below[i] as usize, grade, |c, _, first, _| {
             if right(c) {
@@ -189,8 +206,13 @@ impl World {
             return Do::Act(INTO);
         }
         // One load is what a back carries. Where rails lead all the way out a cart takes more.
-        let laden = lode > 0 && !(self.agents.cart[i] < CART && self.rails_out(c));
-        if laden || self.agents.goal_had[i] > 0.0 && lode == 0 || self.grade(i) < 0.0 {
+        let fetches = self.agents.seam[i] <= -2;
+        let done = fetches || self.agents.goal_had[i] == HEADS_OUT || self.grade(i) < 0.0;
+        if let Some(next) = self.cart_below(i, lode, done) {
+            return next;
+        }
+        let laden = lode > 0 && (self.tracks || !(self.agents.cart[i] < CART && self.rails_out(c)));
+        if fetches || laden || self.agents.goal_had[i] > 0.0 && lode == 0 || self.grade(i) < 0.0 {
             self.agents.goal_had[i] = HEADS_OUT;
         }
         if self.agents.goal_had[i] == HEADS_OUT {
@@ -256,6 +278,10 @@ impl World {
             self.agents.face[i] = OUTSIDE;
             return Do::Act(INTO);
         }
+        if let Some(next) = self.rails_from(i, c) {
+            self.agents.face[i] = next as i32;
+            return Do::Act(INTO);
+        }
         let b = &self.below;
         if b.out[c] != SHUT_IN {
             let mut next = c;
@@ -307,6 +333,10 @@ impl World {
                     return self.work(i, MAKE);
                 }
             }
+            if self.needs_smithy(i) {
+                // It waits at the store until there is a smithy to work it in.
+                return self.puts_by(i, self.village_of(i).and_then(|v| self.storehouse(v)).or(store));
+            }
             let has_coal = |h: &usize| self.ore_at(COAL, self.homes.tile[*h] as usize) >= 1.0 && self.homes.wood[*h] >= 1.0;
             if let Some(h) = store.filter(has_coal).or(own.filter(has_coal)) {
                 let there = self.homes.tile[h] as usize;
@@ -325,6 +355,11 @@ impl World {
             }
             return self.free_hands_for_work(i).unwrap_or(Do::Stuck);
         }
+        self.puts_by(i, store)
+    }
+
+    /// Brings what came out of the ground to the store that it works for, or home.
+    pub(super) fn puts_by(&mut self, i: usize, store: Option<usize>) -> Do {
         let home = usize::try_from(self.agents.home[i]).ok().filter(|&h| self.home_on(h).is_some());
         let home = store.map(|h| self.homes.tile[h] as usize).or(home);
         let Some(home) = home else { return Do::Act(PUT_DOWN) };
@@ -361,10 +396,36 @@ impl World {
         }
         let doors = &self.below.doors;
         let wants = |d: &crate::world::below::ways::Door| if act == SHORE { d.bare } else { d.trail };
-        let Some(door) = doors.iter().position(|d| d.tile as usize == at && d.open && wants(d) > 0) else { return Do::Stuck };
+        let Some(door) = doors.iter().position(|d| d.tile as usize == at && d.open && wants(d) > 0) else {
+            return if act == RAIL { self.fit_track(i, at) } else { Do::Stuck };
+        };
         if !self.has_wood(i, wood + TORCH_WOOD) {
             return self.fetch_wood(i);
         }
         self.go_in(i, at, door)
+    }
+
+    /// Makes the cart of the mine on tile `at`, and then its track, each tile where it is wanted next.
+    fn fit_track(&mut self, i: usize, at: usize) -> Do {
+        let Some(k) = self.line_at(i, at).filter(|_| self.tracks) else { return Do::Stuck };
+        // Whoever works on a tile finishes it.
+        let here = self.ground(i);
+        let made = self.lines[k].cart.made >= 1.0;
+        let begun = made && self.agents.last_action[i] == RAIL && self.tiles.rails[here] > PEGGED && self.tiles.rails[here] < 1.0;
+        let next = match (made, begun) {
+            (false, _) => Some((at, at)),
+            (_, true) => Some((here, here)),
+            _ => self.lacks_track(k, here),
+        };
+        let Some((there, stand)) = next else { return Do::Done };
+        if !self.has_wood(i, if begun { 1e-3 } else { 2.0 * TRACK_WOOD / TRACK_WORK }) {
+            return self.fetch_wood(i);
+        }
+        if let Some(next) = self.go(i, stand) {
+            return next;
+        }
+        self.agents.aims[i] = there as i32;
+        self.now_does(i, LAYS_RAILS);
+        Do::Act(RAIL)
     }
 }

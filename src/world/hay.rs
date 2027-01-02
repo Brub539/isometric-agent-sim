@@ -10,7 +10,7 @@ impl World {
         if let Some(p) = self.pen_of(i).filter(|&p| self.pen_stands(p) >= 1.0) {
             return Some(self.in_pen(p));
         }
-        let home = usize::try_from(self.agents.home[i]).ok()?;
+        let home = usize::try_from(self.farm_home(i)).ok()?;
         let most = |n: &usize| self.tiles.hay[*n];
         let (x, y) = self.map.grid.place(home);
         let near = (-3..=3).flat_map(|dy| (-3..=3).map(move |dx| (x + dx, y + dy))).filter_map(|(x, y)| self.map.grid.tile(x, y));

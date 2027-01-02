@@ -95,8 +95,11 @@ impl World {
                 .map(|&c| seen[c])
                 .fold(if side == FAR_SIDE { 0.4 } else { 0.0 }, f64::max)
         };
-        let free = (1..N_PLANNERS)
-            .filter(|&side| (PLANNERS[side].on || self.sides) && self.villages.seats[v][side] < 0);
+        let has = |side: usize| match side {
+            HEALTH_SIDE => self.sides || self.pots || self.healers,
+            _ => self.sides || PLANNERS[side].on,
+        };
+        let free = (1..N_PLANNERS).filter(|&side| has(side) && self.villages.seats[v][side] < 0);
         let Some(side) = free.max_by(|&p, &q| press(p).total_cmp(&press(q)).then(q.cmp(&p))) else {
             return;
         };
@@ -174,8 +177,23 @@ impl World {
                 .iter()
                 .all(|&c| self.core_of(v, c).is_some_and(|h| self.homes.sound[h]));
         }
-        let done: f32 = way.goals.iter().map(|&g| self.villages.learnt[v][g as usize]).sum();
-        done > self.villages.plan_had[v] + 0.5
+        if matches!(k, POTS_WAY | HEALER_WAY | HERBS_WAY) {
+            return self.done_on_way(v, k) > 0.0;
+        }
+        self.done_on_way(v, k) > self.villages.plan_had[v] + 0.5
+    }
+
+    /// How much village v has done so far of what belongs to way k.
+    pub(super) fn done_on_way(&self, v: usize, k: usize) -> f32 {
+        match k {
+            DUNG_WAY => self.villages.dunged[v],
+            WATER_WAY => 0.25 * self.villages.watered[v],
+            DITCH_WAY => self.ditches.iter().filter(|d| d.ends && d.village == v as i32).count() as f32,
+            POTS_WAY => (0..self.homes.len()).filter(|&h| self.homes.pot[h] > 0.0 && self.lives_in(h, v)).count() as f32,
+            HEALER_WAY => (0..self.agents.len()).filter(|&i| self.agents.energy[i] > 0.0 && self.agents.village[i] == v as i32 && self.trade(i) == Some(HEALCRAFT)).count() as f32,
+            HERBS_WAY => (0..self.homes.len()).filter(|&h| self.homes.herbs[h] > 0.0 && self.lives_in(h, v)).count() as f32,
+            _ => OPENINGS[k].goals.iter().map(|&g| self.villages.learnt[v][g as usize]).sum(),
+        }
     }
 
     /// Is the plan of village v done, or has it come to nothing? People remember whose it was.
@@ -248,7 +266,7 @@ impl World {
         else {
             return;
         };
-        let had: f32 = OPENINGS[k].goals.iter().map(|&g| self.villages.learnt[v][g as usize]).sum();
+        let had = self.done_on_way(v, k);
         let w = &mut self.villages;
         w.ways[v] |= 1 << k;
         (w.chose[v], w.plan[v], w.plan_since[v], w.why[v], w.plan_had[v]) =
@@ -272,6 +290,14 @@ impl World {
         let kind = (IRONSTONE - FIRST_LODE) as usize;
         let near = |t: u32| (self.apart(at, t as usize) as f64).sqrt() <= VILLAGE_REACH;
         self.map.vein[at] >= 0 || self.iron_of(v).is_some() || self.below.doors.iter().any(|d| near(d.tile) && d.finds[0][kind].cell >= 0)
+    }
+
+    /// Does as much iron wait for a smith as it can work in a while? Without a smithy nobody can use any, so a little is enough.
+    pub fn has_iron_enough(&self, v: usize) -> bool {
+        let at = self.villages.tile[v] as usize;
+        let smithy = self.core_of(v, 2).map(|h| self.homes.tile[h] as usize);
+        let lies: f64 = smithy.into_iter().chain([at]).map(|t| self.ore_at(IRONSTONE, t)).sum();
+        self.smithy_only && lies >= if self.way_works(v, IRON_WAY) { IRON_WAITS } else { 0.5 * IRON_WAITS }
     }
 
     /// The tile with iron from below that village v can use: in its smithy, in its store, or the nearest that lies in the open.
@@ -399,6 +425,7 @@ impl World {
         let (trade, asks) = (calling(k).trade, calling(k).asks);
         let free = |i: usize| {
             a.called_for[i] < 0
+                && !self.has_service(i)
                 && i != head
                 && a.pregnant[i] <= 0
                 && a.children[i] < 2
@@ -627,6 +654,11 @@ impl World {
                 }
                 (on(GUARD, t) == 0).then_some((GUARD, t, -1, None))
             }
+            DITCH_WAY if self.ditch_work(v).iter().any(|&t| on(RAISE, t) == 0) => {
+                let t = self.ditch_work(v).into_iter().find(|&t| on(RAISE, t) == 0)?;
+                Some((RAISE, t, -1, None))
+            }
+            DITCH_WAY => self.bed_in_need(v, board).map(|t| (TEND, t, -1, None)),
             STONE_WAY => self.hut_for_a_mason(v, board).map(|t| (MASON, t, -1, None)),
             A_GRANARY_WAY => self
                 .to_be_brought(v, board, &super::council::BROUGHT)

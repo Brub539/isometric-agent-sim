@@ -12,6 +12,7 @@ fn counted(seed: u64, most: [u16; STAGE_KINDS]) -> World {
     w.tick = YEAR / 4 / DAY * DAY + 150;
     w.look_around();
     w.set_stages(true);
+    w.places.earned = false; // the limits by how many people there are; those that are earned are tried in earned.rs
     for stage in 0..N_STAGES {
         for kind in 0..STAGE_KINDS {
             assert!(w.set_most(stage, kind, most[kind]));
@@ -126,6 +127,9 @@ fn the_page_names_the_sizes_and_kinds_as_the_engine_does() {
             .unwrap();
         text.split('"').skip(1).step_by(2).map(String::from).collect::<Vec<_>>()
     };
-    assert_eq!(list("AT_SIZE"), PLACE_STAGES.map(|s| s.name));
     assert_eq!(list("COUNTED"), STAGE_KIND_NAMES);
+    let rooms = PARTS_OF_CENTER.iter().map(|p| p.name);
+    let upgrades: Vec<&str> = OPENINGS.iter().map(|w| w.name).chain(rooms).collect();
+    assert!(page.contains("UPGRADES = [...OPENINGS, "));
+    assert_eq!(list("UPGRADES"), upgrades[N_OPENINGS..]);
 }

@@ -20,12 +20,12 @@ fn for_ware(ware: Ware) -> usize {
     match ware {
         Ware::Wood => AT_TREES,
         Ware::Ore => AT_ORE,
-        _ => AT_ROCK,
+        Ware::Stone | Ware::Earth | Ware::Coal | Ware::Lode => AT_ROCK,
     }
 }
 
 impl World {
-    pub(super) fn now_does(&mut self, i: usize, step: u8) {
+    pub(crate) fn now_does(&mut self, i: usize, step: u8) {
         self.agents.goal_step[i] = step;
     }
 
@@ -486,10 +486,12 @@ impl World {
         let looks = self.agents.held_look[i];
         let sees = self.light() > 0.05;
         // What is brought to a store comes from the land, and not from another home.
-        let gathers = self.agents.goal[i] == CARRY;
+        let gathers = self.agents.goal[i] == CARRY || self.is_cook(i);
         let reaps = self.has_chores && self.agents.goal[i] == GATHER && self.reaps(i) && (looks < 0 || self.agents.held_dry[i] > MOSTLY);
         let mut best: Option<(f64, usize)> = None;
+        let cooks = self.is_cook(i);
         let mut weigh = |t: usize, much: f64, far: f64| {
+            let much = if cooks { much * self.within_reach(i, t).map_or(1.0, |(_, food)| self.good_for_all(i, food.toxin)) } else { much };
             let worth = much.min(1.5) / (3.0 + far);
             if much > 0.08 && best.is_none_or(|b| worth > b.0) {
                 best = Some((worth, t));
@@ -534,9 +536,9 @@ impl World {
     /// Is that within reach of i where it is, and not somebody else's?
     fn may_take_here(&self, i: usize) -> bool {
         let t = self.tile(i);
-        let for_the_store = self.agents.goal[i] == CARRY && self.home_on(t).is_some();
+        let for_the_store = (self.agents.goal[i] == CARRY || self.is_cook(i)) && self.home_on(t).is_some();
         let there = self.within_reach(i, t).filter(|_| !self.has_had_its_share(i) && !self.others_larder(i, t) && !for_the_store);
-        there.is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.03) && self.takes_food(i, there)
+        there.is_some_and(|(from, food)| from != Source::Hands && food.amount > 0.03 && self.good_for_all(i, food.toxin) > 0.0) && self.takes_food(i, there)
     }
 
     pub(super) fn fetch_food(&mut self, i: usize, enough: f64, reach: f64) -> Option<Do> {

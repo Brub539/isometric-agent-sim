@@ -501,3 +501,47 @@ fn whoever_is_called_to_the_smithy_sees_it_through() {
     w.ironwork = false;
     assert!(!w.is_on_duty(1));
 }
+
+#[test]
+fn iron_from_a_mine_becomes_tools_only_in_a_smithy() {
+    for only in [true, false] {
+        let (mut w, t, v) = place();
+        w.smithy_only = only;
+        let n = t + 3;
+        let begin = |w: &mut World, lode: u8| {
+            w.tiles.fire[n] = 200;
+            let a = &mut w.agents;
+            (a.load[0], a.rock[0], a.ore[0], a.lode[0], a.cut[0], a.iron[0], a.tool[0]) = (1.0, true, true, lode, 0.0, 0.0, 1.0);
+            put(w, 0, n);
+        };
+        w.fires.push(n as u32);
+        begin(&mut w, IRONSTONE);
+        assert_eq!((w.needs_smithy(0), w.can_smelt(0, n)), (only, !only));
+        assert_eq!(w.smelt(0, n) > 0.0, !only, "no open fire is hot enough");
+        // What lies in the grass and copper still do in any fire.
+        for lode in [0, COPPER] {
+            begin(&mut w, lode);
+            assert!(!w.needs_smithy(0) && w.can_smelt(0, n));
+        }
+        // In the smithy it works, and when enough waits there nobody digs for more.
+        let (smithy, s) = has(&mut w, v, 2);
+        w.store_in(smithy, Good::Coal, 1.0);
+        begin(&mut w, IRONSTONE);
+        put(&mut w, 0, s);
+        assert!(w.can_smelt(0, s));
+        assert!(!w.has_iron_enough(v));
+        w.lay_ore(IRONSTONE, t, IRON_WAITS, Whose::Nobody);
+        assert_eq!(w.has_iron_enough(v), only);
+    }
+}
+
+#[test]
+fn without_a_smithy_iron_from_a_mine_waits_at_the_store() {
+    let (mut w, t, _) = place();
+    put(&mut w, 1, t + 4);
+    let a = &mut w.agents;
+    (a.load[1], a.rock[1], a.ore[1], a.lode[1]) = (1.0, true, true, IRONSTONE);
+    w.begin_goal(1, MINE, t + 4, None);
+    works(&mut w, 120);
+    assert!(w.agents.load[1] <= 0.0 && w.ore_at(IRONSTONE, t) >= 0.5, "{} {}", w.agents.load[1], w.ore_at(IRONSTONE, t));
+}

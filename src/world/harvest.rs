@@ -146,7 +146,7 @@ impl World {
         let year = (self.tick % YEAR) as f64 / YEAR as f64;
         let days = (WINTER_ENDS - year).rem_euclid(1.0) * (YEAR / DAY) as f64;
         let mouths = self.mouths.get(t).map_or(1.0, |&n| n.max(1) as f64);
-        self.tiles.pile[t] * self.tiles.pile_dry[t] > A_MOUTH_A_DAY * days * mouths
+        self.tiles.pile[t] * self.tiles.pile_dry[t] > self.burns * A_MOUTH_A_DAY * days * mouths
     }
 
     /// Is i so low that it eats what is kept for winter? Children sooner than others.

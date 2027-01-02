@@ -78,9 +78,31 @@ pub struct World {
     /// often each kind has struck somebody so.
     pub stands: bool,
     pub charges: [u32; ANIMALS],
+    /// How many other grown wolves a wolf has around it at most before no more are born there, and the young go elsewhere. See
+    /// world/packs.rs. 0: as many as find food; HOLDS=0 turns it off.
+    pub pack_size: usize,
+    /// Who goes for whom together, see src/attack, and whether people set about a hunt like that at all: ATTACKS=0 turns it off. How
+    /// attacks ended, by `End`, what people did in them, by `Move`, and how many ran from the side of others, for whoever counts.
+    pub attacks: Vec<Option<crate::attack::Attack>>,
+    pub scripted: bool,
+    pub attack_ends: [u32; crate::attack::ENDS],
+    pub moves_made: [u32; crate::attack::MOVES],
+    pub ran_away: u32,
+    /// How many times BASE_SPEED people walk, see `World::brisk`. PACE=1 is a world as it was before.
+    pub walks_at: f64,
+    /// Does a piece of firewood cut from a tree take no more than one from the shoulder, a quarter of a load? LOGS=0 is a world
+    /// where a fire took a whole load each time that somebody fed it from a tree.
+    pub saves_wood: bool,
+    /// Do stumps put out shoots, and is young wood left standing? STUMPS=0 and SPARED=0 turn these off.
+    pub stumps: bool,
+    pub spares_young: bool,
     /// How full both parents have to be before they have a child, from 0 to 1. BIRTH sets it for a trial.
     pub birth_full: f64,
     pub teams: Teams,
+    /// Each mine that a village works, with its cart and its track to the store, see world/tracks.rs, and whether villages
+    /// build any: TRACKS=0 turns it off.
+    pub lines: Vec<crate::world::tracks::Line>,
+    pub tracks: bool,
     /// What people are about who move a herd together, see world/drives.rs, and whether they do that at all: DRIVES=0 turns it
     /// off, and HUNTS=1 has them hunt like that as well.
     pub plans: Vec<Option<crate::world::drives::Plan>>,
@@ -150,8 +172,9 @@ pub struct World {
     /// For trials: what startled people who were at paid work: a blow or a thief, and the alarms of goals/breaks.rs in their order.
     pub startled: [u32; 8],
     /// For trials, what became of food: leaves picked, grain grown, picked, fallen, rotted, food eaten, grain eaten in all,
-    /// off the field, out of hands, off a heap.
-    pub ledger: [f64; 15],
+    /// off the field, out of hands, off a heap. The last three: dung carried to beds, dung from the homes, and
+    /// buckets poured on beds.
+    pub ledger: [f64; 18],
     /// With a harvest: the share of what a field gains that it gives as leaves all summer, and not as grain.
     pub summer: f64,
     /// Villages pay for work in the fields: by the day for tending them, and by the load for bringing the grain in.
@@ -189,14 +212,37 @@ pub struct World {
     pub miners: bool,
     pub guards: bool,
     pub kettles: bool,
+    /// People bake pots of clay to cook in, and villages have healers. HEALTH=0 turns both off, POTS=0 and HEALERS=0 one of them.
+    pub pots: bool,
+    pub healers: bool,
+    /// Grown people for each healer.
+    pub healer_for: usize,
     /// A mine brings ironworks with it, its iron goes to the smithy, and whoever is called stays at that work. IRONWORK=0: as before.
     pub ironwork: bool,
+    /// Iron from a mine becomes tools only in a smithy. Ore off the ground still does in any fire. ANYFIRE=1: both do, as before.
+    pub smithy_only: bool,
+    /// What feeds a field, each with a switch for trials, and FIELDS=0 turns all of it off. People have heaps of dung by their homes, and
+    /// whoever looks after a field brings dung to poor ground: DUNG=0 is a world without.
+    pub dungs: bool,
+    /// And water to dry ground, from a river or lake near by: WATERING=0.
+    pub waters_beds: bool,
+    /// Villages dig ditches from a river or lake to their fields, see world/ditches.rs, and those that they have: DITCHES=0.
+    pub digs_ditches: bool,
+    /// A bed is weeded again before the weeds have taken much of it: WEEDING=0.
+    pub weeds_soon: bool,
+    pub ditches: Vec<crate::world::ditches::Ditch>,
+    /// Tiles from each tile to fresh water, looked up now and then, see world/muck.rs. Empty where nobody asks.
+    pub to_water: Vec<u8>,
     /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
     pub lasting: bool,
     pub has_cores: bool,
     /// Whether how many homes a village may have hangs on its center, and the centers themselves: see world/center.rs.
     pub has_centers: bool,
     pub centers: Vec<crate::world::center::Center>,
+    /// Whether villages raise walls around their centers, the walls themselves, and what each tile is in one: see world/ring.rs.
+    pub has_rings: bool,
+    pub rings: Vec<crate::world::ring::Ring>,
+    pub ring_at: Vec<u8>,
     /// For counting only: parts added to a center, trips to the hall to ask for work, how often word was passed on, and trades
     /// taken up in a hall.
     pub asked_for: [u32; 4],
@@ -315,6 +361,10 @@ pub struct World {
     /// TRADES=0 are worlds without.
     pub standing: bool,
     pub trades: bool,
+    /// Which daily chores are work that some do for all, see goals/services.rs.
+    pub services: crate::goals::services::Services,
+    /// Whether whoever has a craft keeps to it, see goals/steady.rs.
+    pub keeping: crate::goals::steady::Steady,
     /// Who talked to whom in this tick.
     pub talks: Vec<(u32, u32)>,
     pub signs: Signs,
@@ -343,6 +393,9 @@ pub struct World {
     /// have a planner for each side; people are called for what is open and kept fed; who somebody is makes a difference to what it
     /// chooses; and the head teaches somebody.
     pub has_planners: bool,
+    /// Villages move from stage to stage by what they have done (world/rise.rs), and what each stage asks for.
+    pub has_stages: bool,
+    pub stage_asks: [[f64; N_ASKS]; N_STAGES],
     pub locks: bool,
     pub splits: bool,
     pub calls_people: bool,
@@ -354,6 +407,15 @@ pub struct World {
     pub first_way: Option<usize>,
     /// Nobody takes the place of a head planner who lives, for trials.
     pub sure_heads: bool,
+    /// How much a body at rest burns in a tick, and how much water it loses, next to BASAL_COST, WATER_LOSS and SWEAT.
+    pub burns: f64,
+    pub dries: f64,
+    /// Can people make packs and live off what is in them?
+    pub has_packs: bool,
+    /// Does heavy work cost more than light work?
+    pub toils: bool,
+    /// Is somebody who is beaten, and no longer strikes back, let go?
+    pub lets_go: bool,
     /// What a village takes on at its stage of growth, see world/stages.rs.
     pub places: crate::world::stages::Places,
 }
@@ -369,6 +431,11 @@ fn setting(name: &str) -> Option<String> {
 /// CARRIES, KEEPS, DOORS, CHORES, HEIRS and DRAFT.
 fn in_chain(part: &str) -> bool {
     setting(part).or_else(|| setting("CHAIN")).is_none_or(|v| v == "1")
+}
+
+/// Is this part of what feeds a field on?
+fn in_fields(part: &str) -> bool {
+    setting(part).or_else(|| setting("FIELDS")).is_none_or(|v| v == "1")
 }
 
 /// And is this part of passing on work?
@@ -423,8 +490,18 @@ impl World {
             circle: Circle { on: !told("CIRCLE", "0"), ..USUAL_CIRCLE },
             spares: !told("SPARES", "0"),
             stands: !told("STANDS", "0"),
+            walks_at: setting("PACE").and_then(|v| v.parse().ok()).unwrap_or(BRISK),
+            saves_wood: !told("LOGS", "0"),
+            stumps: !told("STUMPS", "0"),
+            spares_young: !told("SPARED", "0"),
             birth_full: std::env::var("BIRTH").map_or(BIRTH_FULL, |v| v.parse().unwrap()),
             charges: [0; ANIMALS],
+            pack_size: std::env::var("HOLDS").map_or(HOLDS_AREA, |v| v.parse().unwrap()),
+            attacks: vec![],
+            scripted: !told("ATTACKS", "0"),
+            attack_ends: [0; crate::attack::ENDS],
+            moves_made: [0; crate::attack::MOVES],
+            ran_away: 0,
             teams: Teams::new(0),
             plans: vec![],
             drives: in_chain("DRAFT") && !told("DRIVES", "0"),
@@ -462,7 +539,7 @@ impl World {
             has_heirs: in_chain("HEIRS"),
             startled: [0; 8],
             resumed: [0; 5],
-            ledger: [0.0; 15],
+            ledger: [0.0; 18],
             harvests: in_chain("HARVEST"),
             summer: setting("SUMMER").and_then(|v| v.parse().ok()).unwrap_or(LEAVES_IN_SUMMER),
             pays_farmers: told("FARMPAY", "1"),
@@ -472,7 +549,6 @@ impl World {
             village_first: in_passes("FIRST"),
             steady: in_passes("STEADY"),
             feeds_workers: in_passes("FEEDS"),
-            // Off for now: islands with many wolves died out with it. ONWARD=1 turns it on.
             carries_on: told("ONWARD", "1") && in_passes("ONWARD"),
             passed: [0; 5],
             brings_in: !told("BRINGS", "0"),
@@ -483,6 +559,9 @@ impl World {
             has_limits: !told("PLACES", "0"),
             // PLANNERS=0 is a world where nobody chooses what a village opens.
             has_planners: !told("PLANNERS", "0") && set.has(VILLAGES),
+            // RISES=0 is a world where a village may open everything at any size.
+            has_stages: !told("RISES", "0"),
+            stage_asks: crate::world::rise::usual_asks(),
             locks: !told("LOCKS", "0"),
             splits: !told("SPLIT", "0"),
             calls_people: !told("CALLS", "0"),
@@ -494,15 +573,31 @@ impl World {
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
             places: crate::world::stages::Places::new(!told("GROWN", "0")),
             facts: usual_facts(),
+            dungs: in_fields("DUNG"),
+            waters_beds: in_fields("WATERING"),
+            digs_ditches: in_fields("DITCHES"),
+            weeds_soon: in_fields("WEEDING"),
+            ditches: vec![],
+            to_water: vec![],
             lasting: !told("LASTING", "0"),
+            lines: vec![],
+            tracks: !told("TRACKS", "0"),
             miners: !told("MINERS", "0"),
             ironwork: !told("IRONWORK", "0"),
+            smithy_only: !told("IRONWORK", "0") && !told("ANYFIRE", "1"),
             guards: !told("MINERS", "0") && !told("GUARDS", "0"),
             kettles: told("KETTLES", "1"),
+            pots: !told("HEALTH", "0") && !told("POTS", "0"),
+            healers: !told("HEALTH", "0") && !told("HEALERS", "0"),
+            healer_for: setting("HEALER_FOR").and_then(|v| v.parse().ok()).unwrap_or(A_HEALER_FOR),
             has_cores: !told("CORES", "0") && set.has(VILLAGES),
             // CENTER=0 is a world where a village has as many homes as its stage takes on, and word goes around by itself.
             has_centers: !told("CENTER", "0") && !told("CORES", "0") && set.has(VILLAGES),
             centers: vec![],
+            // RING=0 is a world where no village raises a wall.
+            has_rings: !told("RING", "0") && !told("CENTER", "0") && !told("CORES", "0") && set.has(VILLAGES) && set.has(WALLS),
+            rings: vec![],
+            ring_at: vec![],
             asked_for: [0; 4],
             villages: Villages::new(0),
             jobs: Jobs::new(0),
@@ -574,6 +669,8 @@ impl World {
             regard: Regard::default(),
             standing: !told("STANDING", "0"),
             trades: !told("TRADES", "0"),
+            services: crate::goals::services::Services::told(|name| setting(name)),
+            keeping: crate::goals::steady::Steady::told(|name| setting(name)),
             talks: vec![],
             signs: Signs::new(set.w, set.h),
             pens: vec![],
@@ -584,6 +681,11 @@ impl World {
             maintains: !told("MAINTAINERS", "0"),
             workdays: !told("WORKDAYS", "0"),
             saves: !told("SAVES", "0"),
+            burns: setting("BURN").and_then(|v| v.parse().ok()).unwrap_or(TICKS_WERE / DAY as f64),
+            dries: setting("DRY").and_then(|v| v.parse().ok()).unwrap_or(TICKS_WERE / DAY as f64),
+            has_packs: !told("BACKPACKS", "0"),
+            toils: !told("TOIL", "0"),
+            lets_go: !told("MERCY", "0"),
             levels: !told("LEVEL", "0"),
             posts: vec![NO_POST; set.w.div_ceil(BLOCK) * set.h.div_ceil(BLOCK)],
             holds: Holds::new(set.w, set.h),
@@ -791,11 +893,16 @@ impl World {
         self.run_jobs();
         self.spread_news();
         self.run_chores();
+        self.move_on_or_fall_back();
         self.run_planners();
+        self.run_healers();
+        self.staff_services();
         self.begin_rations();
         self.see_to_teams();
+        self.see_to_tracks();
         self.look_for_herds();
         self.see_to_drives();
+        self.see_to_attacks();
         self.see_to_farms();
         self.move_animals();
         self.see_to_resting();
@@ -813,6 +920,9 @@ impl World {
             self.turn_of_the_tide(true);
         }
         self.renew_soil();
+        self.find_water();
+        self.see_to_ditches();
+        self.heap_up_muck();
         self.rumble();
         self.quake();
         self.burn_down();
@@ -883,12 +993,14 @@ impl World {
         self.use_held(i, 0.0);
         let mother = self.mother_near(i).filter(|_| self.agents.age[i] < CARRIED);
         self.agents.carried[i] = mother.is_some();
+        self.live_off_pack(i);
         if self.is_below(i) {
             if !self.bear_below(i) {
                 return;
             }
-            let cost = self.use_hands_below(i, a);
-            return self.pay(i, cost);
+            let work = self.use_hands_below(i, a);
+            let more = self.toil(i, a, work);
+            return self.pay(i, work + more);
         }
         let mut cost = 0.0;
         if let Some(m) = mother {
@@ -907,7 +1019,8 @@ impl World {
             self.agents.spent[i] = 0.0;
         }
         self.nock(i, a);
-        cost += self.use_hands(i, a);
+        let work = self.use_hands(i, a);
+        cost += work + self.toil(i, a, work);
         self.pay(i, cost);
     }
 
@@ -932,6 +1045,7 @@ impl World {
             INTO => self.go_below(i),
             SHORE => self.set_props(i),
             RAIL => self.lay_rails(i),
+            HANDLE => self.handle_cart(i).unwrap_or(0.0),
             INTER => self.lay_in_room(i),
             _ => 0.0,
         }
@@ -957,6 +1071,8 @@ impl World {
             EAT => self.eat(i, t),
             EAT_HELD => self.eat_held(i),
             DRINK_UP => return self.drink(i, t),
+            TAKE if self.fills_yoke(i) => return self.fill_yoke(i),
+            GIVE if self.pours_for_others(i) => self.give_water(i),
             TAKE => return self.take_up(i, t),
             GIVE => self.give(i),
             HIT => return self.hit(i),
@@ -992,11 +1108,13 @@ impl World {
             PASS_BUCKET => return self.hand_on(i),
             CUT | INTO => return self.use_hands_below(i, a),
             HANDLE => return self.handle_ore(i),
+            RAIL => return self.lay_track(i),
             SOUND => return self.sound(i),
             SET_RAIL => return self.set_rail(i),
             ROPES => return self.handle_rope(i),
             MOW => return self.mow(i),
             STACK_HAY => return self.stack_hay(i),
+            PACK_UP => return self.pack_up(i),
             _ => {}
         }
         0.0
@@ -1022,12 +1140,14 @@ impl World {
                 let here = self.edible(i, t);
                 self.agents.gut[i] < GUT * self.agents.mass[i] && here.is_some()
             }
-            EAT_HELD => self.agents.gut[i] < GUT * self.agents.mass[i] && holds >= 0 && self.may_eat_held(i),
+            EAT_HELD => self.agents.gut[i] < GUT * self.agents.mass[i] && (holds >= 0 && self.may_eat_held(i) || self.agents.pack_food[i] > 0.0),
             DRINK_UP => {
                 let thirsty = self.agents.water[i] < 0.95 * WATER_FULL;
-                thirsty && (self.agents.pail[i] > 0.0 || self.drinks_from(i, t).is_some() || self.stands_water(i).is_some())
+                thirsty && (self.agents.pail[i] > 0.0 || self.agents.skin[i] > 0.0 || self.drinks_from(i, t).is_some() || self.stands_water(i).is_some())
                     || self.milch(i).is_some()
             }
+            TAKE if self.fills_yoke(i) => true,
+            GIVE if self.pours_for_others(i) => true,
             TAKE => self.takes_food(i, self.within_reach(i, t)) || self.takes_else(i, t),
             GIVE => holds >= 0 && self.takes_from(i).is_some(),
             LAY_BY => {
@@ -1069,6 +1189,8 @@ impl World {
         self.leave_below(i);
         self.leave_craft(i);
         self.drop_held(i);
+        self.hand_down_pack(i);
+        self.spill_pack(i);
         (self.agents.boat[i], self.agents.cask[i]) = (-1, false);
         self.lay_down(i);
         self.hang_horn(i);

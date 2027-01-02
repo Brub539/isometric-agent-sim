@@ -10,6 +10,7 @@ import { aboutAlarm, aboutCore, core } from "./cores.js";
 import { Diary, clock, untilTurn } from "./diary.js";
 import { el, ready, theme } from "./dom.js";
 import { aboutAnimal, aboutHome, aboutPerson, aboutTile, fullName, spread } from "./owners.js";
+import { aboutPack } from "./people.js";
 import { DEDICATE, FOUND, MEAL_A_DAY, OFFERS, SAYS, aboutStore, canGive, chosenBy, forVillage, storeAt, stores } from "./village.js";
 import { connect } from "./gl.js";
 import { Cutting } from "./cutting.js";
@@ -20,7 +21,7 @@ import { Driving, herdAt } from "./drives.js";
 import { Placing } from "./placing.js";
 import { Sizes } from "./sizes.js";
 import { HUT } from "./house.js";
-import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, goal, ripeness } from "./names.js";
+import { ADULT, DAY, GOALS, LIFE_YEAR, SEASONS, STEPS, YEAR, doing, goal, ripeness } from "./names.js";
 import { Pace } from "./pace.js";
 import { Pulse } from "./pulse.js";
 import { nameOf, results } from "./results.js";
@@ -544,7 +545,7 @@ function tell() {
   const share = view.groups.trained?.[selected] ?? -1;
   const taught = share < 0 ? [] : [share > 0.99 ? "trained" : share < 0.01 ? "untrained" : "mixed parents"];
   // What they are first, then how they stand with others: each a few words on its own.
-  const tags = [...forVillage(now, selected), ...taught, ...aboutAlarm(now, selected), ...aboutPerson(now, selected, engine.ask("regarded", selected))];
+  const tags = [...forVillage(now, selected), ...taught, ...aboutAlarm(now, selected), ...aboutPack(now, selected), ...aboutPerson(now, selected, engine.ask("regarded", selected))];
   if (page.tags !== tags.join("|")) {
     page.tags = tags.join("|");
     $("kin").replaceChildren(...tags.map((tag) => el("span", {}, tag.replace(/^./, (c) => c.toUpperCase()))));
@@ -558,7 +559,7 @@ function tell() {
 function aim(now, i) {
   if (now.asleep[i] > 0) return "Asleep";
   const step = STEPS[now.stage[i]];
-  return `${GOALS[now.aim[i]][1]}${step ? `, ${step}` : ""}${now.ordered[i] ? ", your ask" : ""}`;
+  return `${doing(now, i)}${step ? `, ${step}` : ""}${now.ordered[i] ? ", your ask" : ""}`;
 }
 
 /** What one can ask somebody to do. They go about it like anybody else, and drop it only if their life is at stake. */

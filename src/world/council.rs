@@ -124,7 +124,7 @@ impl World {
     /// there is one for it. Nobody is paid for a plain grave.
     pub(super) fn offers_burial(&mut self, v: usize, i: usize, board: &[usize], pay: f64) -> Option<usize> {
         let graves = board.iter().filter(|&&k| self.jobs.goal[k] == BURY_IN_BEAST).count();
-        if !self.decays || !self.burials_paid || matches!(self.custom, LEFT_LYING | PLAIN_GRAVES) || graves >= BURIALS_OFFERED {
+        if !self.decays || !self.burials_paid || self.has_diggers(v) || matches!(self.custom, LEFT_LYING | PLAIN_GRAVES) || graves >= BURIALS_OFFERED {
             return None;
         }
         let (x, y) = self.map.grid.centre(self.villages.tile[v] as usize);
@@ -230,6 +230,12 @@ impl World {
             self.offer_work(i, COOPER, self.homes.tile[c] as usize, None, pay * usual(COOPER).1, false, 1)
         } else if hut && self.homes.barrels[h] < 4.0 && self.stored(v) > BARREL * (1.0 + self.homes.barrels[h].floor()) && !on(COOPER, at) {
             self.offer_work(i, COOPER, at, None, pay * usual(COOPER).1, false, 1)
+        } else if self.lacks_pots(v) && !on(COOPER, at) {
+            let k = self.offer_work(i, COOPER, at, None, pay * usual(COOPER).1, false, 1);
+            if let Some(k) = k {
+                self.jobs.good[k] = Good::Clay as u8;
+            }
+            k
         } else if let Some((j, t)) = homeless {
             self.offer_work(i, SETTLE, t, Some(j), pay * usual(SETTLE).1, false, 1)
         } else if hut && self.homes.strength[h] < SOUND_HUT - 0.2 && !on(SETTLE, at) && !kept_up {
@@ -237,6 +243,8 @@ impl World {
         } else if let Some(k) = self.see_to_cores(i, v, &board, pay) {
             Some(k)
         } else if let Some(k) = self.offers_house(v, i, &board, pay) {
+            Some(k)
+        } else if let Some(k) = self.offers_ring(v, i, &board, pay) {
             Some(k)
         } else if let Some((good, from, to, loads)) = self.to_be_brought(v, &board, &BROUGHT) {
             // An armful of food is worth no more than an armful of food.
@@ -329,10 +337,14 @@ impl World {
     /// The grown of village v who are well and free of small children and could be sent to this work on tile t, at most so
     /// many: those nearest to it first, or where it is a trade those who have it.
     fn who_can_go(&self, v: usize, t: usize, goal: u8, most: usize) -> Vec<usize> {
+        self.who_of_trade(v, t, goal, self.trade_in(goal).filter(|_| self.miners), most)
+    }
+
+    /// The same for work that is not of the trade that such a goal usually is, or of none.
+    fn who_of_trade(&self, v: usize, t: usize, goal: u8, trade: Option<usize>, most: usize) -> Vec<usize> {
         let at = self.map.grid.centre(t);
         let a = &self.agents;
         let busy = |i: usize| a.sent[i] || matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
-        let trade = self.trade_in(goal).filter(|_| self.miners);
         let full = |i: usize| (a.energy[i] + a.broth[i]) / a.cap[i];
         // Whoever carries ore brings it home, and whoever broke off for a meal goes back: that comes before sending new ones, who
         // set out full.
@@ -344,6 +356,7 @@ impl World {
         };
         // Those of the trade, the best of them first, then whoever has none or came by theirs by the way, as farmers do.
         let able = |i: usize| match (trade, self.trade(i)) {
+            (None, Some(MINING)) if self.tracks => -1,
             (None, _) => 0,
             (Some(asked), Some(own)) if own == asked => 2 + (5.0 * a.practice[i][own]) as i64,
             (_, None) => 1,
@@ -363,7 +376,7 @@ impl World {
                 let fed = if trade.is_some() { full(i) >= fed } else { a.energy[i] >= fed * a.cap[i] };
                 a.asleep[i] <= 0 && fed && a.water[i] >= drunk * WATER_FULL
             })
-            .filter(|&i| !a.ordered[i] && a.job[i] < 0) // whoever was told to do something, or is paid for it, does that
+            .filter(|&i| !a.ordered[i] && a.job[i] < 0 && !self.stays_at_its_own(i, trade)) // whoever was told to do something, or is paid for it, does that
             .filter(|&i| !busy(i) && a.pregnant[i] <= 0 && a.children[i] < 2 && a.tired[i] < 0.5 && a.hurt[i] < 0.2)
             .filter(|&i| (a.load[i] <= 0.0 || begun(i) > 1) && !(a.failed[i] == goal && self.tick < a.failed_until[i]))
             .filter(|&i| self.tile(i) == t || self.way(i, self.ground(i), t).is_some())
@@ -380,7 +393,9 @@ impl World {
     fn who_can_dig(&self, v: usize, t: usize, goal: u8) -> Vec<usize> {
         let a = &self.agents;
         let ours = |&i: &usize| a.energy[i] > 0.0 && a.age[i] >= ADULT && a.village[i] == v as i32;
-        let digs = (0..a.len()).filter(ours).filter(|&i| matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK)).count();
+        // Whoever lays a track or comes with the cart is none of them.
+        let carts = |i: usize| self.tracks && self.trade(i) != Some(MINING) && (a.goal[i] == LAY_TRACK || a.seam[i] <= -2);
+        let digs = (0..a.len()).filter(ours).filter(|&i| matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK) && !carts(i)).count();
         let grown = (0..a.len()).filter(ours).count();
         let most = (SENT_BELOW * grown as f64).ceil() as usize;
         self.who_can_go(v, t, goal, most.saturating_sub(digs))
@@ -406,7 +421,7 @@ impl World {
                 j.village[k] == v as i32 && j.number[k] >= 0 && (j.goal[k], j.tile[k] as usize) == (goal, t)
             });
             // One load that lies there is for one.
-            let most = if self.miners && seam <= -2 { 1 } else { usize::MAX };
+            let most = if self.miners && seam <= -2 { 1 } else { self.wants_hands(goal, t) };
             for i in self.who_can_dig(v, t, goal).into_iter().take(most) {
                 if !job.is_some_and(|k| self.take_job(i, k)) {
                     self.begin_goal(i, goal, t, None);
@@ -415,8 +430,24 @@ impl World {
                 self.is_sent(i, v, MINING);
             }
         }
+        if self.tracks {
+            self.send_to_tracks(v);
+        }
         if self.guards {
             self.send_guards(v);
+        }
+    }
+
+    /// Somebody builds the cart of a mine and lays its track, and somebody comes for the ore with it. Miners go on digging
+    /// meanwhile: this is for people who don't know their trade.
+    fn send_to_tracks(&mut self, v: usize) {
+        for (goal, t, seam) in self.what_tracks_want(v) {
+            let most = if goal == MINE { 1 } else { self.wants_hands(goal, t) };
+            for i in self.who_of_trade(v, t, goal, None, most) {
+                self.begin_goal(i, goal, t, None);
+                (self.agents.seam[i], self.agents.sent[i]) = (seam, true);
+                self.settle_mind(i, DONE);
+            }
         }
     }
 
@@ -484,7 +515,7 @@ impl World {
         }
         let doors = || self.below.doors.iter().filter(|d| near(d.tile));
         for goal in [SHORE_UP, LAY_TRACK] {
-            let lacks = |d: &&Door| d.open && if goal == SHORE_UP { d.bare > 1 } else { d.trail > 2 };
+            let lacks = |d: &&Door| d.open && self.wants_hands(goal, d.tile as usize) > 0 && if goal == SHORE_UP { d.bare > 1 } else { d.trail > 2 };
             if let Some(t) = doors().filter(lacks).map(|d| d.tile).min() {
                 return Some((goal, t as usize, -1));
             }
@@ -496,7 +527,7 @@ impl World {
         });
         let lacks = [
             (bare, COPPER),
-            (3 * armed < 2 * grown, IRONSTONE),
+            (3 * armed < 2 * grown && !self.has_iron_enough(v), IRONSTONE),
             (self.ore_at(COAL, self.homes.tile[h] as usize) < 1.0, COAL),
             (self.ore_at(SALT, self.homes.tile[h] as usize) < 0.5, SALT),
         ];
@@ -536,7 +567,8 @@ impl World {
 
     /// Does something grow here that nobody has looked after?
     pub(crate) fn wants_care(&self, t: usize) -> bool {
-        self.keeps_bed(t) && usize::try_from(self.tiles.plant_at[t]).is_ok_and(|f| self.plants.care[f] < 0.6 || self.tiles.tilled[t] < 0.6)
+        let least = if self.weeds_soon { WEEDED_FROM } else { 0.6 };
+        self.keeps_bed(t) && usize::try_from(self.tiles.plant_at[t]).is_ok_and(|f| self.plants.care[f] < least || self.tiles.tilled[t] < least || self.bed_thirsts(t))
     }
 
     pub fn grain_at(&self, t: usize) -> f64 {

@@ -32,7 +32,7 @@ impl World {
         match self.pen_of(i).filter(|&p| self.pen_stands(p) >= 1.0) {
             Some(p) => self.pen_around(self.animal_tile(k)) == Some(p),
             None => {
-                let (x, y) = self.map.grid.centre(self.agents.home[i].max(0) as usize);
+                let (x, y) = self.map.grid.centre(self.farm_home(i).max(0) as usize);
                 (self.animals.x[k] - x).hypot(self.animals.y[k] - y) <= RANGE
             }
         }
@@ -99,7 +99,7 @@ impl World {
             let pen = self.pen_of(i).filter(|&p| self.pen_stands(p) >= 1.0);
             let goal = match pen {
                 Some(p) => self.in_pen(p),
-                None => match usize::try_from(self.agents.home[i]) {
+                None => match usize::try_from(self.farm_home(i)) {
                     Ok(home) => self.beside_home(home),
                     Err(_) => return Do::Stuck,
                 },

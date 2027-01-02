@@ -99,6 +99,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_BARREL,
             TO_GRANARY,
             TO_CARRIER,
+            TO_WATER_CARRIER,
             TO_STOREKEEPER,
             TO_HALL_STORE,
             TO_CELLAR,
@@ -151,13 +152,12 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
         ],
         on: true,
     },
-    // Nothing to choose yet: burials are offered as it is. It gets a seat with its first choice.
     PlansFor {
         name: "Health planner",
         trade: STEWARDSHIP,
         sees: &[T_SICK],
-        looks_after: &[TO_GRAVES, TO_HEALER],
-        on: false,
+        looks_after: &[TO_GRAVES, TO_GRAVEDIGGER, TO_HEALER],
+        on: true,
     },
     PlansFor {
         name: "Explorer",
@@ -200,7 +200,14 @@ pub const MINE_WAY: usize = 2;
 pub const TOWER_WAY: usize = 3;
 pub const OXEN_WAY: usize = 4;
 pub const STONE_WAY: usize = 5;
-pub const N_OPENINGS: usize = 6;
+/// The ways of the health planner: see health.rs.
+pub const POTS_WAY: usize = 6;
+pub const HEALER_WAY: usize = 7;
+pub const HERBS_WAY: usize = 8;
+pub const DUNG_WAY: usize = 9;
+pub const WATER_WAY: usize = 10;
+pub const DITCH_WAY: usize = 11;
+pub const N_OPENINGS: usize = 12;
 /// The bits of those that are free.
 pub const FREE_WAYS: u32 = {
     let (mut bits, mut k) = (0, 0);
@@ -290,11 +297,98 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         leans: [-0.2, 0.7, 0.4],
         cores: &[],
     },
+    Way {
+        name: "Cooking pots",
+        opens: &[],
+        // Everybody can bake them from the start.
+        free: true,
+        asks: HEALTH_SIDE,
+        trade: WOODWORK,
+        goals: &[COOPER],
+        // Whoever makes barrels is asked for it.
+        one_of: 0,
+        near: None,
+        helps: &[(T_SICK, 1.0), (T_HUNGER, 0.5)],
+        leans: [0.0, 0.5, 0.3],
+        cores: &[],
+    },
+    Way {
+        name: "Healer",
+        opens: &[TO_HEALER],
+        free: false,
+        asks: HEALTH_SIDE,
+        trade: HEALCRAFT,
+        goals: &[VISIT],
+        // The village sends them by itself: see world/healers.rs.
+        one_of: 0,
+        near: None,
+        helps: &[(T_SICK, 1.5)],
+        leans: [-0.2, 0.2, 0.7],
+        cores: &[],
+    },
+    Way {
+        name: "Herbs at home",
+        // Only a village with healers can choose it.
+        opens: &[],
+        free: false,
+        asks: HEALTH_SIDE,
+        trade: HEALCRAFT,
+        goals: &[VISIT],
+        one_of: 0,
+        near: None,
+        helps: &[(T_SICK, 1.5)],
+        leans: [-0.3, 0.6, 0.6],
+        cores: &[],
+    },
+    // The dung of homes and herds goes to the beds, see world/muck.rs. Whoever tends a bed brings it, and nobody is called.
+    Way {
+        name: "Dunged fields",
+        opens: &[],
+        free: false,
+        asks: FOOD_SIDE,
+        trade: FIELDWORK,
+        goals: &[TEND],
+        one_of: 0,
+        near: None,
+        helps: &[(T_HUNGER, 0.8), (T_EMPTY, 0.7)],
+        leans: [0.0, 0.3, 0.5],
+        cores: &[],
+    },
+    // Buckets of water for dry beds.
+    Way {
+        name: "Watered fields",
+        opens: &[],
+        free: false,
+        asks: FOOD_SIDE,
+        trade: FIELDWORK,
+        goals: &[TEND],
+        one_of: 0,
+        near: None,
+        helps: &[(T_HUNGER, 1.0), (T_EMPTY, 0.5)],
+        leans: [0.2, -0.3, 0.6],
+        cores: &[],
+    },
+    // Water that comes by itself: see world/ditches.rs.
+    Way {
+        name: "Ditches",
+        opens: &[],
+        free: false,
+        asks: FOOD_SIDE,
+        trade: FIELDWORK,
+        goals: &[RAISE, TEND],
+        one_of: 20,
+        near: None,
+        helps: &[(T_TOIL, 0.6), (T_EMPTY, 0.5), (T_HUNGER, 0.4)],
+        leans: [0.4, 0.9, 0.0],
+        cores: &[],
+    },
 ];
 
 /// What a village has to know for each level, in knowledge. The first is free, and with it comes one choice, as with every other. So at
-/// the last level a village has as many as there are levels.
-pub const KNOWS_FOR: [f64; 6] = [0.0, 50.0, 75.0, 100.0, 130.0, 160.0];
+/// the last level a village has as many as there are levels: fewer than there is to choose from.
+pub const KNOWS_FOR: [f64; 9] = [0.0, 35.0, 50.0, 65.0, 80.0, 100.0, 120.0, 140.0, 160.0];
+/// The same where there are only the first ways: without dung, water and ditches.
+pub const KNEW_FOR: [f64; 6] = [0.0, 50.0, 75.0, 100.0, 130.0, 160.0];
 /// Work of one kind teaches less each time: the first piece counts 1, and after so many more half of that.
 pub const TEACHES_HALF_AFTER: f64 = 2.0;
 /// What a village learns when somebody has learnt a trade from a master, and when it has come through a winter.
@@ -355,6 +449,8 @@ pub const COMES_WHEN_CALLED: f32 = 0.05;
 pub const HANDS_AT_ONE: usize = 3;
 /// Grown people for each smith once the smithy stands.
 pub const A_SMITH_FOR: i32 = 40;
+/// Loads of iron from the mine that wait for the smith, from which on miners look for something else.
+pub const IRON_WAITS: f64 = 6.0;
 /// Loads of charcoal in the village below which the next charge is set alight.
 pub const NEXT_CHARGE: f64 = 1.75;
 /// Ticks after which whoever finds nothing to do in its trade is called no more.

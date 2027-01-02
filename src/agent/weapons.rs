@@ -36,10 +36,15 @@ pub enum Craft {
     Salting,
     /// Out of a piece of wood that one carries and a sharp edge.
     Pick,
+    /// Out of a hide, reeds or bark: to carry food and water in.
+    Pack,
     /// For cattle that work, see goals/teams.rs: a plow, a sledge, and teaching one of them. Made only by whoever set out to.
     Plow,
     Sledge,
     Lesson,
+    /// Clay for pots, at the water's edge, and the pots, at home.
+    Clay,
+    Pots,
 }
 
 const FOR_TEAMS: [Craft; 3] = [Craft::Plow, Craft::Sledge, Craft::Lesson];
@@ -73,11 +78,11 @@ impl World {
             return BARREL;
         }
         let pail = if self.agents.bucket[i] > 0.0 { PAIL_FILLS } else { 0.0 };
-        self.lightness(i) * HANDS * self.agents.mass[i] * (self.carries(i, FILLS) - pail).max(0.0)
+        self.basket(i) * self.lightness(i) * HANDS * self.agents.mass[i] * ((self.carries(i, FILLS) - pail).max(0.0) + self.pack_room(i))
     }
 
     /// How much more food there is in an armful of what i holds than in one of leaves or meat: grain is dry and bound in sheaves.
-    pub(super) fn lightness(&self, i: usize) -> f64 {
+    pub(crate) fn lightness(&self, i: usize) -> f64 {
         1.0 + (self.sheaves - 1.0) * if self.agents.held[i] > 0.0 { self.agents.held_dry[i] } else { 0.0 }
     }
 
@@ -142,8 +147,10 @@ impl World {
             (self.can_knap(i, t), Craft::Tool),
             (hide(self.tiles.pile_look[t]) && self.home_on(t).is_none() && shield, Craft::Shield),
             (self.map.reeds_at(t) && self.can_hollow(i), Craft::Bucket),
+            ((hide(a.held_look[i]) || self.home_on(t).is_none() && (hide(self.tiles.pile_look[t]) || self.map.reeds_at(t))) && self.can_sew(i), Craft::Pack),
             // A bucket of bark nobody makes by the way either.
             (self.has_buckets && a.makes[i] == 1 + Craft::Bucket as u8 && self.map.trees_at(t) && self.can_hollow(i), Craft::Bucket),
+            (a.makes[i] == 1 + Craft::Pack as u8 && self.map.trees_at(t) && self.can_sew(i), Craft::Pack),
             (armed && self.map.trees_at(t) && a.spear[i] < 1.0, Craft::Spear),
             // Nobody puts one up by the way: only whoever has set out to.
             (a.makes[i] == 1 + Craft::Post as u8 && self.can_post(i, t), Craft::Post),
@@ -151,6 +158,8 @@ impl World {
             (a.makes[i] == 1 + Craft::Ladder as u8 && self.can_ladder(i), Craft::Ladder),
             (a.makes[i] == 1 + Craft::Salting as u8 && self.can_salt(i, t), Craft::Salting),
             (a.makes[i] == 1 + Craft::Pick as u8 && self.can_make_pick(i), Craft::Pick),
+            (a.makes[i] == 1 + Craft::Clay as u8 && self.can_dig_clay(i, t), Craft::Clay),
+            (a.makes[i] == 1 + Craft::Pots as u8 && self.can_bake(i, t), Craft::Pots),
         ];
         let makes = a.makes[i];
         let wished = |what: Craft| makes == 0 || makes == 1 + what as u8;
@@ -186,6 +195,9 @@ impl World {
             Craft::Ladder => return self.work_on_ladder(i),
             Craft::Salting => return self.put_salt(i, t),
             Craft::Pick => return self.make_pick(i),
+            Craft::Pack => return self.sew_pack(i, t),
+            Craft::Clay => return self.dig_clay(i),
+            Craft::Pots => return self.bake(i, t),
             Craft::Bow => self.free_hands(i, true),
             Craft::Spear | Craft::Shield => self.free_hands(i, false),
         }

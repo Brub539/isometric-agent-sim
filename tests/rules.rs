@@ -275,8 +275,8 @@ fn a_full_body_lasts_from_one_noon_to_the_next() {
 
 #[test]
 fn children_come_when_there_is_enough() {
-    // At 60% full two people have none, unless the island is told that it will do. Three quarters are enough.
-    for (full, asks, children) in [(0.6, BIRTH_FULL, false), (0.6, 0.55, true), (0.8, BIRTH_FULL, true)] {
+    // At 60% full two people have none, unless the island is told that it will do. Nearly full is enough.
+    for (full, asks, children) in [(0.6, BIRTH_FULL, false), (0.6, 0.55, true), (0.95, BIRTH_FULL, true)] {
         let mut w = world(2, AGEING | DISEASE);
         meet(&mut w, 2);
         w.birth_full = asks;
@@ -300,6 +300,7 @@ fn a_child_gets_its_genes_from_two_parents_who_pay() {
     (w.agents.genes[0], w.agents.genes[1]) = ([0.45; N_GENES], [0.55; N_GENES]);
     (w.agents.pregnant[0], w.agents.pregnant[1]) = (0, 0);
     (w.agents.rest[0], w.agents.rest[1]) = (0, 0);
+    (0..2).for_each(|i| w.agents.energy[i] = w.agents.cap[i]);
     w.court();
     w.woo(0);
     w.conceive();
@@ -836,6 +837,8 @@ fn a_child_is_worth_the_life_it_has_and_nothing_more() {
     let mut done = vec![];
     for seed in 1..135 {
         let mut p = Population::new(set, seed, vec![], Customs { mind: 7, ..Customs::default() });
+        // So that enough children are born, and die: births at half full, and hunger and thirst twice as fast as usual.
+        (p.world.birth_full, p.world.burns, p.world.dries) = (0.55, 1.0, 1.0);
         // For each child: what it was paid in all, by the tick for being alive and well, and how much
         // its relatives counted last. It is paid for those by themselves.
         let mut sums: std::collections::BTreeMap<i32, [f64; 3]> = Default::default();

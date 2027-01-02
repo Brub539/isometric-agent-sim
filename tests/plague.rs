@@ -281,6 +281,7 @@ fn whoever_sees_to_the_dead_unasked_is_paid_for_it_and_nobody_else_is_sent() {
     for first in [true, false] {
         let (mut w, t, v) = village(3);
         w.set_passes(true);
+        w.carries_on = true;
         w.villages.keep[v] = 0.0;
         w.lay(t, Food { amount: 20.0, ..FOOD });
         let planner = w.row_of(w.villages.planner[v]).unwrap();

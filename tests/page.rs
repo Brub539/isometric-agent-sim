@@ -6,7 +6,7 @@ use std::fs::{read_dir, read_to_string};
 
 use isosim_engine::brain::genome::{HIDDEN, MEMORY};
 use isosim_engine::evolution::moments::MOMENTS;
-use isosim_engine::constants::{calling, N_CALLINGS, KNOWS_FOR, OPENINGS, PLANNERS, TROUBLES};
+use isosim_engine::constants::{calling, GROWTH_STAGES, KNOWS_FOR, N_CALLINGS, OPENINGS, PLANNERS, TROUBLES};
 use isosim_engine::settings::{GOALS, PLACE, PLACES, SELF};
 
 /// How many things stand between the bracket at the start of `text` and the one that closes it.
@@ -86,6 +86,7 @@ fn the_page_names_planners_and_what_they_choose_as_the_engine_has_them() {
     let names = read_to_string("web/src/names.js").unwrap();
     let list = |all: Vec<&str>| format!("[{}]", all.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", "));
     assert!(names.contains(&format!("PLANNERS = {}", list(PLANNERS.iter().map(|p| p.name).collect()))));
+    assert!(names.contains(&format!("GROWN_TO = {}", list(GROWTH_STAGES.iter().map(|s| s.name).collect()))));
     assert!(names.contains(&format!("OPENINGS = {}", list(OPENINGS.iter().map(|w| w.name).collect()))));
     let asked: Vec<usize> = (0..N_CALLINGS).map(|k| calling(k).asks).collect();
     assert!(names.contains(&format!("ASKED_BY = {asked:?}")));

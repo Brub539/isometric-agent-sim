@@ -122,6 +122,8 @@ impl World {
             self.go_round(a, dx / far * 2.0 * ROAM, dy / far * 2.0 * ROAM);
             return;
         }
+        self.leaves_its_pack(a);
+        self.follows_a_scent(a);
         let d = self.animals.heading[a] as usize;
         let turn = self.rng.unit() < 0.03 || self.circle.on && self.keeps_back(a, d);
         let pace = ROAM * self.drags(a);
@@ -197,6 +199,9 @@ impl World {
             self.leave_carcass(a);
         } else if self.animals.food[a] > self.bears_at(a) && self.may_breed(a) {
             self.give_birth(a);
+            if self.has_much_room(a) {
+                self.give_birth(a);
+            }
         }
     }
 
@@ -233,7 +238,7 @@ impl World {
             b != a && near && w.kind[b] == HUNTER && w.food[b] > 0.0
         };
         if w.age[a] < GROWN_AT || self.circle.on || w.kind[a] == GRAZER {
-            return w.age[a] >= GROWN_AT && self.has_rested(a);
+            return w.age[a] >= GROWN_AT && self.has_rested(a) && self.has_room_for_cubs(a);
         }
         let mut rivals = 0;
         self.wild_around((w.x[a], w.y[a]), TERRITORY, false, |b| rivals += rival(b) as usize);

@@ -90,6 +90,7 @@ impl World {
         if !well || a.goal[i] == goal {
             return false;
         }
+        self.turns_back_to_herd(i);
         let place = self.place_for(i, goal).filter(|p| match goal {
             MAKE_PEN => self.pen_of(i).is_some_and(|q| self.pen_stands(q) < 1.0),
             BRING_ANIMAL => p.1.is_some_and(|k| self.is_our_animal(i, k)),
@@ -142,12 +143,13 @@ impl World {
                 || house < 0
                 || seen.contains(&house)
                 || !self.has_time_to_drive(i)
+                || self.leaves_its_herd(i)
             {
                 continue;
             }
             let busy = (0..a.len()).any(|j| {
                 a.energy[j] > 0.0
-                    && a.house[j] == house
+                    && self.farm_house(j) == house
                     && a.goal_at[j] >= 0
                     && matches!(
                         a.goal[j],
@@ -160,6 +162,7 @@ impl World {
             }
             let Some((goal, at, who)) = self.next_on_farm(i) else { continue };
             seen.push(house);
+            self.may_become_herder(i, goal);
             self.begin_goal(i, goal, at, who);
             self.settle_mind(i, DONE);
         }
@@ -272,9 +275,10 @@ impl World {
             |goal: u8| self.agents.failed[i] == goal && self.tick < self.agents.failed_until[i];
         let herd = self.herd_at_home(i);
         let cattle = herd.iter().filter(|&&a| self.animals.kind[a] == GRAZER).count();
-        let home = usize::try_from(self.agents.home[i]).ok()?;
-        let housed =
-            self.home_on(home).is_some_and(|h| self.homes.strength[h] >= HUT && self.belongs(i, h));
+        let home = usize::try_from(self.farm_home(i)).ok()?;
+        let housed = self
+            .home_on(home)
+            .is_some_and(|h| self.homes.strength[h] >= HUT && (self.agents.herds[i] >= 0 || self.belongs(i, h)));
         let closed = self.pen_of(i).is_some_and(|p| self.pen_stands(p) >= 1.0);
         let could = |goal: u8| !failed(goal) && self.could_husband(i, goal, home);
         let tied = (0..self.animals.len()).filter(|&k| {
@@ -290,7 +294,7 @@ impl World {
             return Some((KEEP_ANIMALS, home, None));
         }
         // Those that are more than it needs feed it.
-        if hungry && herd.len() > BREEDERS && could(SLAUGHTER) {
+        if hungry && herd.len() > BREEDERS && self.agents.herds[i] < 0 && could(SLAUGHTER) {
             return Some((SLAUGHTER, home, None));
         }
         // Teaching comes before fetching the next one: of a large herd some are always out somewhere, and come home by themselves.
@@ -309,7 +313,7 @@ impl World {
         {
             return Some((KEEP_ANIMALS, home, None));
         }
-        if cattle < WANTS_CATTLE && !failed(DRIVE) && self.could_drive(i) {
+        if cattle < WANTS_CATTLE && self.agents.herds[i] < 0 && !failed(DRIVE) && self.could_drive(i) {
             return Some((DRIVE, home, None));
         }
         if cattle >= 2 && housed && !closed && could(MAKE_PEN) {

@@ -24,6 +24,7 @@ pub mod known;
 pub mod livestock;
 pub mod movement;
 pub mod noise;
+pub mod packs;
 pub mod pails;
 pub mod parents;
 pub mod places;
@@ -124,6 +125,8 @@ table! {
         /// Which kind of ore from below its load is, or 0, and how many more loads of it are in its cart.
         lode: u8 = 0,
         cart: f64 = 0.0,
+        /// The mine whose cart it goes with, a row of `World::lines`, or -1.
+        rolls: i32 = -1,
         /// How sound its pickaxe is, how good its head, from 0 for stone to 1 for iron, and ticks that its torch still burns.
         pick: f64 = 0.0,
         pick_of: f64 = 0.0,
@@ -229,6 +232,13 @@ table! {
         milked: f64 = 0.0,
         /// Dung that it carries, as nutrients.
         dung: f64 = 0.0,
+        /// The heap that it fetches some from for its field, a tile or -1, and the ticks before which it looks for no more dung, and for
+        /// no more water.
+        dung_at: i32 = -1,
+        no_dung: i32 = 0,
+        no_water: i32 = 0,
+        /// What it has eaten and not yet given back to the ground, as nutrients.
+        waste: f64 = 0.0,
         /// Hay that it carries, as the energy in it.
         hay: f64 = 0.0,
         /// How sound its bucket is, from 0 for none to 1, and how much water is in it.
@@ -238,6 +248,17 @@ table! {
         /// about to do with it, a tile to pour on or one of AS_IT_IS and those after it; and where it fetches water
         /// for a fire, or -1.
         bucket_whose: i32 = 0,
+        /// How sound the pack on its back is, from 0 for none to 1, the water in it, in units, and the food: see `Food`.
+        pack: f64 = 0.0,
+        skin: f64 = 0.0,
+        pack_food: f64 = 0.0,
+        pack_look: i8 = -1,
+        pack_toxin: f64 = 0.0,
+        pack_bitter: f64 = 0.0,
+        pack_foul: f64 = 0.0,
+        pack_dry: f64 = 0.0,
+        /// The tick in which it began the last goal for which it has packed, as well as it could.
+        packed_for: i32 = -1,
         borrowed: bool = false,
         pail_to: i32 = -1,
         fills_at: i32 = -1,
@@ -333,6 +354,24 @@ table! {
         ordered: bool = false,
         /// Was i sent below by its village?
         sent: bool = false,
+        /// It does this for others as its trade, see goals/services.rs; the water on its yoke; and what is in its basket was cooked.
+        serves: bool = false,
+        /// The house whose animals it looks after just now, if that is not its own, and the home of that; and the same for what it was called away from.
+        herds: i32 = -1,
+        herds_at: i32 = -1,
+        herds_was: i32 = -1,
+        herds_was_at: i32 = -1,
+        yoke: f64 = 0.0,
+        cooked: bool = false,
+        /// What a cook gave it to take along: how much, the energy and the poison in each bit of it; and water in its flask.
+        lunch: f64 = 0.0,
+        lunch_worth: f64 = 0.0,
+        lunch_toxin: f64 = 0.0,
+        flask: f64 = 0.0,
+        /// Since when it is on the way to whom it serves, and whom it did not reach; and when somebody who serves it was last close by.
+        after: i32 = 0,
+        missed: i32 = -1,
+        waits_at: i32 = -1000,
         /// What it could not do, where, and until when it doesn't try that again.
         failed: u8 = 255,
         failed_at: i32 = -1,
@@ -343,6 +382,15 @@ table! {
         seeks: u8 = 0,
         /// How full its pouch is with salt, from 0 to 1.
         salt: f64 = 0.0,
+        /// Clay that it carries for pots, and how far those are baked, both of 1; doses of herbs in its pouch; ticks that it has been at
+        /// the side of whom it treats.
+        clay: f64 = 0.0,
+        baked: f64 = 0.0,
+        herbs: f64 = 0.0,
+        beside: i32 = 0,
+        /// The share of what an illness or poison does to it that a healer keeps off, and until when.
+        cared: f64 = 0.0,
+        cared_until: i32 = -1,
         /// How bold, patient and careful it is, from 0 to 1.
         bold: f64 = 0.5,
         patient: f64 = 0.5,
@@ -416,6 +464,10 @@ table! {
         /// it calls nobody again.
         plan: i32 = -1,
         no_drive: i32 = 0,
+        /// The attack that it takes part in, a row of `attacks`, or how the last one ended: see src/attack.
+        attack: i32 = -1,
+        /// When it last heard somebody near cry out because an animal was coming at them.
+        cried_at: i32 = -1000,
         /// What it was called away from and means to go on with, and since when.
         unfinished: u8 = 0,
         left_it: i32 = 0,

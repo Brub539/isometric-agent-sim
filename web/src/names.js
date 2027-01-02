@@ -113,21 +113,25 @@ export const GOALS = [
 export const goal = (name) => GOALS.findIndex(([own]) => own === name);
 
 /** The trades, by the numbers of the engine, how many there are of each person's skills, and from which on one is a master. */
-export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard", "maintainer"];
+export const TRADES = ["builder", "mason", "smith", "farmer", "hunter", "carrier", "steward", "miner", "guard", "maintainer", "healer", "cook", "water carrier", "gravedigger", "herder"];
+/** What person i is at, as one says it. */
+export const doing = ({ aim, trade }, i) => (TRADES[trade?.[i]] === "healer" && aim[i] === goal("Keep company") ? "Looks after the sick" : GOALS[aim[i]]?.[1]);
 export const MASTER = 0.7;
 /** Who plans for a village, what it can open, what of its troubles a choice is for, and what its people have to know for each level:
  * the same as in constants/planners.rs. */
 export const PLANNERS = ["Head planner", "Food planner", "Storekeeper", "Building planner", "Craft planner", "Watch leader", "Health planner", "Explorer"];
-export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses"];
+/** The stages of a village, in the order of the engine's table (constants/rise.rs). */
+export const GROWN_TO = ["Camp", "Hamlet", "Village", "Large village", "Town", "City"];
+export const OPENINGS = ["Granary", "Ironworks", "Mine", "Watchtower", "Oxen", "Stone houses", "Cooking pots", "Healer", "Herbs at home", "Dunged fields", "Watered fields", "Ditches"];
 /** Which planner each thing is asked by that somebody can be called for: the openings, and then the builders and the carriers. */
-export const ASKED_BY = [2, 4, 7, 5, 1, 3, 3, 2];
+export const ASKED_BY = [2, 4, 7, 5, 1, 3, 6, 6, 6, 1, 1, 1, 3, 2];
 export const TROUBLES = ["people go hungry", "the store is empty", "food spoils", "the fields take all their time", "their tools are blunt", "they were robbed", "hunters come close", "fires broke out", "their roofs are bad", "people fall ill"];
-export const KNOWS_FOR = [0, 50, 75, 100, 130, 160];
+export const KNOWS_FOR = [0, 35, 50, 65, 80, 100, 120, 140, 160];
 /** The goods, by the numbers of the engine. */
 export const GOODS = ["food", "wood", "stone", "ore", "earth", "salt", "bait", "rods", "coal", "copper", "gold", "barrels", "clay", "flint", "rich iron", "gems", "blades", "points", "weapons"];
 
 /** What somebody does on the way to a goal, in the order of the engine. */
-export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there", "fetching salt", "rowing", "letting the wind do it", "holding a rod", "making a rod", "digging for bait", "cutting up the catch", "cutting a hole in the ice", "breaking rock", "below ground", "setting props", "laying rails", "leading an animal", "fetching the ox", "plowing", "loading the sledge", "looking for the herd", "pushing the herd on", "holding the gate"];
+export const STEPS = ["", "on the way", "fetching wood", "fetching stone", "fetching ore", "fetching food", "at work", "lighting a fire", "sharpening the tool", "", "carrying it there", "fetching salt", "rowing", "letting the wind do it", "holding a rod", "making a rod", "digging for bait", "cutting up the catch", "cutting a hole in the ice", "breaking rock", "below ground", "setting props", "laying rails", "leading an animal", "fetching the ox", "plowing", "loading the sledge", "looking for the herd", "pushing the herd on", "holding the gate", "taking their place", "waiting for the others", "striking", "holding the shield up", "getting out of the way", "helping another", "going after it", "breaking off", "packing food and water"];
 
 /** The rows of the picture of a brain: a name, and the goals that belong to it. The last row, to go on, comes after all goals. */
 export const CHOICES = Object.fromEntries([...GOALS.map(([name], k) => [name, [k]]), ["Go on", [GOALS.length]]]);
@@ -184,6 +188,7 @@ export const SET_RAIL = 57; // sets a piece of the fence of a pen
 export const ROPES = 58; // puts an animal on a rope, or lets it go
 export const MOW = 59; // cuts grass for hay, or rakes up straw
 export const STACK_HAY = 60; // puts hay down where the animals are
+export const PACK_UP = 61; // puts food and water into its pack
 
 /** Parts of the year from which and until which grain stands ripe, as in the engine, and how ripe it is at a tick. */
 const [RIPE_FROM, RIPE_TO] = [0.345, 0.58];

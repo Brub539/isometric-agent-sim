@@ -11,6 +11,9 @@ pub const ADULT: i32 = 14 * LIFE_YEAR;
 pub const FAT: f64 = 3.2;
 /// Units a tick: Kleiber, 3.4 W x 60 kg^0.75 = 73 W [real].
 pub const BASAL_COST: f64 = 0.158;
+/// Rates of a body that are given for a tick (at rest, thirst, sweat) were worked out for a day of 400 ticks. This day has 800, so a tick
+/// takes half as much: 73 W and 3 litres a day again. Walking is given by the tile and needs no change.
+pub const TICKS_WERE: f64 = 400.0;
 /// Units a tile: 2.5 J per kg and metre on the level [real: Minetti 2002].
 pub const WALK_COST: f64 = 0.15;
 /// Cost of walking up and down one level, a 20% slope, relative to the flat: the polynomial of
@@ -19,6 +22,12 @@ pub const UPHILL: f64 = 3.151;
 pub const DOWNHILL: f64 = 0.435;
 /// Tiles a tick: 0.12 m/s, a forager's day range of about 7 km [real].
 pub const BASE_SPEED: f64 = 0.25;
+/// How many times that people walk when they go about their own business. The day range above is what comes of a whole day, and
+/// people stop to eat, drink and work: with 1 they came to 3 km a day and had little time left for work [chosen: with 2.5 they come to
+/// some 6 km, keep most of what 3 gives for work, and look less hurried on the page].
+pub const BRISK: f64 = 2.5;
+/// Tiles a tick that nobody gets past: they would step over walls.
+pub const LONGEST_STRIDE: f64 = 0.95;
 /// Tiles a tick that a river pushes a swimmer [chosen].
 pub const CURRENT: f64 = 0.04;
 /// Gompertz ageing, hunter-gatherer average [real: Gurven & Kaplan 2007]: 0.000147 a year at the
@@ -109,6 +118,14 @@ pub const WORK_WARMS: f64 = 6.0;
 /// How much of its pace and skill a body loses for each C too hot: about half in the sun of a hot noon
 /// [real: Foster et al. 2021].
 pub const HEAT_SLOWS: f64 = 0.06;
+
+/// How hard each kind of work is, in multiples of WORK_COST on top of a body at rest [real: Ainsworth et al. 2011; making things by hand
+/// takes some 2 times what rest does, hoeing and building 3.5, felling, quarrying and digging 5, breaking rock in a mine 6]. Work from
+/// HEAVY on tires like walking.
+pub const LIGHT_WORK: f64 = 1.0;
+pub const FIELD_WORK: f64 = 2.5;
+pub const HEAVY_WORK: f64 = 4.0;
+pub const ROCK_WORK: f64 = 5.0;
 
 /// Genes of the body, each from 0 to 1. Every one has a price, so none has a best value everywhere.
 /// HACNS1 makes limbs that climb cheaply but burn more.

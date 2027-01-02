@@ -76,3 +76,8 @@ pub const HELPING_HAND: f64 = 0.3;
 pub const TIE_REACH: f64 = 24.0;
 /// What a helper gets of the liking that people had for its dead master.
 pub const SUCCEEDS: f32 = 0.33;
+
+/// Wound from which on somebody is beaten, of 1 that kills, and ticks without a blow of theirs after which they have given up: whoever
+/// went for them lets them go then [chosen: of 143 killings on six islands 86 are left, with as many fights].
+pub const BEATEN: f64 = 0.6;
+pub const HAD_ENOUGH: i32 = 20;

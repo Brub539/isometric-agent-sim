@@ -239,6 +239,9 @@ button[aria-pressed="true"] {
 .panel details {
   border-top: 1px solid var(--line);
 }
+.panel .wide + .setting {
+  margin-top: 10px;
+}
 /* One of a few. */
 .pick {
   display: grid;

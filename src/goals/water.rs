@@ -91,7 +91,7 @@ impl World {
     }
 
     /// Gets a sound bucket into its hands, or does the next thing for that.
-    fn fetch_bucket(&mut self, i: usize) -> Option<Do> {
+    pub(super) fn fetch_bucket(&mut self, i: usize) -> Option<Do> {
         let making = self.agents.makes[i] == 1 + Craft::Bucket as u8;
         let have = self.agents.bucket[i];
         if have >= if making { 1.0 } else { 2.0 * PAIL_WORK } {
@@ -126,7 +126,7 @@ impl World {
 
     /// Has water in its bucket, or does the next thing for that: out of a bucket that stands about if that is nearer than
     /// the shore, else from the shore near `at`.
-    fn fill_bucket(&mut self, i: usize, at: usize, from_others: bool) -> Option<Do> {
+    pub(super) fn fill_bucket(&mut self, i: usize, at: usize, from_others: bool) -> Option<Do> {
         if self.agents.pail[i] >= A_SPLASH.min(0.8 * self.agents.bucket[i]) {
             return None;
         }

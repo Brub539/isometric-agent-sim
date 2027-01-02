@@ -174,8 +174,13 @@ impl World {
 
     /// Has i a load of ore, and a fire to smelt it in?
     pub fn can_smelt(&self, i: usize, t: usize) -> bool {
-        let hot = || self.hot_smithy(i, t).is_some() || !self.is_smithy(t) && self.forge(t).is_some();
+        let hot = || self.hot_smithy(i, t).is_some() || !self.is_smithy(t) && !self.needs_smithy(i) && self.forge(t).is_some();
         self.ware_of(i) == Some(Ware::Ore) && self.agents.load[i] >= 1.0 && hot()
+    }
+
+    /// Does i carry iron from a mine? No open fire is hot enough for that.
+    pub fn needs_smithy(&self, i: usize) -> bool {
+        self.smithy_only && self.agents.lode[i] == IRONSTONE && self.agents.load[i] > 0.0
     }
 
     /// Smelts the ore. What comes out becomes the edge of its tool, or points for arrows if it has that.
@@ -183,7 +188,7 @@ impl World {
         if let Some(h) = self.hot_smithy(i, t) {
             return self.smelt_hot(i, h);
         }
-        let Some(fire) = self.forge(t) else { return 0.0 };
+        let Some(fire) = self.forge(t).filter(|_| !self.needs_smithy(i)) else { return 0.0 };
         self.tiles.fire[fire] = (self.tiles.fire[fire] - SMELT_BURNS).max(1);
         let pace = self.pace_at(i, IRONWORK);
         self.practise(i, IRONWORK);

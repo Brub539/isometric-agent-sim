@@ -367,6 +367,7 @@ impl World {
         if self.tick % self.every(VILLAGE_EVERY) == 0 {
             self.sort_cores();
             self.look_over_centers();
+            self.look_over_rings();
         }
         let cracks = 1.0 / (self.facts[DRUM_LASTS] * DAY as f64);
         for h in 0..self.homes.len() {
@@ -845,6 +846,9 @@ impl World {
 
     /// Is there still something to do of a job of raising on tile t for village v?
     pub(super) fn is_raised_for(&self, v: usize, t: usize) -> bool {
+        if self.in_ditch(t) {
+            return self.ditch_work(v).contains(&t);
+        }
         match self.core_on(t) {
             Some(h) => self.homes.village[h] == v as i32 && self.lacks_work(h),
             None => self.may_begin_core(v, self.raises_at(t), t),

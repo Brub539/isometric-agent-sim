@@ -244,7 +244,8 @@ impl World {
             };
             c.stands().map(|p| self.facts[PARTS_OF_CENTER[p.kind as usize].homes] + stone(p)).sum()
         });
-        (free + more) as usize
+        let ceiling = if self.places.earned { self.places.limits[OF_HOMES].most as usize } else { usize::MAX };
+        ((free + more) as usize).min(ceiling)
     }
 
     /// Are there as many homes around tile t as its village may have?
@@ -761,9 +762,12 @@ impl World {
         if !full && !self.can_spare_hands(v) {
             return;
         }
-        self.begin_next_part(v, h, if full { 0.0 } else { OF_REAL_USE });
+        // Whoever has the people for the next stage takes any room that brings it nearer.
+        let soon = full || self.waits_for_upgrades(v);
+        self.begin_next_part(v, h, if soon { 0.0 } else { OF_REAL_USE });
         // Once there is nothing to add, a large village has what stands in stone.
-        if self.begun_part(h).is_none() && (full || self.villages.grown[v] >= STONE_FROM) {
+        let may = !self.by_stages() || self.villages.stage[v] >= STONE_WALLS_FROM;
+        if may && self.begun_part(h).is_none() && (full || self.villages.grown[v] >= STONE_FROM) {
             self.begin_stone(h);
         }
     }
@@ -773,7 +777,8 @@ impl World {
     fn begin_next_part(&mut self, v: usize, h: usize, from: f64) {
         let mut best: Option<(f64, u8, [i8; 3])> = None;
         for kind in HALL + 1..PARTS_OF_CENTER.len() as u8 {
-            let Some((at, before)) = self.part_fits(h, kind) else { continue };
+            let fits = self.part_fits(h, kind).filter(|_| self.opens_room(v, kind));
+            let Some((at, before)) = fits else { continue };
             let good = self.use_of_part(v, kind) - before;
             if best.is_none_or(|b| good > b.0) {
                 best = Some((good, kind, at));
@@ -807,7 +812,8 @@ impl World {
         else {
             return false;
         };
-        let Some((at, _)) = self.part_fits(h, kind) else { return false };
+        let fits = self.part_fits(h, kind).filter(|_| self.opens_room(v, kind));
+        let Some((at, _)) = fits else { return false };
         self.begin_part(h, kind, at);
         true
     }
@@ -850,7 +856,9 @@ impl World {
                 (self.homes.tile[h] as usize, self.lacks_loads(h).iter().sum::<f64>())
             }
             Some(_) => return None,
-            None if self.wants_more_homes(v) => {
+            None if self.wants_more_homes(v)
+                || self.waits_for_rooms(v) && self.can_spare_hands(v) =>
+            {
                 (self.center_ground(v)?, self.loads_of(THE_CENTER).iter().sum::<f64>())
             }
             None => return None,

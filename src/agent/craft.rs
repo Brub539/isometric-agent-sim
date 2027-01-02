@@ -55,16 +55,19 @@ impl World {
         }
         let Some(at) = self.hearth(i, t) else { return 0.0 };
         let brought = !self.map.wood_at(t) && self.has_wood(i, 1.0 / LOGS);
-        if self.map.wood_at(t) {
+        let cuts = self.map.wood_at(t);
+        if cuts {
             self.take_growth(i, t);
-            self.fell(t, 1.0);
+            if !self.saves_wood {
+                self.fell_log(t);
+            }
         } else if !brought {
             match self.home_on(t).filter(|&h| self.homes.what[h] == 0 && self.homes.wood[h] >= 1.0) {
                 Some(h) => self.homes.wood[h] -= 1.0,
                 None => self.burn_wall_beside(t),
             }
         }
-        let t = at;
+        let (here, t) = (t, at);
         if self.tiles.fire[t] > 0 {
             self.tiles.fire[t] += FUEL;
             self.agents.worked[i] = true;
@@ -75,6 +78,9 @@ impl World {
             self.agents.worked[i] = true;
         }
         // What does not catch is not lost.
+        if cuts && self.saves_wood && self.agents.worked[i] {
+            self.fell_log(here);
+        }
         if brought && self.agents.worked[i] {
             self.use_wood(i, 1.0 / LOGS);
         }
