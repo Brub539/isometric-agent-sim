@@ -16,14 +16,14 @@ There are three brains, from three different starts. They learned on earlier bui
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 11 | 11 | 10 | 11 |
-| People who follow [rules written by hand](src/planner) | 72 | 72 | 68 | 71 |
-| **Trained brains**, mean of three | **158** | **154** | **143** | **147** |
-| Each of the three | 165, 151, 158 | 161, 145, 154 | 154, 135, 141 | 154, 144, 143 |
+| Whatever is possible, by lot | 49 | 51 | 45 | 46 |
+| People who follow [rules written by hand](src/planner) | 91 | 88 | 83 | 82 |
+| **Trained brains**, mean of three | **191** | **186** | **180** | **181** |
+| Each of the three | 198, 195, 182 | 199, 191, 168 | 192, 182, 166 | 190, 183, 168 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (151 against 71). Part of that lead is not earned: the rules keep fewer people alive than in the version before the harvest (71 instead of 93), since they were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt. The trained people lost less: 151 instead of 169, mostly since nobody has children in a shortage any more.
+Counting all sizes the same, that is more than twice as many as with the rules (184 against 86). One version earlier it was 151 against 71. But most of that gain is not learned: life in the first year has become easier, since a body needs half as much food and water. Even people who choose by lot are 48 now, where they were 11. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
 
-Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: for longer times see below.
+Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: it ends before the second winter, in which most people starve, see below.
 
 The page shows this as charts under **Learning**, and [results/page](results/page) holds the numbers behind them.
 
@@ -41,7 +41,7 @@ A family's ox pulls the plow, grain ripens once a year and is brought home on sl
 
 So a village with them has a third fewer people after ten days, runs more by itself, and has no fewer people after four years. Some of the four-year numbers were counted one step before that version.
 
-All of them are from before villages had limits and homes lasted. A village now takes on only so many fields, homes, pens and buildings at each size ([the table](src/constants/stages.rs)), so that farming doesn't crowd out everything else. On 48 islands over ten days people spend 14% of their waking time on fields and grain instead of 17%, and a little more on homes. Crafts and mines have not grown by it. It may cost some lives: 303 people against 321 after ten days (give or take 13), and 199 against 236 after four years on 18 islands (29). `GROWN=0` or **World** on the page switches the limits off.
+All of them are from before villages had limits and homes lasted. A village then took on only so many fields, homes, pens and buildings at each size, so that farming doesn't crowd out everything else. By now it earns those limits, see below. On 48 islands over ten days people spend 14% of their waking time on fields and grain instead of 17%, and a little more on homes. Crafts and mines have not grown by it. It may cost some lives: 303 people against 321 after ten days (give or take 13), and 199 against 236 after four years on 18 islands (29). `GROWN=0` or **World** on the page switches the limits off.
 
 A finished home that people live in stands up to the weather eight times as long as an empty one, and catches fire from a third of the sparks (`LASTING=0` turns both off). Breaking in is as hard as ever. After four years on 36 islands 75% of people have a finished home instead of 40%, and they spend 4.1% of their waking time on homes instead of 5.0%. About as many live (152 against 125, give or take 18), and the time saved has not made more specialists.
 
@@ -101,19 +101,49 @@ A village that opens a mine where there is iron gets a charcoal pit and a smithy
 
 Fewer people were alive each time. By itself that is within chance (give or take 25 and 37), but every piece since the children's rule has cost some. On 24 other islands 193 people live in the third year and 151 in the fourth, against 295 and 242 before there were planners, and **two of the 24 died out** within the four years, where none had before. `IRONWORK=0` and `SIDES=0` turn the two off.
 
+### Bodies, better farming, and villages that rise
+
+This version brings nine pieces at once. Most of them help when they are counted alone:
+
+- **Bodies:** people need half as much food and water, and have children only when both parents are 90% full. Alone this left 385 people on an island in the fourth year instead of 197. They also carry **backpacks** with food and water for a day.
+- **Pace and woods:** people walk two and a half times as fast about their own business, and trees grow back. Walking takes 62% of their day instead of 71%.
+- **Fields:** dung, watering and ditches bring a third to a half more grain from a bed, and a village keeps few fields.
+- **Stages:** a village rises from camp to city by its grown people, the rooms of its hall and the upgrades it has. More fields, homes, walls and pens come only with the upgrades for them ([rise.rs](src/constants/rise.rs), [earned.rs](src/constants/earned.rs)).
+- **Pots and healers:** one in four deaths used to be poison or illness. A pot boils out most of the poison, and healers bring herbs to those who would die.
+- **Daily jobs:** cooks, water carriers, gravediggers and herders do for all what each did alone, and whoever has a craft keeps to it.
+- **Walls:** a village that is robbed builds a wall with gates around its center.
+- **Mines:** carts bring the ore out on rails and along a track to the store, and iron from a mine needs a smithy.
+- **Animals:** wolf packs keep to areas of their own. People hunt by a plan, and whoever is bitten strikes back and calls for help: animals killed about 20 people on an island in three years instead of 40 to 180.
+
+Of 100 villages, so many have had each of these within ten days (48 islands):
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Stone house | 13 | 67 |
+| Granary | 12 | 44 |
+| Hall | 36 | 52 |
+| Mine | 16 | 41 |
+| Smithy | 10 | 26 |
+| Somebody who lives as a mason | 25 | 58 |
+| as a herder | 18 | 76 |
+
+**But all together they bring a hard second winter.** An island fills to 600 to 900 people within ten days, where it held about 300, and there is far less grain: 650 stood in the second summer on two islands where 3,000 stood with the old fields. So most people starve that winter, within about two days. On four test islands 110 to 262 were left in the fourth year.
+
+As before, none of this is learned: these are rules, and the brains are the same. `BURN=1 DRY=1 TOIL=0 BIRTH=.75`, `BACKPACKS=0`, `PACE=1`, `LOGS=0 STUMPS=0 SPARED=0`, `FIELDS=0`, `EARNED=0`, `RISES=0`, `HEALTH=0`, `SERVICES=0`, `KEEPING=0`, `RING=0`, `TRACKS=0`, `ANYFIRE=1`, `HOLDS=0` and `ATTACKS=0` each take a piece out again.
+
 ### What they have learned
 
 Something counts as learned only if it is chosen clearly more often than by lot in the situations where it pays, and less where it doesn't. To find out, the same moment is put to the same person twice with one thing changed (`isosim moments`):
 
 | One thing is changed | They | Before | After | By lot | Learned in |
 | --- | --- | ---: | ---: | ---: | --- |
-| Hungry | eat, or go for food | 36% | 67% | 10% | 3 of 3 |
-| Thirsty | drink, or go for water | 0.5% | 38% | 4% | 3 of 3 |
-| Tired | lie down to sleep | 11% | 19% | 6% | 3 of 3 |
-| Tired, and home is elsewhere | go home to sleep | 8% | 18% | 5% | 3 of 3 |
-| One's own child is hungry | give it food | 7% | 15% | 9% | 1 of 3 |
+| Hungry | eat, or go for food | 42% | 70% | 11% | 3 of 3 |
+| Thirsty | drink, or go for water | 0.1% | 40% | 5% | 3 of 3 |
+| Tired | lie down to sleep | 15% | 27% | 8% | 3 of 3 |
+| Tired, and home is elsewhere | go home to sleep | 10% | 25% | 6% | 3 of 3 |
+| One's own child is hungry | give it food | 6% | 14% | 7% | 2 of 3 |
 
-Where only one of the three learned something, the numbers are that one's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
+Where only two of the three learned something, the numbers are those two's. In daily life all three also make a new tool when theirs is blunt, and break into homes more often when they are hungry and there is food inside.
 
 **Not learned by any:** hunting when hungry, building before a cold night, storing for winter, resting when badly hurt, giving food to strangers who are hungry. People do most of them, but not clearly more when it matters. Hunting looks learned in `isosim moments`, where nobody hunts on a full stomach, but that is the rule and not the brain. Much of the work in a village gets done all the same, because whoever began a field or a home is brought back to it: see what the code does for them.
 
@@ -121,9 +151,9 @@ Where only one of the three learned something, the numbers are that one's. In da
 
 Much that people can do brings them nothing so far, and they hardly choose it. Most of this was counted on builds that lacked the last few changes.
 
-- **Villages shrink after two years.** On 24 islands with everything in, 308 people live after four days and 119 after four years. People used to have children in every shortage, until the island was full of hungry people. Now both parents have to be three quarters full and not just over half (`BIRTH=0.55` brings that back). A third to a half fewer adults starve and fewer children die, but too few are born: in the fourth year 86 children grow up for every 100 adults who die. In a count over twelve years, one mend before this version, the number stayed near 140 on average from the fifth year on. But single islands swing widely, and two of twelve died out in the seventh year.
+- **Most people starve in the second winter.** Islands fill much faster than their stores. On four test islands 600 to 900 people became 110 to 262 by the fourth year. Before this version villages shrank too, but slowly: too few children were born, and in a count over twelve years two of twelve islands died out in the seventh. What comes next is that couples go by the food that is stored for winter.
 - **Learning doesn't make villagers.** Longer training taught people to feed themselves, and not to build more homes or stores.
-- **Few people are specialists.** In the fourth year 5 of 100 grown people are masons, 11 carry and 2 are smiths. Seven villages in ten have a smithy, but no more people have an iron tool for it. Skills on the page shows what each trade lacks.
+- **Few people are specialists.** In the fourth year 5 of 100 grown people were masons, 11 carried and 2 were smiths, counted one version before this. Seven villages in ten had a smithy then, but no more people an iron tool for it. Skills on the page shows what each trade lacks.
 - **Boats lie idle.** People can build and sail them and fish from them, but they hardly ever set out by themselves.
 - **Nobody mines or burns charcoal by their own choice.** Villages send miners now, and 15 in 100 grown people carry an iron tool, but most ore stays at the mine, and thirst ends many trips.
 - **Many doors stay broken.** After four years 44% of finished homes had a broken door before there were maintainers. With them it is about 3 in 10 in the second week, and it hasn't been counted over years.
@@ -156,7 +186,7 @@ It uses all cores and shows how long a life lasts as the brains learn. Stop it w
 
 ### What the code does for them
 
-A brain is asked some 26 times a day. It chooses one of 58 goals and the place or person that it is about, or to go on with what it is at. These things it doesn't have to work out:
+A brain is asked some 26 times a day, as last counted before people walked faster. It chooses one of 58 goals and the place or person that it is about, or to go on with what it is at. These things it doesn't have to work out:
 
 - **On offer** is what a body can see or remember and could do now: the best meals in sight, the nearest water, fire, wood, stone and animal, home, family, a hungry child, work that somebody pays for. Whether it is wise is not said. A wild animal is on offer only to somebody who is hungry, and a hunt that is under way may be finished. A home of others is on offer to rob only where one can tell that there is food in it.
 - **Carried out** by ordinary acts, one a tick, by the rules that hold for all: whoever wants to build a hut fetches the wood, carries it there and sets it, and somebody else can go on where it stopped. The way is found for them.
@@ -164,7 +194,8 @@ A brain is asked some 26 times a day. It chooses one of 58 goals and the place o
 - **Asked again** when it is done, can't be gone on with, or something happens: a need gets worse, a blow, a child that cries, a hunter, strangers at home.
 - **Together.** When somebody sets out to drive a herd, the code says who walks where: behind it, at its sides, and at the pen.
 - **By custom** a village comes about where eight grown people of three families or more live around an empty hut. That becomes their store. Whoever the others trust most offers work for what is missing and chooses what the village opens next, a plan keeps lanes free and homes with homes, and whoever did a piece of village work well is asked first the next time. Nobody has to bring anything, and whoever thinks little of the planner doesn't come when called.
-- **Within limits** that grow with its people, a village begins no more fields, homes, pens, walls or buildings. Fields beyond them go wild. Nobody is told what to do instead.
+- **Within limits** that grow with what it has built and opened, a village begins no more fields, homes, pens, walls or buildings. Fields beyond them go wild. Nobody is told what to do instead.
+- **As a trade.** Whoever a village asks to be a cook, water carrier, gravedigger, herder or healer goes to it every day by itself, once its own needs are seen to. Hungry people at work eat and drink from what they carry.
 - **By themselves** families see to their animals in their spare time, people who tire in deep water make for the nearest shore, bodies fall asleep on the spot when they are worn out, and doors fall shut.
 
 ## The world
@@ -173,11 +204,11 @@ Every number has a unit and a source, or a note that it was chosen: see [src/con
 
 - **Land.** Hills in flat steps with cliffs between them, rivers that find their way to the sea, and pools that rain fills and thirst empties. People can dig, lay earth, set pillars and ladders and turn a river. Paths form where many walk. Soil tires where it is farmed, and a crop that is cared for on worked ground gives several times the food of a wild plant. Trees live, seed, die, run out where they are cut, and grow where somebody plants them. Dry grass carries fire.
 - **Great land.** A map of 256 by 256 tiles has several islands, lakes, mountain ranges with a few passes, currents in the sea, and rivers that fall over cliffs and end in a delta. Herds cross it twice a year, low land floods in spring, the sea bares flats twice a day, and there are fog, swamps, a desert and dry years. Nobody is told about any of it.
-- **Below ground.** Caves open in cliffs, with lakes, ore and coal in them. People can dig tunnels, prop them up and lay rails.
+- **Below ground.** Caves open in cliffs, with lakes, ore and coal in them. People can dig tunnels, prop them up, lay rails and push carts on them.
 - **Climate.** Some islands are warmer or wetter than others, up to 4 C and 15% of the rain, and drift on from there.
 - **Seasons.** A year lasts six days. In winter plants rest and wither, and food rots, slower under a roof. One winter in five is much harder. Nights are dark: people see half as far.
 - **Life.** Everything alive has a parent or was there on the first day. Wolves eat boars, boars eat snakes, and snakes kill wolf cubs, so they hold each other back. Whoever strikes one may have its herd, its pack or its mother after them, a boar in a corner charges, and a snake bites whoever treads on it (`STANDS=0` turns that off). Wild cattle get used to people who do them no harm, and can be driven home, penned, bred and taught to pull. Plants, animals and people evolve, and a kind that dies out stays gone. Which plant is poisonous differs from island to island, so nobody can be born knowing.
-- **People.** Two parents who both want a child and are both three quarters full, mothers who nurse, families that own and inherit homes. Some are bold, patient or careful, and what they do often they do better. They can give, steal, rob and break in, make tools, barrels, spears, bows and shields, build boats and fish, and put up walls, gates, towers, granaries and smithies. They come to like, trust or fear each other, and bodies that nobody buries make others ill.
+- **People.** Two parents who both want a child and are both 90% full, mothers who nurse, families that own and inherit homes. Some are bold, patient or careful, and what they do often they do better. They can give, steal, rob and break in, make tools, barrels, spears, bows and shields, build boats and fish, and put up walls, gates, towers, granaries and smithies. They come to like, trust or fear each other, and bodies that nobody buries make others ill.
 - **Whose it is.** Families hold the land that they live and work on, and those of a village hold it together. Posts say so. What grows on land that is plainly somebody's is theirs: others can take it, but whoever sees it thinks less of them.
 - **Room.** Buildings stand on a grid: a hut takes one square, a house two by two, a field three by two. So many fit in or work at each thing, five in a hut and two at a plant, and nobody walks through anybody. There is no limit to how many live, only what the land feeds.
 
@@ -204,7 +235,7 @@ Everything lives through the same ticks, in the order that `World::step` lays do
 | [web](web) | the page |
 | [results](results) | what the commands printed, as it was |
 
-`cargo test` checks the rules of the world and the gradient in about two minutes. `python web/build.py` builds the page.
+`cargo test` checks the rules of the world and the gradient in a few minutes. `python web/build.py` builds the page.
 
 ## Sources
 

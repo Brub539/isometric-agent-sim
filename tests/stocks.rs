@@ -407,8 +407,9 @@ fn a_wood(seed: u64) -> (World, Vec<usize>) {
 }
 
 /// How much of it is left after four years in which so many loads were taken from it every day.
-fn left_of(clears: bool, loads: f64) -> f64 {
+fn left_of(clears: bool, loads: f64, stumps: bool) -> f64 {
     let (mut w, here) = a_wood(3);
+    w.stumps = stumps;
     for tick in 0..4 * YEAR {
         if loads > 0.0 && tick % 8 == 0 {
             let has = |t: usize| w.tiles.trees[t];
@@ -428,10 +429,12 @@ fn left_of(clears: bool, loads: f64) -> f64 {
 
 #[test]
 fn a_wood_stays_where_nobody_cuts_or_where_trees_are_spared_and_not_where_all_are_taken() {
-    let (alone, spared, cleared) = (left_of(false, 0.0), left_of(false, 40.0), left_of(true, 40.0));
+    let (alone, spared, cleared) = (left_of(false, 0.0, false), left_of(false, 40.0, false), left_of(true, 40.0, false));
     assert!(alone > 0.75, "{alone}");
     assert!(spared > 0.6, "{spared}");
     assert!(cleared < 0.5 * spared, "{cleared}");
+    let sprouts = left_of(true, 40.0, true);
+    assert!(sprouts > 1.3 * cleared, "{sprouts} {cleared}");
 }
 
 #[test]
@@ -446,4 +449,59 @@ fn old_trees_fall_and_what_lies_there_is_used_first() {
     w.fell(t, 1.0);
     assert_eq!(w.tiles.trees[n], stands);
     assert!((lies - w.tiles.fallen[n] - 1.0 / LOADS_EACH).abs() < 1e-9);
+}
+
+#[test]
+fn a_fire_burns_a_log_wherever_it_comes_from() {
+    let burnt = |saves: bool| {
+        let (mut w, t, n) = grove();
+        w.saves_wood = saves;
+        w.agents.load[0] = 0.0;
+        let mut fed = 0.0;
+        while fed < 2.0 {
+            w.agents.worked[0] = false;
+            w.kindle(0, t);
+            fed += w.agents.worked[0] as u8 as f64;
+        }
+        ((1.0 - w.tiles.trees[n]) * LOADS_EACH / fed, w.tiles.fire[t] > 0)
+    };
+    let (log, burns) = burnt(true);
+    assert!(burns && (log - 1.0 / LOGS).abs() < 0.02, "{log}");
+    assert!(burnt(false).0 > 0.99);
+}
+
+#[test]
+fn a_stump_puts_out_shoots_for_a_while_where_no_seed_gets_to() {
+    let grows = |stumps: bool, later: i32| {
+        let (mut w, t, n) = grove();
+        (w.stumps, w.spares_young) = (stumps, false);
+        w.map.woodland[n] = true;
+        w.tick = 0;
+        while w.map.wood_at(t) {
+            w.fell(t, 0.5);
+        }
+        w.set_trees(n, 0.0);
+        w.tick = later;
+        w.renew_soil();
+        w.tiles.trees[n] > 0.0
+    };
+    assert!(grows(true, YEAR));
+    assert!(!grows(true, 2 * YEAR));
+    assert!(!grows(false, YEAR));
+}
+
+#[test]
+fn young_trees_are_left_and_are_a_wood_again_within_a_year() {
+    let (mut w, t, n) = grove();
+    while w.map.wood_at(t) {
+        w.fell(t, 0.1);
+    }
+    let left = w.tiles.trees[n];
+    assert!(left < SPARED && left > SPARED - 0.06, "{left}");
+    w.map.woodland[n] = true;
+    for tick in (0..YEAR).step_by(SOIL_EVERY as usize) {
+        w.tick = tick;
+        w.renew_soil();
+    }
+    assert!(w.tiles.trees[n] > A_WOOD, "{}", w.tiles.trees[n]);
 }

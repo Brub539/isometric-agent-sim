@@ -12,8 +12,8 @@ use crate::simulation::World;
 pub enum Who {
     Person(usize),
     Animal(usize),
-    /// Anybody of this family who lives on this tile, for working out ways that many can share.
-    Kin(i32, i32),
+    /// Anybody of this family who lives on this tile, and of this village, for working out ways that many can share.
+    Kin(i32, i32, i32),
 }
 
 /// What it takes to get from one tile to the next.
@@ -52,15 +52,16 @@ impl World {
 
     /// Does whoever it is know how the latch of this door opens?
     pub fn knows_latch(&self, who: Who, k: usize) -> bool {
-        let (family, home) = match who {
-            Who::Person(i) => (self.agents.line[i], self.agents.home[i]),
-            Who::Kin(family, home) => (family, home),
+        let (family, home, of) = match who {
+            Who::Person(i) => (self.agents.line[i], self.agents.home[i], self.agents.village[i]),
+            Who::Kin(family, home, of) => (family, home, of),
             Who::Animal(a) => return self.is_let_through(a, k),
         };
         let village = self.works.village[k];
-        village >= 0 && matches!(who, Who::Person(i) if self.agents.village[i] == village)
+        village >= 0 && of == village
             || self.works.family[k] == family
             || home >= 0 && self.works.household[k] == home
+            || self.has_rings && self.lives_inside(home, k)
     }
 
     /// How high tile t is for whoever wants to step on it.

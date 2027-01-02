@@ -219,6 +219,8 @@ impl World {
             Why::Building
         } else if self.work_on(t).is_some() {
             Why::Wall
+        } else if self.on_track(t) && what != A_WALL {
+            Why::Lane
         } else if self.before_door_of(t, own) {
             Why::Doorway
         } else if !self.map.floored(t) && (kind == SEA || kind == FRESH && what != A_WALL) {
@@ -579,6 +581,9 @@ impl World {
     /// Where a load goes that i would set down as a wall on tile t. A piece that stands there grows. Else it
     /// goes on with a wall near by, in one line if it can, or begins one around the yard of a home.
     pub fn wall_place(&self, i: usize, t: usize) -> usize {
+        if let Some(n) = self.ring_piece(i, t) {
+            return n;
+        }
         if !self.on_grid || self.work_on(t).is_some() {
             return t;
         }

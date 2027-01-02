@@ -4,10 +4,10 @@ use crate::constants::*;
 use crate::simulation::World;
 
 impl World {
-    /// The home with a kettle out of which i eats here: its own, or the store of its village. It takes some of the firewood
-    /// there, twigs from nearby, or a fire that burns already.
-    pub(crate) fn kettle_for(&self, i: usize) -> Option<usize> {
-        if !self.kettles {
+    /// The home with a kettle or a pot out of which i eats here, its own or the store of its village, and how much of the poison that
+    /// boils out. It takes some of the firewood there, twigs from nearby, or a fire that burns already.
+    pub fn pot_for(&self, i: usize) -> Option<(usize, f64)> {
+        if !self.kettles && !self.pots {
             return None;
         }
         let own = usize::try_from(self.agents.home[i]).ok().and_then(|t| self.home_on(t));
@@ -16,7 +16,11 @@ impl World {
             let (u, v) = self.map.grid.place(self.homes.tile[*h] as usize);
             (x - u).abs().max((y - v).abs()) <= KETTLE_REACH
         };
-        let fits = |h: &usize| self.homes.kettle[*h] > 0.0 && here(h);
+        let cooks = |h: usize| {
+            let copper = self.kettles && self.homes.kettle[h] > 0.0;
+            if copper { Some(KETTLE_SAFER) } else { (self.pots && self.homes.pot[h] > 0.0).then_some(POT_SAFER) }
+        };
+        let fits = |h: &usize| cooks(*h).is_some() && here(h);
         // Without a pile of wood, twigs do, as long as trees stand near the home.
         let twigs = |h: usize| {
             let t = self.homes.tile[h] as usize;
@@ -27,7 +31,7 @@ impl World {
         };
         let warm = |h: &usize| self.homes.wood[*h] > 0.0 || twigs(*h) || self.fire_near(self.agents.x[i], self.agents.y[i]);
         let store = || self.village_of(i).and_then(|v| self.storehouse(v));
-        own.filter(fits).or_else(|| store().filter(fits)).filter(warm)
+        own.filter(fits).or_else(|| store().filter(fits)).filter(warm).and_then(|h| cooks(h).map(|safer| (h, safer)))
     }
 
     /// Homes that would like a kettle from i: its own first, then the store and the others of the village, the nearest first.

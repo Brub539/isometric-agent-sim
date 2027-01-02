@@ -256,7 +256,15 @@ impl Advances {
                     since: a.goal_since[i],
                     step: 0,
                     building: building_of(w, goal, at),
-                    trade: if w.keeps_up(i) { Some(TO_MAINTAINER) } else { trade_of(goal, keeps) },
+                    trade: if w.is_healing(i) {
+                        Some(TO_HEALER)
+                    } else if a.serves[i] {
+                        w.trade(i).map(|t| OF_TRADE[t])
+                    } else if w.keeps_up(i) {
+                        Some(TO_MAINTAINER)
+                    } else {
+                        trade_of(goal, keeps)
+                    },
                 };
                 let now = self.tries[i];
                 if let Some(c) = of.get(&a.uid[i]).and_then(|g| self.groups.get_mut(g)) {

@@ -134,7 +134,7 @@ impl World {
         if self.works.tile.is_empty() {
             return None;
         }
-        let wooden = |t: usize| self.work_on(t).filter(|&k| self.works.wood[k] > 0.0 && !self.works.rails[k]);
+        let wooden = |t: usize| self.work_on(t).filter(|&k| self.works.wood[k] > 0.0 && !self.works.rails[k] && self.ring_on(t) == NO_RING);
         let mut found = wooden(t);
         self.map.grid.sides(t, |n| found = found.or(wooden(n)));
         found
@@ -175,8 +175,11 @@ impl World {
                 beside[n] = self.work_on(s);
                 n += 1;
             });
+            let indoors = self.home_on(t).is_some();
             for k in beside.into_iter().flatten() {
-                if self.works.wood[k] > 0.0 {
+                // The hearth of a home in the row of a village's wall is under a roof.
+                let kept = indoors && self.ring_on(self.works.tile[k] as usize) != NO_RING;
+                if self.works.wood[k] > 0.0 && !kept {
                     let wet = self.tiles.doused[self.works.tile[k] as usize];
                     // As long as a whole wall takes, for there is less of it, and less of it is near the fire.
                     let thin = if self.works.rails[k] { self.rail_wood() } else { 1.0 };
@@ -196,7 +199,9 @@ impl World {
                 let mut soaked = false;
                 let t = self.works.tile[k] as usize;
                 self.map.grid.sides(t, |n| soaked |= self.tiles.wet[n]);
-                let falls = self.falls_faster(k);
+                // The posts of a village's wall stand deep.
+                let deep = if self.ring_on(t) == NO_RING { 1.0 } else { WEARS_BY_YEARS };
+                let falls = self.falls_faster(k) * deep;
                 let wood_rots = falls * WOOD_ROTS * if soaked { SOAKED_ROTS } else { 1.0 };
                 let wood_rots = if self.works.rails[k] { self.rail_wood() * wood_rots } else { wood_rots };
                 self.wear_work(k, rot(wood, wood_rots), rot(stone, falls * STONE_WEARS), -1);
@@ -289,6 +294,9 @@ impl World {
     /// Can i put its load down on tile n from where it stands, or could it from beside it?
     pub fn fits(&self, i: usize, n: usize) -> bool {
         let a = &self.agents;
+        if self.raises_ring(i, n) {
+            return self.fits_ring(i, n);
+        }
         if !self.set.has(WALLS) || a.load[i] < 1.0 {
             return false;
         }
@@ -370,6 +378,12 @@ impl World {
         if self.agents.laid[i] < 1.0 {
             return WORK_COST;
         }
+        if self.raises_ring(i, n) {
+            self.agents.laid[i] = 0.0;
+            self.lay_ring(i, n);
+            self.note(Kind::Raised, self.agents.uid[i], -1, n);
+            return WORK_COST;
+        }
         (self.agents.laid[i], self.agents.load[i], self.agents.cut[i]) = (0.0, 0.0, 0.0);
         if self.agents.earth[i] && self.agents.rock[i] {
             self.lay_earth(i, n);
@@ -410,6 +424,8 @@ impl World {
             .filter_map(|n| self.work_on(n))
             // Whoever wants to get into a pen climbs over the rails.
             .filter(|&k| !self.works.rails[k])
+            // Nobody takes down the wall of its own village.
+            .filter(|&k| self.ring_on(self.works.tile[k] as usize) == NO_RING || self.works.village[k] != self.agents.village[i] || self.agents.village[i] < 0)
             .min_by(|&a, &b| holds(a).total_cmp(&holds(b)))
     }
 
@@ -464,7 +480,7 @@ impl World {
                 old.into_iter().for_each(|n| self.yards[n] = 0);
             }
         }
-        let anybody = Who::Kin(-2, -2);
+        let anybody = Who::Kin(-2, -2, -2);
         let mut seen: Vec<usize> = vec![];
         for &n in &near {
             if self.tiles.work[n] >= 0 || seen.contains(&n) {

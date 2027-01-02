@@ -1,5 +1,7 @@
 //! Water that is carried, and fire that gets away. `[chosen]` where nothing else is said.
 
+use super::YEAR;
+
 /// What a tick of work adds to a pail, from 0 to 1, and what filling it once wears off.
 pub const PAIL_WORK: f64 = 0.10;
 pub const PAIL_WEAR: f64 = 0.01;
@@ -77,6 +79,11 @@ pub const LOADS_EACH: f64 = 4.0;
 pub const TWIGS: f64 = 0.06;
 pub const A_WOOD: f64 = 0.5;
 pub const CLEARED: f64 = 0.25;
+/// Trees so young are no timber and not worth felling, so they are left and grow again from there, and a stump
+/// puts out shoots for so many ticks after its tree was cut [real: a cut hazel or ash does for decades; scaled to two
+/// years, since most of them are eaten or die off].
+pub const SPARED: f64 = 0.2;
+pub const STUMPS_LIVE: i32 = 2 * YEAR;
 /// Water in the ground that a full wood wants where none comes up by itself.
 pub const TREES_WANT: f64 = 0.45;
 /// How large a planted shoot is, from when on it counts as a young tree, and how many ticks of growth

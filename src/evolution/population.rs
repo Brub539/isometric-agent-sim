@@ -452,6 +452,14 @@ impl Population {
             if why == STUCK {
                 world.work_fails(i);
             }
+            if world.serves_others(i, why) {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
+            }
             if matches!(why, DONE | STUCK | RESTLESS) && world.agents.job[i] < 0 && (world.brings_in_grain(i) || world.goes_on_with(i)) {
                 world.settle_mind(i, why);
                 actions[i] = match world.pursue(i) {

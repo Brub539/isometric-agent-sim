@@ -133,6 +133,7 @@ impl World {
     pub(super) fn off_plan(&self, what: usize, t: usize) -> Why {
         let taken = match what {
             _ if !self.on_plan => false,
+            A_WALL if self.ring_on(t) != NO_RING => true, // that is for the village to build
             A_WALL | A_TOWER => {
                 self.lane_in_use(t) && !self.on_edge(t)
                     || matches!(self.meant_for(t), HOMES_HERE | GREEN | PENS | GRAVES | CENTER_HERE)
@@ -469,6 +470,8 @@ impl World {
                 && self.work_on(n).is_none()
                 && self.home_on(n).is_none();
             dry && !self.before_a_door(n)
+                && !self.on_track(n)
+                && !self.beside_ring(n)
                 && !matches!(self.meant_for(n), FIELDS_HERE | PENS | GRAVES | CENTER_HERE)
         };
         let near = (-2..=2).flat_map(|b| (-2..=2).map(move |a| (a, b))).filter_map(
@@ -514,7 +517,7 @@ impl World {
             return stack;
         }
         let in_the_way = |n: usize| {
-            self.lane_in_use(n) || self.meant_for(n) == FIELDS_HERE || self.before_a_door(n)
+            self.lane_in_use(n) || self.meant_for(n) == FIELDS_HERE || self.before_a_door(n) || self.on_track(n)
         };
         if !in_the_way(t) {
             return t;
@@ -816,6 +819,9 @@ impl World {
         }
         let mut held = self.works.gate[k] && self.tiles.plant_at[t] >= 0;
         self.map.grid.sides(t, |n| held |= self.work_on(n).is_some() || self.home_on(n).is_some());
+        if self.ring_on(t) != NO_RING {
+            return 1.0;
+        }
         let in_the_way = self.lane_in_use(t) && !self.on_edge(t)
             || matches!(self.meant_for(t), HOMES_HERE | GREEN | GRAVES);
         if in_the_way || !held {

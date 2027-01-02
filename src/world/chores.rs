@@ -74,7 +74,7 @@ impl World {
     }
 
     /// i has no more to do with its piece of work, nor with its field. What is left of that is there for others.
-    fn leaves_work(&mut self, i: usize) {
+    pub(crate) fn leaves_work(&mut self, i: usize) {
         loop {
             let (goal, at) = (self.agents.chore[i], self.agents.chore_at[i]);
             if goal < 0 {
@@ -128,7 +128,9 @@ impl World {
         }
         if self.tick % CALLS_EVERY == 0 && self.has_heirs {
             self.calls_for_granaries();
+            self.calls_for_walls();
             self.calls_for_teachers();
+            self.calls_for_pots();
         }
         let tick = self.tick;
         self.left_work.retain(|l| tick - l.tick < if l.goal == TEND { YEAR } else { ROUND_LASTS });
@@ -144,6 +146,9 @@ impl World {
             if self.villages.number[v] < 0 {
                 continue;
             }
+            for t in self.ditch_work(v) {
+                self.left_work.push(Left { goal: RAISE, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
+            }
             for (t, hands) in self.first_hall(v).into_iter().chain(self.granary_work(v)) {
                 let a = &self.agents;
                 let at_it = |&i: &usize| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.chore[i] == RAISE as i32 && (!self.has_centers || a.chore_at[i] == t as i32);
@@ -151,6 +156,22 @@ impl World {
                 for _ in busy..hands {
                     self.left_work.push(Left { goal: RAISE, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
                 }
+            }
+        }
+    }
+
+    /// A village that has begun a wall wants it closed. Whoever has nothing of its own to do gives a hand.
+    fn calls_for_walls(&mut self) {
+        if !self.has_rings {
+            return;
+        }
+        self.left_work.retain(|l| l.goal != WALL);
+        for v in (0..self.villages.len()).filter(|&v| self.villages.number[v] >= 0).collect::<Vec<_>>() {
+            let Some((t, hands)) = self.wall_work(v) else { continue };
+            let a = &self.agents;
+            let busy = (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.village[i] == v as i32 && a.chore[i] == WALL as i32).count();
+            for _ in busy..hands {
+                self.left_work.push(Left { goal: WALL, tile: t as u32, house: -1, village: v as i32, tick: self.tick });
             }
         }
     }
@@ -180,9 +201,30 @@ impl World {
         self.left_work.extend(calls);
     }
 
+    /// A family that lives in a home without a pot wants one baked. Whoever of them has a hand free does it, and makes some for its
+    /// neighbours too.
+    fn calls_for_pots(&mut self) {
+        if !self.pots {
+            return;
+        }
+        self.left_work.retain(|l| l.goal != COOPER);
+        let a = &self.agents;
+        let mut calls: Vec<Left> = vec![];
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.house[i] >= 0) {
+            let home = usize::try_from(a.home[i]).ok().and_then(|t| self.home_on(t)).filter(|&h| self.belongs(i, h));
+            let Some(h) = home.filter(|&h| self.has_no_pot(h) && self.may_go(a.village[i], POTS_WAY)) else { continue };
+            let t = self.homes.tile[h];
+            let busy = (0..a.len()).any(|j| a.energy[j] > 0.0 && a.chore[j] == COOPER as i32 && a.chore_at[j] == t as i32);
+            if !busy && !calls.iter().any(|l| l.tile == t) {
+                calls.push(Left { goal: COOPER, tile: t, house: a.house[i], village: -1, tick: self.tick });
+            }
+        }
+        self.left_work.extend(calls);
+    }
+
     /// Is i at work, its own or paid?
     pub(crate) fn is_at_work(&self, i: usize) -> bool {
-        is_work(self.agents.goal[i]) || self.agents.job[i] >= 0
+        is_work(self.agents.goal[i]) || self.agents.job[i] >= 0 || self.agents.serves[i]
     }
 
     /// Is i at its piece of work in this moment, or on the way with what it bore?
@@ -200,8 +242,10 @@ impl World {
             SETTLE => home.is_none_or(|h| self.homes.what[h] == 0 && self.homes.strength[h] < SOUND_HUT - 0.1 && (self.homes.owner[h] < 0 || self.belongs(i, h))).then_some((SETTLE, at)),
             MASON => home.is_some_and(|h| self.belongs(i, h) && (HUT..HOUSE - SLIGHT).contains(&self.homes.strength[h])).then_some((MASON, at)),
             RAISE => self.village_of(i).is_some_and(|v| self.is_raised_for(v, at)).then_some((RAISE, at)),
+            WALL => self.goes_on_with_wall(i, at).then_some((WALL, at)),
             PLANT_TREES => self.wants_trees(at).then_some((PLANT_TREES, at)),
             BREAK_IN => (self.drafts && home.is_some_and(|h| self.belongs(i, h)) && self.lacks(i).is_some()).then_some((BREAK_IN, at)),
+            COOPER => home.is_some_and(|h| self.belongs(i, h) && self.pots && self.has_no_pot(h)).then_some((COOPER, at)),
             MAKE_PEN => (self.home_on(at).is_some_and(|h| self.belongs(i, h)) && self.could_husband(i, MAKE_PEN, at)).then_some((MAKE_PEN, at)),
             _ => None,
         }
@@ -297,11 +341,16 @@ impl World {
         if self.has_heirs && !self.reaps(i) && matches!(self.agents.chore[i], -1 | CHORE_TEND) && self.agents.village[i] >= 0 {
             next = self.takes_over(i, Some(RAISE));
         }
+        // While robbers are about, so does the wall.
+        if next.is_none() && self.has_rings && self.has_heirs && !self.reaps(i) && matches!(self.agents.chore[i], -1 | CHORE_TEND) && self.fears_robbers(i) {
+            next = self.takes_over(i, Some(WALL));
+        }
         // And so does an ox for the plow.
         if next.is_none() && self.has_heirs && !self.reaps(i) && matches!(self.agents.chore[i], -1 | CHORE_TEND) && self.agents.house[i] >= 0 {
             next = self.takes_over(i, Some(BREAK_IN));
         }
-        if next.is_none() && self.agents.chore[i] >= 0 {
+        let beds = self.agents.chore[i] == CHORE_TEND && self.leaves_its_beds(i);
+        if next.is_none() && self.agents.chore[i] >= 0 && !beds {
             let goal = self.agents.chore[i] as u8;
             next = self.step_of(i, goal, self.agents.chore_at[i] as usize);
             if next.is_none() && goal != TEND {
@@ -317,7 +366,7 @@ impl World {
         let Some((goal, at)) = next else { return self.has_heirs && self.helps_out(i) };
         let a = &self.agents;
         // A home may have been begun a step further, where it fits.
-        if a.failed[i] == goal && self.tick < a.failed_until[i] && (goal == SETTLE || a.failed_at[i] == at as i32) {
+        if a.failed[i] == goal && self.tick < a.failed_until[i] && (matches!(goal, SETTLE | WALL) || a.failed_at[i] == at as i32) {
             return false;
         }
         if self.makes_ready(i) {
@@ -379,7 +428,7 @@ impl World {
         if let Some(k) = self.left_work.iter().position(|l| *l == left) {
             self.left_work.swap_remove(k);
         }
-        if left.goal == BREAK_IN || left.goal == RAISE && left.house < 0 {
+        if left.goal == BREAK_IN || matches!(left.goal, RAISE | WALL) && left.house < 0 {
             self.resumed[4] += 1;
         } else {
             self.resumed[1] += 1;

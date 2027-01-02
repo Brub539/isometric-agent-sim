@@ -54,17 +54,31 @@ impl World {
     pub fn stride(&self, i: usize, kind: u8) -> f64 {
         let dung = 0.2 * self.agents.dung[i] / ARMFUL;
         let load = 1.0
-            - 0.2 * self.agents.held[i] / HANDS / if self.keeps_grain { self.lightness(i) } else { 1.0 }
+            - 0.2 * self.agents.held[i] / HANDS / if self.keeps_grain { self.lightness(i) } else { 1.0 } / self.basket(i)
             - self.burden(i, LOAD_SLOWS)
             - dung
             + if matches!(self.agents.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) { HURRIES } else { 0.0 }
             - HAY_SLOWS * self.agents.hay[i] / HAY_LOAD
             - PAIL_SLOWS * self.agents.pail[i]
+            - PACK_SLOWS * self.pack_laden(i)
             - CASK_SLOWS * self.agents.cask[i] as u8 as f64;
         let path = 1.0 + PATHS_HELP * self.tiles.worn[self.ground(i)];
         let fit = (1.0 - 0.4 * self.weary(i)) * (1.0 - 0.4 * self.agents.hurt[i]) * load;
         let legs = 0.7 + 0.3 * self.agents.mass[i];
-        BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i) * self.led_pace(i)
+        let v = BASE_SPEED * path * SPEED[kind as usize] * self.pace(i, kind) * legs * fit * self.unburdened(i) * self.vigour(i) * self.led_pace(i) * self.cart_pace(i);
+        (self.brisk(i) * v).min(LONGEST_STRIDE)
+    }
+
+    /// How many times BASE_SPEED i walks at what it is at. Whoever hunts, fights, flees or leads an animal goes at the pace that
+    /// animals are measured against, and nobody swims any faster, though they wade.
+    fn brisk(&self, i: usize) -> f64 {
+        let a = &self.agents;
+        let beside_animals = matches!(a.goal[i], CHASE | ATTACK | RAID | DRIVE | BRING_ANIMAL | EXPLORE) || a.leads[i] >= 0 || self.has_on_rope(i);
+        if beside_animals || self.is_deep(self.ground(i)) {
+            1.0
+        } else {
+            self.walks_at
+        }
     }
 
     /// What the slope ahead does to the cost of a step.
@@ -106,10 +120,12 @@ impl World {
         self.agents.worked[i] = true;
         self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
         let load = self.agents.mass[i]
-            + 0.2 * self.agents.held[i]
+            + 0.2 * self.agents.held[i] / self.basket(i)
             + self.burden(i, LOAD_WEIGHT)
             + self.bier(i, BIER_WEIGHS)
-            + PAIL_WEIGHT * self.agents.pail[i];
+            + PAIL_WEIGHT * self.agents.pail[i]
+            + self.cart_weighs(i)
+            + PACK_WEIGHT * self.pack_laden(i);
         WALK_COST * far * load * EFFORT[kind as usize] * hill
     }
 

@@ -8,9 +8,10 @@ use isosim_engine::settings::Settings;
 use isosim_engine::simulation::World;
 
 /// A village on the plan, with ground kept for its center.
-fn planned() -> (World, usize, usize) {
+pub fn planned() -> (World, usize, usize) {
     let (mut w, t, v) = place();
-    (w.on_plan, w.has_centers) = (true, true);
+    // What each stage opens is tried in rise.rs.
+    (w.on_plan, w.has_centers, w.has_stages) = (true, true, false);
     w.quarters = vec![
         WILD;
         w.map.grid.w.div_ceil(BLOCK_WIDE as usize)

@@ -17,7 +17,7 @@ fn island(seed: u64) -> World {
 
 /// A grown miner with a good pickaxe and a light at some seam of this kind, on the first island that has one, and nobody
 /// else.
-fn miner(kind: u8, class: usize) -> (World, usize) {
+pub fn miner(kind: u8, class: usize) -> (World, usize) {
     for seed in 0..30 {
         let mut w = island(seed);
         let finds = |d: &isosim_engine::world::below::ways::Door| d.finds[class][(kind - FIRST_LODE) as usize];
@@ -209,6 +209,7 @@ fn rails_let_a_cart_take_more_than_a_back() {
 #[test]
 fn deep_iron_and_coal_make_steel() {
     let mut w = island(3);
+    w.smithy_only = false; // as it was: any fire will do
     let i = (0..w.agents.len()).find(|&i| w.agents.age[i] >= ADULT).unwrap();
     let t = w.tile(i);
     let edge = |w: &mut World, lode: u8, coal: bool| {
@@ -468,6 +469,7 @@ fn rest(w: &mut World) {
 fn a_village_sends_the_same_miners_again_and_a_guard_along() {
     let mut tried = 0;
     for (mut w, v) in (0..8).filter_map(village) {
+        w.has_planners = false;
         let sent = |w: &World, goal: fn(u8) -> bool| -> Vec<i32> {
             (0..w.agents.len()).filter(|&i| w.agents.sent[i] && goal(w.agents.goal[i])).map(|i| w.agents.uid[i]).collect()
         };
@@ -511,6 +513,7 @@ fn a_village_sends_the_same_miners_again_and_a_guard_along() {
 fn a_guard_drives_off_whoever_strikes_a_miner() {
     let mut tried = 0;
     for (mut w, v) in (0..8).filter_map(village) {
+        w.has_planners = false;
         w.send_miners(v);
         w.villages.beset[v] = w.tick;
         w.send_miners(v);

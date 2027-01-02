@@ -31,6 +31,8 @@ fn chosen(all: &[(Kind, i32, i32)]) -> Vec<i32> {
 /// A village with planners, where no place is near that anybody could have seen.
 fn planned() -> (World, usize, usize) {
     let (mut w, t, v) = place();
+    // What each stage opens is tried in rise.rs.
+    w.has_stages = false;
     (w.has_planners, w.locks, w.splits, w.calls_people, w.by_person, w.heirs) =
         (true, true, true, true, true, true);
     (w.villages.ways[v], w.villages.lore[v], w.villages.chose[v]) = (0, 0.0, 0);
@@ -159,9 +161,9 @@ fn two_villages_that_become_one_know_what_both_knew_and_open_nothing_more_at_onc
     let (mut w, _, v) = planned();
     let other = w.villages.len();
     w.villages.push();
-    (w.villages.ways[v], w.villages.lore[v], w.villages.chose[v]) = (1 << IRON_WAY, 60.0, 1);
+    (w.villages.ways[v], w.villages.lore[v], w.villages.chose[v]) = (1 << IRON_WAY, 40.0, 1);
     (w.villages.ways[other], w.villages.lore[other], w.villages.chose[other]) =
-        (1 << TOWER_WAY | 1 << OXEN_WAY, 40.0, 2);
+        (1 << TOWER_WAY | 1 << OXEN_WAY, 20.0, 2);
     w.villages.in_vain[v] = 1 << TOWER_WAY;
     w.joins_ways(v, other);
     assert_eq!(w.villages.ways[v], 1 << IRON_WAY | 1 << TOWER_WAY | 1 << OXEN_WAY);

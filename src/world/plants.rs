@@ -176,6 +176,7 @@ impl World {
             && self.work_on(t).is_none_or(|k| self.works.gate[k])
             && !(self.on_grid && (self.tiles.home[t] >= 0 || self.site_on(t).is_some()))
             && !self.before_a_door(t)
+            && !self.on_track(t)
             && !self.kept_clear(t)
     }
 

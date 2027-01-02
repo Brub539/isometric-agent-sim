@@ -209,10 +209,17 @@ impl World {
             let a = &self.agents;
             let far = |i: usize| (a.x[i] - x).hypot(a.y[i] - y);
             let lives = |i: usize| a.energy[i] > 0.0;
-            let at_it = |i: usize| a.ordered[i] && matches!(a.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF);
+            let at_it = |i: usize| (a.ordered[i] || a.serves[i]) && matches!(a.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF);
             if !(0..a.len()).any(|i| lives(i) && far(i) < MATTERS_WITHIN) || (0..a.len()).any(|i| lives(i) && a.buries[i] == b as i32 && at_it(i)) {
                 continue;
             }
+            // Where a village has people for it one of them goes, and the others stay at what they are at, as long as it can wait.
+            if self.calls_digger(b, t, goal) {
+                continue;
+            }
+            let a = &self.agents;
+            let far = |i: usize| (a.x[i] - x).hypot(a.y[i] - y);
+            let lives = |i: usize| a.energy[i] > 0.0;
             let soon = self.bodies.rot[b] > SOON_SMELLS;
             let nurses = |i: usize| a.female[i] && a.children[i] > 0 && (0..a.len()).any(|j| a.energy[j] > 0.0 && a.mother[j] == a.uid[i] && a.age[j] < NURSING);
             let able = |i: usize| {
@@ -221,7 +228,9 @@ impl World {
                 let spare = matches!(a.goal[i], IDLE | EXPLORE | PICK_UP | HANDIWORK | MARK_LAND | VISIT | WALL)
                     || soon && !(self.miners && a.sent[i]) && !matches!(a.goal[i], NAP | WATER | MEAL | FEED | ATTACK | RAID | GUARD | COURT | GATHER | TEND | CHASE);
                 let well = a.energy[i] > FED_FOR_IT * a.cap[i] && a.water[i] > 0.4 * WATER_FULL && a.hurt[i] < 0.25 && self.tiles.reek[self.tile(i)] < 0.9;
-                lives(i) && a.age[i] >= ADULT && a.asleep[i] <= 0 && !a.ordered[i] && spare && well && a.pregnant[i] == 0 && !nurses(i) && far(i) < CALLED_FROM
+                // Healers keep away from it, for the sake of those they go to next.
+                let heals = self.healers && a.trade[i] == HEALCRAFT as i8;
+                lives(i) && !heals && a.age[i] >= ADULT && a.asleep[i] <= 0 && !a.ordered[i] && !a.serves[i] && spare && well && a.pregnant[i] == 0 && !nurses(i) && far(i) < CALLED_FROM
             };
             if let Some(i) = (0..a.len()).filter(|&i| able(i)).min_by(|&i, &j| (far(i)).total_cmp(&(far(j)))) {
                 // Where the village offers food for it, whoever goes is paid.
@@ -236,7 +245,7 @@ impl World {
     }
 
     /// What the custom asks for body b on tile t.
-    fn custom_for(&self, b: usize, t: usize) -> Option<u8> {
+    pub(crate) fn custom_for(&self, b: usize, t: usize) -> Option<u8> {
         if self.custom == PLAIN_GRAVES {
             return Some(BURY);
         }

@@ -903,10 +903,14 @@ mod tests {
         let parts = EVERY_PART;
         let mut t = Teacher::new(Trainer::untrained(3, recipe, parts, WHOLE), 2, 0.6);
         let mut again = 0;
-        // At least so many rounds, and on until an island has begun again.
-        for k in 0..400 {
-            if k >= 60 && again > 0 {
-                break;
+        for k in 0..60 {
+            if k == 30 {
+                // Islands end too seldom to wait for it: one begins again from a moment that it saved.
+                let saved = t.grounds[0].saved[0].clone();
+                t.bank.push(saved);
+                t.again = 1.0;
+                t.grounds[0] = t.land();
+                t.again = 0.6;
             }
             round(std::slice::from_mut(&mut t), 2_000, 25);
             for g in &t.grounds {

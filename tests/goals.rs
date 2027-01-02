@@ -340,3 +340,23 @@ fn whoever_finds_nothing_left_to_gather_looks_further_and_does_not_turn_back() {
     }
     assert!(all >= 5 && found * 10 >= all * 8, "{found} of {all}");
 }
+
+#[test]
+fn whoever_is_beaten_and_strikes_no_more_is_let_go() {
+    let (mut w, some) = morning(40);
+    let (i, j) = (some[0], some[1]);
+    (w.agents.x[j], w.agents.y[j]) = (w.agents.x[i] + 0.3, w.agents.y[i]);
+    w.look_around();
+    let t = w.tile(j);
+    let mut goes_on = |hurt: f64, ago: i32, lets: bool| {
+        w.lets_go = lets;
+        w.begin_goal(i, ATTACK, t, Some(j));
+        (w.agents.hurt[j], w.agents.hits[j], w.agents.hits_at[j]) = (hurt, i as i32, w.tick - ago);
+        w.agents.meets[i] = w.agents.uid[j];
+        matches!(w.pursue(i), Do::Act(_))
+    };
+    assert!(goes_on(0.3, 100, true), "a scratch ends no fight");
+    assert!(!goes_on(0.7, 100, true));
+    assert!(goes_on(0.7, 3, true), "it still strikes back");
+    assert!(goes_on(0.7, 100, false));
+}

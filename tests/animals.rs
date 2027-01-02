@@ -12,8 +12,8 @@ fn world(size: usize, people: usize, seed: u64) -> World {
     World::new(Settings { w: size, h: size, founders: people, parts: EVERY_PART }, seed)
 }
 
-/// Three kinds that eat each other in a circle, and the cattle beside them, all last without any number that holds
-/// them: nobody puts in new ones, and nothing says how many there can be.
+/// Three kinds that eat each other in a circle, and the cattle beside them, all last: nobody puts in new ones. Nothing says
+/// how many there can be, but that wolves keep others off their ground.
 #[test]
 fn all_kinds_last_in_the_circle() {
     let lasts = |seed: u64| {
@@ -417,4 +417,108 @@ fn only_hunters_corner_a_boar() {
         w.animals.mode[a] == isosim_engine::world::animals::TURNED
     };
     assert!(!after(true) && after(false));
+}
+
+/// So many grown wolves on one spot, full and ready to bear.
+fn wolves(many: usize, pack_size: usize, seed: u64) -> (World, Vec<usize>) {
+    let mut w = world(128, 0, seed);
+    (0..w.animals.len()).for_each(|a| w.animals.food[a] = 0.0);
+    w.pack_size = pack_size;
+    w.let_loose(HUNTER, many);
+    let all: Vec<usize> = (0..w.animals.len()).filter(|&a| w.animals.food[a] > 0.0).collect();
+    assert_eq!(all.len(), many);
+    let (x, y) = (w.animals.x[all[0]], w.animals.y[all[0]]);
+    for (k, &a) in all.iter().enumerate() {
+        (w.animals.x[a], w.animals.y[a], w.animals.age[a]) = (x, y, GROWN_AT + 1000 - k as i32);
+        (w.animals.food[a], w.animals.bore[a]) = (ANIMAL_FULL, -100_000);
+    }
+    w.look_again();
+    (w, all)
+}
+
+fn cubs(w: &World) -> usize {
+    (0..w.animals.len()).filter(|&a| w.animals.food[a] > 0.0 && w.animals.age[a] < 10).count()
+}
+
+/// Where enough wolves live no more are born, however well they are fed. Where there is room a wolf bears two.
+#[test]
+fn a_pack_keeps_to_its_area() {
+    for (many, pack_size, born) in [(5, HOLDS_AREA, 0), (5, 0, 5), (1, HOLDS_AREA, 2), (1, 0, 1)] {
+        let (mut w, _) = wolves(many, pack_size, 5);
+        w.step(&[]);
+        assert_eq!(cubs(&w), born, "{many} together, room for {pack_size}");
+    }
+}
+
+/// The youngest of too many look for a place elsewhere, so that fewer are left around the oldest.
+#[test]
+fn the_young_leave() {
+    let stay = |pack_size: usize| -> usize {
+        let on = |seed: u64| {
+            let (mut w, all) = wolves(8, pack_size, seed);
+            for _ in 0..500 {
+                all.iter().for_each(|&a| w.animals.food[a] = 120.0);
+                w.step(&[]);
+            }
+            let (x, y) = (w.animals.x[all[0]], w.animals.y[all[0]]);
+            all.iter().filter(|&&a| (w.animals.x[a] - x).hypot(w.animals.y[a] - y) < TERRITORY).count() - 1
+        };
+        (5..15).map(on).sum()
+    };
+    let (with, without) = (stay(HOLDS_AREA), stay(0));
+    assert!(with * 4 < without * 3, "on ten islands {with} beside the oldest, and {without} without packs");
+}
+
+/// A hungry wolf goes where it smells prey, and doesn't starve walking about.
+#[test]
+fn hungry_wolves_follow_a_scent() {
+    let gets = |pack_size: usize| {
+        let ends = |seed: u64| {
+            let (mut w, all) = wolves(1, pack_size, seed);
+            let a = all[0];
+            w.let_loose(GRAZER, 1);
+            let b = (0..w.animals.len()).find(|&b| w.animals.food[b] > 0.0 && b != a).unwrap();
+            // As far off on land as it can still smell it.
+            let (x, y) = (w.animals.x[a], w.animals.y[a]);
+            let far = |t: usize| {
+                let (u, v) = w.map.grid.centre(t);
+                (u - x).hypot(v - y)
+            };
+            let t = (0..w.map.kind.len()).filter(|&t| w.map.kind[t] > FRESH && (14.0..18.0).contains(&far(t))).min_by(|&p, &q| far(p).total_cmp(&far(q)));
+            let Some(t) = t else { return 0.0 };
+            let (u, v) = w.map.grid.centre(t);
+            for _ in 0..120 {
+                (w.animals.x[b], w.animals.y[b], w.animals.food[a]) = (u, v, 60.0);
+                w.step(&[]);
+            }
+            (w.animals.x[a] - u).hypot(w.animals.y[a] - v)
+        };
+        (5..15).map(ends).sum::<f64>() / 10.0
+    };
+    let (with, without) = (gets(HOLDS_AREA), gets(0));
+    assert!(with < without - 3.0, "{with} tiles off after a while, and {without} without");
+}
+
+/// A snake leaves a cub alone that a grown wolf is with.
+#[test]
+fn a_pack_watches_its_cubs() {
+    let taken = |pack_size: usize, grown_there: bool| {
+        let (mut w, all) = wolves(2, pack_size, 5);
+        let (a, cub) = (all[0], all[1]);
+        w.let_loose(SNAKE, 1);
+        let s = (0..w.animals.len()).find(|&b| w.animals.kind[b] == SNAKE && w.animals.food[b] > 0.0).unwrap();
+        let (x, y) = (w.animals.x[cub], w.animals.y[cub]);
+        for _ in 0..400 {
+            (w.animals.x[a], w.animals.y[a]) = if grown_there { (x + 1.0, y) } else { (x + 15.0, y) };
+            (w.animals.x[cub], w.animals.y[cub], w.animals.age[cub]) = (x, y, 20);
+            (w.animals.x[s], w.animals.y[s], w.animals.food[s], w.animals.food[a]) = (x, y + 0.5, 60.0, ANIMAL_FULL);
+            w.step(&[]);
+            if w.animals.food[cub] <= 0.0 {
+                return true;
+            }
+        }
+        false
+    };
+    assert!(taken(HOLDS_AREA, false), "left alone it is taken");
+    assert!(!taken(HOLDS_AREA, true), "but not beside a grown one");
 }

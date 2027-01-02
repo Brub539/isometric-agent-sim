@@ -1,6 +1,7 @@
 //! An island of foragers that evolve and learn.
 
 pub mod agent;
+pub mod attack;
 pub mod brain;
 pub mod columns;
 pub mod constants;

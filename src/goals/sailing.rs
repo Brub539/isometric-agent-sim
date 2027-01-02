@@ -215,7 +215,7 @@ impl World {
         let on_foot = self.cost(i, here, there);
         // Walking to the boat, tying it up, and maybe coming back for it one day.
         let ashore = self.cost(i, here, self.beside_boat(i, b)) + 6.0 + 1.3 * rest;
-        let least = 0.5 * self.tiles_between(t, l.water as usize) / HULL_SPEED * BASE_SPEED;
+        let least = 0.5 * self.tiles_between(t, l.water as usize) / HULL_SPEED * BASE_SPEED * self.walks_at;
         if (ashore + least) * WORTH_BOARDING >= on_foot {
             return None;
         }
@@ -226,14 +226,14 @@ impl World {
 
     /// Ticks in a boat as tiles of level grass: half for the time and half for the effort, like any step on foot.
     fn ticks_in_grass(&self, ticks: f64, blown: bool) -> f64 {
-        let pace = BASE_SPEED * SPEED[GRASS as usize];
+        let pace = BASE_SPEED * self.walks_at * SPEED[GRASS as usize];
         let effort =
             if blown { 0.0 } else { ROW_COST / (WALK_COST * EFFORT[GRASS as usize] * pace) };
         0.5 * ticks * pace * (1.0 + effort)
     }
 
     /// The next step to a tile, on foot or by a boat that i took on the way, or None when i is there.
-    pub(super) fn go(&mut self, i: usize, there: usize) -> Option<Do> {
+    pub(crate) fn go(&mut self, i: usize, there: usize) -> Option<Do> {
         // Whoever is at something with a boat keeps that one in mind, and walks the rest.
         let busy = needs_boat(self.agents.goal[i]) && self.agents.boat[i] < 0;
         if !self.boating || self.boats.len() == 0 || busy {

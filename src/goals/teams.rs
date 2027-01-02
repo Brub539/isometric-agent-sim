@@ -39,7 +39,7 @@ impl World {
             return None;
         }
         let gear = self
-            .team_of(self.agents.house[i])
+            .team_of(self.farm_house(i))
             .map_or([0.0; 2], |p| [self.teams.plow[p], self.teams.sledge[p]]);
         let ready = oxen.iter().filter(|&&a| self.animals.taught[a] >= BROKEN_IN).count();
         if ready == 0 {
@@ -121,14 +121,14 @@ impl World {
         }
         self.now_does(i, CARRIES);
         if !self.is_by_home(i) {
-            let Ok(home) = usize::try_from(self.agents.home[i]) else { return Do::Stuck };
+            let Ok(home) = usize::try_from(self.farm_home(i)) else { return Do::Stuck };
             return self.go(i, self.beside_home(home)).unwrap_or(Do::Stuck);
         }
         self.make_it(i, what)
     }
 
     fn is_by_home(&self, i: usize) -> bool {
-        usize::try_from(self.agents.home[i]).is_ok_and(|home| {
+        usize::try_from(self.farm_home(i)).is_ok_and(|home| {
             let (x, y) = self.map.grid.centre(home);
             (x - self.agents.x[i]).hypot(y - self.agents.y[i]) <= BY_HOME
         })
@@ -200,7 +200,7 @@ impl World {
             self.learns(a, more, self.agents.uid[i], t);
             return WORK_COST;
         }
-        let p = self.begin_team(self.agents.house[i]);
+        let p = self.begin_team(self.farm_house(i));
         let some = (JOINERS * GEAR_WOOD).min(self.agents.load[i]);
         self.use_wood(i, some);
         let done = JOINERS * self.pace_at(i, WOODWORK);

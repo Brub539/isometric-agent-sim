@@ -147,7 +147,7 @@ impl Marks {
         if w.tick % YEAR == YEAR / 2 {
             let homes = (0..w.homes.len()).filter(|&h| w.homes.strength[h] > 0.0);
             let food: f64 = homes.map(|h| w.pile_on(w.homes.tile[h] as usize).amount).sum();
-            self.met[STORES] += food * PLANT_ENERGY / (BASAL_COST * DAY as f64);
+            self.met[STORES] += food * PLANT_ENERGY / (w.burns * BASAL_COST * DAY as f64);
             self.asked[STORES] += w.alive() as f64;
             self.autumn = w.alive() as f64;
         }

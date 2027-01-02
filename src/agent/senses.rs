@@ -327,7 +327,7 @@ impl World {
         }
         o[S_STORM] = flag(self.weather[0] > 0);
         o[S_BLOCKED] = flag(a.blocked[i]);
-        o[S_MOVED] = (a.moved[i] / BASE_SPEED) as f32;
+        o[S_MOVED] = (a.moved[i] / (BASE_SPEED * self.walks_at)) as f32;
         o[S_SWIMS] = flag(self.in_water(i, here));
         if self.boating {
             let (x, y) = self.wind_now();

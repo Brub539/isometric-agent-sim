@@ -98,6 +98,8 @@ export function aboutHome(now, h, hour) {
   if (now.wood?.[h] >= 1) inside.push(`${Math.floor(now.wood[h])} firewood`);
   if (now.barrels?.[h] >= 1) inside.push(some(Math.floor(now.barrels[h]), "barrel"));
   if (now.kettle?.[h] > 0) inside.push("a copper kettle that boils the poison out of food");
+  else if (now.pot?.[h] > 0) inside.push("a cooking pot");
+  if (now.herbs_kept?.[h] >= 1) inside.push("healing herbs");
   const ore = now.lying?.filter(([at, , loads]) => at === t && loads >= 1) ?? [];
   for (const [, rock, loads] of ore) inside.push(some(Math.floor(loads), `load of ${ROCKS[rock][0].toLowerCase()}`, `loads of ${ROCKS[rock][0].toLowerCase()}`));
   const k = now.arms ? now.arms.tile.findIndex((at, row) => at === t && weapons(now.arms, row)) : -1;
@@ -158,11 +160,25 @@ export function aboutTile(now, t) {
   if (b >= 0) return [now.buckets.water[b] > 0.05 ? `Bucket, ${Math.round((100 * now.buckets.water[b]) / now.buckets.sound[b])}% full` : "Empty bucket", whose(now.buckets.whose[b])];
   if (now.pile_look[t] >= 0) return [capital(lasts(now.pile[t])), whose(now.pile_whose[t])];
   if (now.hay?.[t] >= 12) return [now.hay[t] >= 60 ? "Stack of hay" : "Hay", "Winter feed for animals"];
+  const line = now.lines?.find(({ mouth, path }) => mouth === t || path.some((at) => at.t === t));
+  if (line) return aboutLine(now, line);
   const k = now.works ? now.works.tile.findIndex((at, row) => at === t && now.works.wood[row] + now.works.stone[row] > 0) : -1;
   if (k < 0) return null;
-  const { wood, stone, gate, house, rails } = now.works;
+  const { wood, stone, gate, house, rails, village } = now.works;
   if (rails?.[k]) return [gate[k] ? "Gate of a pen" : "Fence of a pen", house[k] >= 0 ? `Of the ${family(house[k])} family` : "Nobody's"];
+  if (village?.[k] >= 0) return [gate[k] ? "Gate of the village" : "Wall of the village", gate[k] ? "Lets its own people through" : `${some(Math.ceil(wood[k] + stone[k]), "load")}, strangers have to climb`];
   return [`${gate[k] ? "Fence with a door" : "Wall"}, ${some(Math.ceil(wood[k] + stone[k]), "load")}`, house[k] >= 0 ? `Of the ${family(house[k])} family` : "Nobody's"];
+}
+
+/** The track of a mine, or its entrance: what the cart brought home so far, and what is in it now. */
+function aboutLine(now, { step, out, hauled, made, load, lode, by, drawn, path }) {
+  const loads = (many) => some(Math.round(many), "load");
+  const laid = path.filter(({ sound }) => sound >= 0.25).length;
+  const name = step >= 3 ? "Track from mine to store" : path.length ? `Track, ${laid} of ${path.length} laid` : "Mine";
+  const ore = load > 0 ? `${loads(load)} of ${ROCKS[lode][0].toLowerCase()} in the cart` : "empty cart";
+  const who = by < 0 ? "" : drawn ? `, pulled by an ox` : ", being pushed";
+  const cart = made >= 1 ? `${capital(ore)}${who}` : "No cart yet";
+  return [name, cart, `${loads(out)} dug, ${Math.round(hauled)} home by cart`];
 }
 
 const capital = (text) => text[0].toUpperCase() + text.slice(1);

@@ -241,6 +241,7 @@ fn whoever_the_head_calls_begins_before_any_news_of_it() {
 /// Somebody at work for the village, a job for two near the store. Returns the village's world, the store and the row of the job.
 fn at_work(goal: u8) -> (World, usize, usize) {
     let (mut w, t, _) = by_day();
+    w.carries_on = true;
     (apart(&mut w, 0, t, 23.0), apart(&mut w, 1, t, 2.0), apart(&mut w, 2, t, 20.0));
     let k = offers(&mut w, goal, t, 2);
     hears_all(&mut w, 1);
@@ -317,6 +318,7 @@ fn a_wolf_that_hunts_no_people_stops_nobody_at_work() {
 #[test]
 fn a_woman_who_could_have_a_child_is_not_called_away_and_eats_well_before_she_works() {
     let (mut w, t, _) = by_day();
+    w.carries_on = true;
     (apart(&mut w, 0, t, 23.0), apart(&mut w, 1, t, 2.0), apart(&mut w, 2, t, 20.0));
     let k = offers(&mut w, WALL, t, 2);
     hears_all(&mut w, 1);

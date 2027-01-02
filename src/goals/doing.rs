@@ -1,9 +1,11 @@
 //! What to do next for each goal.
 
 use super::errands::SHARPER;
+use crate::world::pots::POTTED;
 use crate::world::salt::SALTS;
 use super::*;
 use crate::agent::weapons::Craft;
+use crate::attack::NO_ATTACK;
 use crate::world::mines::Ware;
 use crate::world::posts::POST_DONE;
 
@@ -40,7 +42,14 @@ impl World {
             }
             return self.climb_out(i);
         }
+        if self.waits_for_them(i) {
+            self.now_does(i, WAITS);
+            return Do::Act(REST);
+        }
         if let Some(next) = self.finds_it_full(i, at) {
+            return next;
+        }
+        if let Some(next) = self.packs_first(i, at) {
             return next;
         }
         let next = match self.agents.goal[i] {
@@ -50,7 +59,10 @@ impl World {
             MEAL => self.have_meal(i, at),
             GATHER => self.gather(i, at),
             PUT_BY => self.put_by(i, at),
+            FEED if self.agents.serves[i] => self.serves_food(i),
+            BRING_WATER if self.agents.serves[i] => self.serves_water(i),
             FEED => self.feeds(i),
+            VISIT if self.is_healing(i) => self.treat(i, at),
             VISIT => self.visit(i),
             COURT => self.courts(i),
             EXPLORE => self.go(i, at).unwrap_or(Do::Done),
@@ -116,9 +128,12 @@ impl World {
         } else if matches!(next, Do::Act(1..)) && self.keeps_up(i) {
             self.practise(i, UPKEEP);
         }
+        if self.agents.serves[i] && matches!(next, Do::Act(_)) {
+            self.practise_service(i);
+        }
         if let Do::Act(9..) = next {
             self.agents.goal_did[i] += 1;
-            if self.agents.job[i] >= 0 || matches!(GOAL_KINDS[self.agents.goal[i] as usize].1, BUILDS | CRAFTS) {
+            if self.agents.job[i] >= 0 || self.agents.serves[i] || matches!(GOAL_KINDS[self.agents.goal[i] as usize].1, BUILDS | CRAFTS) {
                 self.agents.got_on[i] = self.tick;
             }
         }
@@ -193,7 +208,7 @@ impl World {
 
     pub(super) fn have_water(&mut self, i: usize, at: usize) -> Do {
         if self.agents.water[i] >= 0.95 * WATER_FULL {
-            return Do::Done;
+            return if self.agents.goal_did[i] > 0 && self.fills_skin(i, self.tile(i)) { Do::Act(PACK_UP) } else { Do::Done };
         }
         if self.can(i, DRINK_UP) {
             return self.drink_in_turn(i);
@@ -236,7 +251,7 @@ impl World {
 
     pub(super) fn have_meal(&mut self, i: usize, at: usize) -> Do {
         if self.is_sated(i) {
-            return Do::Done;
+            return if self.agents.goal_did[i] > 0 && self.packs_here(i) { Do::Act(PACK_UP) } else { Do::Done };
         }
         if !self.waits_at_door(i, at) {
             if let Some(next) = self.go(i, at) {
@@ -248,7 +263,7 @@ impl World {
         if lies && !self.has_had_its_share(i) && !self.others_table(i, at) {
             return self.work(i, EAT);
         }
-        if self.agents.held[i] > 0.0 && self.may_eat_held(i) {
+        if self.agents.held[i] > 0.0 && self.may_eat_held(i) || self.agents.pack_food[i] > 0.0 {
             return self.work(i, EAT_HELD);
         }
         if self.aboard(i).is_some_and(|b| self.boats.food[b] > 0.0) {
@@ -371,10 +386,19 @@ impl World {
     }
 
     fn attack(&mut self, i: usize) -> Do {
+        if self.agents.attack[i] != NO_ATTACK {
+            return self.next_in_attack(i);
+        }
         let robbed = self.agents.held[i] > self.agents.goal_had[i] + 0.02;
         let Some(j) = self.follows(i).filter(|_| !robbed) else {
             return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };
         };
+        // Most fights between people end when one of them has had enough.
+        let a = &self.agents;
+        let strikes_back = a.hits[j] == i as i32 && self.tick - a.hits_at[j] < HAD_ENOUGH;
+        if self.lets_go && a.hurt[j] >= BEATEN && !strikes_back {
+            return Do::Done;
+        }
         match self.enemy(i) {
             Some((k, by_arrow)) if k == j && (!by_arrow || self.odds_at_person(i, j) > 0.15) => self.work(i, HIT),
             _ => {
@@ -423,8 +447,18 @@ impl World {
         if self.animals.uid[a] != self.agents.goal_who[i] {
             return Do::Stuck;
         }
+        if self.scripted && self.animals.food[a] > 0.0 && self.animals.owner[a] < 0 {
+            let foe = self.foe_animal(a);
+            if self.agents.attack[i] == NO_ATTACK && self.begin_attack(i, foe).is_none() {
+                self.agents.attack[i] = crate::attack::LOST;
+                return Do::Stuck;
+            }
+            return self.next_in_attack(i);
+        }
         let at = self.agents.goal_at[i] as usize;
         if self.animals.food[a] <= 0.0 {
+            // What those get who brought it down together.
+            let share = if self.agents.goal_had[i] > 0.0 { self.agents.goal_had[i] } else { f64::MAX };
             // It fell: where it was last seen its meat lies, if nobody was quicker.
             let there = self.animal_tile(a);
             if self.tiles.pile_look[there] == MEAT as i8 {
@@ -434,7 +468,7 @@ impl World {
             if self.agents.held[i] > 0.0 && self.agents.held_look[i] != MEAT as i8 {
                 return self.work(i, if self.can(i, EAT_HELD) { EAT_HELD } else { LAY_BY });
             }
-            if self.agents.held[i] >= 0.95 * self.arms_full(i) {
+            if self.agents.held[i] >= share.min(0.95 * self.arms_full(i)) {
                 return Do::Done;
             }
             if let Some(next) = self.go(i, at) {
@@ -514,6 +548,9 @@ impl World {
             return next;
         }
         if let Some(next) = self.clear_away(i, at) {
+            return next;
+        }
+        if let Some(next) = self.brings_dung(i, at).or_else(|| self.waters_bed(i, at)) {
             return next;
         }
         let did = self.agents.goal_did[i];
@@ -643,14 +680,21 @@ impl World {
 
     fn wall(&mut self, i: usize, at: usize) -> Do {
         let raised = self.work_on(at).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]);
-        if raised > self.agents.goal_had[i] + 0.5 {
+        // A new door is hung with a load too, though the gate is no higher then.
+        let ours = self.raises_ring(i, at);
+        let hung = self.agents.load[i] <= 0.0 && self.ring_is_whole(i, at);
+        if raised > self.agents.goal_had[i] + if ours { 0.2 } else { 0.5 } || hung {
             return Do::Done;
         }
-        let laden = self.agents.load[i] >= 1.0 && !self.agents.ore[i] && !self.agents.coal[i];
+        let enough = if ours { self.ring_takes(at).max(0.1) } else { 1.0 };
+        let laden = self.agents.load[i] >= enough - 1e-6 && !self.agents.ore[i] && !self.agents.coal[i] && !(ours && self.agents.earth[i]);
         if !laden {
-            return self.fetch(i, Ware::Wood, 1.0).unwrap_or(Do::Stuck);
+            return self.fetch(i, self.wall_ware(i, at), 1.0).unwrap_or(Do::Stuck);
         }
         self.now_does(i, CARRIES);
+        if let Some(next) = self.steps_off_ring(i, at) {
+            return next;
+        }
         match self.go_on_with(i, at, LAY) {
             Some(LAY) => {
                 self.now_does(i, WORKS);
@@ -691,6 +735,9 @@ impl World {
         if self.agents.goal_did[i] > 0 && self.agents.forged_at[i] == self.tick - 1 {
             return Do::Done;
         }
+        if self.needs_smithy(i) {
+            return self.puts_by(i, self.village_of(i).and_then(|v| self.storehouse(v)));
+        }
         if let Some(next) = self.find_forge(i) {
             return next;
         }
@@ -703,8 +750,11 @@ impl World {
 
     fn make_barrel(&mut self, i: usize, at: usize) -> Do {
         let Some(h) = self.home_on(at).filter(|&h| self.belongs(i, h)) else { return Do::Stuck };
-        if self.homes.barrels[h] >= self.agents.goal_had[i] + 1.0 - 1e-6 {
+        if self.homes.barrels[h] >= self.agents.goal_had[i] + 1.0 - 1e-6 || self.agents.seeks[i] == POTTED {
             return Do::Done;
+        }
+        if self.wants_pots(i, h) {
+            return self.make_pots(i, at);
         }
         if self.homes.strength[h] < HUT {
             return Do::Stuck;

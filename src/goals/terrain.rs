@@ -163,7 +163,7 @@ impl World {
     }
 
     /// Goes to tile t with free hands and digs there. None if it can't be dug.
-    fn dig_there(&mut self, i: usize, t: usize) -> Option<Do> {
+    pub(super) fn dig_there(&mut self, i: usize, t: usize) -> Option<Do> {
         if let Some(next) = self.free_hands_for_work(i) {
             return Some(next);
         }
@@ -178,7 +178,7 @@ impl World {
     }
 
     /// Puts its earth down on the nearest free tile that is none of these.
-    fn dump(&mut self, i: usize, not: &[usize]) -> Do {
+    pub(super) fn dump(&mut self, i: usize, not: &[usize]) -> Do {
         let here = self.ground(i);
         let (x, y) = self.map.grid.place(here);
         let free = |t: usize| {

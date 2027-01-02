@@ -95,7 +95,7 @@ impl World {
         self.sends_carriers && self.is_reaping(k)
     }
 
-    pub(super) fn is_reaping(&self, k: usize) -> bool {
+    pub(crate) fn is_reaping(&self, k: usize) -> bool {
         self.jobs.goal[k] == CARRY && self.jobs.good[k] == Good::Food as u8 && self.jobs.from[k] >= 0 && !self.jobs.turns[k]
     }
 
@@ -172,7 +172,7 @@ impl World {
                 let left = 1.0 - waits as f64 / ASKS_THE_BEST as f64;
                 // Where nobody knew the trade when it was offered, whoever has learned it since would never be asked.
                 let left = if self.news { left.max(0.0) } else { left };
-                self.jobs.taken[k] > 0 || a.practice[i][trade] >= (best - NEARLY_AS_GOOD) * left
+                self.jobs.taken[k] > 0 || a.practice[i][trade] >= (best - NEARLY_AS_GOOD) * left || self.better_ones_are_busy(i, self.jobs.village[k], trade)
             }
             // Who has kept things in order for long enough can learn a trade.
             Some(UPKEEP) if self.may_move_on(i) => best < 0.0 || waits >= ASKS_LEARNERS,
@@ -235,6 +235,7 @@ impl World {
         let home = self.home_on(t);
         let person = self.jobs.person[k];
         match self.jobs.goal[k] {
+            WALL if self.has_rings => self.ring_lacks(self.jobs.village[k] as usize) > 0,
             WALL => self.work_on(t).map_or(0.0, |k| self.works.wood[k] + self.works.stone[k]) + 1.0 <= MOST_WOOD,
             // A home for somebody is done when the hut stands; to mend it is theirs. The store can become a house.
             SETTLE if self.jobs.upkeep[k] => home.is_some_and(|h| self.wants_mending(h)) && (person < 0 || self.row_of(person).is_some()),
@@ -247,6 +248,7 @@ impl World {
             BURN_COAL => home.is_some_and(|h| self.is_sound(h, 1) && self.homes.smolders[h] <= 0 && self.kept_in(h, Good::Coal) < COAL_ROOM / 2.0),
             MAKE_DRUM => home.is_some_and(|h| self.wants_drum(h)),
             FIREWOOD => home.is_some_and(|h| self.homes.wood[h] + 2.0 <= WOODPILE),
+            COOPER if self.jobs.good[k] == Good::Clay as u8 => self.lacks_pots(self.jobs.village[k] as usize),
             COOPER => home.is_some_and(|h| self.homes.barrels[h] + 1.0 <= BARRELS && self.homes.strength[h] >= HUT),
             BURY_IN_BEAST => self.body_of(k).is_some_and(|b| self.bodies.by[b] >= 0 || self.can_be_laid_to_rest(b)),
             PLANT_TREES => self.wants_trees(t) || self.agents.job.iter().any(|&j| j == k as i32),
@@ -264,6 +266,7 @@ impl World {
                 seam => seam >= 0 && self.below.rock[seam as usize] >= FIRST_LODE,
             },
             SHORE_UP => self.below.doors.iter().any(|d| d.tile as usize == t && d.bare > 0),
+            LAY_TRACK if self.jobs.upkeep[k] => (0..self.lines.len()).any(|l| self.lines[l].village >= 0 && self.lines[l].mouth as usize == t && self.worn_track(l)),
             LAY_TRACK => self.below.doors.iter().any(|d| d.tile as usize == t && d.trail > 0),
             _ => true,
         }
@@ -322,7 +325,10 @@ impl World {
             return false;
         }
         let v = j.village[k];
-        if self.standing && self.row_of(j.by[k]).is_some_and(|by| !self.would_hire(by, i)) {
+        if self.leaves_to_others(i, k) && !self.is_called_to(i, k) && a.bidden[i] != j.number[k] {
+            return false;
+        }
+        if self.standing && self.row_of(j.by[k]).is_some_and(|by| !self.would_hire(by, i) && !self.is_taken_on(i, by, k)) {
             return false;
         }
         if a.owed[i] > 0.0 && a.owed_by[i] != v && !j.turns[k] {
@@ -391,7 +397,10 @@ impl World {
         }
         if self.set.has(VILLAGES) && self.pays > 0.0 && self.tick % COUNCIL_EVERY == 0 {
             (0..self.villages.len()).for_each(|v| self.see_to_village(v, self.pays));
-            (0..self.villages.len()).filter(|&v| self.villages.number[v] >= 0).collect::<Vec<_>>().into_iter().for_each(|v| self.send_miners(v));
+            (0..self.villages.len()).filter(|&v| self.villages.number[v] >= 0).collect::<Vec<_>>().into_iter().for_each(|v| {
+                self.send_miners(v);
+                self.send_healers(v);
+            });
         }
         for i in 0..self.agents.len() {
             let Some(k) = self.job_of(i).filter(|_| self.agents.energy[i] > 0.0 && self.agents.asleep[i] <= 0) else { continue };
@@ -552,7 +561,12 @@ impl World {
     /// Whoever has a trade and only wants to pass the time goes to work first, if there is any of its trade and it has not
     /// done its day's work. That is what it said yes to when it took up the trade.
     pub fn goes_to_work(&mut self, i: usize) -> bool {
-        if !matches!(self.agents.goal[i], IDLE | VISIT | EXPLORE) || self.agents.ordered[i] {
+        // Who looks after others does that before what can wait.
+        let waits = matches!(self.agents.goal[i], IDLE | VISIT | EXPLORE | TEND | HANDIWORK | WALL | MARK_LAND | PICK_UP | PLANT_TREES);
+        if waits && !self.agents.ordered[i] && self.agents.job[i] < 0 && self.serves_others(i, DONE) {
+            return true;
+        }
+        if !matches!(self.agents.goal[i], IDLE | VISIT | EXPLORE) && !self.rather_works(i) || self.agents.ordered[i] {
             return false;
         }
         let goes = self.trade_now(i).and_then(|trade| self.nearest_work(i, trade)).is_some_and(|k| {
@@ -580,6 +594,16 @@ impl World {
                 return true;
             }
             self.send_miners(v);
+            if self.agents.sent[i] {
+                return true;
+            }
+        }
+        // Nor have its healers: from one of the sick they go on to the next.
+        if let Some(v) = self.village_of(i).filter(|_| self.healers && self.trade(i) == Some(HEALCRAFT)) {
+            if self.eats_at_store(i, v) {
+                return true;
+            }
+            self.send_healers(v);
             if self.agents.sent[i] {
                 return true;
             }
@@ -659,8 +683,11 @@ impl World {
         let called = self.agents.called_for[i] >= 0;
         // Small chores close by are nothing to eat one's fill for.
         let enough = if called { CALLED_WORKS_FROM } else if trade == Some(UPKEEP) { FIT_TO_WORK } else { WELL_FED };
+        let day = if called { CALLED_WORKS } else { A_DAYS_WORK };
+        // But for whom the village feeds: see goals/services.rs.
+        let (enough, day) = if self.is_kept(i) { (enough.min(FED_BY_ALL), day.max(A_FULL_DAY)) } else { (enough, day) };
         let fed = (self.agents.energy[i] + self.agents.broth[i]) / self.agents.cap[i] >= enough;
-        trade.filter(|_| fed && self.agents.today[i] < if called { CALLED_WORKS } else { A_DAYS_WORK } && self.weary(i) < 0.7)
+        trade.filter(|_| fed && self.agents.today[i] < day && self.weary(i) < 0.7)
     }
 
     fn nearest_work(&self, i: usize, trade: usize) -> Option<usize> {

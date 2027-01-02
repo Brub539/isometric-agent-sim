@@ -1,10 +1,10 @@
-// How much a village takes on at each stage of its growth, among the settings of the world: the engine's table
-// (constants/stages.rs) and a way to change each number on the island as it lives.
+// How much a village may have, and what it takes to move on to the next stage, among the settings of the world: the engine's tables
+// (constants/earned.rs and constants/rise.rs) and a way to change each number on the island as it lives.
 
 import { el } from "./dom.js";
+import { GROWN_TO, OPENINGS } from "./names.js";
 
-/** By how many grown people live in a place, and what is counted there, in the order of the engine's table. */
-export const AT_SIZE = ["Under 8 grown people", "8 to 11", "12 to 24", "25 to 49", "50 to 99", "100 and more"];
+/** What there is a limit on, and what can raise one, in the order of the engine's tables. */
 export const COUNTED = [
   "Fields of six beds",
   "Homes",
@@ -16,27 +16,39 @@ export const COUNTED = [
   "Smithies",
   "Watchtowers",
 ];
+export const UPGRADES = [...OPENINGS, "Hall", "Stewards' room", "Storeroom", "Workshop", "Cellar", "Sleeping loft", "Tower", "Vault"];
+const START = UPGRADES.length;
+const CEILING = START + 1;
+const HOMES = 1; // what each room of the center adds stands in its own table
+/** What it takes to get to a stage, in the order of the engine's table (constants/rise.rs), and by how much a press changes it. */
+export const ASKED = ["Grown people", "Hall and its rooms", "Rooms of stone", "Upgrades it has, %"];
+const ASKS_BY = [1, 1, 1, 10];
+const ASKS_MOST = [999, 8, 8, 100];
 const MOST = 999;
 const by = (most) => (most < 20 ? 1 : most < 60 ? 5 : 10);
 
 export class Growing {
   /** A panel among the settings: see settings.js. `act`: more(...calls), ask(...call), build(call). */
   constructor(act) {
-    Object.assign(this, { act, box: el("div", { class: "limits" }), on: true, size: 2, changed: new Map() });
+    Object.assign(this, { act, box: el("div", { class: "limits" }), on: true, kind: 0, stage: 2, changed: new Map() });
     this.word = el("p", { role: "status" });
     this.off = el("button", { onclick: () => this.switch(!this.on) });
     this.usual = el("button", { onclick: () => this.reset() }, "Reset");
-    this.sizes = el("select", { "aria-label": "Size of the village", onchange: () => ((this.size = this.sizes.selectedIndex), this.show()) }, ...AT_SIZE.map((name, k) => el("option", {}, k ? `${name} grown people` : name)));
+    this.kinds = el("select", { "aria-label": "What there is a limit on", onchange: () => ((this.kind = this.kinds.selectedIndex), this.show()) }, ...COUNTED.map((name) => el("option", {}, name)));
+    this.stages = el("select", { "aria-label": "Stage of the village", onchange: () => ((this.stage = this.stages.selectedIndex + 1), this.show()) }, ...GROWN_TO.slice(1).map((name) => el("option", {}, `To become a ${name.toLowerCase()}`)));
     this.list = el("ul");
-    this.box.replaceChildren(el("div", { role: "group", "aria-label": "What a village takes on" }, this.off, this.usual), this.word, this.sizes, el("div", { class: "rows" }, this.list));
-    this.sizes.selectedIndex = this.size;
+    this.asked = el("ul");
+    this.box.replaceChildren(el("div", { role: "group", "aria-label": "What a village takes on" }, this.off, this.usual), this.word, this.kinds, el("div", { class: "rows" }, this.list), this.stages, el("div", { class: "rows" }, this.asked));
+    this.stages.selectedIndex = this.stage - 1;
   }
 
   look = async () => {
-    if (!(await this.act.more(["stages"]))) return;
-    const numbers = this.act.ask("stages");
-    if (!numbers) return;
-    this.table = AT_SIZE.map((_, s) => COUNTED.map((_, k) => [0, 1].map((now) => numbers[2 * (s * COUNTED.length + k) + now])));
+    if (!(await this.act.more(["earned"], ["stage_asks"]))) return;
+    const pairs = (numbers, rows, each) => rows.map((_, r) => Array.from({ length: each }, (_, k) => [0, 1].map((now) => numbers[2 * (r * each + k) + now])));
+    const [earned, asks] = [this.act.ask("earned"), this.act.ask("stage_asks")];
+    if (!earned || !asks) return;
+    this.earned = pairs(earned, COUNTED, CEILING + 1);
+    this.asks = pairs(asks, GROWN_TO, ASKED.length);
     this.show();
   };
 
@@ -44,25 +56,28 @@ export class Growing {
     this.off.textContent = this.on ? "Turn off" : "Turn on";
     this.off.setAttribute("aria-pressed", String(!this.on));
     this.usual.disabled = !this.changed.size;
-    this.word.textContent = this.on ? "Most for a village of this size" : "No limits";
-    this.list.replaceChildren(...this.table[this.size].map(([, most], k) => this.row(k, most)));
+    this.word.textContent = this.on ? "Only upgrades raise a limit" : "No limits";
+    const limits = this.earned[this.kind];
+    const adds = UPGRADES.map((name, k) => [name, k]).filter(([, k]) => limits[k].some(Boolean));
+    const line = (name, what) => this.row(name, limits[what][1], by, MOST, ["earn", this.kind, what]);
+    const homes = this.kind === HOMES ? [el("li", {}, "Each room of the hall adds some")] : [];
+    this.list.replaceChildren(...(this.kind === HOMES ? homes : [line("At the start", START), ...adds.map(([name, k]) => line(`${name} adds`, k))]), line("At most", CEILING));
+    this.asked.replaceChildren(...this.asks[this.stage].map(([, much], k) => this.row(ASKED[k], much, () => ASKS_BY[k], ASKS_MOST[k], ["stage_ask", this.stage, k])));
   }
 
-  row(k, most) {
-    const less = Math.max(0, most - by(most - 1));
-    const more = most + by(most);
-    const step = (to, sign, says) => el("button", { "aria-label": `${says}: ${COUNTED[k].toLowerCase()}`, disabled: this.on && to !== most && to <= MOST ? undefined : "", onclick: () => this.set(this.size, k, to) }, sign);
-    return el("li", {}, el("span", {}, COUNTED[k]), step(less, "−", "Fewer"), el("b", {}, this.on ? String(most) : "any"), step(more, "+", "More"));
+  row(name, much, by, most, call) {
+    const step = (to, sign, says) => el("button", { "aria-label": `${says}: ${name.toLowerCase()}`, disabled: this.on && to !== much && to <= most ? undefined : "", onclick: () => this.set(call, to) }, sign);
+    return el("li", {}, el("span", {}, name), step(Math.max(0, much - by(much - 1)), "−", "Fewer"), el("b", {}, String(much)), step(Math.min(most, much + by(much)), "+", "More"));
   }
 
-  async set(size, k, most) {
-    this.changed.set(`${size},${k}`, [size, k, most]);
-    await this.act.build(["stage_most", size, k, most]);
+  async set(call, much) {
+    this.changed.set(String(call), [...call, much]);
+    await this.act.build([...call, much]);
     await this.look();
   }
 
   async reset() {
-    for (const [size, k] of this.changed.values()) await this.act.build(["stage_most", size, k, this.table[size][k][0]]);
+    for (const [call, row, k] of this.changed.values()) await this.act.build([call, row, k, (call === "earn" ? this.earned : this.asks)[row][k][0]]);
     this.changed.clear();
     await this.look();
   }
@@ -75,8 +90,8 @@ export class Growing {
 
   /** On a new island everything is as it was set on the last. */
   again = async () => {
-    for (const line of this.changed.values()) await this.act.build(["stage_most", ...line]);
+    for (const line of this.changed.values()) await this.act.build(line);
     if (!this.on) await this.act.build(["staging", 0]);
-    if (this.table) await this.look();
+    if (this.earned) await this.look();
   };
 }

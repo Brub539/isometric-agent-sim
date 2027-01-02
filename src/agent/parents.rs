@@ -201,7 +201,8 @@ impl World {
         }
         if self.agents.water[i] < WATER_FULL && self.agents.water[m] > 0.3 {
             self.agents.water[i] = (self.agents.water[i] + 0.3).min(WATER_FULL);
-            self.agents.water[m] -= 0.3;
+            // A child drinks by its weight.
+            self.agents.water[m] -= if self.dries < 1.0 { 0.3 * (self.agents.mass[i] / self.agents.mass[m]).min(1.0) } else { 0.3 };
         }
     }
 }

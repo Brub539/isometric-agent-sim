@@ -66,7 +66,8 @@ impl World {
     fn frightened(&self, i: usize) -> bool {
         // Whoever was sent goes on until one is really close.
         let bold = if self.miners && self.agents.sent[i] { 1.0 } else { self.agents.bold[i] };
-        let reach = between(FRIGHT, bold).min(self.sight());
+        let own = between(FRIGHT, bold).min(self.sight());
+        let reach = if self.tick - self.agents.cried_at[i] < CRY_RINGS { own.max(HEARS_A_CRY) } else { own };
         // One that lies full in the grass, or that is after a deer, is no reason to drop what the village waits for.
         let held = self.is_held(i);
         let mut there = false;
@@ -123,7 +124,7 @@ impl World {
         // Whoever was sent to the mine stays at it, but for real danger.
         let (sent, duty) = (self.miners && a.sent[i], self.is_on_duty(i));
         let stays = sent || duty;
-        if a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays && !self.keeps_up(i) && !self.is_held(i) {
+        if a.attack[i] < 0 && a.hurt[i] > a.felt[i] + BLOW_FELT || a.harmed[i] >= 0 || a.robbed_by[i] >= 0 && a.vexed[i] && !stays && !self.keeps_up(i) && !self.is_held(i) {
             if sent && !self.is_below(i) {
                 self.beset(i);
             }
@@ -140,6 +141,11 @@ impl World {
         if matches!(a.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) || self.drives && (a.goal[i] == DRIVE && a.plan[i] != -1 || self.has_on_rope(i)) {
             let need = a.energy[i] < 0.3 * a.cap[i] || a.water[i] < 0.15 * WATER_FULL || a.hurt[i] > 0.35 || a.core[i] < CHILLED[1];
             return if need { Some(IN_NEED) } else { (self.cry(i) > 1).then_some(CALLED) };
+        }
+        // In an attack wounds and fright are weighed from one moment to the next: see attack/moves.rs.
+        if a.attack[i] >= 0 {
+            let need = a.energy[i] < 0.2 * a.cap[i] || a.water[i] < 0.15 * WATER_FULL || a.core[i] < CHILLED[1];
+            return need.then_some(IN_NEED);
         }
         // A chore is soon done, and half done it is no use to anybody: whoever keeps the village in order brings one to an end before
         // it eats or drinks, and looks up only at danger and at a child that cries hard.
@@ -176,18 +182,25 @@ impl World {
         let at_work = self.steady && self.is_at_work(i);
         let held = self.is_held(i);
         let digs = matches!(a.goal[i], MINE | SHORE_UP | LAY_TRACK);
-        let waits = |k: usize, new: u32| new == 1 && self.steady && (at_table && matches!(k, 0 | 1 | 3 | 5) || at_work && k == 5 || held && k == 3);
+        let steady = self.steady;
+        let waits = |k: usize, new: u32| new == 1 && steady && (at_table && matches!(k, 0 | 1 | 3 | 5) || at_work && k == 5 || held && k == 3);
         // Only thirst is heeded in time by whoever guards, or is still on the way: it kills within a day.
         // And whoever has coal or ore on its shoulder for the smithy brings it there first.
         let laden = duty && a.goal[i] == SMITH && a.load[i] >= 0.5 && (a.coal[i] || a.ore[i]);
         let thirsts = stays && !laden && (a.goal[i] == GUARD || !self.is_below(i));
+        // So does whoever has ore in its cart, out of the mine or to the store.
+        let brings = self.brings_a_cart(i);
         for k in 0..NEEDS {
             let (old, new) = (was >> (3 * k) & 7, now >> (3 * k) & 7);
             // Whoever was sent somewhere does not turn back at the first pang.
             if new > old && waits(k, new) {
                 continue;
             }
-            if new > old && (new > 1 || !(a.sent[i] || duty) || k == 1 && thirsts) {
+            if new > old && brings && new < 3 {
+                self.heads_out(i);
+                continue;
+            }
+            if new > old && (new > 1 || !(self.agents.sent[i] || duty) || k == 1 && thirsts) {
                 return Some(IN_NEED);
             }
             // What got better can get worse again.
@@ -198,7 +211,9 @@ impl World {
         // what it bears it brings where it goes before the night.
         let bears = held && matches!(self.agents.goal[i], CARRY | BRING_WATER);
         let hour = if bears { 0 } else if stays || held { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
-        if hour != 0 && !laden {
+        if hour != 0 && brings {
+            self.heads_out(i);
+        } else if hour != 0 && !laden {
             return Some(NEW_HOUR);
         }
         if (self.tick + i as i32) % LOOKS_UP == 0 && !self.is_below(i) {
@@ -256,15 +271,18 @@ impl World {
         let long = between(PATIENCE, a.patient[i]);
         let long = match a.goal[i] {
             NAP => return i32::MAX,
+            // Whoever has a load for the wall of its village on its shoulder brings it there.
+            WALL if a.load[i] >= RING_BEGUN && a.goal_at[i] >= 0 && self.raises_ring(i, a.goal_at[i] as usize) => return i32::MAX,
             MINE | SHORE_UP | LAY_TRACK if a.job[i] >= 0 || a.sent[i] => return i32::MAX,
             GUARD if self.miners && a.sent[i] => return i32::MAX,
+            VISIT if self.is_healing(i) => return i32::MAX,
             _ if self.is_on_duty(i) => return i32::MAX,
             IDLE | VISIT => long * LINGERS,
             ATTACK | RAID => long * FIGHTS_ON,
             // Who is hired walks to the work and back again before asking whether to go on.
             // And who works for the village for as long as it takes, unless nothing comes of it at all.
             _ if self.is_held(i) => long * HELD_STAYS,
-            _ if a.job[i] >= 0 || self.has_chores && a.chore[i] >= 0 && self.at_chore(i) => long * HIRED_STAYS,
+            _ if a.job[i] >= 0 || a.serves[i] || self.has_chores && a.chore[i] >= 0 && self.at_chore(i) => long * HIRED_STAYS,
             _ => long,
         };
         long as i32

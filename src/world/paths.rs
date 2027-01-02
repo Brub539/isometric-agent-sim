@@ -587,7 +587,7 @@ impl World {
         for a in 0..AROUND {
             let Some(n) = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]) else { continue };
             let before = self.paths.past[n];
-            let nobody = Who::Kin(-2, -2);
+            let nobody = Who::Kin(-2, -2, -2);
             let new = |a: usize| if a == 0 { NO_WAY } else { self.step_cost(n, a, nobody) };
             let costs = std::array::from_fn(new);
             if costs == before {
@@ -659,7 +659,9 @@ impl World {
         let here = cell(x - gx, y - gy);
         let before = kept.len();
         let open = self.known(kept, (there, 0), here, &[], None).from(here);
-        let who = Who::Kin(self.agents.line[i], self.agents.home[i]);
+        // Without walls around the centers it is as it was before: nobody knew of a gate of the village from afar.
+        let of = if self.has_rings { self.agents.village[i] } else { -2 };
+        let who = Who::Kin(self.agents.line[i], self.agents.home[i], of);
         let (mut keys, mut mine, mut shorter) = (0, vec![], false);
         for &(k, dx, dy) in &paths.doors {
             if (dx - gx).abs() > REACH || (dy - gy).abs() > REACH {

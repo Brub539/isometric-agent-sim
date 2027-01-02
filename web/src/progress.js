@@ -7,11 +7,12 @@ import { ADULT, GOODS, MASTER, TRADES } from "./names.js";
 import { houseOf, owner } from "./owners.js";
 import { CELLAR, HALL, STOREROOM, WATCH, WORKSHOP } from "./parts.js";
 import { BUILDINGS } from "./pieces.js";
+import { lacksOf, limits } from "./village.js";
 
 /** How a place stands: nobody has it in this world yet, something it needs is missing, it can be begun, some of it stands, it was
  * there once, it is there. And what a village can no longer choose, once the engine knows of that. */
 export const [LATER, LOCKED, OPEN, BEGUN, LOST, HAS, CLOSED] = Array(7).keys();
-/** Grown people from which on a village is of each size, as in the engine's constants/stages.rs. */
+/** Grown people that each stage of a village asks for, as in the engine's constants/rise.rs. */
 export const SIZES = [0, 8, 12, 25, 50, 100];
 const TAKES_UP = 0.3; // practice from which on somebody can have it for a trade, as BY_THE_WAY in the engine
 const TRIED = 0.05; // and from which on somebody is a beginner
@@ -22,16 +23,17 @@ const [A_HUT, A_HOUSE, A_PEN, A_PLOW, A_BOAT, A_WALL, A_STORE] = [0, 1, 4, 5, 6,
 const CORE = { 12: 7, 13: 9, 14: 10, 15: 11 }; // core buildings, and their numbers in the table of sizes
 const ROOMS = { 17: HALL, 18: STOREROOM, 19: WORKSHOP, 20: CELLAR, 21: WATCH }; // and the rooms of a village center
 /** What planners choose, as in the engine's constants/planners.rs: the rows that each choice opens. */
-const OPENS = [[12], [13, 14, 32], [7, 38], [15, 41], [5, 39], [1, 31]];
+const OPENS = [[12], [13, 14, 32], [7, 38], [15, 41], [5, 39], [1, 31], [], [54], [], [], [], []];
 const KINDS = 5; // parts of a boat
 
 /** The trade of row k by its number in the engine, or -1 where nobody can have it for one. */
 export const tradeOf = (k) => TRADES.indexOf(ALL[k].name.toLowerCase());
 
-/** Which size a village of so many grown people has, from 0, and from how many on it has the next. */
-export function sizeOf(grown) {
-  const size = SIZES.findLastIndex((from) => grown >= from);
-  return { size, grows: SIZES[size + 1] };
+/** At which stage a village is, from 0, how many grown people the next one asks for, what else it lacks for that, and how much of
+ * each kind it may have. Without a store people are a camp. */
+function stage(now, v) {
+  const size = v >= 0 ? (now.villages.stage?.[v] ?? 0) : 0;
+  return { size, grows: SIZES[size + 1], lacks: v >= 0 && now.villages.lacks && size + 1 < SIZES.length ? lacksOf(now, v) : [], limits: v >= 0 && now.villages.has ? limits(now, v) : [] };
 }
 
 /** Who belongs to a group, and what they have begun. */
@@ -142,7 +144,7 @@ export function progress({ rows, marks, grown, now, group, village, counted, mor
   const plan = planned.find((k) => k < BUILDINGS && ![HAS, LATER].includes(all[k].state));
   const wanted = more.saving ?? plan ?? next(branches.flatMap(({ places }) => places), all, counted);
   if (plan !== undefined) branches[PLACES[plan].b].next = plan;
-  return { all, branches, next: wanted, planned: wanted === plan ? plan : undefined, ...sizeOf(grown), grown, points: more.points, slots: more.slots };
+  return { all, branches, next: wanted, planned: wanted === plan ? plan : undefined, ...stage(now, people.v), grown, points: more.points, slots: more.slots };
 }
 
 /** Does some of building k stand? People around a store are no part of it. */

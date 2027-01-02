@@ -45,7 +45,7 @@ impl World {
 
     /// The pen of i's family.
     pub fn pen_of(&self, i: usize) -> Option<usize> {
-        self.pens.iter().position(|p| p.house >= 0 && p.house == self.agents.house[i])
+        self.pens.iter().position(|p| p.house >= 0 && p.house == self.farm_house(i))
     }
 
     /// The pen whose fence i is at: the one that it mends for its village, or that of its family.
@@ -143,7 +143,7 @@ impl World {
     /// Lays out a pen for the family of i near its home, where there is most grass and nobody's field, door or
     /// land is in the way. Nothing stands there yet.
     pub fn lay_out_pen(&mut self, i: usize) -> Option<usize> {
-        let home = usize::try_from(self.agents.home[i]).ok()?;
+        let home = usize::try_from(self.farm_home(i)).ok()?;
         let h = self.home_on(home)?;
         if self.homes.no_pen[h] > self.tick {
             return None;
@@ -153,7 +153,7 @@ impl World {
             return None;
         };
         let (hx, hy) = self.map.grid.place(home);
-        let mut pen = Pen { plot, gate: 0, house: self.agents.house[i] };
+        let mut pen = Pen { plot, gate: 0, house: self.farm_house(i) };
         // The gate looks home.
         let far = |&(x, y): &(i32, i32)| (x - hx).pow(2) + (y - hy).pow(2);
         let (gx, gy) = plot.squares().filter(|&s| pen.on_fence(s)).min_by_key(far)?;
@@ -420,7 +420,7 @@ impl World {
     // ---- Whose they are ----
 
     pub fn is_our_animal(&self, i: usize, a: usize) -> bool {
-        self.animals.owner[a] >= 0 && self.animals.owner[a] == self.agents.house[i]
+        self.animals.owner[a] >= 0 && self.animals.owner[a] == self.farm_house(i)
     }
 
     /// i lays hands on an animal of others. Those of them who see it think less of i, as of any thief.
@@ -451,7 +451,7 @@ impl World {
 
     /// The animals of i's family around its home.
     pub fn herd_at_home(&self, i: usize) -> Vec<usize> {
-        let Ok(home) = usize::try_from(self.agents.home[i]) else { return vec![] };
+        let Ok(home) = usize::try_from(self.farm_home(i)) else { return vec![] };
         let (x, y) = self.map.grid.centre(home);
         let mut all = vec![];
         self.game_near.each(x, y, HERD_REACH, |a| {

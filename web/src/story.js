@@ -3,7 +3,7 @@
 
 import { family, person, village } from "./calling.js";
 import { el, ready, theme } from "./dom.js";
-import { ANIMALS, DAY, TROUBLES, YEAR } from "./names.js";
+import { ANIMALS, DAY, GROWN_TO, TROUBLES, YEAR } from "./names.js";
 import { css, rgb } from "./theme.js";
 import { WANTS_IT } from "./village.js";
 
@@ -54,6 +54,8 @@ const WHAT = {
   Chose: { big: true, says: ([who, way, why]) => `${person(who)} chose ${WANTS_IT[way]}: ${TROUBLES[why % 100]}` },
   PlanWorks: { big: true, says: ([who, way]) => `Now they have ${WANTS_IT[way]}` },
   LostSeat: { big: false, says: ([who]) => `${person(who)} lost their seat: too little done` },
+  MovedOn: { big: true, says: ([stage]) => `Became a ${GROWN_TO[stage].toLowerCase()}` },
+  FellBack: { big: true, says: ([stage]) => `Shrank to a ${GROWN_TO[stage].toLowerCase()}` },
 };
 const KINDS = Object.entries(WHAT);
 const LINE = 7; // numbers

@@ -6,7 +6,6 @@ use super::senses::Senses;
 use crate::constants::*;
 use crate::simulation::World;
 use crate::world::animals::{CHASING, FLEEING, TURNED};
-use crate::world::owners::Whose;
 use crate::world::Kind;
 
 fn flag(b: bool) -> f32 {
@@ -219,7 +218,7 @@ impl World {
             self.leave_carcass(a);
             let foul = if self.animals.sick[a] > 0 { 1.0 } else { 0.0 };
             let meat = Food { look: MEAT, amount, toxin: 0.0, bitter: 0.0, dry: 0.0, foul };
-            self.lay_for(self.animal_tile(a), meat, Whose::House(self.agents.house[i]));
+            self.lay_for(self.animal_tile(a), meat, self.kill_of(i));
             self.note(if ours { Kind::Slaughtered } else { Kind::Hunted }, self.agents.uid[i], -1, self.animal_tile(a));
             self.may_leave_horn(i, a);
         } else if self.set.has(WEAPONS)

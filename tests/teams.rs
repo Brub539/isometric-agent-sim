@@ -15,7 +15,7 @@ const WIDE: i32 = 26;
 const DEEP: i32 = 16;
 
 /// Level grass, and nobody around but i, who has a home at one end of it and feels well.
-fn meadow() -> (World, usize, impl Fn(i32, i32) -> usize) {
+pub fn meadow() -> (World, usize, impl Fn(i32, i32) -> usize) {
     let mut w = World::new(Settings { w: 64, h: 64, founders: 8, parts: EVERY_PART & !NATURE }, 5);
     w.set_chain(true);
     let (x0, y0) = (18, 24);
@@ -85,7 +85,7 @@ fn animal(w: &mut World, t: usize) -> usize {
 }
 
 /// One of the cattle that has learnt to work, beside the home of i, with a plow and a sledge.
-fn team(w: &mut World, i: usize) -> (usize, usize) {
+pub fn team(w: &mut World, i: usize) -> (usize, usize) {
     let yard = w.beside_home(w.agents.home[i] as usize);
     let a = animal(w, yard);
     (w.animals.owner[a], w.animals.taught[a], w.animals.calm[a]) = (w.agents.house[i], 1.0, 1.0);
@@ -463,7 +463,7 @@ fn an_ox_is_taught_by_whoever_of_the_family_has_a_hand_free() {
     // One of them is enough.
     w.tick += 200;
     w.run_chores();
-    assert!(w.left_work.is_empty());
+    assert!(w.left_work.iter().all(|l| l.goal != BREAK_IN));
 }
 
 /// A field of ripe grain of ten by four with its corner at (x, y).

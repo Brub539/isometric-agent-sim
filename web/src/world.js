@@ -3,6 +3,7 @@
 
 import { plansOf } from "./drives.js";
 import { CELLAR, centersOf, middle, placed } from "./parts.js";
+import { tracksOf } from "./tracks.js";
 import { Fleet } from "./boats.js";
 import { Camera } from "./camera.js";
 import { CENTER, GRANARY, PIT, TOWER, core, cores, platform } from "./cores.js";
@@ -50,7 +51,7 @@ const FOLLOWED = Object.entries({
 });
 /** What only some worlds have. */
 const PERHAPS = Object.entries({
-  ...table("agents", "spear bow shield arrows facing nocks drawn climbed climbs_to climbs_for rungs_at bucket pail load rock ore cut iron aims shoot earth"),
+  ...table("agents", "spear bow shield arrows facing nocks drawn climbed climbs_to climbs_for rungs_at bucket pail pack pack_food skin load rock ore cut iron aims shoot earth"),
   ...table("agents", "milked pick cart lode face"),
   below: "agents.below",
   inward: "agents.steps_in",
@@ -80,6 +81,8 @@ const PERHAPS = Object.entries({
   ...table("agents", "named dreaded master learns talks_with talked_at told_of told gift called_for"),
   stores: "homes.village",
   kettle: "homes.kettle",
+  pot: "homes.pot",
+  herbs_kept: "homes.herbs",
   pile_whose: "tiles.pile_whose",
   beams: "homes.timber",
   ...table("agents", "sick bears"),
@@ -98,8 +101,8 @@ const SETTLES = 0.2; // seconds between two times that changed ground is taken o
 const LONG = 64; // ticks between two looks from which on nobody is followed from one to the other
 const ARMS = "tile spear bow shield arrows whose horn".split(" "); // those on the ground
 const BUCKETS = "tile sound water whose".split(" "); // those that stand about
-const WORKS = "tile wood stone gate door struck house rails".split(" ");
-const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why side_ended side_done".split(" ");
+const WORKS = "tile wood stone gate door struck house rails village".split(" ");
+const VILLAGES = "number tile since planner debts people grown keep brought shared paid robbed feeds ways chose plan lore seats heir why side_ended side_done stage lacks has may_have".split(" ");
 const JOBS = "number village goal tile person by_day pay offers parts taken done failed turns good upkeep".split(" ");
 const BOATS = "number x y bow_x bow_y parts begun sound water tied whose crew rowers speed wood stone ore food look barrels cured whole lots lines_were landed landed_at".split(" ");
 const SHOALS = "x y kind fresh fish full".split(" ");
@@ -120,7 +123,7 @@ const PLACES = Object.entries({ fire: "tiles.fire", blaze: "tiles.blaze", pile: 
 /** All that a look asks of the engine: lists and calls, and after how many ticks it asks for them again, or
  * which number of the engine has to change before it does. */
 export const WANTS = [
-  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("buckets", BUCKETS), ...columns("sites", SITES), ...columns("teams", TEAMS), ...columns("villages", VILLAGES), ...columns("jobs", JOBS), ...columns("bodies", BODIES), ...columns("boats", BOATS), ...columns("shoals", SHOALS), ...columns("holes", HOLES)], calls: ["goals", "events", "wares", "plans", "centers"], filled: PLACES.map(([, theirs]) => theirs) },
+  { every: 1, lists: ["tick", "turns", ...named(false), ...columns("works", WORKS), ...columns("arms", ARMS), ...columns("buckets", BUCKETS), ...columns("sites", SITES), ...columns("teams", TEAMS), ...columns("villages", VILLAGES), ...columns("jobs", JOBS), ...columns("bodies", BODIES), ...columns("boats", BOATS), ...columns("shoals", SHOALS), ...columns("holes", HOLES)], calls: ["goals", "events", "wares", "plans", "centers", "tracks"], filled: PLACES.map(([, theirs]) => theirs) },
   { every: SELDOM, lists: [...named(true), "map.kind"], calls: [] },
   { every: BELONGS, lists: [], calls: ["territory"] },
   { when: "below.news", lists: columns("below", BELOW), calls: [] }, // somebody has dug
@@ -205,6 +208,7 @@ export class WorldView {
     const wares = this.engine.ask("wares") ?? [];
     for (let k = 0; k < wares.length; k += 5) now.wares.set(wares[k], { wood: wares[k + 1], coal: wares[k + 2], blades: wares[k + 3], points: wares[k + 4] });
     now.plans = plansOf(this.engine.ask("plans"));
+    now.lines = tracksOf(this.engine.ask("tracks"));
     this.cores = cores(now);
     now.centers = centersOf(this.engine.ask("centers"));
     this.towers = new Set(this.cores.filter(({ what, done }) => what === TOWER && done >= 1).flatMap((site) => squares(site, this.land.width)));

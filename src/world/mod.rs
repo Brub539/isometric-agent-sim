@@ -1,7 +1,7 @@
 //! The island: land, water, weather, plants and animals.
 
 use crate::columns::table;
-use crate::constants::{BOAT_KINDS, GOALS, LOTS, N_PLANNERS, NOBODY, ON_A_RACK};
+use crate::constants::{BOAT_KINDS, GOALS, LOTS, N_PLANNERS, NOBODY, ON_A_RACK, STAGE_KINDS};
 
 pub mod alarms;
 pub mod animals;
@@ -21,6 +21,7 @@ pub mod center;
 pub mod cores;
 pub mod council;
 pub mod currents;
+pub mod ditches;
 pub mod doors;
 pub mod fish;
 pub mod floods;
@@ -47,21 +48,27 @@ pub mod jobs;
 pub mod layout;
 pub mod limits;
 pub mod migrations;
+pub mod muck;
 pub mod ladders;
 pub mod levelling;
 mod lifts;
 pub mod mines;
 pub mod owners;
+mod packs;
 pub mod passage;
 pub mod paths;
 pub mod pens;
 pub mod pits;
 pub mod plan;
 pub mod planners;
+pub mod rise;
 pub mod plants;
 pub mod posts;
 pub mod plots;
+pub mod pots;
+pub mod healers;
 pub mod relief;
+pub mod ring;
 mod quakes;
 pub mod salt;
 pub mod rivers;
@@ -79,6 +86,7 @@ pub mod drives;
 pub mod teams;
 pub mod terrain;
 pub mod tides;
+pub mod tracks;
 pub mod trees;
 pub mod upkeep;
 pub mod village;
@@ -140,6 +148,8 @@ table! {
         old: f64 = 0.0,
         /// How much wood lies here from trees that fell by themselves, in the measure of `trees`.
         fallen: f64 = 0.0,
+        /// The tick until which the stumps of trees that were cut here put out shoots.
+        stumps: i32 = 0,
         /// How loose people have worked the ground, from 0 to 1.
         tilled: f64 = 0.0,
         /// How bare feet have trodden the ground, from 0 to 1.
@@ -168,6 +178,8 @@ table! {
         heap_cut: f64 = 0.0,
         /// Whose the loads are that lie here, see `Whose::code`: of whoever put down the last.
         heap_whose: i32 = 0,
+        /// How sound the track for carts is that lies here, from 0 to 1. Just above 0 it is only marked out.
+        rails: f64 = 0.0,
     }
 }
 
@@ -212,6 +224,9 @@ table! {
         salt: f64 = 0.0,
         /// A copper kettle on the hearth, from 1 when it is new down to 0 when there is none.
         kettle: f64 = 0.0,
+        /// The same for a pot of clay; and doses of herbs that a healer left here.
+        pot: f64 = 0.0,
+        herbs: f64 = 0.0,
         /// Firewood by the wall, in loads.
         wood: f64 = 0.0,
         /// Loads of wood and of stone in the walls of a house, HOUSE_LOADS together when it is done.
@@ -354,6 +369,9 @@ table! {
         /// Those that came to nothing, and how often the work of the present one had been done when it began.
         in_vain: u32 = 0,
         plan_had: f32 = 0.0,
+        /// Dung that its people have brought to beds, and buckets of water.
+        dunged: f32 = 0.0,
+        watered: f32 = 0.0,
         /// How many of its people were hungry when it made that choice, and since when it is done with it.
         hungry_then: f32 = 0.0,
         plan_ended: i32 = -100000,
@@ -373,6 +391,14 @@ table! {
         side_done: [f32; N_PLANNERS] = [0.0; N_PLANNERS],
         /// What the last choice came from: the trouble, and then what made the difference, see world/judge.rs.
         why: [i32; 3] = [-1; 3],
+        /// Its stage, a row of constants/rise.rs, and since when it has had far too few people for that, or -1.
+        stage: i32 = 0,
+        few_since: i32 = -1,
+        /// How many of each kind of STAGE_KINDS it has, fields in beds, and how many it may have by what it has unlocked.
+        has: [i32; STAGE_KINDS] = [0; STAGE_KINDS],
+        may_have: [i32; STAGE_KINDS] = [0; STAGE_KINDS],
+        /// What it lacks for the next stage: grown people, rooms, rooms of stone and upgrades.
+        lacks: [i32; crate::constants::N_ASKS] = [0; crate::constants::N_ASKS],
     }
 }
 
@@ -615,8 +641,14 @@ pub enum Kind {
     PlanDone,
     PlanFailed,
     Called,
+    /// A healer has treated somebody, `whom`. Somebody has baked pots, for `whom` homes.
+    Treated,
+    Potted,
     /// A planner lost its seat, since too little was done on its side: who, and which side.
     Replaced,
+    /// A village moved on to its next stage, or fell back by one: `who` runs it, and `whom` is its stage now.
+    MovedOn,
+    FellBack,
 }
 
 table! {
@@ -676,6 +708,8 @@ table! {
         pause: i32 = 0,
         /// Whom it runs after or from: a forager's row, or -2 - the row of an animal.
         prey: i32 = -1,
+        /// The way that it runs when it charges, in radians, or 9.
+        line: f64 = 9.0,
         heading: u8 = 1,
         /// How used to people it is, from 0 to 1.
         calm: f64 = 0.0,

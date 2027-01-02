@@ -40,6 +40,7 @@ import { Plots } from "./plots.js";
 import { Rain } from "./rain.js";
 import { Talk } from "./talk.js";
 import { Teams } from "./teams.js";
+import { Tracks } from "./tracks.js";
 import { Terrain } from "./terrain.js";
 import { Trees } from "./trees.js";
 import { Reeds } from "./reeds.js";
@@ -80,7 +81,7 @@ export class Scene {
     this.plumes = new Plumes(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Tracks, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.sounds = new Sounds(gl);
     this.dead = new Bodies(gl);

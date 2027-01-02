@@ -59,7 +59,7 @@ impl World {
             let closer = d2 < reach2 && found.is_none_or(|best| (d2, b) < best);
             let fits = if hunting { self.eats(self.animals.kind[a], b) } else { self.animals.kind[b] == HUNTER };
             // Wolves don't dare go near a fire, or a group of people who are awake.
-            let there = closer && fits && self.animals.food[b] > 0.0 && b != a && !(hunting && (self.is_hidden(b, d2) || self.circle.on && self.is_guarded(b)));
+            let there = closer && fits && self.animals.food[b] > 0.0 && b != a && !(hunting && (self.is_hidden(b, d2) || self.circle.on && (self.is_guarded(b) || self.pack_watches(b))));
             if there && !(d2 > COVER_SIGHT * COVER_SIGHT && self.lies_low(b)) {
                 found = Some((d2, b));
             }

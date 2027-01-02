@@ -27,7 +27,7 @@ impl World {
             + GUT_UPKEEP * genes[DIET]
             + IMMUNE_UPKEEP * genes[RESISTANCE];
         let fever = if self.agents.sick[i] > 0 { FEVER } else { 0.0 };
-        BASAL_COST * root * root.sqrt() * (1.0 + upkeep + fever + self.agents.thinking[i])
+        self.burns * BASAL_COST * root * root.sqrt() * (1.0 + upkeep + fever + self.agents.thinking[i])
     }
 
     /// Air temperature as it feels to i on tile t.
@@ -169,7 +169,7 @@ impl World {
             extra = need.min(SHIVER);
             core -= CHILLING * (need - extra);
         } else if air > low + COMFORT {
-            self.agents.water[i] -= SWEAT * (air - low - COMFORT);
+            self.agents.water[i] -= self.dries * SWEAT * (air - low - COMFORT);
             // Heat tires whoever is awake in it.
             if self.agents.asleep[i] <= 0 {
                 let more = WEARYING * (air - low - COMFORT) / 10.0;
@@ -195,6 +195,23 @@ impl World {
         self.agents.broth[i] -= energy;
         self.agents.eaten[i] += energy;
         energy
+    }
+
+    /// What act a costs i on top of `work`, which is the same for all work, and how it tires.
+    pub fn toil(&mut self, i: usize, a: u8, work: f64) -> f64 {
+        if !self.toils || work <= 0.0 {
+            return 0.0;
+        }
+        let hard = match a {
+            FARM | BUILD | LAY | PROP | SHORE | RAIL | INTER | SET_RAIL | MOW | SET_TREE => FIELD_WORK,
+            HEW | DIG | CUT_HOLE => HEAVY_WORK,
+            CUT => ROCK_WORK,
+            _ => return 0.0,
+        };
+        if hard == HEAVY_WORK {
+            self.agents.tired[i] = (self.agents.tired[i] + TIRING).min(1.0);
+        }
+        (hard * WORK_COST - work).max(0.0)
     }
 
     /// Everything a body does on its own in one tick. Returns why it died, or LIVING.
@@ -223,6 +240,7 @@ impl World {
         cost -= self.digest(i);
         self.agents.energy[i] = (self.agents.energy[i] - cost).min(self.agents.cap[i]);
         self.nurse(i);
+        self.has_lunch(i);
         self.suffer(i)
     }
 
@@ -230,7 +248,7 @@ impl World {
     fn suffer(&mut self, i: usize) -> u8 {
         let (mut harm, mut why) = (0.0, LIVING);
         if self.set.has(THIRSTY) {
-            self.agents.water[i] -= WATER_LOSS;
+            self.agents.water[i] -= self.dries * WATER_LOSS;
             if self.agents.water[i] < 0.0 {
                 self.agents.water[i] = 0.0;
                 (harm, why) = (PARCHED, THIRST);
@@ -242,14 +260,15 @@ impl World {
             (harm, why) = (harm + 0.004 * (COLD_CORE - self.agents.core[i]), EXPOSURE);
         }
         let poison = self.agents.poison[i];
+        let cared = if self.tick < self.agents.cared_until[i] { self.agents.cared[i] } else { 0.0 };
         if poison > 0.0 {
-            (harm, why) = (harm + POISON_HARM * poison, POISONED);
+            (harm, why) = (harm + POISON_HARM * poison * (1.0 - cared), POISONED);
             self.agents.energy[i] -= POISON_COST * poison;
-            self.agents.poison[i] = (poison - POISON_OUT).max(0.0);
+            self.agents.poison[i] = (poison - POISON_OUT * (1.0 + CARE_CLEARS * cared)).max(0.0);
         }
         if self.agents.sick[i] > 0 {
             let resistance = 1.0 - 0.8 * self.agents.genes[i][RESISTANCE];
-            (harm, why) = (harm + SICK_HARM * resistance * self.agents.fever[i], ILLNESS);
+            (harm, why) = (harm + SICK_HARM * resistance * self.agents.fever[i] * (1.0 - cared), ILLNESS);
             self.agents.sick[i] -= 1;
             if self.agents.sick[i] == 0 {
                 self.agents.immune[i] = IMMUNE_FOR;

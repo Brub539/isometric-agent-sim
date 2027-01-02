@@ -2,7 +2,6 @@
 //! them: roofs come down, water breaks in, the air grows bad.
 
 use super::*;
-use crate::world::owners::Whose;
 use crate::world::Kind;
 
 /// In `agents.face`: the way out of the block that one stands in.
@@ -84,6 +83,7 @@ impl World {
             self.agents.steps_in[i] = 0.0;
             self.agents.face[i] = -1;
             self.agents.below[i] = face;
+            self.cart_comes_along(i, from, face);
             if from < 0 {
                 self.below.inside += 1;
             } else if self.agents.lode[i] > 0 && self.agents.load[i] > 0.0 {
@@ -109,12 +109,21 @@ impl World {
 
     /// i stands in the open again, wherever that is. What was in its cart stays by the entrance.
     fn come_out(&mut self, i: usize, tile: usize) {
+        self.cart_comes_along(i, self.agents.below[i], -1);
         (self.agents.x[i], self.agents.y[i]) = self.map.grid.centre(tile);
         self.leave_below(i);
         if !matches!(self.agents.goal[i], BURY | BURY_IN_BEAST | CARRY_OFF) {
             self.set_down(i);
         }
         let (some, lode) = (std::mem::take(&mut self.agents.cart[i]), self.agents.lode[i]);
+        let rolled = self.cart_of(i).filter(|&k| self.lines[k].cart.cell < 0).map_or(0.0, |k| self.lines[k].cart.load);
+        let borne = if lode > 0 { self.agents.load[i] } else { 0.0 };
+        if rolled + borne > 0.0 {
+            self.comes_out_with(i, tile, rolled + borne);
+        }
+        if let Some(k) = self.cart_of(i) {
+            self.empty_at_mouth(k);
+        }
         if some > 0.0 && lode > 0 {
             self.lay_ore(lode, tile, some, self.whose_ore(i));
         }
@@ -327,6 +336,30 @@ impl World {
         true
     }
 
+    /// The same to the entrance on this tile: can a cart get out there?
+    pub(crate) fn rails_lead_out(&self, c: usize, mouth: usize) -> bool {
+        let b = &self.below;
+        let mut at = c;
+        loop {
+            if b.done[at] & RAILS == 0 || b.out[at] == SHUT_IN {
+                return false;
+            }
+            if b.out[at] == 0 {
+                return b.opens_to(&self.map, at) == Some(mouth);
+            }
+            let mut next = at;
+            b.around(at, |d, _| {
+                if b.out[d] < b.out[at] && next == at && b.done[d] & RAILS > 0 {
+                    next = d;
+                }
+            });
+            if next == at {
+                return false;
+            }
+            at = next;
+        }
+    }
+
     /// Now and then a roof that nothing holds comes down, on whoever is under it. Close under the grass that takes
     /// what is built there along.
     pub(crate) fn settle_mines(&mut self) {
@@ -411,6 +444,9 @@ impl World {
 
     /// Lifts a load off what lies at an entrance, or puts by at home what i carries of coal, salt, clay or treasure.
     pub(crate) fn handle_ore(&mut self, i: usize) -> f64 {
+        if let Some(cost) = self.handle_cart(i) {
+            return cost;
+        }
         let t = self.tile(i);
         let lode = self.agents.lode[i];
         let digs = self.miners && matches!(self.agents.goal[i], MINE | SHORE_UP | LAY_TRACK) && self.agents.seam[i] > -2;
@@ -448,7 +484,8 @@ impl World {
             return WORK_COST;
         }
         // Where it is full inside it is handed in at the door.
-        let store = self.works_for(i).and_then(|v| self.storehouse(v)).map(|h| self.homes.tile[h] as i32);
+        let for_whom = self.works_for(i).or_else(|| self.village_of(i).filter(|_| self.needs_smithy(i)));
+        let store = for_whom.and_then(|v| self.storehouse(v)).map(|h| self.homes.tile[h] as i32);
         let own = usize::try_from(store.unwrap_or(self.agents.home[i])).ok().filter(|&h| self.is_beside(t, h));
         let smithy = || {
             let h = self.village_of(i).filter(|_| self.ironwork && lode == IRONSTONE).and_then(|v| self.core_of(v, 2))?;
@@ -457,16 +494,7 @@ impl World {
         let there = self.home_on(t).filter(|&h| self.belongs(i, h)).or_else(smithy).or_else(|| own.and_then(|h| self.home_on(h)));
         let Some(h) = there.filter(|_| lode > 0) else { return 0.0 };
         let some = self.agents.load[i];
-        if lode == COAL {
-            // It burns in the hearth, and some is put by for the forge.
-            self.homes.wood[h] = (self.homes.wood[h] + COAL_WOOD * some).min(WOODPILE);
-        }
-        if lode == CLAY {
-            // It is burnt into pots in the hearth, which do as barrels.
-            self.homes.barrels[h] = (self.homes.barrels[h] + POTS * some).min(BARRELS);
-        } else {
-            self.lay_ore(lode, self.homes.tile[h] as usize, some, Whose::Nobody);
-        }
+        self.stow_ore(h, lode, some);
         let a = &mut self.agents;
         (a.load[i], a.ore[i], a.lode[i], a.load_whose[i], a.worked[i]) = (0.0, false, 0, 0, true);
         self.note(Kind::Hauled, self.agents.uid[i], lode as i32, t);

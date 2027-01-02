@@ -62,7 +62,8 @@ impl World {
 
     /// The level of village v, from 1.
     pub fn level_of(&self, v: usize) -> usize {
-        KNOWS_FOR.iter().filter(|&&from| self.villages.lore[v] >= from).count()
+        let levels = if self.is_there(DUNG_WAY) { &KNOWS_FOR[..] } else { &KNEW_FOR[..] };
+        levels.iter().filter(|&&from| self.villages.lore[v] >= from).count()
     }
 
     /// Once a tick: what people go through, see, and pass on.
@@ -115,7 +116,7 @@ impl World {
         now[T_FIRES] =
             self.blazes.iter().any(|&b| self.apart(self.tile(i), b as usize) <= NOTICES * NOTICES);
         now[T_ROOFS] = a.age[i] >= ADULT && home.is_none_or(|t| self.roof(t) < HUT);
-        now[T_SICK] = a.sick[i] > 0;
+        now[T_SICK] = a.sick[i] > 0 || (self.pots || self.healers) && a.poison[i] > 0.3;
         now
     }
 
@@ -225,17 +226,14 @@ impl World {
             w.learnt[into][goal] = w.learnt[into][goal].max(w.learnt[from][goal]);
         }
         w.ways[into] |= w.ways[from];
+        w.stage[into] = w.stage[into].max(w.stage[from]);
         // What failed here may have worked there.
         w.in_vain[into] &= !w.ways[into];
         // All that is open now counts as chosen, so a joined village doesn't open the rest at once.
         w.chose[into] = w.chose[into].max((w.ways[into] & !FREE_WAYS).count_ones() as i32);
-        if w.plan[into] >= 0 {
+        if let Ok(k) = usize::try_from(w.plan[into]) {
             // learnt may have jumped, and this is not what its own people have done for the plan.
-            w.plan_had[into] = OPENINGS[w.plan[into] as usize]
-                .goals
-                .iter()
-                .map(|&g| w.learnt[into][g as usize])
-                .sum();
+            self.villages.plan_had[into] = self.done_on_way(into, k);
         }
         for i in 0..self.agents.len() {
             if self.agents.energy[i] > 0.0 && self.agents.village[i] == into as i32 {

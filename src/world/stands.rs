@@ -26,7 +26,7 @@ impl World {
 
     fn turn_on(&mut self, a: usize, who: i32) {
         let w = &mut self.animals;
-        (w.mode[a], w.prey[a], w.clock[a]) = (TURNED, who, TURNS_FOR);
+        (w.mode[a], w.prey[a], w.clock[a], w.line[a]) = (TURNED, who, TURNS_FOR, 9.0);
     }
 
     /// Animal a was struck or bitten by `who`, a person or another animal, and lives or fell. Who turns on it?
@@ -112,12 +112,28 @@ impl World {
         let gap = far((x, y));
         if gap > 0.5 {
             let step = (RUN[kind] * self.animals.speed[a] * self.grown(a).sqrt() * self.drags(a)).min(gap);
-            self.go_round(a, (x - here.0) / gap * step, (y - here.1) / gap * step);
+            let (dx, dy) = self.charges_along(a, (x - here.0, y - here.1), gap);
+            self.go_round(a, dx * step, dy * step);
         }
         if gap < STRIKES_FROM && self.animals.pause[a] == 0 {
             self.animals.pause[a] = GATHERS_ITSELF;
             self.gore(a, who, GORES[kind] * self.grown(a));
         }
+    }
+
+    /// Which way a goes that has turned on somebody. What runs at full speed can't turn on the spot, so whoever steps aside at the
+    /// last moment may be missed.
+    fn charges_along(&mut self, a: usize, (dx, dy): (f64, f64), gap: f64) -> (f64, f64) {
+        if !self.scripted || self.animals.prey[a] < 0 {
+            return (dx / gap, dy / gap);
+        }
+        use std::f64::consts::{PI, TAU};
+        let (to, was) = (dy.atan2(dx), self.animals.line[a]);
+        let turn = (to - was + PI).rem_euclid(TAU) - PI;
+        let most = TURNS_BY[self.animals.kind[a] as usize];
+        let way = if was > 8.0 || gap > CANT_TURN_FROM { to } else { was + turn.clamp(-most, most) };
+        self.animals.line[a] = way;
+        (way.cos(), way.sin())
     }
 
     /// Horns, tusks or teeth, for a person or for another animal, which has had enough then.

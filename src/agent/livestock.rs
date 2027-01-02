@@ -32,9 +32,14 @@ impl World {
         WORK_COST
     }
 
+    /// How much dung i can carry: an armful, or a basket full where people bring it to their fields.
+    pub fn dung_load(&self, i: usize) -> f64 {
+        ARMFUL * self.agents.mass[i] * if self.dungs { BASKET } else { 1.0 }
+    }
+
     /// Is there dung here that i has room for?
     pub fn finds_dung(&self, i: usize, t: usize) -> bool {
-        let room = ARMFUL * self.agents.mass[i] - self.agents.dung[i];
+        let room = self.dung_load(i) - self.agents.dung[i];
         self.set.has(HERDS) && self.tiles.dung[t] > A_PAT && room > 0.0
     }
 
@@ -42,8 +47,9 @@ impl World {
         if !self.finds_dung(i, t) {
             return 0.0;
         }
-        let room = ARMFUL * self.agents.mass[i] - self.agents.dung[i];
-        let some = FORKFUL.min(self.tiles.dung[t]).min(room);
+        let room = self.dung_load(i) - self.agents.dung[i];
+        let fork = if self.dungs { BASKET * FORKFUL } else { FORKFUL };
+        let some = fork.min(self.tiles.dung[t]).min(room);
         self.tiles.dung[t] -= some;
         self.agents.dung[i] += some;
         self.agents.worked[i] = true;
@@ -52,7 +58,13 @@ impl World {
 
     /// Whoever works a garden digs in the dung that lies there and what it carries.
     pub(super) fn dig_in(&mut self, i: usize, t: usize) {
-        let mut room = FORKFUL.min(1.0 - self.tiles.rich[t]).max(0.0);
+        let most = if self.dungs { RICH_SOIL } else { 1.0 };
+        let mut room = FORKFUL.min(most - self.tiles.rich[t]).max(0.0);
+        let brought = (room - self.tiles.dung[t]).clamp(0.0, self.agents.dung[i]);
+        self.ledger[15] += brought;
+        if let Some(v) = self.village_of(i) {
+            self.villages.dunged[v] += brought as f32;
+        }
         for heap in [&mut self.tiles.dung[t], &mut self.agents.dung[i]] {
             let some = room.min(*heap);
             *heap -= some;

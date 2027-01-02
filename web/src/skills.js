@@ -7,10 +7,9 @@ import { BRANCHES, PLACES } from "./branches.js";
 import { el } from "./dom.js";
 import { aboutJobs, jobsOf } from "./jobs.js";
 import { Islets, ground } from "./islets.js";
-import { PLANNERS } from "./names.js";
+import { GROWN_TO, PLANNERS } from "./names.js";
 import { BUILDINGS } from "./pieces.js";
 import { BEGUN, CLOSED, HAS, LATER, LOCKED, LOST, OPEN, SIZES, progress } from "./progress.js";
-import { COUNTED } from "./stages.js";
 import { clamp, rgb } from "./theme.js";
 
 const [WHITE, WHOLE] = [[1, 1, 1], 99];
@@ -90,9 +89,8 @@ export class Skills {
 
   /** Takes in how things stand. */
   async look() {
-    if (!(await this.act.more(["advances"], ["stages"], ...(this.rows ? [] : [["advance_table"]])))) return;
+    if (!(await this.act.more(["advances"], ...(this.rows ? [] : [["advance_table"]])))) return;
     this.rows ??= table(this.act.ask("advance_table"));
-    this.takesOn = this.act.ask("stages");
     const numbers = this.act.ask("advances");
     if (!numbers) return;
     this.groups = standing(numbers, this.groups);
@@ -307,7 +305,7 @@ export class Skills {
       "button",
       { class: `name${isle.state === HAS ? "" : " dim"}${isle.next ? " next" : ""}`, onclick: () => this.into(isle.b + 1) },
       el("span", { class: "title" }, isle.name, group !== "all" && !size && el("small", {}, places.length ? `${has}/${places.length}` : "Later version"), mine(won) > 0 && el("em", { class: "won" }, `+${mine(won)}`), mine(gone) > 0 && el("em", { class: "gone" }, `−${mine(gone)}`)),
-      size && el("small", {}, `Size ${how.size + 1} of ${SIZES.length}`),
+      size && el("small", {}, GROWN_TO[how.size]),
       group !== "all" && dots.length > 0 && el("span", { class: "dots", "aria-hidden": "true" }, ...dots),
       size && how.grows && el("small", {}, `${how.grown}/${how.grows} adults`),
     );
@@ -318,7 +316,7 @@ export class Skills {
     const { how, picked } = this;
     if (isle.root) {
       const size = isle.things.length > 0;
-      return el("button", { class: "name root", "aria-pressed": String(picked === SIZE), onclick: () => (size ? this.pick(SIZE) : this.out()) }, el("span", { class: "title" }, isle.name), size && el("small", {}, `Size ${how.size + 1} of ${SIZES.length}`), size && how.grows && el("small", {}, `${how.grown}/${how.grows} adults`));
+      return el("button", { class: "name root", "aria-pressed": String(picked === SIZE), onclick: () => (size ? this.pick(SIZE) : this.out()) }, el("span", { class: "title" }, isle.name), size && el("small", {}, GROWN_TO[how.size]), size && how.grows && el("small", {}, `${how.grown}/${how.grows} adults`));
     }
     const { k, state, things } = isle;
     const kind = { [HAS]: "", [BEGUN]: " begun", [OPEN]: " open", [LOST]: " lost", [LOCKED]: " dim", [LATER]: " later", [CLOSED]: " dim" }[state];
@@ -602,21 +600,20 @@ export class Skills {
     return [...below, k, ...steps.filter(({ after }) => after?.includes(k)).map(({ on }) => on[0])].slice(-4);
   }
 
-  /** What there is to say about the size of the village, and what it takes on at the next. */
+  /** What there is to say about the stage of the village, and what it lacks for the next. */
   aboutSize() {
-    const { size, grows: next, grown, slots, points } = this.how;
-    const kinds = COUNTED.length;
-    const most = (s, k) => this.takesOn?.[2 * (s * kinds + k) + 1];
-    const more = next === undefined || !this.takesOn ? [] : [0, 1, 3, 4].map((k) => [["Fields", "Homes", "", "Walls", "Pens"][k], most(size, k), most(size + 1, k)]).filter(([, a, b]) => b > a);
+    const { size, grows: next, grown, lacks, limits, slots, points } = this.how;
+    const chips = (all) => all.map((words) => el("span", { class: "need" }, words));
     const rows = [
-      next !== undefined && [`To size ${size + 2}`, [el("i", { class: "bar", style: `--share: ${Math.round((100 * grown) / next)}%` }), el("b", {}, `${grown}/${next} adults`)]],
-      more.length > 0 && ["Then", more.map(([what, a, b]) => el("span", { class: "need" }, `${what} ${a} → ${b}`))],
+      next !== undefined && [GROWN_TO[size + 1], [el("i", { class: "bar", style: `--share: ${Math.round(Math.min(100, (100 * grown) / next))}%` }), el("b", {}, `${grown}/${next} adults`)]],
+      lacks.length > 0 && ["Needs", chips(lacks)],
+      limits.length > 0 && ["Has", chips(limits)],
       slots && ["Places", [el("b", {}, `${slots[0]} of ${slots[1]}`)]],
       points !== undefined && ["Points", [el("b", {}, String(points))]],
     ].filter(Boolean);
     return [
-      el("header", {}, el("h1", {}, `Size ${size + 1} of ${SIZES.length}`), el("b", {}, `${grown} ${grown === 1 ? "adult" : "adults"}`), el("button", { "aria-label": "Close", onclick: () => this.pick(null) }, "✕")),
-      el("ol", { class: "ladder sizes" }, ...SIZES.map((from, k) => this.rung({ homes: { size: k }, one: { state: k <= size ? HAS : LOCKED } }, from ? `${from}+` : "Under 8", { picked: k === size, next: k === size + 1 }))),
+      el("header", {}, el("h1", {}, GROWN_TO[size]), el("b", {}, `${grown} ${grown === 1 ? "adult" : "adults"}`), el("button", { "aria-label": "Close", onclick: () => this.pick(null) }, "✕")),
+      el("ol", { class: "ladder sizes" }, ...GROWN_TO.map((_, k) => this.rung({ homes: { size: k }, one: { state: k <= size ? HAS : LOCKED } }, GROWN_TO[k], { picked: k === size, next: k === size + 1 }))),
       el("dl", {}, ...rows.flatMap(([what, chips]) => [el("dt", {}, what), el("dd", {}, ...chips)])),
     ];
   }

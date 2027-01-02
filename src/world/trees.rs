@@ -56,10 +56,24 @@ impl World {
 
     /// Is there wood to be had on tile t? Whoever looks for some is told.
     fn count_wood(&mut self, t: usize) {
-        let woody = self.tiles.trees[t] >= TWIGS || self.tiles.fallen[t] >= TWIGS;
+        let woody = self.tiles.trees[t] >= self.least_cut(t) || self.tiles.fallen[t] >= TWIGS;
         if woody != self.map.woody[t] {
             self.map.wood_changed(t, woody);
         }
+    }
+
+    pub fn count_all_wood(&mut self) {
+        (0..self.tiles.trees.len()).for_each(|t| self.count_wood(t));
+    }
+
+    /// How much wood has to stand on tile t for anybody to cut there. Reeds are cut down to the last.
+    fn least_cut(&self, t: usize) -> f64 {
+        if self.spares_young && self.map.kind[t] != MARSH { SPARED } else { TWIGS }
+    }
+
+    /// A piece of firewood from the trees on tile t or beside it.
+    pub fn fell_log(&mut self, t: usize) {
+        self.fell(t, if self.saves_wood { 1.0 / LOGS } else { 1.0 });
     }
 
     /// Somebody on tile t uses so many loads of wood: what lies there or beside it already, or else from
@@ -76,7 +90,7 @@ impl World {
             return self.set_fallen(n, self.tiles.fallen[n] - some);
         }
         let mut at = t;
-        if self.tiles.trees[t] < TWIGS + some {
+        if self.tiles.trees[t] < self.least_cut(t) + some {
             for a in 1..AROUND {
                 let there = self.map.grid.tile(x + STEP_X[a], y + STEP_Y[a]);
                 if let Some(n) = there.filter(|&n| self.tiles.trees[n] > self.tiles.trees[at]) {
@@ -86,11 +100,14 @@ impl World {
         }
         // Young trees are thin: it takes more of them.
         let some = some / (self.tiles.trees[at] / A_WOOD).clamp(THIN, 1.0);
+        if self.tiles.trees[at] >= CLEARED {
+            self.tiles.stumps[at] = self.tick + STUMPS_LIVE;
+        }
         self.set_trees(at, (self.tiles.trees[at] - some).max(0.0));
     }
 
     /// Trees grow where there is warmth and water, and come up by themselves only where the climate makes
-    /// woods and grown trees are near enough for their seeds. Where it is too dry for as many, some die.
+    /// woods and grown trees are near enough for their seeds, or where some were cut lately. Where it is too dry for as many, some die.
     pub(super) fn grow_trees(&mut self, t: usize) {
         let ticks = self.every(SOIL_EVERY) as f64;
         self.age_trees(t, ticks);
@@ -100,8 +117,8 @@ impl World {
         if trees <= 0.0 && !wild || trees >= 1.0 && wild {
             return;
         }
-        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t) || self.kept_clear(t) || self.lane_in_use(t);
-        let sown = trees < SEED_TREES && wild && !taken && (reeds || self.seeds_reach(t));
+        let taken = self.tiles.home[t] >= 0 || self.tiles.site[t] >= 0 || self.tiles.tilled[t] > WORKED || self.before_a_door(t) || self.kept_clear(t) || self.lane_in_use(t) || self.on_track(t);
+        let sown = trees < SEED_TREES && wild && !taken && (reeds || self.seeds_reach(t) || self.stumps && self.tiles.stumps[t] > self.tick);
         let g = if sown { SEED_TREES } else { trees };
         let most = if wild { 1.0 } else { (self.tiles.moist[t] / TREES_WANT).min(1.0) };
         let pace = if reeds { REEDS_GROW } else { TREES_GROW };

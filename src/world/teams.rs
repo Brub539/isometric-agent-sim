@@ -237,6 +237,11 @@ impl World {
                 self.teams.muck[p] += std::mem::take(&mut self.tiles.dung[n]);
             }
         }
+        // And the heap by their home.
+        let home = self.at_home_of(self.teams.house[p]).map(|h| h.0).filter(|_| self.dungs);
+        if let Some(n) = home.and_then(|home| self.heap_by(home)) {
+            self.teams.muck[p] += std::mem::take(&mut self.tiles.dung[n]);
+        }
         true
     }
 
@@ -469,7 +474,8 @@ impl World {
         if done >= 1.0 && before < 1.0 {
             self.teams.plowed[p] += 1.0;
             self.sow_behind(i, p, t);
-            let muck = MUCK.min(self.teams.muck[p]).min((1.0 - self.tiles.rich[t]).max(0.0));
+            let most = if self.dungs && self.feeds_beds(self.village_of(i), DUNG_WAY) { PLOWS_IN } else { MUCK };
+            let muck = most.min(self.teams.muck[p]).min((1.0 - self.tiles.rich[t]).max(0.0));
             self.teams.muck[p] -= muck;
             self.tiles.rich[t] += muck;
         }
@@ -654,7 +660,7 @@ impl World {
             // Whoever does something else now has let go.
             let i = self.row_of(self.teams.used_by[p]).filter(|&i| {
                 let a = &self.agents;
-                let at_it = matches!(a.goal[i], TEND | GATHER | CARRY) && a.goal_at[i] >= 0;
+                let at_it = (matches!(a.goal[i], TEND | GATHER | CARRY) || a.rolls[i] >= 0) && a.goal_at[i] >= 0;
                 a.leads[i] == p as i32 && a.asleep[i] <= 0 && at_it
             });
             match i {
@@ -751,7 +757,8 @@ impl World {
         let pulls = errand == LED && {
             let led = self.row_of(self.teams.used_by[p]);
             let walks = led.is_some_and(|i| matches!(self.agents.last_action[i], 1..=8));
-            self.in_furrow(p) || self.teams.load[p] > 0.0 && walks
+            let laden = self.teams.load[p] > 0.0 || led.and_then(|i| self.cart_of(i)).is_some_and(|k| self.lines[k].cart.load > 0.0);
+            self.in_furrow(p) || laden && walks
         };
         if pulls {
             self.pulled(a);

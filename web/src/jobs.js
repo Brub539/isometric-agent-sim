@@ -3,7 +3,7 @@
 
 import { el } from "./dom.js";
 import { fullName } from "./owners.js";
-import { ADULT, GOALS, TRADES, goal } from "./names.js";
+import { ADULT, TRADES, doing as isAt, goal } from "./names.js";
 import { planOf, trade } from "./village.js";
 
 const FOOD = 0; // the number of a good
@@ -49,7 +49,7 @@ export function jobsOf(now, group, number) {
   const people = [...by].sort(([a, p], [b, q]) => (a < 0) - (b < 0) || q.length - p.length).map(([t, all]) => {
     const doing = new Map();
     for (const i of all) {
-      const does = now.asleep?.[i] > 0 ? "Sleeps" : (GOALS[now.aim[i]]?.[1] ?? "Looks around");
+      const does = now.asleep?.[i] > 0 ? "Sleeps" : (isAt(now, i) ?? "Looks around");
       doing.set(does, [...(doing.get(does) ?? []), i]);
     }
     return { trade: t, all, doing: [...doing].sort(([, p], [, q]) => q.length - p.length) };
