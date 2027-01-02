@@ -93,7 +93,8 @@ fn dry_grain_keeps_and_leaves_go_first() {
     assert!(mixed.1 > 0.5 && mixed.1 <= 1.0 && leaves.1 == 0.0);
 }
 
-/// Food in the home of others is theirs: no meal and no gathering for whoever comes by, only a raid. Small children eat there.
+/// Food in the home of others is theirs: no meal and no gathering for whoever comes by, only a raid. A small child eats there when it
+/// starves, and where families don't look after their children, always.
 #[test]
 fn nobody_eats_by_the_way_in_the_home_of_others() {
     let (mut w, _) = island();
@@ -108,6 +109,12 @@ fn nobody_eats_by_the_way_in_the_home_of_others() {
     assert!(w.others_larder(stranger, t));
     assert!(!w.others_larder(owner, t));
     w.agents.age[stranger] = 3 * LIFE_YEAR;
+    (w.agents.energy[stranger], w.agents.broth[stranger]) = (w.agents.cap[stranger], 0.0);
+    assert!(w.others_larder(stranger, t));
+    w.care.table = false;
+    assert!(!w.others_larder(stranger, t));
+    w.care.table = true;
+    w.agents.energy[stranger] = 0.2 * w.agents.cap[stranger];
     assert!(!w.others_larder(stranger, t));
     w.agents.age[stranger] = ADULT;
     w.larders = false;

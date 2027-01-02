@@ -15,9 +15,11 @@ use crate::evolution::chronicle::{walled, Chronicle};
 use crate::evolution::population::{Customs, Population};
 use crate::evolution::stock;
 use crate::goals::services::Services;
+use crate::goals::hours::Habits;
 use crate::goals::steady::Steady;
 use crate::settings::*;
 use crate::simulation::World;
+use crate::world::families::Care;
 use crate::training::island::{ROOM_FOR_ONE, SIZES};
 use crate::training::ppo::*;
 use crate::training::school::*;
@@ -516,6 +518,44 @@ pub extern "C" fn centers() -> bool {
     })
 }
 
+/// Do families look after their children as in world/families.rs, from now on?
+#[no_mangle]
+pub extern "C" fn families(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.care = if yes > 0 { Care::ALL } else { Care::NONE };
+        true
+    })
+}
+
+/// Every home with a family, and who lives there: the tile of the home, the number of the family, for how many days its food lasts
+/// them, for how many they would like it to last, and how many live there. Then each of them: its row, its years, how full it is from
+/// 0 to 1, the uid of who looks after it or -1 for the grown, the tile of the home of others from which it last took food or -1 and
+/// how many ticks ago, and the uid of who last gave it food or -1 and how many ticks ago.
+#[no_mangle]
+pub extern "C" fn households() -> bool {
+    on(|p| {
+        let Some(island) = &p.island else { return false };
+        let (w, a) = (&island.world, &island.world.agents);
+        let mut lives: std::collections::BTreeMap<i32, Vec<usize>> = Default::default();
+        for i in (0..a.len()).filter(|&i| a.energy[i] > 0.0 && a.home[i] >= 0) {
+            lives.entry(a.home[i]).or_default().push(i);
+        }
+        p.numbers.clear();
+        for (t, who) in lives {
+            let Some(h) = w.home_on(t as usize).filter(|&h| w.homes.village[h] < 0) else { continue };
+            p.numbers.extend([t as f32, w.homes.house[h] as f32, w.days_of_food(t as usize) as f32, w.days_wanted() as f32, who.len() as f32]);
+            for i in who {
+                let minder = if a.age[i] < ADULT { w.minder_of(i).map_or(-1, |m| a.uid[m]) } else { -1 };
+                let ago = |at: i32| if at < 0 { -1 } else { w.tick - at };
+                p.numbers.extend([i as f32, a.age[i] as f32 / LIFE_YEAR as f32, w.fullness(i) as f32, minder as f32]);
+                p.numbers.extend([a.stole_from[i], ago(a.stole_at[i]), a.fed_by[i], ago(a.fed_at[i])].map(|v| v as f32));
+            }
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
 /// The table of what the core buildings cost and do: for each line the building, the value in force, the usual one, the least and
 /// the most.
 #[no_mangle]
@@ -908,6 +948,16 @@ pub extern "C" fn walks_at(times: f64) -> bool {
     })
 }
 
+/// Do people mind the way from now on, when they choose what to do?
+#[no_mangle]
+pub extern "C" fn minds_way(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.minds_way = if yes > 0 { MINDS_WAY } else { 0.0 };
+        true
+    })
+}
+
 /// Do woods last from now on: fires that take a log and no whole tree, stumps that sprout, and young trees that are left?
 #[no_mangle]
 pub extern "C" fn woods_last(yes: usize) -> bool {
@@ -961,6 +1011,32 @@ pub extern "C" fn services(yes: usize) -> bool {
     })
 }
 
+/// Does everybody with a trade keep hours, is everybody home by dark, and do guards watch in turns by night, from now on?
+#[no_mangle]
+pub extern "C" fn hours(yes: usize) -> bool {
+    on(|p| {
+        let Some(island) = &mut p.island else { return false };
+        island.world.habits = Habits::all(yes > 0);
+        true
+    })
+}
+
+/// The usual hours of each trade, in the order of their names: the ticks of the day in which they begin and end and in which their break
+/// comes, or -1 three times for a trade without any. Each person's own are in `agents.works_from`, `works_long` and `rests_at`, and what
+/// part of its day it is for somebody in `agents.part`.
+#[no_mangle]
+pub extern "C" fn trade_hours() -> bool {
+    on(|p| {
+        p.numbers.clear();
+        for (trade, h) in HOURS.iter().enumerate() {
+            let has = crate::goals::hours::has_hours(trade);
+            let row = if has { [h.from, h.from + h.long, h.rests] } else { [-1; 3] };
+            p.numbers.extend(row.map(|n| n as f32));
+        }
+        tell(&mut p.answer, p.numbers[..].column())
+    })
+}
+
 /// Do animals come to the help of their own and turn on whoever hurts them, from now on?
 #[no_mangle]
 pub extern "C" fn stands(yes: usize) -> bool {
@@ -971,13 +1047,13 @@ pub extern "C" fn stands(yes: usize) -> bool {
     })
 }
 
-/// Do people weed in time, and may villages choose dung, water and ditches for their fields, from now on?
+/// Do people weed in time, and may villages choose dung, water, ditches and covers for their fields, from now on?
 #[no_mangle]
 pub extern "C" fn better_farming(yes: usize) -> bool {
     on(|p| {
         let Some(island) = &mut p.island else { return false };
         let w = &mut island.world;
-        (w.dungs, w.waters_beds, w.digs_ditches, w.weeds_soon) = (yes > 0, yes > 0, yes > 0, yes > 0);
+        (w.dungs, w.waters_beds, w.digs_ditches, w.covers_beds, w.weeds_soon) = (yes > 0, yes > 0, yes > 0, yes > 0, yes > 0);
         w.places.limits[OF_FIELDS] = limits_with(yes > 0)[OF_FIELDS];
         true
     })
@@ -1244,6 +1320,12 @@ pub extern "C" fn wires(i: usize) -> bool {
 #[no_mangle]
 pub extern "C" fn genes_each() -> usize {
     GENES
+}
+
+/// Before the memory is kept as it is, for a page that opens on an island that has lived for days. See web/keep.mjs.
+#[no_mangle]
+pub extern "C" fn tidy() {
+    on(|p| p.island.iter_mut().for_each(|island| island.tidy()));
 }
 
 /// Numbers in all that a school has learned.

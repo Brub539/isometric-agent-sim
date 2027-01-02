@@ -7,7 +7,7 @@
 
 use super::center::*;
 use super::planners::*;
-use super::stages::STAGE_KINDS;
+use super::stages::*;
 
 /// An upgrade: a way that runs, or a room of the center. Each has a number: first the ways, then the rooms.
 pub const fn way(k: usize) -> usize {
@@ -32,11 +32,12 @@ pub const FIELDS_BEFORE: Earned = Earned { start: 8, by: &[(way(A_GRANARY_WAY), 
 
 /// In the order of STAGE_KINDS.
 pub const EARNED_LIMITS: [Earned; STAGE_KINDS] = [
-    // Fields of six beds. Better farming gives more from the same land, so a village lives on few of them.
+    // Fields of six beds. Better farming gives more from the same land, and each step of it brings land as well. Since steps are paid for, most
+    // villages buy one or two of these, and have to live off what those give them.
     Earned {
-        start: 6,
-        by: &[(way(OXEN_WAY), 4), (way(DUNG_WAY), 3), (way(WATER_WAY), 2), (way(DITCH_WAY), 3)],
-        most: 18,
+        start: 10,
+        by: &[(way(OXEN_WAY), 8), (way(DUNG_WAY), 8), (way(WATER_WAY), 6), (way(DITCH_WAY), 8)],
+        most: 40,
     },
     // Homes: by the rooms of the center.
     Earned { start: 14, by: &[], most: 140 },
@@ -56,3 +57,13 @@ pub const EARNED_LIMITS: [Earned; STAGE_KINDS] = [
     Earned { start: 0, by: &[(way(IRON_WAY), 1)], most: 1 },
     Earned { start: 0, by: &[(way(TOWER_WAY), 1)], most: 1 },
 ];
+
+/// Which trouble a limit makes worse once it is reached: fields and pens feed people, homes shelter them, and walls keep robbers out.
+pub const LIMIT_HURTS: [(usize, usize); 4] =
+    [(OF_FIELDS, T_HUNGER), (OF_HOMES, T_ROOFS), (OF_WALLS, T_ROBBERS), (OF_PENS, T_HUNGER)];
+/// The share of a limit from which on a planner feels it, and how much it then counts that a step raises it. A step is worth 1.5 to 3.4
+/// by what else it does.
+pub const AT_THE_LIMIT: f64 = 0.9;
+pub const RAISES_A_LIMIT: f64 = 2.0;
+/// People whom a field of six beds carries through a winter [counted: with 6 for each hardly anybody starves, with 11 one in six].
+pub const A_FIELD_FEEDS: f64 = 6.0;

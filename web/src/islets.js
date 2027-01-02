@@ -6,7 +6,7 @@ import { BRANCHES } from "./branches.js";
 import { Model, Picture, Program, Rows } from "./gl.js";
 import { LIT, light, sunView } from "./light.js";
 import { look, multiply, project } from "./matrix.js";
-import { BUILDINGS, piece } from "./pieces.js";
+import { isPerson, piece } from "./pieces.js";
 import { Solid, VERTEX, own } from "./solids.js";
 import { clamp } from "./theme.js";
 
@@ -176,7 +176,7 @@ export class Islets {
   /** How large piece k is drawn to fit on an island of this width. */
   size(k, width) {
     const { tall, wide } = this.piece(k);
-    return k < BUILDINGS ? Math.min((width * 0.36) / wide, (width * 0.72) / tall) : width * 0.4;
+    return !isPerson(k) ? Math.min((width * 0.36) / wide, (width * 0.72) / tall) : width * 0.4;
   }
 
   begin() {
@@ -202,7 +202,7 @@ export class Islets {
     Object.assign(this, { wide, high, scale });
     const sky = light(HOUR, 0.4, 0);
     const scene = {
-      ...sky, eye: from, far: 1e6, pixel: 1 / scale, time: this.time % 1000, haze: [0, 0, 0], size: [1, 1], ring: [0, 0, 0, 0],
+      ...sky, eye: from, far: 1e6, pixel: 1 / scale, time: this.time % 1000, haze: [0, 0, 0], quiet: 0, size: [1, 1], ring: [0, 0, 0, 0],
       ground: this.dark, state: this.dark, shade, ...sunView(sky.sunWay, [x, 0, y], Math.max(wide, high / SIN) / scale / 2 + 2, SHADES),
     };
     for (const { model, rows } of this.models.values()) model.load(rows);

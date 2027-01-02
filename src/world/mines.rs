@@ -252,10 +252,12 @@ impl World {
     /// Can i make a barrel here: at home, out of the wood on its shoulder?
     pub fn can_cooper(&self, i: usize, t: usize) -> bool {
         let home = self.home_on(t).filter(|&h| self.belongs(i, h));
+        // A hall takes none but those that a room of it is waiting for.
+        let takes = |h: usize| self.homes.what[h] == 0 || self.pays_for_steps() && self.lacks_barrels(h) > 0.0;
         self.agents.tool[i] >= CARVES
             && self.ware_of(i) == Some(Ware::Wood)
             && home
-                .is_some_and(|h| self.homes.what[h] == 0 && self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
+                .is_some_and(|h| takes(h) && self.homes.barrels[h] < BARRELS && self.homes.strength[h] >= HUT)
     }
 
     pub fn cooper(&mut self, i: usize, t: usize) -> f64 {

@@ -55,7 +55,6 @@ const WHAT = {
   PlanWorks: { big: true, says: ([who, way]) => `Now they have ${WANTS_IT[way]}` },
   LostSeat: { big: false, says: ([who]) => `${person(who)} lost their seat: too little done` },
   MovedOn: { big: true, says: ([stage]) => `Became a ${GROWN_TO[stage].toLowerCase()}` },
-  FellBack: { big: true, says: ([stage]) => `Shrank to a ${GROWN_TO[stage].toLowerCase()}` },
 };
 const KINDS = Object.entries(WHAT);
 const LINE = 7; // numbers
@@ -133,7 +132,7 @@ export class Story {
   /** The line to show under the island: the newest big one, but each for long enough to be read. */
   newest(ms) {
     const next = this.lines.findLast(({ big }) => big);
-    if (next !== this.shown && ms - this.since > SHOWS) Object.assign(this, { shown: next, since: ms });
+    if (next !== this.shown && (!this.shown || ms - this.since > SHOWS)) Object.assign(this, { shown: next, since: ms });
     return this.shown;
   }
 

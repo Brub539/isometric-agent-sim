@@ -29,15 +29,16 @@ const [AFAR, NEAR] = ["30.0", "11.0"]; // pixels to a tile between which their c
 const SHAPE = `
 uniform sampler2D ground;
 uniform vec2 size; // of the land, in tiles
-layout(location = 6) in vec4 gait; // steps, how fast, head down, lying
+layout(location = 6) in vec4 gait; // steps, how fast, head down, lying, and 2 more for a sick one
 void main() {
+  float ill = step(1.5, gait.w), lies = gait.w - 2.0 * ill;
   vec3 p = point, n = facing;
   if (part == ${SPINE}.0) p.x += (0.07 + 0.03 * gait.y) * sin(p.z * 10.0 - gait.x * 6.2832);
   else if (part >= ${LEG}.0) {
     float swing = sin((gait.x + (part == 2.0 || part == 5.0 ? 0.0 : 0.5)) * 6.2832) * 0.5 * gait.y;
     float hip = 0.36, s = sin(swing), c = cos(swing);
     p.yz = vec2(hip + (p.y - hip) * c, p.z + (hip - p.y) * s);
-    p.y = mix(p.y, max(p.y, 0.27), gait.w);
+    p.y = mix(p.y, max(p.y, 0.27), lies);
   }
   if (part == ${HEAD}.0) {
     float s = sin(gait.z), c = cos(gait.z);
@@ -45,12 +46,12 @@ void main() {
     p.yz = neck + vec2(q.x * c - q.y * s, q.y * c + q.x * s);
     n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s);
   }
-  p.y += 0.03 * abs(sin(gait.x * 6.2832)) * gait.y - 0.26 * gait.w;
+  p.y += 0.03 * abs(sin(gait.x * 6.2832)) * gait.y - 0.26 * lies;
   settle(p, n, visible(spot.w, 3.5));
   // From afar their coat takes on the ground they stand on: it is the people who should stand out.
   vec4 below = texture(ground, spot.xz / size);
   float far = smoothstep(${NEAR}, ${AFAR}, 1.0 / (pixel * distance(eye, spot.xyz)));
-  tone = mix(mix(below.rgb, vec3(0.95, 0.965, 0.98), below.a) * 0.8, tone, 0.45 + 0.55 * far) * dress.rgb;
+  tone = mix(mix(below.rgb, vec3(0.95, 0.965, 0.98), below.a) * 0.8, tone, 0.45 + 0.55 * far) * mix(vec3(1), vec3(${SICKLY}), ill);
 }`;
 
 const LINE = `
@@ -232,7 +233,7 @@ export class Animals {
     const spot = [x, tread(body, land, x, y, land.at(x, y), body.speed, dt), y, SIZE[kind] * (0.5 + 0.5 * grown)];
     const sick = now.asick?.[body.a] > 0;
     const wears = now.aowner?.[a] >= 0 ? groups.colourOfFamily(now, now.aowner[a]) : "#3b2c22";
-    return [...spot, ...rgb(wears).map((c, k) => (c / 255) * (sick ? SICKLY[k] : 1)), body.heading, body.steps, body.speed, grazes, lies];
+    return [...spot, ...rgb(wears).map((c) => c / 255), body.heading, body.steps, body.speed, grazes, lies + (sick ? 2 : 0)];
   }
 
   /** A rope from its neck to the hand of whoever leads it. */

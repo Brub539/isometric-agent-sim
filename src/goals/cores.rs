@@ -65,6 +65,9 @@ impl World {
         if self.in_ditch(at) {
             return self.digs_ditch(i, at);
         }
+        if let Some(k) = self.cover_at(at) {
+            return self.raises_cover(i, at, k);
+        }
         let core = self.core_on(at);
         if core.is_none() && self.home_on(at).is_some() || core.is_some_and(|h| !self.belongs(i, h)) {
             return Do::Stuck;

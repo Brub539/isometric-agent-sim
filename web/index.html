@@ -2,19 +2,36 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#10303d" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Isosim: a living day</title>
-    <meta name="claude:search" content="A living 3D island, an artificial life simulation. Families build huts, farm, hunt, keep animals, raise children and found villages. Wolves, boars and snakes hold each other in balance. People learn by reinforcement learning. A line of news under the island opens the story of each group. Tap a person to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. Learning shows how people live before and after training, puts trained and untrained people on one island, and trains brains in the browser. Build puts up buildings and shapes the ground. World begins a new island and holds its rules.">
+    <meta name="claude:search" content="A living 3D island, an artificial life simulation. Families build huts, farm, hunt, keep animals, raise children and found villages. Wolves, boars and snakes hold each other in balance. People learn by reinforcement learning. A line of news under the island opens the story of each group. Tap a person to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. Day shows who works, rests, sleeps or is with family at each hour, and Family how homes with children are fed. Learning shows how people live before and after training, puts trained and untrained people on one island, and trains brains in the browser. Build puts up buildings and shapes the ground. World begins a new island and holds its rules.">
     <link rel="stylesheet" href="style.css" />
   </head>
-  <body data-view="island">
+  <body data-view="island" class="opening">
     <main id="stage">
       <canvas id="world" aria-label="The island. Tap a person, a home or the ground to read about it."></canvas>
-      <div id="clock">
-        <p id="hour" hidden><b></b> <span></span></p>
-        <i id="sky" hidden><i></i></i>
-        <p id="told"></p>
-        <p id="wind" hidden><i aria-hidden="true"></i><span></span></p>
+      <canvas id="marks" aria-hidden="true" hidden></canvas>
+      <div id="time">
+        <div id="clock" role="button" tabindex="0" aria-expanded="false" aria-label="Time and season">
+          <svg id="sky" viewBox="0 0 44 44" width="44" height="44" aria-hidden="true" hidden>
+            <circle cx="22" cy="22" r="22" fill="#fbf4e3" />
+            <path d="M6.500 22A15.500 15.500 0 1 1 31.100 34.500" fill="none" stroke="#f3b93c" stroke-width="5" />
+            <path d="M31.100 34.500A15.500 15.500 0 0 1 6.500 22" fill="none" stroke="#39497f" stroke-width="5" />
+            <path id="hand" d="M22 22V7.500" stroke="#2b2620" stroke-width="2.600" stroke-linecap="round" />
+            <circle cx="22" cy="22" r="2.800" fill="#2b2620" />
+          </svg>
+          <p id="hour" hidden><b></b> <span></span></p>
+          <p id="told"></p>
+          <p id="wind" hidden><i aria-hidden="true"></i><span></span></p>
+        </div>
+        <div id="pace">
+          <button id="play" aria-label="Pause"></button>
+          <button id="speed" aria-expanded="false"></button>
+        </div>
+        <div id="speeds" hidden role="group" aria-label="Speed"></div>
       </div>
       <canvas id="map" aria-label="Map of the island" hidden></canvas>
       <button id="back" hidden>Back to training</button>
@@ -43,6 +60,9 @@
             <h1></h1>
             <button id="shut" aria-label="Close">✕</button>
           </header>
+          <div id="day-view"></div>
+          <div id="family-view"></div>
+          <div id="all"></div>
           <div id="story"></div>
           <div id="learning"></div>
           <div id="build">
@@ -60,16 +80,42 @@
         <section id="driving" hidden aria-label="Drive a herd"></section>
         <p id="legend" hidden></p>
         <button id="news" hidden aria-controls="sheet"></button>
-        <div id="speeds" hidden role="group" aria-label="Speed"></div>
         <nav id="bar">
-          <button id="play" aria-label="Pause"></button>
-          <button id="speed" aria-expanded="false"></button>
-          <button value="skills">Skills</button>
-          <button value="learning">Learning</button>
-          <button value="build">Build</button>
-          <button value="world">World</button>
+          <button value="">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 15l11-6 11 6-11 6z" /><circle cx="13" cy="6.500" r="4.500" /><path d="M12 9h2v6h-2z" /></svg>
+            Island
+          </button>
+          <button value="day">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.800" /><path d="M12 1.500v3M12 19.500v3M1.500 12h3M19.500 12h3M4.600 4.600l2.100 2.100M17.300 17.300l2.100 2.100M4.600 19.400l2.100-2.100M17.300 6.700l2.100-2.100" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" /></svg>
+            Day
+          </button>
+          <button value="family">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M2 8a5.500 5.500 0 0 1 11 0v8a5.500 5.500 0 0 1-11 0zM5.500 7a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400zM9.500 7a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400z" /><path fill-rule="evenodd" d="M15 15a3.700 3.700 0 0 1 7.400 0v2.800a3.700 3.700 0 0 1-7.400 0zM17.400 14a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800zM20 14a.9.9 0 1 0 0 1.800.9.9 0 0 0 0-1.800z" /></svg>
+            Family
+          </button>
+          <button value="more">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2.400" /><circle cx="12" cy="12" r="2.400" /><circle cx="19" cy="12" r="2.400" /></svg>
+            More
+          </button>
         </nav>
       </div>
+      <section id="opening" aria-label="The same island twice">
+        <div id="before"><canvas aria-label="The island where nobody learned anything"></canvas></div>
+        <p id="name">Isosim</p>
+        <h1>Same island twice.</h1>
+        <p id="never"><b>Never learned</b><span></span></p>
+        <p id="learnt"><b>Learned</b><span></span></p>
+        <button id="line" role="slider" aria-label="How much of each island to see" aria-orientation="vertical" aria-valuemin="16" aria-valuemax="70" aria-valuenow="44">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10l7-8 7 8zM5 14l7 8 7-8z" /></svg>
+        </button>
+        <div id="go">
+          <h2>Only those below practiced how to live here.</h2>
+          <div>
+            <button id="how" class="main">See how they learn</button>
+            <button id="around">Look around</button>
+          </div>
+        </div>
+      </section>
     </main>
     <aside id="brain">
       <header>

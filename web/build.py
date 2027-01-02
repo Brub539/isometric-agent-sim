@@ -51,6 +51,12 @@ def pack(data):
 def main(target):
     subprocess.run(["cargo", "build", "--release", "--lib", "--target", "wasm32-unknown-unknown"], cwd=WEB.parent, check=True)
     files = {"engine.wasm": WASM.read_bytes()}
+    grown = WEB / "data/grown.bin"  # the village that the page opens on: it fits this engine alone, so it is made anew
+    if "--bare" in sys.argv:
+        print("Without a grown village: the page opens on day 1.")
+    else:
+        subprocess.run(["node", WEB / "keep.mjs", WASM, grown], check=True)
+        files["data/grown.bin"] = grown.read_bytes()
     for name in ["data/school.bin", "data/results.json", "data/learned.json", "data/advances.json"]:
         files[name] = (WEB / name).read_bytes()
     if json.loads(files["data/results.json"])["about"]["brain"] != played():
@@ -66,4 +72,4 @@ def main(target):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]) if len(sys.argv) > 1 else WEB.parent / "docs/index.html")
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else WEB.parent / "docs/index.html")

@@ -1,7 +1,7 @@
-//! What a village takes on: homes that stand close together are one place, and the places whose people belong to one village share its
-//! limits. Those grow with what the village has unlocked (constants/earned.rs). At its limit it begins nothing more of that kind. What
-//! stands is finished and mended as ever, ripe grain is cut wherever it stands, and nobody is told what to do instead. Only fields
-//! beyond the ceiling go wild, those furthest from the homes first.
+//! What a village takes on at its stage of growth (constants/stages.rs): homes that stand close together are one place,
+//! and as many grown people as live there make its stage. At its limit a place begins nothing more of that kind. Of
+//! its beds it keeps up those nearest to its homes and lets the others go wild. What stands is finished and mended as
+//! ever, ripe grain is cut wherever it stands, and nobody is told what to do instead.
 
 use crate::constants::*;
 use crate::simulation::World;

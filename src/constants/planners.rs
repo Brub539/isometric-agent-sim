@@ -4,6 +4,7 @@
 //! choice changes what the village offers and what may be begun. All numbers are chosen.
 
 use super::advances::*;
+use super::center::*;
 use super::goals::*;
 
 /// What can trouble a village. Everybody sees it in the people that they know, and remembers what of it they went
@@ -51,6 +52,8 @@ pub struct PlansFor {
     pub looks_after: &'static [usize],
     /// Without it the head looks after this side too.
     pub on: bool,
+    /// Villages of which clans have it, a bit for each. A camp has those that all have.
+    pub clans: u8,
 }
 
 pub const HEAD_SIDE: usize = 0;
@@ -72,6 +75,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_CASTLE,
         ],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Food planner",
@@ -90,6 +94,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_KENNEL,
         ],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Storekeeper",
@@ -109,6 +114,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_MILLER,
         ],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Building planner",
@@ -125,6 +131,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_MAINTAINER,
         ],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Craft planner",
@@ -132,6 +139,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
         sees: &[T_BLUNT],
         looks_after: &[TO_PIT, TO_SMITHY, TO_SMITH, TO_HALL_WORKSHOP],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Watch leader",
@@ -151,6 +159,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
             TO_OUTPOST,
         ],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Health planner",
@@ -158,6 +167,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
         sees: &[T_SICK],
         looks_after: &[TO_GRAVES, TO_GRAVEDIGGER, TO_HEALER],
         on: true,
+        clans: ALL_CLANS,
     },
     PlansFor {
         name: "Explorer",
@@ -165,6 +175,7 @@ pub const PLANNERS: [PlansFor; N_PLANNERS] = [
         sees: &[],
         looks_after: &[TO_MINE, TO_MINER, TO_BOAT, TO_FISHER, TO_SCOUT],
         on: true,
+        clans: ALL_CLANS,
     },
 ];
 /// Grown people of a village from which on so many planners sit beside the head.
@@ -192,7 +203,23 @@ pub struct Way {
     pub leans: [f64; 3],
     /// The core buildings that belong to it, by their numbers in CORES, in the order in which they are raised.
     pub cores: &'static [usize],
+    /// The part of the village center that it is, by its number in PARTS_OF_CENTER.
+    pub part: Option<u8>,
+    /// Where it stands on the map: the path, the step on it from 1, and what has to be there first. The step sets its price, see PRICES.
+    pub path: usize,
+    pub level: usize,
+    pub after: &'static [usize],
+    /// The stage from which on a village can have it, see rise.rs.
+    pub from: usize,
+    /// Which clans can have it, a bit for each. What all can have a camp can have too, that has no clan yet.
+    pub clans: u8,
+    /// The clan that it makes of a camp: a center. It costs nothing, takes no place, and only a camp can choose it.
+    pub makes: Option<usize>,
 }
+pub const ALL_CLANS: u8 = 0b111;
+
+/// The paths of the map, each with its steps one after the other.
+pub const PATHS: [&str; 9] = ["Stores", "Crafts", "Mines", "Watch", "Fields", "Stone", "Hall", "Homes", "Health"];
 
 pub const A_GRANARY_WAY: usize = 0;
 pub const IRON_WAY: usize = 1;
@@ -207,12 +234,24 @@ pub const HERBS_WAY: usize = 8;
 pub const DUNG_WAY: usize = 9;
 pub const WATER_WAY: usize = 10;
 pub const DITCH_WAY: usize = 11;
-pub const N_OPENINGS: usize = 12;
+/// So many there were before points: with POINTS=0 a village chooses among these alone.
+pub const FIRST_OPENINGS: usize = 12;
+pub const STOREROOM_WAY: usize = 12;
+pub const WORKSHOP_WAY: usize = 13;
+pub const TRACKS_WAY: usize = 14;
+pub const GUARDS_WAY: usize = 15;
+pub const STONE_HALL_WAY: usize = 16;
+pub const OFFICE_WAY: usize = 17;
+pub const CELLAR_WAY: usize = 18;
+pub const VAULT_WAY: usize = 19;
+pub const LOFT_WAY: usize = 20;
+pub const COVER_WAY: usize = 21;
+pub const N_OPENINGS: usize = 22;
 /// The bits of those that are free.
-pub const FREE_WAYS: u32 = {
-    let (mut bits, mut k) = (0, 0);
+pub const FREE_WAYS: i64 = {
+    let (mut bits, mut k) = (0i64, 0);
     while k < N_OPENINGS {
-        bits |= (OPENINGS[k].free as u32) << k;
+        bits |= (OPENINGS[k].free as i64) << k;
         k += 1;
     }
     bits
@@ -230,6 +269,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_SPOILS, 0.9), (T_EMPTY, 0.4), (T_HUNGER, 0.2)],
         leans: [-0.5, 0.3, 0.8],
         cores: &[0],
+        part: None,
+        path: 0,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Ironworks",
@@ -243,6 +289,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_BLUNT, 1.0), (T_BEASTS, 0.25), (T_ROBBERS, 0.25)],
         leans: [0.2, 0.6, 0.0],
         cores: &[1, 2],
+        part: None,
+        path: 1,
+        level: 1,
+        after: &[],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Mine",
@@ -256,6 +309,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_BLUNT, 1.3), (T_TOIL, 0.2)],
         leans: [1.0, 0.0, -0.8],
         cores: &[],
+        part: None,
+        path: 2,
+        level: 1,
+        after: &[],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Watchtower",
@@ -266,9 +326,16 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         goals: &[GUARD, SOUND_ALARM],
         one_of: 15,
         near: None,
-        helps: &[(T_ROBBERS, 0.7), (T_BEASTS, 0.5), (T_FIRES, 0.3)],
+        helps: &[(T_ROBBERS, 0.6), (T_BEASTS, 0.45), (T_FIRES, 0.2)],
         leans: [-0.3, 0.0, 0.9],
         cores: &[3],
+        part: None,
+        path: 3,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Oxen",
@@ -283,6 +350,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_TOIL, 1.0), (T_HUNGER, 0.5)],
         leans: [0.3, 0.8, 0.0],
         cores: &[],
+        part: None,
+        path: 4,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Stone houses",
@@ -296,6 +370,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_ROOFS, 1.0), (T_ROBBERS, 0.2), (T_FIRES, 0.3)],
         leans: [-0.2, 0.7, 0.4],
         cores: &[],
+        part: None,
+        path: 5,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Cooking pots",
@@ -311,6 +392,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_SICK, 1.0), (T_HUNGER, 0.5)],
         leans: [0.0, 0.5, 0.3],
         cores: &[],
+        part: None,
+        path: 8,
+        level: 1,
+        after: &[],
+        from: 0,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Healer",
@@ -325,6 +413,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_SICK, 1.5)],
         leans: [-0.2, 0.2, 0.7],
         cores: &[],
+        part: None,
+        path: 8,
+        level: 1,
+        after: &[],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
     },
     Way {
         name: "Herbs at home",
@@ -336,9 +431,16 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         goals: &[VISIT],
         one_of: 0,
         near: None,
-        helps: &[(T_SICK, 1.5)],
+        helps: &[(T_SICK, 2.4)],
         leans: [-0.3, 0.6, 0.6],
         cores: &[],
+        part: None,
+        path: 8,
+        level: 2,
+        after: &[HEALER_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
     },
     // The dung of homes and herds goes to the beds, see world/muck.rs. Whoever tends a bed brings it, and nobody is called.
     Way {
@@ -353,6 +455,13 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         helps: &[(T_HUNGER, 0.8), (T_EMPTY, 0.7)],
         leans: [0.0, 0.3, 0.5],
         cores: &[],
+        part: None,
+        path: 4,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
     },
     // Buckets of water for dry beds.
     Way {
@@ -364,9 +473,16 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         goals: &[TEND],
         one_of: 0,
         near: None,
-        helps: &[(T_HUNGER, 1.0), (T_EMPTY, 0.5)],
+        helps: &[(T_HUNGER, 1.6), (T_EMPTY, 0.8)],
         leans: [0.2, -0.3, 0.6],
         cores: &[],
+        part: None,
+        path: 4,
+        level: 2,
+        after: &[DUNG_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
     },
     // Water that comes by itself: see world/ditches.rs.
     Way {
@@ -378,11 +494,248 @@ pub const OPENINGS: [Way; N_OPENINGS] = [
         goals: &[RAISE, TEND],
         one_of: 20,
         near: None,
-        helps: &[(T_TOIL, 0.6), (T_EMPTY, 0.5), (T_HUNGER, 0.4)],
+        helps: &[(T_TOIL, 1.4), (T_EMPTY, 1.1), (T_HUNGER, 0.9)],
         leans: [0.4, 0.9, 0.0],
         cores: &[],
+        part: None,
+        path: 4,
+        level: 3,
+        after: &[WATER_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // More room for food beside the hall.
+    Way {
+        name: "Storeroom",
+        opens: &[TO_HALL_STORE],
+        free: false,
+        asks: STORE_SIDE,
+        trade: HAULING,
+        goals: &[],
+        one_of: 0,
+        near: None,
+        helps: &[(T_EMPTY, 1.2), (T_SPOILS, 0.8), (T_HUNGER, 0.4)],
+        leans: [-0.3, 0.6, 0.5],
+        cores: &[],
+        part: Some(STOREROOM),
+        path: 0,
+        level: 2,
+        after: &[A_GRANARY_WAY],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Trades in wood, stone and iron are learnt faster there.
+    Way {
+        name: "Workshop",
+        opens: &[TO_HALL_WORKSHOP],
+        free: false,
+        asks: CRAFT_SIDE,
+        trade: WOODWORK,
+        goals: &[],
+        one_of: 0,
+        near: None,
+        helps: &[(T_BLUNT, 1.2), (T_ROOFS, 1.2)],
+        leans: [0.2, 0.6, -0.2],
+        cores: &[],
+        part: Some(WORKSHOP),
+        path: 1,
+        level: 2,
+        after: &[IRON_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Rails for what is dug.
+    Way {
+        name: "Tracks",
+        opens: &[],
+        free: false,
+        asks: FAR_SIDE,
+        trade: MINING,
+        goals: &[LAY_TRACK],
+        one_of: 0,
+        near: None,
+        helps: &[(T_BLUNT, 2.0), (T_TOIL, 0.4)],
+        leans: [0.5, 0.5, -0.3],
+        cores: &[],
+        part: None,
+        path: 2,
+        level: 2,
+        after: &[MINE_WAY],
+        from: 3,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Three look out in place of one.
+    Way {
+        name: "Guards",
+        opens: &[],
+        free: false,
+        asks: SAFETY_SIDE,
+        trade: GUARDING,
+        goals: &[GUARD, SOUND_ALARM],
+        one_of: 0,
+        near: None,
+        helps: &[(T_ROBBERS, 1.2), (T_BEASTS, 0.9), (T_FIRES, 0.3)],
+        leans: [-0.2, 0.0, 0.9],
+        cores: &[],
+        part: None,
+        path: 3,
+        level: 2,
+        after: &[TOWER_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // The walls of the center in stone, part by part.
+    Way {
+        name: "Hall in stone",
+        opens: &[],
+        free: false,
+        asks: BUILDING_SIDE,
+        trade: STONEWORK,
+        goals: &[RAISE],
+        one_of: 0,
+        near: Some(STONE_SEEN),
+        helps: &[(T_FIRES, 1.1), (T_ROBBERS, 0.8), (T_ROOFS, 0.5)],
+        leans: [-0.2, 0.8, 0.5],
+        cores: &[],
+        part: None,
+        path: 5,
+        level: 2,
+        after: &[STONE_WAY],
+        from: 3,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Seats for two who help to run the village.
+    Way {
+        name: "Stewards' room",
+        opens: &[],
+        free: false,
+        asks: HEAD_SIDE,
+        trade: STEWARDSHIP,
+        goals: &[],
+        one_of: 0,
+        near: None,
+        helps: &[(T_EMPTY, 0.5), (T_TOIL, 0.5), (T_ROOFS, 0.5)],
+        leans: [0.0, 0.4, 0.4],
+        cores: &[],
+        part: Some(OFFICE),
+        path: 6,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Food keeps under the hall as in a granary.
+    Way {
+        name: "Cellar",
+        opens: &[TO_CELLAR],
+        free: false,
+        asks: STORE_SIDE,
+        trade: STONEWORK,
+        goals: &[],
+        one_of: 0,
+        near: Some(STONE_SEEN),
+        helps: &[(T_SPOILS, 1.6), (T_EMPTY, 0.8)],
+        leans: [-0.3, 0.5, 0.7],
+        cores: &[],
+        part: Some(CELLAR),
+        path: 6,
+        level: 2,
+        after: &[OFFICE_WAY],
+        from: 2,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // The safest place that a village has.
+    Way {
+        name: "Vault",
+        opens: &[],
+        free: false,
+        asks: SAFETY_SIDE,
+        trade: STONEWORK,
+        goals: &[],
+        one_of: 0,
+        near: Some(STONE_SEEN),
+        helps: &[(T_ROBBERS, 2.2), (T_FIRES, 1.2)],
+        leans: [-0.6, 0.5, 1.0],
+        cores: &[],
+        part: Some(VAULT),
+        path: 6,
+        level: 3,
+        after: &[CELLAR_WAY],
+        from: 3,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // Beds in the hall for those without a home.
+    Way {
+        name: "Sleeping loft",
+        opens: &[],
+        free: false,
+        asks: BUILDING_SIDE,
+        trade: WOODWORK,
+        goals: &[],
+        one_of: 0,
+        near: None,
+        helps: &[(T_ROOFS, 1.3), (T_SICK, 0.2)],
+        leans: [0.1, -0.2, 0.3],
+        cores: &[],
+        part: Some(LOFT),
+        path: 7,
+        level: 1,
+        after: &[],
+        from: 1,
+        clans: ALL_CLANS,
+        makes: None,
+    },
+    // A field or two that bears in winter: see world/covers.rs. The last and dearest of what a village does for its fields.
+    Way {
+        name: "Protected fields",
+        opens: &[],
+        free: false,
+        asks: FOOD_SIDE,
+        trade: FIELDWORK,
+        goals: &[RAISE, TEND],
+        one_of: 12,
+        near: Some(STONE_SEEN),
+        helps: &[(T_HUNGER, 2.6), (T_EMPTY, 1.8)],
+        leans: [0.0, 0.9, 0.5],
+        cores: &[],
+        part: None,
+        path: 4,
+        level: 4,
+        after: &[DITCH_WAY],
+        from: 3,
+        clans: ALL_CLANS,
+        makes: None,
     },
 ];
+
+/// What a step costs in knowledge, by its level. The first that a village chooses is free, so nothing has to happen before. What is paid is
+/// gone, also if nothing comes of it.
+pub const PRICES: [f64; 4] = [25.0, 50.0, 80.0, 120.0];
+/// The largest number of steps that a village can have: first as a camp and with a store for 8 grown people, and then by its center: with
+/// the hall, and with each room beside it, whichever that is, up to the last. So it grows only by what they build for it, it never falls, and the
+/// last is about half of all steps: each village has to choose what it becomes.
+pub const STEPS_AT_MOST: [usize; 6] = [1, 2, 4, 5, 6, 7];
+/// How much more a room is worth that a village lacks for its next stage.
+pub const LETS_IT_GROW: f64 = 2.0;
+/// Ticks that somebody of middling patience looks ahead: what has to be saved for so long is worth a third.
+pub const LOOKS_AHEAD: f64 = 1600.0;
+/// Knowledge that the most careful keep back, and how great a trouble is that one doesn't wait with: next to others, from 0 to 1.
+pub const KEEPS_BACK: f64 = 25.0;
+pub const PRESSES: f64 = 0.75;
+/// How many times the price it costs to give up a step for another, once all places are taken, and how much better the new one has to be.
+pub const SWAPS_AT: f64 = 2.0;
+pub const WORTH_A_SWAP: f64 = 2.0;
+/// How many look out where a village has opened that.
+pub const GUARDS: i32 = 3;
 
 /// What a village has to know for each level, in knowledge. The first is free, and with it comes one choice, as with every other. So at
 /// the last level a village has as many as there are levels: fewer than there is to choose from.
@@ -417,6 +770,9 @@ pub const A_LOAD_COSTS: f64 = 6.0;
 /// for no longer than this after it was done.
 pub const AS_WELL_FED: f64 = 0.05;
 pub const PAYS_IN: i32 = 1600;
+/// How many may be hungry for a village that pays for its steps to choose anyhow: the day of its last choice may have been a
+/// very good one, and then it would wait for another like it.
+pub const FEW_HUNGRY: f64 = 0.3;
 /// How much more a trouble weighs for somebody who has been through it, how much somebody leans by character, and how much
 /// more the trade that one knows well seems worth.
 pub const WENT_THROUGH: f64 = 2.0;

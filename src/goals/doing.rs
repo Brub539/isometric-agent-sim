@@ -329,7 +329,7 @@ impl World {
         let j = self.goal_person(i)?;
         let reach = self.sight();
         let sees = (reach + 1.0).min(SIGHT as f64);
-        let own = self.parent_of(i, j) || self.parent_of(j, i);
+        let own = self.minds(i, j) || self.parent_of(j, i);
         let near = self.apart2(i, j) <= (2.0 * reach).powi(2);
         let seen = self.sees(i, self.agents.x[j], self.agents.y[j], sees).is_some();
         (seen || own && near || self.agents.mate[i] == j as i32).then_some(j)

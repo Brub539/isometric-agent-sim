@@ -1,20 +1,20 @@
 {
-  "brain": "ff9aeb8a",
-  "steps": [0.0, 24.0, 72.0, 136.0],
+  "brain": "0582b307",
+  "steps": [0.0, 24.0, 72.0, 136.0, 208.0],
   "islands": 48,
   "counts": [
-    { "name": "People alive for every 100 who landed", "better": true, "mean": [16.304, 194.945, 255.858, 261.775], "error": [1.077, 4.590, 6.390, 5.918] },
-    { "name": "Starved, of every 100 who lived there", "better": false, "mean": [12.836, 0.709, 0.636, 0.256], "error": [0.895, 0.120, 0.271, 0.048] },
-    { "name": "Huts built by every 100", "better": true, "mean": [36.534, 28.500, 20.637, 19.745], "error": [1.162, 0.918, 0.681, 0.585] },
-    { "name": "Children who grew up", "better": true, "mean": [23.062, 116.396, 148.312, 156.854], "error": [0.852, 2.492, 3.425, 2.822] },
-    { "name": "Gifts of food by each person", "better": true, "mean": [2.664, 3.078, 4.429, 1.483], "error": [0.102, 0.042, 0.066, 0.024] },
-    { "name": "Villages with a store", "better": true, "mean": [1.750, 2.000, 2.000, 1.917], "error": [0.101, 0.084, 0.094, 0.098] }
+    { "name": "People alive for every 100 who landed", "better": true, "mean": [12.349, 175.157, 248.944, 229.025, 269.651], "error": [0.757, 4.356, 6.481, 5.357, 8.627] },
+    { "name": "Starved, of every 100 who lived there", "better": false, "mean": [6.641, 0.636, 0.123, 0.198, 0.116], "error": [0.496, 0.114, 0.037, 0.045, 0.032] },
+    { "name": "Huts built by every 100", "better": true, "mean": [38.682, 30.266, 22.012, 21.290, 16.663], "error": [1.628, 0.685, 0.647, 0.509, 0.502] },
+    { "name": "Children who grew up", "better": true, "mean": [20.250, 110.417, 145.167, 146.500, 150.750], "error": [0.804, 2.311, 3.198, 2.543, 4.148] },
+    { "name": "Gifts of food by each person", "better": true, "mean": [2.857, 3.460, 4.907, 1.782, 3.401], "error": [0.100, 0.046, 0.068, 0.030, 0.041] },
+    { "name": "Villages with a store", "better": true, "mean": [1.833, 2.146, 1.958, 1.979, 1.792], "error": [0.086, 0.089, 0.103, 0.087, 0.094] }
   ],
   "habits": [
-    { "moment": 0, "name": "Hungry", "before": [1.023, 33.483, 47.999, 39.702], "after": [2.465, 51.116, 78.244, 68.244] },
-    { "moment": 1, "name": "Thirsty", "before": [0.355, 0.441, 0.147, 0.145], "after": [45.761, 62.135, 33.094, 27.321] },
-    { "moment": 2, "name": "Tired", "before": [0.438, 9.623, 6.460, 14.711], "after": [1.309, 22.879, 13.068, 23.631] },
-    { "moment": 4, "name": "Own child hungry", "before": [5.506, 5.084, 4.954, 2.525], "after": [8.500, 7.911, 9.477, 5.827] },
-    { "moment": 5, "name": "Stranger hungry", "before": [3.001, 3.900, 2.827, 0.920], "after": [3.026, 6.268, 5.661, 2.015] }
+    { "moment": 0, "name": "Hungry", "before": [1.759, 34.720, 50.663, 41.657, 38.779], "after": [3.840, 51.528, 79.132, 67.670, 65.985] },
+    { "moment": 1, "name": "Thirsty", "before": [1.174, 1.189, 0.364, 0.506, 0.664], "after": [46.981, 58.691, 29.814, 26.771, 38.699] },
+    { "moment": 2, "name": "Tired", "before": [1.610, 11.622, 8.414, 13.567, 14.658], "after": [3.074, 26.338, 17.662, 21.968, 23.371] },
+    { "moment": 4, "name": "Own child hungry", "before": [3.319, 3.724, 3.753, 1.925, 4.167], "after": [7.379, 11.229, 14.023, 9.718, 17.463] },
+    { "moment": 5, "name": "Stranger hungry", "before": [2.822, 2.770, 2.148, 0.792, 1.512], "after": [4.050, 8.346, 7.740, 3.374, 5.822] }
   ]
 }

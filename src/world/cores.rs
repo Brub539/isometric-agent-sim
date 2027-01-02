@@ -849,6 +849,9 @@ impl World {
         if self.in_ditch(t) {
             return self.ditch_work(v).contains(&t);
         }
+        if let Some(k) = self.to_be_covered(t) {
+            return self.covers[k].village == v as i32;
+        }
         match self.core_on(t) {
             Some(h) => self.homes.village[h] == v as i32 && self.lacks_work(h),
             None => self.may_begin_core(v, self.raises_at(t), t),

@@ -21,6 +21,10 @@ impl World {
         if self.is_sent_for(i, t) || self.is_cook(i) && self.owner_there(t).is_some_and(|j| self.agents.village[j] == self.agents.village[i]) {
             return 0.0;
         }
+        // What grows under a cover in winter is the village's.
+        if self.bears_greens(t) && self.village_of(i).is_some() && self.village_of(i) == self.places.village_at(t) {
+            return 0.0;
+        }
         let own = self.own_hold(i, t);
         let all: f32 = self.holds_at(t).iter().filter(|h| h.family >= 0).map(|h| h.how).sum();
         plainly(all - own - own)

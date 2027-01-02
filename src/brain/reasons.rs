@@ -221,7 +221,7 @@ impl Brain {
         let mut thought = Thought::default();
         think(&self.genome, &told, memory, &mut thought);
         if !even {
-            lean(&mut thought.logits, &self.choice.bent, told.at);
+            lean(&mut thought.logits, &self.choice.bent, &told);
         }
         by_goal(&odds(&thought.logits, &self.choice.can), told.at, told.hired())
     }

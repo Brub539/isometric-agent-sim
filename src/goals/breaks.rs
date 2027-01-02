@@ -55,7 +55,7 @@ impl World {
         }
         let mut most = 0.0f32;
         self.crowd.each(self.agents.x[i], self.agents.y[i], SIGHT as f64, |j| {
-            if self.parent_of(i, j) {
+            if self.minds(i, j) {
                 most = most.max(self.cries(j));
             }
         });
@@ -207,10 +207,8 @@ impl World {
             eased = eased & !(7 << (3 * k)) | new << (3 * k);
         }
         self.agents.minds[i] = eased;
-        // Whoever was sent leaves off when it gets dark, and lets the weather be weather. So does whoever is at work for the village, and
-        // what it bears it brings where it goes before the night.
-        let bears = held && matches!(self.agents.goal[i], CARRY | BRING_WATER);
-        let hour = if bears { 0 } else if stays || held { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
+        // Whoever was sent leaves off when it gets dark, and lets the weather be weather. So does whoever is at work for the village.
+        let hour = if stays || held { now & !was & 1 << FROM_HERE } else { (was ^ now) & 3 << FROM_HERE };
         if hour != 0 && brings {
             self.heads_out(i);
         } else if hour != 0 && !laden {
@@ -274,14 +272,13 @@ impl World {
             // Whoever has a load for the wall of its village on its shoulder brings it there.
             WALL if a.load[i] >= RING_BEGUN && a.goal_at[i] >= 0 && self.raises_ring(i, a.goal_at[i] as usize) => return i32::MAX,
             MINE | SHORE_UP | LAY_TRACK if a.job[i] >= 0 || a.sent[i] => return i32::MAX,
-            GUARD if self.miners && a.sent[i] => return i32::MAX,
+            GUARD if self.miners && a.sent[i] || a.on_watch[i] => return i32::MAX,
             VISIT if self.is_healing(i) => return i32::MAX,
             _ if self.is_on_duty(i) => return i32::MAX,
             IDLE | VISIT => long * LINGERS,
             ATTACK | RAID => long * FIGHTS_ON,
-            // Who is hired walks to the work and back again before asking whether to go on.
-            // And who works for the village for as long as it takes, unless nothing comes of it at all.
-            _ if self.is_held(i) => long * HELD_STAYS,
+            // Who is hired walks to the work and back again before asking whether to go on. Not longer:
+            // where they stayed nearly three times as long, fewer children were born, more people died and no more got finished.
             _ if a.job[i] >= 0 || a.serves[i] || self.has_chores && a.chore[i] >= 0 && self.at_chore(i) => long * HIRED_STAYS,
             _ => long,
         };

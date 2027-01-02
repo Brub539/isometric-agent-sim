@@ -2,13 +2,13 @@
 // opens its places, and a tap on one tells in a few words what it is, how far it has come and what it takes. Everything is
 // looked at only: what people come to is up to them. Drawn by islets.js, in words by advances.js, counted by progress.js.
 
-import { ALL, here, hinders, reach, standing, table } from "./advances.js";
-import { BRANCHES, PLACES } from "./branches.js";
+import { EVERY as ALL, here, hinders, reach, standing, table } from "./advances.js";
+import { BRANCHES, PLACES, wayOf } from "./branches.js";
 import { el } from "./dom.js";
 import { aboutJobs, jobsOf } from "./jobs.js";
 import { Islets, ground } from "./islets.js";
-import { GROWN_TO, PLANNERS } from "./names.js";
-import { BUILDINGS } from "./pieces.js";
+import { GROWN_TO, LEVELS, PLANNERS, STEPS_AT_MOST } from "./names.js";
+import { BUILDINGS, isPerson } from "./pieces.js";
 import { BEGUN, CLOSED, HAS, LATER, LOCKED, LOST, OPEN, SIZES, progress } from "./progress.js";
 import { clamp, rgb } from "./theme.js";
 
@@ -19,7 +19,7 @@ const TOP = 62; // pixels for what lies over the picture at its top
 const UNDER = 96; // and at its bottom
 const BELOW = 112; // and for what comes next, over all branches
 const ACROSS = 2.95; // tiles from one place to the one beside it
-const NARROW = 2.3; // and to what is not in the world yet
+const NARROW = 2.8; // and to what is not in the world yet
 const ROW = 4.2; // from one place up to the next
 const FIRST = 3.7; // and from where a branch starts to the first
 const TIGHT = 42; // pixels to a tile below which names are written smaller
@@ -49,8 +49,7 @@ const LONG = 26; // letters in the line on what comes next from which on it has 
 
 export class Skills {
   /** `over`: the element over the picture. `card`: the panel under it. `act`: name(group), village(group), colour(group),
-   * more(...calls), ask(...call), now(), follow(row) and close(). It may have more(group) too, once a village pays for what
-   * it opens: see `plans`. `counted`: data/advances.json. */
+   * more(...calls), ask(...call), now(), locks(), why(group, saves), follow(row) and close(). `counted`: data/advances.json. */
   constructor({ over, card }, counted, act) {
     Object.assign(this, { over, card, counted, act, group: "all", groups: new Map(), branch: 0, picked: null, unfolded: new Set() });
     this.back = el("button", { class: "back", onclick: () => this.out() });
@@ -117,12 +116,12 @@ export class Skills {
     // Somebody may ask for a group before its numbers have come: until then it is the average.
     const found = group !== "all" && this.groups.get(group);
     if (found) {
-      // Points, prices, places and what is saved for stand here as soon as the engine has them: act.plans(group) then tells
-      // { points, price(k) => [points, price, "points"], saving: k, slots: [used, most], closed: new Set(rows) }.
       const { marks, grown } = found;
-      return progress({ rows, marks, grown, now: act.now(), group, village: act.village(group), counted: counted.rows, more: act.plans?.(group) });
+      return progress({ rows, marks, grown, now: act.now(), group, village: act.village(group), counted: counted.rows, locks: act.locks?.() });
     }
-    const all = rows.map((row, k) => {
+    const all = ALL.map((_, k) => {
+      const row = rows[k];
+      if (!row) return { state: LATER, n: 0, says: "Not counted" };
       const { reached = 0, end = 0 } = counted.rows[k] ?? {};
       return { state: reached < 1 ? (row.made > 1 || !counted.rows[k] ? LATER : LOCKED) : end >= 50 ? HAS : OPEN, n: 0, share: 0, says: reached >= 1 ? `${Math.round(end)}%` : "0%" };
     });
@@ -133,7 +132,7 @@ export class Skills {
   place({ on: [k, ...others] }, half = 1) {
     const { all } = this.how;
     const { state } = all[k];
-    const person = k >= BUILDINGS;
+    const person = isPerson(k);
     const there = others.filter((n) => all[n].state !== LATER);
     const things = [{ k, x: there.length ? -0.16 * half : 0, y: there.length ? -0.16 * half : 0, width: (person ? 2.5 : there.length ? 1.85 : 2.05) * half }];
     there.forEach((n) => things.push({ k: n, x: 0.6 * half, y: 0.6 * half, width: 1.75 * half, apart: true }));
@@ -157,9 +156,9 @@ export class Skills {
         const isle = { key: `b${b}`, b, u: at[0] * across, v: at[1] * up, half, lift: 0, name, after: b * 0.05 };
         const states = places.map((k) => how.all[k].state);
         const rank = (k) => how.all[k].state * 10 - how.branches[b].places.indexOf(k);
-        const best = (places.length ? places : [steps[0].on[0]]).filter((k) => k < BUILDINGS).sort((p, q) => rank(q) - rank(p)).slice(0, 4);
+        const best = (places.length ? places : [steps[0].on[0]]).filter((k) => !isPerson(k)).sort((p, q) => rank(q) - rank(p)).slice(0, 4);
         const spots = best.length === 4 ? [[-0.5, -0.5, 0.95], [0.5, -0.5, 0.95], [-0.5, 0.42, 0.9], [0.42, 0.2, 0.8]] : best.length === 1 ? [[-0.16, -0.16, 1.5]] : best.length === 2 ? [[-0.42, -0.42, 1.05], [0.48, -0.48, 1.05]] : [[-0.44, -0.44, 1.05], [0.5, -0.42, 0.95], [-0.44, 0.5, 0.95]];
-        const people = steps.flatMap(({ on }) => on).filter((k) => k >= BUILDINGS && how.all[k].state !== LATER);
+        const people = steps.flatMap(({ on }) => on).filter((k) => isPerson(k) && how.all[k].state !== LATER);
         const who = people.find((k) => how.all[k].state === HAS) ?? people[0];
         const size = b === 0 && how.size !== undefined;
         isle.things = size ? this.homes(how.size, half) : best.map((k, n) => ({ k, x: spots[n][0] * half, y: spots[n][1] * half, width: spots[n][2] * half }));
@@ -307,8 +306,16 @@ export class Skills {
       el("span", { class: "title" }, isle.name, group !== "all" && !size && el("small", {}, places.length ? `${has}/${places.length}` : "Later version"), mine(won) > 0 && el("em", { class: "won" }, `+${mine(won)}`), mine(gone) > 0 && el("em", { class: "gone" }, `−${mine(gone)}`)),
       size && el("small", {}, GROWN_TO[how.size]),
       group !== "all" && dots.length > 0 && el("span", { class: "dots", "aria-hidden": "true" }, ...dots),
-      size && how.grows && el("small", {}, `${how.grown}/${how.grows} adults`),
+      size && how.grows && el("small", {}, this.lacks()),
+      size && how.slots && el("small", {}, `${how.slots[0]}/${how.slots[1]} upgrades`),
     );
+  }
+
+  /** What the village lacks for its next size: the first of it, in two words. */
+  lacks() {
+    const { short, grown, grows } = this.how;
+    const [have, of, what] = short[0] ?? [grown, grows, "adults"];
+    return of === 1 ? `Needs ${one(what)}` : `${have}/${of} ${what}`;
   }
 
   /** What stands under a place: its name, how it stands, and who works there. */
@@ -316,7 +323,7 @@ export class Skills {
     const { how, picked } = this;
     if (isle.root) {
       const size = isle.things.length > 0;
-      return el("button", { class: "name root", "aria-pressed": String(picked === SIZE), onclick: () => (size ? this.pick(SIZE) : this.out()) }, el("span", { class: "title" }, isle.name), size && el("small", {}, GROWN_TO[how.size]), size && how.grows && el("small", {}, `${how.grown}/${how.grows} adults`));
+      return el("button", { class: "name root", "aria-pressed": String(picked === SIZE), onclick: () => (size ? this.pick(SIZE) : this.out()) }, el("span", { class: "title" }, isle.name), size && el("small", {}, GROWN_TO[how.size]), size && how.grows && el("small", {}, this.lacks()));
     }
     const { k, state, things } = isle;
     const kind = { [HAS]: "", [BEGUN]: " begun", [OPEN]: " open", [LOST]: " lost", [LOCKED]: " dim", [LATER]: " later", [CLOSED]: " dim" }[state];
@@ -333,20 +340,20 @@ export class Skills {
   /** What is done about what comes next. */
   coming(k) {
     const { at, state } = this.how.all[k];
-    return state === LOST ? (at ? "Rebuilding" : "Rebuild") : at ? "Building" : "Next";
+    return k === this.how.saving ? "Saving" : state === LOST ? (at ? "Rebuilding" : "Rebuild") : at ? "Building" : "Next";
   }
 
   /** How row k stands, in two or three words. */
   says(k, won, gone) {
-    const { state, n, amount, missing, unchosen, says, ranks } = this.how.all[k];
+    const { state, n, amount, missing, small, full, cost, along, unchosen, says, ranks } = this.how.all[k];
     const much = amount ? `${round(amount[0])}/${round(amount[1])} ${amount[2]}` : "";
-    if (says !== undefined && state !== LATER) return [says];
+    if (says !== undefined && (state !== LATER || !this.rows[k])) return [says];
     if (ranks) return ranks.level ? [["Beginner", "Skilled", "Master"][ranks.level - 1], this.stars({ ranks })] : ["Nobody yet"];
-    if (state === HAS) return [el("b", { class: "tick" }, "✓"), won ? " New" : k >= BUILDINGS ? ` ${plural(n)}` : ` Has ${n}`];
+    if (state === HAS) return [el("b", { class: "tick" }, "✓"), won ? " New" : isPerson(k) ? ` ${plural(n)}` : ` Has ${n}`];
     if (state === LATER) return ["Later version"];
     if (state === CLOSED) return ["Closed"];
     if (state === LOST) return [el("b", { class: "cross" }, gone ? "Just lost" : "Lost"), much && ` ${much}`];
-    return [missing?.length ? `Needs ${inShort(missing[0])}` : unchosen ? "Not chosen" : much || (state === BEGUN && "Under way") || (k >= BUILDINGS ? "Nobody yet" : "Can begin")];
+    return [k === this.how.saving && much ? much : missing?.length ? `Needs ${inShort(missing[0])}` : along !== undefined ? `With ${inShort(along)}` : small ? `From size ${small + 1}` : full ? "No place left" : cost === 0 ? "First one free" : unchosen && !much ? "Not chosen" : much || (state === BEGUN && "Under way") || (isPerson(k) ? "Nobody yet" : "Can begin")];
   }
 
   /** Who works there: their trade, and the rank of the best or how many they are. */
@@ -472,7 +479,7 @@ export class Skills {
     const fresh = (this.news.get(k) ?? 0) / BURST;
     const size = islets.size(k, width) * (1 + 0.35 * Math.sin(Math.PI * fresh) * fresh);
     const { tall, wide } = islets.piece(k);
-    const person = k >= BUILDINGS;
+    const person = isPerson(k);
     const at = [x + thing.x, high, y + thing.y];
     const there = ranks ? ranks.level > 0 : state === HAS;
     if (apart) {
@@ -501,9 +508,9 @@ export class Skills {
   picture(gl, { canvas, k, one, homes }, colour, shade) {
     const { islets } = this;
     islets.begin();
-    this.land([0, 0, 0], 1, homes || k >= BUILDINGS ? (one?.ranks?.level === 0 || one?.state === LOCKED ? LOCKED : HAS) : one.state);
+    this.land([0, 0, 0], 1, homes || isPerson(k) ? (one?.ranks?.level === 0 || one?.state === LOCKED ? LOCKED : HAS) : one.state);
     if (homes) for (const thing of this.homes(homes.size, 1)) this.stand(thing, [0, 0, 0], colour, one);
-    else this.stand({ k, x: 0, y: 0, width: k >= BUILDINGS ? 2.7 : 2.2 }, [0, 0, 0], colour, one);
+    else this.stand({ k, x: 0, y: 0, width: isPerson(k) ? 2.7 : 2.2 }, [0, 0, 0], colour, one);
     islets.draw({ u: 0, v: 0.35, scale: SMALL / 3.3 }, SMALL, SMALL, 0, shade, [SMALL, SMALL]);
     canvas.getContext("2d").drawImage(gl.canvas, 0, gl.canvas.height - SMALL, SMALL, SMALL, 0, 0, SMALL, SMALL);
   }
@@ -532,9 +539,9 @@ export class Skills {
     if (label.hidden) return;
     for (const thing of isle.things) if (thing.at) thing.on = islets.on(thing.at);
     const [x, y] = islets.on([isle.x + isle.half, isle.high - 0.5 * isle.half, isle.y + isle.half]);
-    // Near the edge it moves in, as far as its longest line needs.
-    const room = Math.min(this.wide / 2, 4 + 9 + (this.aim.scale < TIGHT ? 3.1 : 3.5) * Math.max(...[...label.children].map((line) => line.textContent.length + (line.textContent.includes("★") ? 3 : 0))));
-    const at = isle.x === undefined || Math.abs(x - this.wide / 2) > this.wide / 2 ? x : clamp(x, room, this.wide - room);
+    // Near the edge it moves in, as far as its longest line needs, unless the picture can be pulled about.
+    const room = Math.min(this.wide / 2, 4 + 9 + (isle.state === LATER ? 2.6 : this.aim.scale < TIGHT ? 3.1 : 3.5) * Math.max(...[...label.children].map((line) => line.textContent.length + (line.textContent.includes("★") ? 3 : 0))));
+    const at = this.room?.[0] > 0 || Math.abs(x - this.wide / 2) > this.wide / 2 ? x : clamp(x, room, this.wide - room);
     label.style.transform = `translate(${at.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, 0)`;
   }
 
@@ -555,12 +562,14 @@ export class Skills {
   about(k) {
     const { all } = this.how;
     const { name, gives } = ALL[k];
-    const { made, trade, level: from, planner } = this.rows[k];
+    const { made, trade, level: from, planner } = this.rows[k] ?? { trade: 0 };
+    const way = wayOf(k);
     const mark = this.groups.get(this.group)?.marks[k];
+    const average = this.group === "all";
     const counted = this.counted.rows[k];
     const one = all[k];
     const { state, n, ranks } = one;
-    const said = !mark ? `${Math.round(counted?.end ?? 0)} of 100 villages` : ranks ? plural(ranks.counts.reduce((a, b) => a + b, 0)) : { [HAS]: trade ? plural(n) : `Has ${n}`, [BEGUN]: "Being built", [OPEN]: trade ? "Nobody yet" : "Not begun", [LOCKED]: "Not yet", [LOST]: trade ? "Nobody now" : "Lost", [LATER]: "Later version", [CLOSED]: "Closed" }[state];
+    const said = average ? `${Math.round(counted?.end ?? 0)} of 100 villages` : ranks ? plural(ranks.counts.reduce((a, b) => a + b, 0)) : { [HAS]: trade ? plural(n) : `Has ${n}`, [BEGUN]: "Being built", [OPEN]: trade ? "Nobody yet" : "Not begun", [LOCKED]: "Not yet", [LOST]: trade ? "Nobody now" : "Lost", [LATER]: "Later version", [CLOSED]: "Closed" }[state];
     const { step, b } = PLACES[k];
     const beside = step.on.filter((n) => n !== k);
     const there = (n) => all[n].state !== LATER || state === LATER;
@@ -568,13 +577,14 @@ export class Skills {
     const up = over.find((n) => n === this.how.branches[b].next) ?? over[0];
     const ladder = ranks ? this.ranks(k, ranks) : trade ? [] : this.path(k).map((n) => this.rung({ k: n, one: all[n] }, ALL[n].name, { picked: n === k, done: all[n].state === HAS, next: n === up || (n === k && state !== HAS), press: () => n !== k && this.pick(n) }));
     const of = state === HAS ? up : k;
-    const more = [mark && here(mark, made, trade, name), from > 0 && name !== "House" && "Waits until the planners choose it.", PLANNERS[planner] && `Looked after by: ${PLANNERS[planner].toLowerCase()}.`, ...(counted?.tries !== undefined && state !== LATER ? [`Of 100 villages: ${lower(reach(counted, trade && name !== "Master" && name !== "Helper"))}`, ...hinders(counted), ...(this.counted.why?.[name] ?? []).map((one) => (typeof one === "string" ? one : one.says))] : [])].filter(Boolean);
+    const more = [mark && here(mark, made, trade, name), from > 0 && name !== "House" && one.unchosen && "Waits until the planners choose it.", this.how.slots && way >= 0 && !trade && `An upgrade of level ${LEVELS[way]}.`, PLANNERS[planner] && `Looked after by: ${PLANNERS[planner].toLowerCase()}.`, ...(counted?.tries !== undefined && state !== LATER ? [`Of 100 villages: ${lower(reach(counted, trade && name !== "Master" && name !== "Helper"))}`, ...hinders(counted), ...(this.counted.why?.[name] ?? []).map((one) => (typeof one === "string" ? one : one.says))] : [])].filter(Boolean);
     const rows = [
       ranks && ranks.level < 2 && !GROWN.has(name) && ["Takes", [el("span", { class: "need" }, "Paid work")]],
       ranks && (ranks.level === 2 || (ranks.level === 1 && GROWN.has(name))) && [ranks.level === 1 ? "To skilled" : "To master", [el("i", { class: "bar", style: `--share: ${Math.round(100 * ranks.share)}%` }), el("b", {}, `${Math.round(100 * ranks.share)}%`)]],
       ranks && ranks.taught > 0 && ["Learning", [el("span", { class: "need" }, `${ranks.taught} beside a master`)]],
       k === this.how.planned && this.act.why && ["Chosen", [el("span", {}, this.act.why(this.group))]],
-      mark && !trade && of !== undefined && state !== LATER && [of === k ? "Needs" : `${ALL[of].name} needs`, this.wants(of)],
+      k === this.how.saving && this.act.why && ["Wanted", [el("span", {}, this.act.why(this.group, true))]],
+      !average && !trade && of !== undefined && state !== LATER && [of === k ? "Needs" : `${ALL[of].name} needs`, this.wants(of)],
       beside.some(there) && ["With", beside.filter(there).map((n) => this.need(ALL[n].name, all[n].state === HAS, n))],
     ].filter((row) => row && row[1].length);
     return [
@@ -608,7 +618,7 @@ export class Skills {
       next !== undefined && [GROWN_TO[size + 1], [el("i", { class: "bar", style: `--share: ${Math.round(Math.min(100, (100 * grown) / next))}%` }), el("b", {}, `${grown}/${next} adults`)]],
       lacks.length > 0 && ["Needs", chips(lacks)],
       limits.length > 0 && ["Has", chips(limits)],
-      slots && ["Places", [el("b", {}, `${slots[0]} of ${slots[1]}`)]],
+      slots && ["Upgrades", [el("b", {}, `${slots[0]} of ${slots[1]}`), slots[1] < STEPS_AT_MOST.at(-1) && el("span", {}, "more with new rooms")].filter(Boolean)],
       points !== undefined && ["Points", [el("b", {}, String(points))]],
     ].filter(Boolean);
     return [
@@ -624,9 +634,9 @@ export class Skills {
 
   /** What row k needs: what has to be there before, and how much of what goes into it is there. */
   wants(k) {
-    const { needs } = this.rows[k];
     const one = this.how.all[k];
-    return [...needs.map((n) => this.need(ALL[n].name, this.how.all[n].state === HAS, n)), ...(one.amount ? this.measure(one) : [])];
+    const needs = new Set([...(this.rows[k]?.needs ?? []), ...(one.missing ?? [])]);
+    return [...[...needs].map((n) => this.need(ALL[n].name, this.how.all[n].state === HAS, n)), ...(one.amount ? this.measure(one) : [])];
   }
 
   people() {
@@ -635,6 +645,7 @@ export class Skills {
   }
 }
 
+const one = (what) => `${what[0] === "u" ? "an" : "a"} ${what.replace(/s$/, "")}`;
 const plural = (n) => `${n} ${n === 1 ? "person" : "people"}`;
 const lower = (text) => text[0].toLowerCase() + text.slice(1);
 /** A count without a long tail: "3", "2.5". Down, so that nothing looks finished that isn't. */

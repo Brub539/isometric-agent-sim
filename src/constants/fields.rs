@@ -53,3 +53,25 @@ pub const WORTH_A_DITCH: f64 = 0.18;
 pub const DITCHES_EVERY: i32 = 400;
 pub const WATER_COMES: i32 = 90;
 pub const DITCH_DEEP: i32 = 3;
+
+/// Fields that a village protects against the winter, at most, and what one takes: loads of stone for the walls around it, and of wood
+/// for the poles; the mats on them are straw. It is the dearest thing that a village builds: a house takes 12 loads.
+pub const COVERED_FIELDS: usize = 3;
+pub const COVER_TAKES: [f64; 2] = [4.0, 18.0];
+/// Tiles around the store within which that is done.
+pub const COVERS_WITHIN: i32 = 12;
+/// How much warmer it is there for what grows, in the measure of `growing_warmth`: 8 C. The dung that rots in the ground heats it, so
+/// there has to be this much food in the soil. Without that walls and covers keep off only half of the winter.
+pub const COVER_WARMS: f64 = 0.4;
+pub const COVER_HEATS_FROM: f64 = 0.45;
+pub const COLD_COVER_KEEPS: f64 = 0.5;
+/// Water that the ground under straw holds, at least.
+pub const COVER_HOLDS: f64 = 0.75;
+/// Food in the ground of a covered bed below which somebody brings dung first. It is the fuel as well.
+pub const COVER_SOIL: f64 = 0.8;
+/// Ticks that the covers last, which are wood and straw, and the share of them below which they are mended and no good any more.
+pub const COVERS_LAST: f64 = 4.0 * super::YEAR as f64;
+pub const COVERS_MENDED: f64 = 0.8;
+pub const COVERS_TORN: f64 = 0.4;
+/// Ticks of work with bare hands that it takes to set in a load.
+pub const COVER_SET_IN: f64 = 12.0;

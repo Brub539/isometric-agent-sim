@@ -90,6 +90,9 @@ pub struct World {
     pub ran_away: u32,
     /// How many times BASE_SPEED people walk, see `World::brisk`. PACE=1 is a world as it was before.
     pub walks_at: f64,
+    /// How much a tile of the way counts against going somewhere, when people choose. WAY=0 is a world where only what they have
+    /// learned does.
+    pub minds_way: f64,
     /// Does a piece of firewood cut from a tree take no more than one from the shoulder, a quarter of a load? LOGS=0 is a world
     /// where a fire took a whole load each time that somebody fed it from a tree.
     pub saves_wood: bool,
@@ -174,7 +177,7 @@ pub struct World {
     /// For trials, what became of food: leaves picked, grain grown, picked, fallen, rotted, food eaten, grain eaten in all,
     /// off the field, out of hands, off a heap. The last three: dung carried to beds, dung from the homes, and
     /// buckets poured on beds.
-    pub ledger: [f64; 18],
+    pub ledger: [f64; 20],
     /// With a harvest: the share of what a field gains that it gives as leaves all summer, and not as grain.
     pub summer: f64,
     /// Villages pay for work in the fields: by the day for tending them, and by the load for bringing the grain in.
@@ -231,6 +234,9 @@ pub struct World {
     /// A bed is weeded again before the weeds have taken much of it: WEEDING=0.
     pub weeds_soon: bool,
     pub ditches: Vec<crate::world::ditches::Ditch>,
+    /// Villages protect a field or two against the winter, see world/covers.rs, and those that they have: COVERS=0.
+    pub covers_beds: bool,
+    pub covers: Vec<crate::world::covers::Cover>,
     /// Tiles from each tile to fresh water, looked up now and then, see world/muck.rs. Empty where nobody asks.
     pub to_water: Vec<u8>,
     /// Homes that people live in are kept up by them, see `World::kept_up`. LASTING=0 turns it off.
@@ -361,6 +367,8 @@ pub struct World {
     /// TRADES=0 are worlds without.
     pub standing: bool,
     pub trades: bool,
+    /// Whoever has a trade keeps hours, see goals/hours.rs.
+    pub habits: crate::goals::hours::Habits,
     /// Which daily chores are work that some do for all, see goals/services.rs.
     pub services: crate::goals::services::Services,
     /// Whether whoever has a craft keeps to it, see goals/steady.rs.
@@ -403,6 +411,12 @@ pub struct World {
     pub heirs: bool,
     /// Every planner runs its side: offers its work, calls people for it, and is judged by what gets done.
     pub sides: bool,
+    /// Opening something uses up what a village knows, and it can have only so much: see world/points.rs.
+    pub points: bool,
+    /// May a village have as many steps as it can pay for? For trials: MOST=0.
+    pub any_steps: bool,
+    /// How bold, patient and careful every head planner is in what it buys and saves for, for trials: HEADS=0.9,0.1,0.5.
+    pub heads_like: Option<[f64; 3]>,
     /// What every village opens first, for trials: FIRST_WAY=3.
     pub first_way: Option<usize>,
     /// Nobody takes the place of a head planner who lives, for trials.
@@ -412,6 +426,9 @@ pub struct World {
     pub dries: f64,
     /// Can people make packs and live off what is in them?
     pub has_packs: bool,
+    /// What families do for their children, see world/families.rs, and how many children without parents somebody took in.
+    pub care: crate::world::families::Care,
+    pub taken_in: u32,
     /// Does heavy work cost more than light work?
     pub toils: bool,
     /// Is somebody who is beaten, and no longer strikes back, let go?
@@ -491,6 +508,7 @@ impl World {
             spares: !told("SPARES", "0"),
             stands: !told("STANDS", "0"),
             walks_at: setting("PACE").and_then(|v| v.parse().ok()).unwrap_or(BRISK),
+            minds_way: setting("WAY").and_then(|v| v.parse().ok()).unwrap_or(MINDS_WAY),
             saves_wood: !told("LOGS", "0"),
             stumps: !told("STUMPS", "0"),
             spares_young: !told("SPARED", "0"),
@@ -539,7 +557,7 @@ impl World {
             has_heirs: in_chain("HEIRS"),
             startled: [0; 8],
             resumed: [0; 5],
-            ledger: [0.0; 18],
+            ledger: [0.0; 20],
             harvests: in_chain("HARVEST"),
             summer: setting("SUMMER").and_then(|v| v.parse().ok()).unwrap_or(LEAVES_IN_SUMMER),
             pays_farmers: told("FARMPAY", "1"),
@@ -549,7 +567,7 @@ impl World {
             village_first: in_passes("FIRST"),
             steady: in_passes("STEADY"),
             feeds_workers: in_passes("FEEDS"),
-            carries_on: told("ONWARD", "1") && in_passes("ONWARD"),
+            carries_on: in_passes("ONWARD"),
             passed: [0; 5],
             brings_in: !told("BRINGS", "0"),
             yields: setting("YIELD").and_then(|v| v.parse().ok()).unwrap_or(GRAIN_YIELDS),
@@ -568,6 +586,12 @@ impl World {
             by_person: !told("PERSON", "0"),
             heirs: !told("HEIRS_OF", "0"),
             sides: !told("SIDES", "0"),
+            points: !told("POINTS", "0"),
+            any_steps: told("MOST", "0"),
+            heads_like: setting("HEADS").map(|v| {
+                let all: Vec<f64> = v.split(',').filter_map(|n| n.parse().ok()).collect();
+                std::array::from_fn(|n| all.get(n).copied().unwrap_or(0.5))
+            }),
             sure_heads: false,
             first_way: setting("FIRST_WAY").and_then(|v| v.parse().ok()),
             // GROWN=0 is a world where a village takes on whatever it likes at any size.
@@ -578,6 +602,8 @@ impl World {
             digs_ditches: in_fields("DITCHES"),
             weeds_soon: in_fields("WEEDING"),
             ditches: vec![],
+            covers_beds: in_fields("COVERS"),
+            covers: vec![],
             to_water: vec![],
             lasting: !told("LASTING", "0"),
             lines: vec![],
@@ -669,6 +695,7 @@ impl World {
             regard: Regard::default(),
             standing: !told("STANDING", "0"),
             trades: !told("TRADES", "0"),
+            habits: crate::goals::hours::Habits::told(|name| setting(name)),
             services: crate::goals::services::Services::told(|name| setting(name)),
             keeping: crate::goals::steady::Steady::told(|name| setting(name)),
             talks: vec![],
@@ -684,6 +711,11 @@ impl World {
             burns: setting("BURN").and_then(|v| v.parse().ok()).unwrap_or(TICKS_WERE / DAY as f64),
             dries: setting("DRY").and_then(|v| v.parse().ok()).unwrap_or(TICKS_WERE / DAY as f64),
             has_packs: !told("BACKPACKS", "0"),
+            care: {
+                let does = |part: &str| setting(part).or_else(|| setting("FAMILIES")).is_none_or(|v| v == "1");
+                crate::world::families::Care { feeds: does("FEEDS_OWN"), stores: does("LARDER"), longer: does("LONGER"), table: does("TABLE"), takes_in: does("TAKES_IN") }
+            },
+            taken_in: 0,
             toils: !told("TOIL", "0"),
             lets_go: !told("MERCY", "0"),
             levels: !told("LEVEL", "0"),
@@ -893,10 +925,14 @@ impl World {
         self.run_jobs();
         self.spread_news();
         self.run_chores();
-        self.move_on_or_fall_back();
+        self.see_to_families();
+        self.move_on();
         self.run_planners();
         self.run_healers();
         self.staff_services();
+        self.set_hours();
+        self.set_watch();
+        self.note_parts();
         self.begin_rations();
         self.see_to_teams();
         self.see_to_tracks();
@@ -922,6 +958,7 @@ impl World {
         self.renew_soil();
         self.find_water();
         self.see_to_ditches();
+        self.see_to_covers();
         self.heap_up_muck();
         self.rumble();
         self.quake();

@@ -71,6 +71,15 @@ export class Groups {
     return this.colours.get(group) ?? PLAIN;
   }
 
+  /** The colour of the village whose store stands on tile t: of the group that most of its people are of. */
+  colourOfVillage(now, t) {
+    const number = now.stores?.[now.home[t]] ?? -1;
+    const count = new Map();
+    if (number >= 0) now.village.forEach((of, i) => of === number && now.energy[i] > 0 && now.group[i] >= 0 && count.set(now.group[i], (count.get(now.group[i]) ?? 0) + 1));
+    const [most] = [...count].reduce((a, b) => (b[1] > a[1] ? b : a), [this.homes.get(t) ?? NOBODY, 0]);
+    return this.colour(most);
+  }
+
   /** The colour of the group that a family is of. */
   colourOfFamily(now, house) {
     return this.colour(this.of_.get(now.uid[now.kin.findIndex((of, i) => of === house && now.energy[i] > 0)]) ?? NOBODY);

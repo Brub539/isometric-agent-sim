@@ -69,11 +69,11 @@ export class Drives {
     this.kinds = { herd: kind(ring(), over(9, "0.0")), way: kind(stud(), over(8, "0.0")), posts: kind(post(), over(20, "0.1 * sin(time * 2.6 + spot.x)")), goal: kind(flag(), over(26, "0.0")) };
   }
 
-  gather({ now, land, camera }) {
+  gather({ now, land, camera, lens }) {
     const { herd, way, posts, goal } = this.kinds;
     for (const { rows } of Object.values(this.kinds)) rows.clear();
     const put = ({ rows }, x, y, high, size, colour) => camera.sees(x, y) && rows.add(x, land.at(x, y) + high, y, size, ...rgb(colour).map((c) => c / 255), 0);
-    for (const plan of now.plans ?? []) {
+    for (const plan of lens ? [] : (now.plans ?? [])) {
       const [x, y, spread] = plan.herd;
       put(herd, x, y, 0.25, spread + 1.2, COLOURS.herd);
       plan.way.forEach(([u, v]) => put(way, u, v, 0.05, 0.2, COLOURS.way));

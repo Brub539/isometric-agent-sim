@@ -16,6 +16,7 @@ pub mod icefish;
 pub mod herding;
 pub mod terrain;
 pub mod hired;
+pub mod hours;
 pub mod mining;
 pub mod muck;
 pub mod nature;

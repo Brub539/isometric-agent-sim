@@ -9,6 +9,7 @@ import { DOOR, HALF, LAYER, LOADS, STATE, TALL, WALLED, WATTLE, built, kind } fr
 import { Solid, around, own } from "./solids.js";
 import { rgb } from "./theme.js";
 
+const PALE = "#d9d2c3"; // a roof that a view has nothing to say about
 const RIDGE = 0.5; // height of the roof above the walls
 const BARS = 5; // strips on each side of it
 const LOG = "#9a7350";
@@ -186,6 +187,7 @@ void main() {
   p.y += ${TALL} + (part == 21.0 ? 0.0 : 1.5 * state.z * state.z);
   stand(p, facing);
   if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
+  open += was.w > 15.0 ? 0.0 : 10.0; // a view may colour roofs, or leave this one as pale as the ground
   fade = part == 21.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
 }`;
 
@@ -202,6 +204,7 @@ void main() {
   } else p.y += 1.5 * state.z * state.z;
   stand(p, facing);
   if (part < 20.0 && part >= was.w) tone = paint.rgb * mix(vec3(1), was.rgb, paint.a);
+  open += was.w > 15.0 ? 0.0 : 10.0; // a view may colour roofs, or leave this one as pale as the ground
   fade = part >= 30.0 ? 0.0 : smoothstep(0.35, 0.95, state.z);
 }`;
 
@@ -238,7 +241,8 @@ export class Homes {
       const stands = view.standing.of(t);
       const { x, y } = stands;
       if (!view.camera.sees(x, y)) return;
-      const [is, was, strips] = past.colours(t, now, time);
+      const shown = view.lens?.home?.(now, h);
+      const [is, was, strips] = shown !== undefined ? [shown ?? PALE, shown ?? PALE, shown ? 10 : 20] : past.colours(t, now, time);
       const [colour, old] = [is, was].map((name) => rgb(name).map((c) => c / 255));
       const at = (x, y) => [x, land.at(x, y), y, 1, ...colour, land.outlook(t)];
       const [house, hut] = [at(x, y), at(stands.hx, stands.hy)];

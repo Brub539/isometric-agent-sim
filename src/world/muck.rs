@@ -94,12 +94,13 @@ impl World {
 
     /// The bed nearest to the store of village v that lacks care, water or dung, and where nobody is at work for it yet.
     pub(super) fn bed_in_need(&self, v: usize, board: &[usize]) -> Option<usize> {
-        if !self.tends_now() {
+        let covered = !self.tends_now();
+        if covered && self.covers.is_empty() {
             return None;
         }
         let taken: Vec<usize> = board.iter().filter(|&&k| self.jobs.goal[k] == TEND).map(|&k| self.jobs.tile[k] as usize).collect();
         let free = |t: usize| !taken.iter().any(|&n| self.apart(n, t) <= 9);
-        self.nearest_around(self.villages.tile[v] as usize, DITCH_AROUND, |t| self.is_field(t) && self.wants_care(t) && self.home_on(t).is_none() && free(t))
+        self.nearest_around(self.villages.tile[v] as usize, DITCH_AROUND, |t| self.is_field(t) && (!covered || self.tiles.shelter[t] >= 1.0) && self.wants_care(t) && self.home_on(t).is_none() && free(t))
     }
 
     /// Is way k there at all? Trials turn off what feeds a field one by one.
@@ -110,6 +111,7 @@ impl World {
             DITCH_WAY => self.digs_ditches,
             POTS_WAY => self.pots,
             HEALER_WAY | HERBS_WAY => self.healers,
+            COVER_WAY => self.covers_beds,
             _ => true,
         }
     }

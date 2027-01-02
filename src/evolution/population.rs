@@ -70,9 +70,13 @@ fn sense(world: &World, i: usize, brain: &mut Brain, mind: u32, kin: &Kin) {
     brain.senses = s;
 }
 
-/// What i is given to by nature.
+/// What i is given to by nature, and how much it minds the way.
 fn bent(world: &World, i: usize) -> Bent {
-    world.agents.bent[i].map(|b| (BENT * b) as f32)
+    std::array::from_fn(|k| match k {
+        SORTS => world.minds_way as f32,
+        k if k > SORTS => (world.minds_way * world.way_for_wood(i)) as f32,
+        k => (BENT * world.agents.bent[i][k]) as f32,
+    })
 }
 
 /// Sets out for what i has chosen.
@@ -233,6 +237,13 @@ impl Population {
         }
     }
 
+    /// Lets go of what is worked out anew when it is needed: the ways that were looked up, and the last thoughts. An
+    /// island is kept smaller that way, and lives on as it would have.
+    pub fn tidy(&mut self) {
+        self.world = self.world.clone(); // a copy knows no ways yet
+        self.brains.iter_mut().flatten().for_each(|brain| brain.forget_thoughts());
+    }
+
     /// Those of whom that is true have brains that never learned anything, each one of its own. For whoever wants to
     /// see beside each other how people live before and after a training.
     pub fn unlearn(&mut self, who: impl Fn(&World, usize) -> bool) {
@@ -388,13 +399,14 @@ impl Population {
             (brain.genome, brain.memory) = (genome.clone(), [0.0; MEMORY]);
         }
         sense(world, i, &mut brain, self.customs.mind, &self.kin);
+        let told = Packed::new(&brain.senses);
         network::think(
             &brain.genome,
-            &Packed::new(&brain.senses),
+            &told,
             &brain.memory,
             &mut brain.thought,
         );
-        lean(&mut brain.thought.logits, &bent(world, i), brain.senses.at);
+        lean(&mut brain.thought.logits, &bent(world, i), &told);
         network::odds(&brain.thought.logits, &world.on_offer(i, &brain.senses))
     }
 
@@ -439,6 +451,15 @@ impl Population {
                 }
             });
             let Some(why) = why else { continue };
+            // Children come before whoever calls for help, and before one's own work.
+            if world.sees_to_children(i, why) {
+                world.settle_mind(i, why);
+                actions[i] = match world.pursue(i) {
+                    Do::Act(act) => act,
+                    _ => REST,
+                };
+                continue;
+            }
             // Whoever is asked to do something does it, unless something worse has come up: see world/calls.rs.
             if world.is_hailed(i) && world.answers(i, why) {
                 world.settle_mind(i, why);
@@ -452,7 +473,8 @@ impl Population {
             if why == STUCK {
                 world.work_fails(i);
             }
-            if world.serves_others(i, why) {
+            // Whoever keeps hours has its meal when it is time for it: see goals/hours.rs.
+            if world.takes_its_break(i, why) || world.is_home_by_dark(i, why, false) || world.serves_others(i, why) {
                 world.settle_mind(i, why);
                 actions[i] = match world.pursue(i) {
                     Do::Act(act) => act,
@@ -513,7 +535,7 @@ impl Population {
             take_up(world, i, &brain.senses, choice);
             world.sets_mind_on(i);
             world.is_paid_for_it(i);
-            let _ = world.goes_to_work(i) || world.turns_to_duty(i);
+            let _ = world.goes_to_work(i) || world.turns_to_duty(i) || world.is_home_by_dark(i, why, true);
             thought[i] = true;
             actions[i] = match world.pursue(i) {
                 Do::Act(act) => act,

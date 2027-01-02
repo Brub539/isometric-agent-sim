@@ -85,6 +85,24 @@ export const ALL = [
   ["Gravedigger", "Buries the dead of the village."],
 ].map(([name, gives]) => ({ name, gives }));
 
+/** Upgrades that a village can choose and that are no row of the engine's table: behind it, in the order of the choices. */
+const MORE = [
+  ["Cooking pots", "Boil the poison out of food."],
+  ["Herbs at home", "Help whoever falls ill at night."],
+  ["Dunged fields", "Dung from homes and herds, so beds bear more."],
+  ["Watered fields", "Buckets of water for dry beds."],
+  ["Ditches", "River water runs to the fields by itself."],
+  ["Tracks", "Rails, so that ore comes home faster."],
+  ["Guards", "Three times as many keep watch."],
+  ["Hall in stone", "Stone walls, and room for more homes."],
+  ["Stewards' room", "Here the planners meet."],
+  ["Vault", "The safest place for the village core."],
+  ["Sleeping loft", "Beds under the roof, and room for more homes."],
+  ["Protected fields", "Stone walls and straw mats, so beds bear greens in winter."],
+].map(([name, gives]) => ({ name, gives }));
+/** All that is on the development map. */
+export const EVERY = [...ALL, ...MORE];
+
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const day = (tick) => `day ${Math.floor(tick / DAY) + 1}`;
 

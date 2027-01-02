@@ -15,13 +15,9 @@ pub(super) const SHARPER: u8 = 4;
 /// Bumping into something for so many ticks in a row means there is no way.
 const BUMPS: u8 = 6;
 
-/// Which limit holds where this is won.
-fn for_ware(ware: Ware) -> usize {
-    match ware {
-        Ware::Wood => AT_TREES,
-        Ware::Ore => AT_ORE,
-        Ware::Stone | Ware::Earth | Ware::Coal | Ware::Lode => AT_ROCK,
-    }
+/// Which limit holds where this is won. Coal and what comes from below lie in heaps, where nobody waits for a turn.
+fn for_ware(ware: Ware) -> Option<usize> {
+    [AT_TREES, AT_ROCK, AT_ORE, AT_ROCK].get(ware as usize).copied()
 }
 
 impl World {
@@ -118,7 +114,7 @@ impl World {
 
     /// The nearest place to tile t where this can be won and nobody has to wait for a turn.
     fn ware_with_room(&self, i: usize, ware: Ware, t: usize) -> Option<usize> {
-        let what = for_ware(ware);
+        let what = for_ware(ware)?;
         self.nearest_around(t, LOOKS_AROUND, |n| {
             let wins = match ware {
                 Ware::Wood => self.map.wood_at(n),
@@ -132,7 +128,7 @@ impl World {
 
     /// Where i goes for this: to `there`, or if it sees that others have all the places there, to the next one.
     fn or_beside(&self, i: usize, ware: Ware, there: usize) -> usize {
-        let what = for_ware(ware);
+        let Some(what) = for_ware(ware) else { return there };
         let free = !self.has_limits || self.has_place_at(i, what, there) || self.has_room(i, what, there);
         if free || !self.clear_view(self.ground(i), there) {
             return there;

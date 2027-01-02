@@ -5,7 +5,7 @@ import { Model, Rows } from "./gl.js";
 import { Solid, programs } from "./solids.js";
 import { chance } from "./theme.js";
 
-const WIDE = 9;
+const WIDE = 12; // in fours, as models read them
 const SIZE = 0.62; // the measure of a grown person, who carries them just as large
 const HIGH = 0.245; // of the bucket below its handle
 const BESIDE = [0.34, -0.34, 0.52, -0.52, 0.16, -0.16]; // tiles from the middle of the door, for one after the other
@@ -54,7 +54,7 @@ export class Buckets {
       const n = there.get(t) ?? 0;
       there.set(t, n + 1);
       const [x, y] = spot(land, now, t, n);
-      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y) + layout.deck(land.tile(x, y)), y, SIZE, 1, 1, 1, chance(t, 50 + n) * 6, water[k]);
+      if (camera.sees(x, y)) this.rows.add(x, land.at(x, y) + layout.deck(land.tile(x, y)), y, SIZE, 1, 1, 1, chance(t, 50 + n) * 6, water[k], 0, 0, 0);
     }
     this.model.load(this.rows, camera);
   }

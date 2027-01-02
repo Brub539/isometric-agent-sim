@@ -4,6 +4,7 @@
 import { Animals } from "./animals.js";
 import { Bodies } from "./bodies.js";
 import { Currents } from "./currents.js";
+import { Covers } from "./covers.js";
 import { Dung } from "./dung.js";
 import { Hay } from "./hay.js";
 import { Boats } from "./boats.js";
@@ -59,7 +60,7 @@ const AHEAD = 0.62; // of the distance to the eye: how far around its middle sha
 const FAR_OFF = [14, 40]; // tiles across the screen between which it comes to show fully who holds which land
 const NEAR_BY = 0.5; // and how much of it shows from close by
 const CALM = 0.3; // seconds at least between two times that changed ground and turned waters are laid anew
-const SLOW = new Set([Reeds, Plants, Plots, Dung, Mines, Pillars, Posts]); // what changes little from one look to the next
+const SLOW = new Set([Reeds, Plants, Plots, Covers, Dung, Mines, Pillars, Posts]); // what changes little from one look to the next
 const WAITS = 0.25; // seconds that such things may wait while the eye rests
 const LAMP = 200; // the tick whose light the cut island is seen in: a morning
 const DEPTHS = [0.055, 0.09, 0.11]; // around it
@@ -81,7 +82,7 @@ export class Scene {
     this.plumes = new Plumes(gl);
     this.fires = new Fires(gl);
     this.rain = new Rain(gl);
-    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Dung, Hay, Mines, Mouths, Diggings, Tracks, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
+    this.solids = [Homes, Works, Plots, Food, Fish, Trees, Reeds, People, Animals, Teams, Plants, Weapons, Covers, Dung, Hay, Mines, Mouths, Diggings, Tracks, Pillars, Posts, Ladders, Buckets, Boats, Holes, Fishes, Drives, Pins, Talk, Buildings, Centers].map((Kind) => new Kind(gl));
     this.traces = new Traces(gl);
     this.sounds = new Sounds(gl);
     this.dead = new Bodies(gl);
@@ -241,6 +242,7 @@ export class Scene {
       middle: [x, camera.level, y],
       span: Math.min(far * 0.4, 30),
       time: view.moves.time % 1000,
+      quiet: view.lens ? 1 : 0,
       storm: view.storm,
       wind: view.fleet.wind,
       snows: snow(land.warmth[land.tile(x, y)], view.mean) > 0 ? 1 : 0,

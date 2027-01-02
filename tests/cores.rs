@@ -479,7 +479,7 @@ fn a_mine_brings_ironworks_with_it_where_there_is_iron() {
         if iron {
             w.lay_ore(IRONSTONE, old, 1.0, Whose::Nobody);
         }
-        (w.villages.ways[v], w.villages.chose[v]) = ((mine as u32) << MINE_WAY, 9);
+        (w.villages.ways[v], w.villages.chose[v]) = ((mine as i64) << MINE_WAY, 9);
         w.iron_comes_with_a_mine(v);
         assert_eq!(w.has_way(v, IRON_WAY), on && iron && mine);
         assert_eq!(w.villages.chose[v], 9, "nobody has to give up a choice for it");

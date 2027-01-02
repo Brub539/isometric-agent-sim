@@ -758,6 +758,15 @@ impl World {
         else {
             return;
         };
+        if self.pays_for_steps() {
+            // What it adds its planners have chosen.
+            if let Some(kind) = self.part_to_add(v) {
+                self.begin_chosen(v, kind);
+            } else if self.villages.ways[v] >> STONE_HALL_WAY & 1 == 1 {
+                self.begin_stone(h);
+            }
+            return;
+        }
         let full = self.wants_more_homes(v);
         if !full && !self.can_spare_hands(v) {
             return;
@@ -857,6 +866,7 @@ impl World {
             }
             Some(_) => return None,
             None if self.wants_more_homes(v)
+                || self.wants_more_places(v)
                 || self.waits_for_rooms(v) && self.can_spare_hands(v) =>
             {
                 (self.center_ground(v)?, self.loads_of(THE_CENTER).iter().sum::<f64>())
@@ -871,7 +881,13 @@ impl World {
     /// The same for the first hall of a village alone. That is work for everybody who has a hand free. Whatever is added
     /// to it or mended later is given out in the hall, and those come first whose trade it is.
     pub(crate) fn first_hall(&self, v: usize) -> Option<(usize, usize)> {
-        self.center_work(v).filter(|_| self.hall_of(v).is_none())
+        let planned = || {
+            let plan = usize::try_from(self.villages.plan[v]).ok();
+            self.pays_for_steps() && plan.is_some_and(|k| OPENINGS[k].part.is_some() || k == STONE_HALL_WAY)
+        };
+        let work = self.center_work(v).filter(|_| self.hall_of(v).is_none() || planned());
+        // What its planners chose is everybody's business too, a few at a time.
+        work.map(|(t, hands)| (t, if self.hall_of(v).is_some() { hands.min(BUILD_CENTER as usize) } else { hands }))
     }
 
     // ---- Where work is given out ----

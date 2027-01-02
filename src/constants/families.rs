@@ -34,3 +34,33 @@ pub const MUTATION_RATE: f64 = 0.3;
 pub const MUTATION_SIZE: f64 = 0.08;
 /// Ticks for which someone who wants a child goes on wanting it.
 pub const WOOING: i32 = 8;
+
+// What families do for their children: see world/families.rs.
+/// Ticks between two looks at how the children of each family are.
+pub const FAMILIES_EVERY: i32 = 20;
+/// How full, of 1, a child is that its parents bring food to, and how far from it they hear of that, in tiles.
+pub const CHILD_IN_NEED: f64 = 0.5;
+pub const KNOWS_CHILD: f64 = 24.0;
+/// How full a small child is that eats at the table of strangers because there is nothing else.
+pub const EATS_ANYWHERE: f64 = 0.3;
+/// How full a child is that gets a ration from the store of its village.
+pub const CHILD_RATION: f64 = 0.65;
+/// Days of food for each mouth that a family with children wants to have at home while things grow, and how full a parent
+/// has to be to go and get it.
+pub const LARDER_DAYS: f64 = 1.0;
+pub const FIT_TO_PROVIDE: f64 = 0.55;
+/// Tiles around home from which it brings food, food on a plant that is worth that, and an armful that is worth carrying home.
+pub const PROVIDES_FROM: i32 = 14;
+pub const WORTH_BRINGING: f64 = 0.4;
+/// How bitter food is, from 0 to 1, that nobody gives to a child, and tiles that a small child goes home from by itself.
+pub const NOT_FOR_CHILDREN: f64 = 0.35;
+pub const TODDLES: f64 = 12.0;
+/// Ways for food for the larder that a parent makes in a day beside its work, and more of them for each child, up to so many children.
+pub const WAYS_A_DAY: i32 = 2;
+pub const CHILDREN_COUNT: i32 = 4;
+/// How much longer a parent works in a day for each child, as a share [chosen].
+pub const WORKS_LONGER: f64 = 0.12;
+/// Ticks for which a parent lets it be when it found nothing for its children.
+pub const TRIES_AGAIN: i32 = 60;
+/// Tiles from which somebody takes in a child that has nobody.
+pub const TAKEN_IN_FROM: f64 = 60.0;

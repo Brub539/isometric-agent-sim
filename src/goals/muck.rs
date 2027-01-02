@@ -13,7 +13,7 @@ impl World {
         let load = self.dung_load(i);
         let has = self.agents.dung[i];
         let Ok(heap) = usize::try_from(self.agents.dung_at[i]) else {
-            let poor = self.is_field(at) && self.tiles.plant_at[at] >= 0 && self.tiles.rich[at] + self.tiles.dung[at] < POOR_SOIL;
+            let poor = self.is_field(at) && self.tiles.plant_at[at] >= 0 && self.tiles.rich[at] + self.tiles.dung[at] < if self.tiles.shelter[at] >= 1.0 { COVER_SOIL } else { POOR_SOIL };
             if !poor || self.agents.goal_did[i] > 0 || has >= FORKFUL || self.tick < self.agents.no_dung[i] {
                 return None;
             }
@@ -102,5 +102,35 @@ impl World {
             return Do::Done;
         }
         self.dig_there(i, at).unwrap_or(Do::Stuck)
+    }
+}
+
+impl World {
+    /// Load after load for a cover against winter, wood before stone, until it stands.
+    pub(super) fn raises_cover(&mut self, i: usize, at: usize, k: usize) -> Do {
+        if self.to_be_covered(at).is_none() {
+            return if self.agents.goal_did[i] > 0 { Do::Done } else { Do::Stuck };
+        }
+        // Whoever is paid for it is paid for each load.
+        if self.agents.goal_did[i] > 0 && self.agents.job[i] >= 0 && self.ware_of(i).is_none() {
+            return Do::Done;
+        }
+        let lacks = self.covers[k].lacks();
+        let ware = match self.ware_of(i) {
+            Some(Ware::Wood) if lacks[0] > 1e-6 => Ware::Wood,
+            Some(Ware::Stone) if lacks[1] > 1e-6 => Ware::Stone,
+            _ if lacks[0] > 1e-6 => Ware::Wood,
+            _ => Ware::Stone,
+        };
+        let some = lacks[(ware == Ware::Stone) as usize];
+        let brings = self.ware_of(i) == Some(ware) && (self.tile(i) == at || self.agents.load[i] >= some.min(1.0) - 1e-6);
+        if !brings {
+            return self.fetch(i, ware, some.clamp(0.02, 1.0)).unwrap_or(Do::Stuck);
+        }
+        self.now_does(i, CARRIES);
+        if let Some(next) = self.go(i, at) {
+            return next;
+        }
+        self.work(i, BUILD)
     }
 }

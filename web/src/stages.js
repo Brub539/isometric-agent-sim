@@ -21,9 +21,9 @@ const START = UPGRADES.length;
 const CEILING = START + 1;
 const HOMES = 1; // what each room of the center adds stands in its own table
 /** What it takes to get to a stage, in the order of the engine's table (constants/rise.rs), and by how much a press changes it. */
-export const ASKED = ["Grown people", "Hall and its rooms", "Rooms of stone", "Upgrades it has, %"];
-const ASKS_BY = [1, 1, 1, 10];
-const ASKS_MOST = [999, 8, 8, 100];
+export const ASKED = ["Grown people", "Hall and its rooms", "Rooms of stone", "Upgrades it has"];
+const ASKS_BY = [1, 1, 1, 1];
+const ASKS_MOST = [999, 8, 8, 7];
 const MOST = 999;
 const by = (most) => (most < 20 ? 1 : most < 60 ? 5 : 10);
 

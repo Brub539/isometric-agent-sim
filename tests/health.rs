@@ -148,7 +148,8 @@ fn herbs_at_home_help_whoever_has_somebody_awake_there() {
 #[test]
 fn only_a_village_with_healers_can_keep_herbs_at_home() {
     let (mut w, _, v) = healthy();
-    (w.has_planners, w.locks) = (true, true);
+    // What each stage opens is tried in rise.rs.
+    (w.has_planners, w.locks, w.has_stages) = (true, true, false);
     w.villages.ways[v] = FREE_WAYS;
     assert!(w.ways_left(v).contains(&HEALER_WAY) && !w.ways_left(v).contains(&HERBS_WAY) && !w.ways_left(v).contains(&POTS_WAY));
     w.villages.ways[v] |= 1 << HEALER_WAY;

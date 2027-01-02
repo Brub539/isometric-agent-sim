@@ -7,7 +7,7 @@ use isosim_engine::world::judge::*;
 use isosim_engine::world::Kind;
 
 /// Everybody rests until the planners have looked n times, fed and awake. Says what happened.
-fn looks(w: &mut World, n: usize) -> Vec<(Kind, i32, i32)> {
+pub(super) fn looks(w: &mut World, n: usize) -> Vec<(Kind, i32, i32)> {
     let mut all = vec![];
     for _ in 0..n * PLANS_EVERY as usize {
         for i in 0..w.agents.len() {
@@ -24,12 +24,12 @@ fn looks(w: &mut World, n: usize) -> Vec<(Kind, i32, i32)> {
     all
 }
 
-fn chosen(all: &[(Kind, i32, i32)]) -> Vec<i32> {
+pub(super) fn chosen(all: &[(Kind, i32, i32)]) -> Vec<i32> {
     all.iter().filter(|e| e.0 == Kind::Chose).map(|e| e.2).collect()
 }
 
 /// A village with planners, where no place is near that anybody could have seen.
-fn planned() -> (World, usize, usize) {
+pub(super) fn planned() -> (World, usize, usize) {
     let (mut w, t, v) = place();
     // What each stage opens is tried in rise.rs.
     w.has_stages = false;
@@ -38,6 +38,7 @@ fn planned() -> (World, usize, usize) {
     (w.villages.ways[v], w.villages.lore[v], w.villages.chose[v]) = (0, 0.0, 0);
     w.agents.lived.iter_mut().for_each(|l| *l = [0.0; TROUBLES]);
     w.agents.knows_of.iter_mut().for_each(|k| *k = [-1; PLACES_KNOWN]);
+    w.points = false;
     (w, t, v)
 }
 
@@ -184,7 +185,13 @@ fn every_building_and_trade_is_the_business_of_one_planner() {
             "{}",
             way.name
         );
-        assert!((way.helps.iter().map(|h| h.1).sum::<f64>() - 1.5).abs() < 1e-9, "{}", way.name);
+        // No step is better everywhere than another of its level, and a deeper one is worth more.
+        let worth = [1.5, 2.4, 3.4, 4.4][way.level - 1];
+        // Nearly every village chose a watchtower while it was worth as much as the rest, since it needs no place nearby.
+        let worth = if way.name == "Watchtower" { 1.25 } else { worth };
+        assert!((way.helps.iter().map(|h| h.1).sum::<f64>() - worth).abs() < 1e-9, "{}", way.name);
+        assert!(way.after.iter().all(|&j| OPENINGS[j].level < way.level && OPENINGS[j].from <= way.from));
+        assert!(way.after.is_empty() == (way.level == 1), "{}", way.name);
     }
 }
 

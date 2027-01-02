@@ -61,6 +61,20 @@ fn a_look_at_the_story_changes_nothing() {
 }
 
 #[test]
+fn an_island_that_is_tidied_lives_on_as_it_would_have() {
+    let (mut p, mut q) = (island(4), island(4));
+    for t in 0..400 {
+        p.tick();
+        q.tick();
+        if t % 90 == 30 {
+            p.tidy();
+        }
+    }
+    assert_eq!(p.world.agents.x, q.world.agents.x);
+    assert_eq!(p.world.agents.energy, q.world.agents.energy);
+}
+
+#[test]
 fn some_bands_can_come_without_a_training() {
     let mut p = island(7);
     let untrained = |w: &isosim_engine::simulation::World, i: usize| w.agents.house[i] as usize / BAND % 2 == 0;
@@ -119,9 +133,9 @@ fn the_page_has_words_for_all_of_it() {
     assert_eq!(named, factors);
     let story = std::fs::read_to_string("web/src/story.js").unwrap();
     let told: Vec<&str> = story.lines().filter_map(|l| l.strip_prefix("  ")?.split_once(": {").map(|p| p.0)).collect();
-    let last = What::FellBack as usize;
+    let last = What::MovedOn as usize;
     assert_eq!(told.len(), last + 1, "{told:?}");
-    assert_eq!(told[last], "FellBack");
+    assert_eq!(told[last], "MovedOn");
 }
 
 #[test]

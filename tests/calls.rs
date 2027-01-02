@@ -292,14 +292,20 @@ fn a_try_that_was_interrupted_does_not_make_the_work_hopeless() {
 }
 
 #[test]
-fn a_load_is_brought_where_it_goes_before_the_night() {
-    for (goal, stops) in [(WALL, Some(NEW_HOUR)), (CARRY, None)] {
+fn whoever_works_for_the_village_goes_home_at_night_and_asks_itself_as_soon_as_anybody_hired() {
+    for goal in [WALL, CARRY] {
         let (mut w, _, _) = at_work(WALL);
         w.agents.goal[1] = goal;
+        w.agents.patient[1] = 1.0;
+        let asked = |w: &mut World, after: f64| {
+            w.agents.got_on[1] = w.tick - after as i32;
+            w.stirred(1)
+        };
+        let long = PATIENCE[1] * HIRED_STAYS;
+        assert_eq!((asked(&mut w, long - 1.0), asked(&mut w, long + 1.0)), (None, Some(RESTLESS)));
         w.tick += DAY / 2;
-        w.agents.got_on[1] = w.tick;
         assert!(w.light() < 0.05);
-        assert_eq!(w.stirred(1), stops);
+        assert_eq!(asked(&mut w, 0.0), Some(NEW_HOUR));
     }
 }
 

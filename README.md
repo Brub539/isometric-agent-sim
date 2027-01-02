@@ -8,20 +8,20 @@ The world, the networks, the gradients and the 3D page are written from scratch,
 
 ![People, huts and fields on an island](docs/village.jpg)
 
-**See it:** download [docs/index.html](docs/index.html) and open it. It is one file that needs nothing else. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing. **Skills** shows a village's buildings and trades as islands with bridges between them: what it has, what it can begin, and what has to come first. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
+**See it:** download [docs/index.html](docs/index.html) and open it. It is one file of about 9 MB that needs nothing else. It opens on a village that stands already, beside the same island where nobody ever learned. **Day** shows who is at work, on a break, with the family or asleep, and **Family** whose children are hungry and what each home has to eat. The rest is under **More**. Tap someone to read what they do and what weighed most in that choice, or a home or the ground to see whose it is. The line under the island tells how each group is doing. **Skills** shows a village's buildings and trades as islands with bridges between them: what it has, what it can begin, and what has to come first. **Learning** shows how people live before and after training, **Build** lets you put up buildings and shape the land, and **World** holds the rules. It has not been tried on a real phone yet.
 
 ## What came of it
 
-There are three brains, from three different starts. They learned on earlier builds of the island, for more than a hundred million steps each, and were carried over whenever something new could be sensed or done. So most of what is new here they have hardly practised. They are examined on 48 islands that nobody trained on, for a year of six days:
+There are three brains, from three different starts. They learned on earlier builds of the island, for more than a hundred million steps each, and were carried over whenever something new could be sensed or done. Since then they had two more lessons: 72 million calmer steps, in which half of what a village gains counts for each of its people, and a contest between islands over four years, which moved how much they want each of 59 things. So they learned to run their village, see below. What has come since, like working hours, they have never practised. They are examined on 48 islands that nobody trained on, for a year of six days:
 
 | People alive for every 100 who landed, over a year | 64 tiles | 96 tiles | 128 tiles | 160 tiles |
 | --- | ---: | ---: | ---: | ---: |
-| Whatever is possible, by lot | 49 | 51 | 45 | 46 |
-| People who follow [rules written by hand](src/planner) | 91 | 88 | 83 | 82 |
-| **Trained brains**, mean of three | **191** | **186** | **180** | **181** |
-| Each of the three | 198, 195, 182 | 199, 191, 168 | 192, 182, 166 | 190, 183, 168 |
+| Whatever is possible, by lot | 48 | 45 | 41 | 41 |
+| People who follow [rules written by hand](src/planner) | 87 | 87 | 84 | 83 |
+| **Trained brains**, mean of three | **168** | **165** | **163** | **163** |
+| Each of the three | 179, 161, 165 | 177, 161, 158 | 171, 165, 152 | 173, 161, 156 |
 
-Counting all sizes the same, that is more than twice as many as with the rules (184 against 86). One version earlier it was 151 against 71. But most of that gain is not learned: life in the first year has become easier, since a body needs half as much food and water. Even people who choose by lot are 48 now, where they were 11. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
+Counting all sizes the same, that is almost twice as many as with the rules (165 against 85). One version earlier it was 184 against 86: in the first year fewer children are born now, since people are home by dark and mind the way. Even people who choose by lot are 44, where they were 11 before a body needed half as much food and water. The rules were written for a world without the harvest, the boars and snakes, the illnesses and the rule that only the hungry hunt.
 
 Two things to keep in mind. The rules choose every act by themselves and were written mostly for an earlier, simpler version of the island, so they are a modest rival. And a year is short: it ends before the second winter, in which many people starve, see below.
 
@@ -103,11 +103,11 @@ Fewer people were alive each time. By itself that is within chance (give or take
 
 ### Bodies, better farming, and villages that rise
 
-This version brings nine pieces at once. Most of them help when they are counted alone:
+These nine pieces came in at once, before the people who live there now. Most of them help when they are counted alone:
 
 - **Bodies:** people need half as much food and water, and have children only when both parents are 90% full. Alone this left 385 people on an island in the fourth year instead of 197. They also carry **backpacks** with food and water for a day.
 - **Pace and woods:** people walk two and a half times as fast about their own business, and trees grow back. Walking takes 62% of their day instead of 71%.
-- **Fields:** dung, watering and ditches bring a third to a half more grain from a bed, and a village keeps few fields.
+- **Fields:** dung, watering and ditches bring a third to a half more grain from a bed, and a village needs fewer fields.
 - **Stages:** a village rises from camp to city by its grown people, the rooms of its hall and the upgrades it has. More fields, homes, walls and pens come only with the upgrades for them ([rise.rs](src/constants/rise.rs), [earned.rs](src/constants/earned.rs)).
 - **Pots and healers:** one in four deaths used to be poison or illness. A pot boils out most of the poison, and healers bring herbs to those who would die.
 - **Daily jobs:** cooks, water carriers, gravediggers and herders do for all what each did alone, and whoever has a craft keeps to it.
@@ -139,6 +139,32 @@ So 323 people live in the fourth year instead of 151 (172 more, give or take 38)
 **But each winter now brings a famine.** An island fills to about 900 people by the second autumn, and far less grain stands in the fields: 650 in the second summer on two islands where 3,000 stood with the old fields. By the end of that winter more than a third of the people are gone, and on 7 of the 24 islands more than half. The third winter takes almost half again.
 
 As before, none of this is learned: these are rules, and the brains are the same. `BURN=1 DRY=1 TOIL=0 BIRTH=.75`, `BACKPACKS=0`, `PACE=1`, `LOGS=0 STUMPS=0 SPARED=0`, `FIELDS=0`, `EARNED=0`, `RISES=0`, `HEALTH=0`, `SERVICES=0`, `KEEPING=0`, `RING=0`, `TRACKS=0`, `ANYFIRE=1`, `HOLDS=0` and `ATTACKS=0` each take a piece out again.
+
+### People who learned to run their village, and days with hours
+
+Somebody who learns from its own luck alone cannot find out what is good for its village, since tending a field or feeding others makes hardly any difference to itself. So the same islands were lived many times over four years, each time with slightly different wishes, and the brains moved toward what left the most days lived well for everybody. No deed was named or rewarded. Counted on 24 other islands of 96 tiles over four years, in the version before the rest of this section:
+
+| | People before | People now |
+| --- | ---: | ---: |
+| Alive on an island after four years | 215 | 413 (198 more, give or take 34) |
+| Killings, in 100 days of life | 1.6 | 0.4 |
+| Children who grow up for each adult who dies, years 3 and 4 | 0.77 | 0.87 |
+| Starve, in 100 days of life | 5.6 | 7.3 |
+| Begun village work that gets finished | 80% | 73% |
+
+They tend fields about twice as much and feed each other more. But they multiply even faster before the second winter, so more of them starve. The people of before are still in [the page](docs/index.html), under **Learning**, as the point at 136 million steps.
+
+With them came seven rules, each counted by itself before they were joined:
+
+- **Minding the way:** every tile of the way makes people want to go there a little less. They walk for 51% of their waking time instead of 66%, and half as many starve. Most of the time won goes into resting and company, and by the third year a third fewer trees are left.
+- **Seeing village work through:** whoever works for the village stops for nothing but danger and real need, and it is switched on now.
+- **Families:** parents bring a hungry child food before they work for the village, keep enough at home for every mouth, and work longer for each child. Orphans are taken in. Children steal about two thirds less. Grown people steal half as much again.
+- **Working hours:** each trade has its hours, with one break for a meal, and everybody who has a home is there by dark. Killings at night fell from 165 to 46 on 12 islands in four years, and a third fewer children starved. A sixth fewer are born.
+- **Points:** what a village learns is spent on its next step, and deeper steps cost more. A hall and its rooms bring places for up to seven of 21 steps. So villages come out different: two of them have far less in common than before. Only 28 in 100 have a mine now, where 93 had one.
+- **Fields:** a village may keep 10 at the start and up to 40 with all steps of better farming.
+- **Protected fields:** the last of those steps. Stone walls, straw mats and dung keep six beds green in winter. On islands where larger villages were given it, 55% fewer starved in the second winter, but over four years as many did. Few villages get that far: 4 of 20 after four years.
+
+These are rules that weigh, not something learned. `WAY=0`, `ONWARD=0`, `FAMILIES=0`, `HOURS=0`, `POINTS=0` and `COVERS=0` turn them off, and most can be switched under **World** on the page.
 
 ### What they have learned
 
@@ -191,6 +217,7 @@ It uses all cores and shows how long a life lasts as the brains learn. Stop it w
 - **Easy winters first.** Where nobody lives through the winter whatever they do, there is nothing to learn. So seasons begin mild and grow harsher as more people come through them, except on every fourth island.
 - **The critic knows more than the brain.** It is used in training only and is told how things really stand at home and with the children. It never tells the brain.
 - **What is wanted.** Being fed, watered, warm, unhurt and rested. Conceiving a child counts, and what happens to it counts half for each parent until it is grown. Nothing else is rewarded: no tool, home, store, field, village, land, fire, gift, blow or robbery, and no hint is given.
+- **Lessons for the village.** The last two lessons of the people on the page are not part of `train` yet, so your own training gives you people like those at 136 million steps, who learn from what happens to themselves and their children.
 - **Controls.** `blind` deals out praise and blame at random. `parts` takes away one part of the mind or of the world at a time. `breed` lets peoples breed for generations, and `lottery` lets chance decide whose genes are passed on.
 
 ### What the code does for them
@@ -204,7 +231,9 @@ A brain is asked some 26 times a day, as last counted before people walked faste
 - **Together.** When somebody sets out to drive a herd, the code says who walks where: behind it, at its sides, and at the pen.
 - **By custom** a village comes about where eight grown people of three families or more live around an empty hut. That becomes their store. Whoever the others trust most offers work for what is missing and chooses what the village opens next, a plan keeps lanes free and homes with homes, and whoever did a piece of village work well is asked first the next time. Nobody has to bring anything, and whoever thinks little of the planner doesn't come when called.
 - **Within limits** that grow with what it has built and opened, a village begins no more fields, homes, pens, walls or buildings. Fields beyond them go wild. Nobody is told what to do instead.
-- **As a trade.** Whoever a village asks to be a cook, water carrier, gravedigger, herder or healer goes to it every day by itself, once its own needs are seen to. Hungry people at work eat and drink from what they carry.
+- **As a trade.** Whoever a village asks to be a cook, water carrier, gravedigger, herder or healer goes to it every day by itself, once its own needs are seen to. Hungry people at work eat and drink from what they carry. Most trades have working hours, and after dark people go home.
+- **Children first.** Between two pieces of work a parent sees to a hungry child and then to the food at home.
+- **The way counts.** What lies further off is wanted a little less, by the same amount for every tile.
 - **By themselves** families see to their animals in their spare time, people who tire in deep water make for the nearest shore, bodies fall asleep on the spot when they are worn out, and doors fall shut.
 
 ## The world

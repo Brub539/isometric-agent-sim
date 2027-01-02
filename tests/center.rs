@@ -333,3 +333,18 @@ fn without_centers_nothing_is_kept_for_one() {
     }
     assert!(w.centers.is_empty() && !w.give_center(v) && !w.quarters.contains(&CENTER_HERE));
 }
+
+/// The barrels of a storeroom are made at the hall that waits for them, and no more than it waits for.
+#[test]
+fn a_hall_takes_the_barrels_that_its_storeroom_waits_for() {
+    let (mut w, _, v, h) = with_parts(0);
+    let (at, i) = (w.homes.tile[h] as usize, w.row_of(w.villages.planner[v]).unwrap());
+    (w.agents.tool[i], w.agents.load[i]) = (1.0, 1.0);
+    assert!(!w.can_cooper(i, at), "it waits for none");
+    assert!(w.begin_chosen(v, STOREROOM));
+    assert!(!w.can_cooper(i, at), "as it was before steps were paid for, whatever it waits for");
+    (w.has_planners, w.locks, w.points) = (true, true, true);
+    assert!(w.can_cooper(i, at));
+    w.homes.barrels[h] = w.facts[STOREROOM_BARRELS];
+    assert!(!w.can_cooper(i, at));
+}

@@ -2,10 +2,13 @@
 
 import { tread } from "./tread.js";
 import { Model, Rows } from "./gl.js";
-import { FRESH, SEA, act } from "./names.js";
+import { ADULT, FRESH, SEA, TRADES, act } from "./names.js";
 import { stature } from "./moves.js";
 import { FOOD } from "./food.js";
-import { Solid, own, programs } from "./solids.js";
+import { ALL } from "./advances.js";
+import { outfit } from "./pieces.js";
+import { SWITCHES } from "./switches.js";
+import { CORNER, Solid, own, programs } from "./solids.js";
 import { clamp, mix, rgb } from "./theme.js";
 import { pail, pailWater } from "./buckets.js";
 import { bow, shield, spear } from "./weapons.js";
@@ -20,7 +23,7 @@ const DROPPED = [0.02, 0.3]; // where the hands of the dead are
 const FULL_HANDS = 1.5; // biomass, as in the engine
 const FIST = 0.075;
 const CUT = act("Cut");
-const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT, PICKAXE, HORN, PACK, FLASK] = Array(20).keys();
+const [, LEFT_FOOT, RIGHT_FOOT, LEFT_HAND, RIGHT_HAND, EYE, FOOD_HELD, TOOL, SPEAR, BOW, SHIELD, BUCKET, WATER, TIMBER, ROCK, SHOOT, PICKAXE, HORN, PACK, FLASK, TRADE_LEFT, TRADE_RIGHT] = Array(22).keys();
 
 const soak = (colour, wet) => colour.map((c, k) => c * (1 - WET.dark * wet) + WET.blue[k] * wet);
 
@@ -30,8 +33,8 @@ layout(location = 7) in vec4 hands; // left: forward, up; right: forward, up
 layout(location = 8) in vec4 held; // food: its colour and size. Below 0 a tool
 layout(location = 9) in vec4 gear; // spear, bow, shield, and how far they are raised
 layout(location = 10) in vec4 load; // a bucket, how full it is, and how much of a load of wood and of stone, or -1 with a young tree
-layout(location = 11) in vec4 calls; // a horn: 1 on its belt, 2 at its mouth; a pack, from a half when it is empty to 1, and how full its water skin is
-layout(location = 12) in vec4 goes; // how far steps reach, for which part of one a foot stands, and how much it runs
+layout(location = 11) in vec4 calls; // a horn: 1 on its belt, 2 at its mouth; a pack, from a half when it is empty to 1, how full its water skin is, and whether the tool of a trade is in hand
+layout(location = 12) in vec4 goes; // how far steps reach, for which part of one a foot stands, how much it runs, and the clan
 void main() {
   vec3 p = point, n = facing;
   float side = p.x < 0.0 ? -1.0 : 1.0;
@@ -83,7 +86,13 @@ void main() {
   if (part == ${SHOOT}.0) p = load.w < 0.0 ? p + vec3(-0.31, hands.y, hands.x) : vec3(0);
   bool hand = part == ${LEFT_HAND}.0 || part == ${RIGHT_HAND}.0 || part == ${FOOD_HELD}.0 || part == ${TOOL}.0 || part == ${PICKAXE}.0;
   if (part == ${FOOD_HELD}.0) p *= max(held.w, 0.0);
-  if (part == ${TOOL}.0) p *= held.w < 0.0 && held.w > -2.5 && load.x <= 0.0 ? 1.0 : 0.0;
+  // The tool of a trade is put away while the hands are at something else.
+  if (part == ${TRADE_LEFT}.0 || part == ${TRADE_RIGHT}.0) {
+    side = part == ${TRADE_LEFT}.0 ? -1.0 : 1.0;
+    p = calls.w > 0.0 ? p + vec3(side * 0.31, 0, 0) : vec3(0);
+    hand = true;
+  }
+  if (part == ${TOOL}.0) p *= calls.w <= 0.0 && held.w < 0.0 && held.w > -2.5 && load.x <= 0.0 ? 1.0 : 0.0;
   if (part == ${PICKAXE}.0) p *= held.w < -2.5 && load.x <= 0.0 ? 1.0 : 0.0;
   if (part == ${EYE}.0) p.y = mix(0.7, p.y, mix(0.16, 1.0, awake));
   if (part == ${LEFT_FOOT}.0 || part == ${RIGHT_FOOT}.0) {
@@ -94,7 +103,7 @@ void main() {
     p.y += min(reach * 2.0, 0.08 + 0.1 * goes.z) * sin(swing * 3.1416);
   } else {
     if (hand) {
-      vec2 reach = part == ${LEFT_HAND}.0 || part == ${FOOD_HELD}.0 ? hands.xy : hands.zw;
+      vec2 reach = part == ${LEFT_HAND}.0 || part == ${TRADE_LEFT}.0 || part == ${FOOD_HELD}.0 ? hands.xy : hands.zw;
       p += vec3(side * -0.12 * smoothstep(0.1, 0.5, reach.x), reach.y, reach.x);
     }
     p.y -= pose.z * 0.22 * smoothstep(0.1, 0.9, p.y);
@@ -109,7 +118,10 @@ void main() {
   p.yz = vec2(p.y * c + p.z * s, p.z * c - p.y * s + 0.5 * s);
   n.yz = vec2(n.y * c + n.z * s, n.z * c - n.y * s);
   p.y += 0.26 * pose.w;
+  // Clans can be told by their build: one tall and thin, one short and broad. Nobody has a clan yet.
+  p *= goes.w > 1.5 ? vec3(1.22, 0.9, 1.22) : goes.w > 0.5 ? vec3(0.84, 1.16, 0.84) : vec3(1);
   settle(p, n, size);
+  open += 10.0;
   if (part == ${FOOD_HELD}.0) tone = held.rgb;
   if (part == ${ROCK}.0 && load.w > 2.0) tone = load.w > 10.0 ? vec3(0.13, 0.12, 0.115) : load.w > 8.0 ? vec3(0.59, 0.41, 0.25) : load.w > 6.0 ? vec3(0.45, 0.33, 0.22) : load.w > 4.0 ? vec3(0.86, 0.84, 0.78) : vec3(0.62, 0.33, 0.2);
   if (part == ${TOOL}.0 && held.w < -1.5) tone = vec3(0.86, 0.9, 0.96); // iron
@@ -165,17 +177,39 @@ function person() {
   return loads(solid);
 }
 
+/** What a trade wears and holds: the same as its piece on the development map, whatever the clan, and never in the colour of a village. */
+function dressed(trade) {
+  const k = ALL.findIndex(({ name }) => name.toLowerCase() === trade);
+  if (k < 0) return null;
+  const { worn, left, right } = outfit(k);
+  const solid = new Solid();
+  for (const [part, { points }] of [[0, worn], [TRADE_LEFT, left], [TRADE_RIGHT, right]])
+    for (let at = 0; at < points.length; at += CORNER) solid.points.push(...points.slice(at, at + CORNER - 1), part);
+  return solid;
+}
+
+const MANTLE = "#3b3348";
+const BEARD = "#f0dcc0";
+/** And what a clan has besides its build: nothing on the head or in the hands, since those tell the trade. */
+const BUILDS = [null, () => new Solid().rod([0, 0.06, -0.14], [0, 0.66, -0.07], [0.37, 0.25], MANTLE, { sides: 10, caps: false }), () => new Solid().ball([0, 0.5, 0.2], [0.21, 0.24, 0.13], BEARD, { sides: 9, rows: 6 })];
+
 export class People {
   constructor(gl) {
     this.programs = programs(gl, SHAPE);
     this.near = new Model(gl, person(), WIDE);
     this.far = new Model(gl, trunk(new Solid(), { sides: 6, rows: 2 }), WIDE);
     this.rows = new Rows(WIDE);
+    const kind = (solid) => solid && { model: new Model(gl, solid, WIDE), rows: new Rows(WIDE) };
+    this.trades = TRADES.map((trade) => (SWITCHES.signs ? kind(dressed(trade)) : null));
+    this.clans = BUILDS.map((build) => (SWITCHES.signs ? kind(build?.()) : null));
+    this.besides = [...this.trades, ...this.clans].filter(Boolean);
   }
 
   gather(view, dt) {
     const { now, moves } = view;
     this.rows.clear();
+    this.besides.forEach(({ rows }) => rows.clear());
+    const close = view.camera.now.far <= FAR;
     for (let i = 0; i < now.px.length; i++) {
       if (now.energy[i] <= 0) continue;
       const body = moves.bodies[i];
@@ -184,9 +218,9 @@ export class People {
       if (beneath ? !beneath.seen : !view.camera.sees(x, y)) continue;
       if (body.floor && view.storeys[body.floor > 1.5 ? 0 : 1] > 0.5 && view.openness(view.land.tile(x, y)) > 0.5) continue; // that floor is lifted off
       const tall = stature(now.age[i], now.size[i]);
-      const group = rgb(view.groups.of(now, i, view.selected));
-      const well = soak(group, now.soaked[i]);
-      const colour = mix(now.sick?.[i] > 0 ? mix(well, SICK, 0.55) : well, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
+      const group = rgb(view.lens?.of(now, i) ?? view.groups.of(now, i, view.selected));
+      const well = view.lens ? group : soak(group, now.soaked[i]);
+      const colour = mix(now.sick?.[i] > 0 && !view.lens ? mix(well, SICK, 0.55) : well, HURT, 0.6 * moves.shock(body)).map((c) => c / 255);
       const { crouch } = body.pose;
       // Arms swing against the legs, unless they have something to do.
       const swings = body.aims > 0.1 || body.pose.lean > 0.05 ? 0 : 0.6 * body.reach * Math.cos(2 * Math.PI * (body.steps - (body.stands - 0.5) / 2));
@@ -199,11 +233,19 @@ export class People {
       const stands = body.deck ?? falls ?? (body.hangs > 0.05 && body.over !== undefined ? this.hangs(moves, body, ground, x, y) : beneath ? ground : tread(body, view.land, x, y, ground, now.carried[i] ? 0 : body.walks, dt));
       const spot = [x, stands + (body.up ?? 0) + moves.flight(body), y, tall];
       const pose = [body.steps, lean, crouch, body.lies];
-      this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i), body.calls === 2 ? 2 : now.horn?.[i] > 0 ? 1 : 0, ...onTheBack(now, i), 0, body.reach, body.stands, body.runs, 0);
+      const trade = now.age[i] >= ADULT ? this.trades[now.trade?.[i]] : null;
+      const clan = SWITCHES.signs ? Math.max(0, now.clan?.[i] ?? 0) : 0; // settlers look like everybody in a camp
+      const busy = !trade || bears || body.aims > 0.1 || body.lies > 0.5 || now.held_look[i] >= 0 || now.pick?.[i] > 0.1;
+      this.rows.add(...spot, ...colour, body.heading + body.shivers, ...pose, ...left, ...right, ...holds(now, i), ...gear(now, i, body), ...burden(now, i), body.calls === 2 ? 2 : now.horn?.[i] > 0 ? 1 : 0, ...onTheBack(now, i), busy ? 0 : 1, body.reach, body.stands, body.runs, clan);
+      if (!close) continue;
+      const at = this.rows.length - 1;
+      if (trade) trade.rows.copy(this.rows.numbers, at, at + 1);
+      if (this.clans[clan]) this.clans[clan].rows.copy(this.rows.numbers, at, at + 1);
     }
     for (const dead of view.past.fallen) this.lay(view, dead);
     this.model = view.camera.now.far > FAR ? this.far : this.near;
     this.model.load(this.rows, view.camera);
+    for (const { model, rows } of this.besides) model.load(rows, view.camera);
   }
 
   /** On the face of a step: the ground below somebody is no measure for it there. */
@@ -235,6 +277,7 @@ export class People {
   draw(scene) {
     (scene.shading ? this.programs.shade : this.programs.lit).use(scene);
     this.model.draw(scene);
+    for (const { model } of this.besides) model.draw(scene);
   }
 }
 
